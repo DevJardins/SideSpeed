@@ -50,6 +50,8 @@ import io.github.devjardins.sidespeed.ui.apps.AppsScreen
 import io.github.devjardins.sidespeed.ui.apps.AppsViewModel
 import io.github.devjardins.sidespeed.ui.apps.AutoOptimizeScreen
 import io.github.devjardins.sidespeed.ui.apps.UpdateBannerSlot
+import io.github.devjardins.sidespeed.ui.home.BenchmarkPointer
+import io.github.devjardins.sidespeed.ui.home.shouldShowBenchmarkPointer
 import io.github.devjardins.sidespeed.ui.home.HomeScreen
 import io.github.devjardins.sidespeed.ui.home.exitToSystemHome
 import io.github.devjardins.sidespeed.ui.home.homeExitIntent
@@ -494,6 +496,25 @@ class MainActivity : ComponentActivity() {
                                 container.selfUpdater,
                                 container.updateBusy,
                             )
+                            val history by container.maintenanceStore.history.collectAsState(initial = emptyList())
+                            val launchResults by container.toolsStore.launchResults().collectAsState(initial = emptyMap())
+                            val pointerDone by container.toolsStore.benchmarkPointerDone.collectAsState(initial = true)
+                            if (shouldShowBenchmarkPointer(history, launchResults, pointerDone)) {
+                                BenchmarkPointer(
+                                    onOpenMyApps = {
+                                        lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.MY_APPS.name
+                                        showMyApps = true
+                                        lifecycleScope.launch {
+                                            runCatching { container.toolsStore.setBenchmarkPointerDone() }
+                                        }
+                                    },
+                                    onDismiss = {
+                                        lifecycleScope.launch {
+                                            runCatching { container.toolsStore.setBenchmarkPointerDone() }
+                                        }
+                                    },
+                                )
+                            }
                         },
                         tvAddress = tvAddress,
                         selfCompile = (application as SideSpeedApp).container.prefs.selfCompile,

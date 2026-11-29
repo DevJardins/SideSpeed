@@ -179,6 +179,9 @@ home_auto_up_to_date	up to date
 home_auto_waiting#one	%1$d waiting
 home_auto_waiting#other	%1$d waiting
 home_auto_waiting_helper	waiting for the helper
+home_benchmark_pointer	See the difference on one app: open it and choose Measure now. Measuring compiles that app again.
+home_benchmark_pointer_dismiss	Not now
+home_benchmark_pointer_open	Open My apps
 home_header_caption	%1$s · %2$s
 home_helper_running	● Helper running
 home_self_optimized	SideSpeed optimized

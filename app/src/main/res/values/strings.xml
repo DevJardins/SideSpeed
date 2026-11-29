@@ -58,6 +58,12 @@
     <string name="home_tile_tools">Tools</string>
     <!-- Home screen tile title for version, updates, and companion info. -->
     <string name="home_tile_about">About</string>
+    <!-- One-time pointer on Home after a bulk run, suggesting a launch measurement. -->
+    <string name="home_benchmark_pointer">See the difference on one app: open it and choose Measure now. Measuring compiles that app again.</string>
+    <!-- Banner button opening My Apps from the benchmark pointer. -->
+    <string name="home_benchmark_pointer_open">Open My apps</string>
+    <!-- Banner button dismissing the benchmark pointer. -->
+    <string name="home_benchmark_pointer_dismiss">Not now</string>
 
     <!-- My Apps -->
     <!-- Status pill for an app compiled with the "speed" ART filter. Keep "speed". -->
