@@ -113,6 +113,10 @@ class CompileViewModel(
     private var shareInstalledVersion: Long? = null
     /** The ID the confirm view shows before the first Send persists it; shown == sent. */
     private var previewRemovalId: String? = null
+    /** The stored result the share state was last computed for; equal re-emissions change nothing. */
+    private var lastShareStored: LaunchResult? = null
+    /** `atMs` of the result the confirm view shows; the send marks exactly that one shared. */
+    private var confirmStoredAtMs: Long? = null
 
     /** Clears the previous run's output (called when a package is opened); ignored while a compile is running. */
     fun reset() {
@@ -225,6 +229,8 @@ class CompileViewModel(
         sharePkg = pkg
         _share.value = ShareState.Hidden
         previewRemovalId = null
+        lastShareStored = null
+        confirmStoredAtMs = null
         progressJob?.cancel()
         progressJob = viewModelScope.launch(dispatcher) {
             r.progressFor(pkg).collect { p -> _launch.value = _launch.value.copy(busy = p?.busy, error = p?.error) }
@@ -241,7 +247,12 @@ class CompileViewModel(
                 _launch.value = _launch.value.copy(
                     launchable = d.launchable, stored = stored, stale = stale, needsBefore = needs, checked = true,
                 )
-                refreshShare()
+                // The store re-emits the same result when an unrelated key changes
+                // (e.g. marking this very result shared): only a new result recomputes.
+                if (stored != lastShareStored) {
+                    lastShareStored = stored
+                    refreshShare()
+                }
             }
         }
     }
@@ -283,7 +294,9 @@ class CompileViewModel(
             val id = t.benchmarkRemovalId.first()
                 ?: previewRemovalId
                 ?: newRemovalId().also { previewRemovalId = it }
-            _share.value = currentSubmission(id)?.let { ShareState.Confirming(it) } ?: ShareState.Hidden
+            val sub = currentSubmission(id) ?: return@launch
+            confirmStoredAtMs = _launch.value.stored?.atMs
+            _share.value = ShareState.Confirming(sub)
         }
     }
 
@@ -297,14 +310,14 @@ class CompileViewModel(
         val client = shareClient ?: return
         val t = tools ?: return
         val pkg = sharePkg ?: return
-        val stored = _launch.value.stored ?: return
+        val confirmedAtMs = confirmStoredAtMs ?: _launch.value.stored?.atMs ?: return
         _share.value = ShareState.Sending
         viewModelScope.launch(dispatcher) {
             if (t.benchmarkRemovalId.first() == null) t.setBenchmarkRemovalId(sub.removalId)
             val id = t.benchmarkRemovalId.first() ?: sub.removalId
             when (client.send(sub.copy(removalId = id))) {
                 ShareOutcome.Sent -> {
-                    t.setBenchmarkSharedAt(pkg, stored.atMs)
+                    t.setBenchmarkSharedAt(pkg, confirmedAtMs)
                     previewRemovalId = null
                     _share.value = ShareState.Sent
                 }
