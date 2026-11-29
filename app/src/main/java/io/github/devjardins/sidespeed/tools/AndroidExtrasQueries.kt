@@ -8,6 +8,15 @@ import android.provider.Settings
 
 class AndroidExtrasQueries(context: Context, private val ownPackage: String) : ExtrasQueries {
     private val pm: PackageManager = context.packageManager
+    private val resolver = context.contentResolver
+
+    override fun activeKeyboardPackage(): String? = try {
+        Settings.Secure.getString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?.substringBefore('/')
+            ?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
 
     override fun labelOf(pkg: String): String? = try {
         val info = pm.getApplicationInfo(pkg, 0)

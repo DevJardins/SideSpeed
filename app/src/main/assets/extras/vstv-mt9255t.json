@@ -271,12 +271,5 @@
     "home": false,
     "setup": false,
     "optional": true
-  },
-  {
-    "package": "com.android.webview",
-    "note": "",
-    "home": false,
-    "setup": false,
-    "optional": true
   }
 ]

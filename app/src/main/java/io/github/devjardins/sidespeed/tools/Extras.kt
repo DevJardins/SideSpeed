@@ -65,6 +65,8 @@ data class ExtrasRow(
 data class ProtectionFacts(
     val settingsHandlers: Set<String>,
     val tvInputHardware: Set<String>,
+    /** The keyboard the TV uses now; turning it off would leave no way to type. */
+    val activeKeyboard: String? = null,
 )
 
 data class ExtrasRunOutcome(
@@ -119,6 +121,8 @@ interface ExtrasQueries {
     fun settingsHandlerPackages(): Set<String>?
     /** null when the query failed. */
     fun tvInputHardwarePackages(): Set<String>?
+    /** Package of the current default keyboard, or null when none is set or it can't be read. */
+    fun activeKeyboardPackage(): String?
 }
 
 interface ExtrasDisableCommands {
@@ -208,7 +212,7 @@ class Extras(
     suspend fun loadProtectionFacts(): ProtectionFacts? = withContext(ioDispatcher) {
         val settings = queries.settingsHandlerPackages() ?: return@withContext null
         val tvInput = queries.tvInputHardwarePackages() ?: return@withContext null
-        ProtectionFacts(settings, tvInput)
+        ProtectionFacts(settings, tvInput, queries.activeKeyboardPackage())
     }
 
     suspend fun refresh(
@@ -323,6 +327,7 @@ class Extras(
         if (facts != null) {
             if (pkg in facts.settingsHandlers) return true
             if (pkg in facts.tvInputHardware) return true
+            if (pkg == facts.activeKeyboard) return true
         }
         return false
     }

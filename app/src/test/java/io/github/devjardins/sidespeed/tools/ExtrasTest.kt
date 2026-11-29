@@ -45,12 +45,14 @@ private class FakeExtrasQueries(
     val tvInput: Set<String> = emptySet(),
     var settingsFails: Boolean = false,
     var tvInputFails: Boolean = false,
+    val keyboard: String? = null,
 ) : ExtrasQueries {
     var settingsCallCount = 0
     var tvInputCallCount = 0
 
     override fun labelOf(pkg: String): String? = labels[pkg]
     override fun isInstalled(pkg: String): Boolean = pkg in installed
+    override fun activeKeyboardPackage(): String? = keyboard
     override fun settingsHandlerPackages(): Set<String>? {
         settingsCallCount++
         return if (settingsFails) null else settings
@@ -217,6 +219,20 @@ class ExtrasTest {
         val rows = e.rows(meta, emptySet(), facts)
         assertEquals(ExtrasRowKind.Protected, rows.first { it.entry.pkg == "com.google.android.tungsten.setupwraith" }.kind)
         assertTrue(e.isProtected("com.tv.input", setupFlag = false, homePkg = null, facts = facts))
+    }
+
+    @Test fun activeKeyboardIsProtected() = runTest {
+        val q = FakeExtrasQueries(keyboard = "com.example.keyboard")
+        val e = extras(queries = q)
+        val facts = e.loadProtectionFacts()!!
+        assertTrue(e.isProtected("com.example.keyboard", setupFlag = false, homePkg = null, facts = facts))
+        assertFalse(e.isProtected("com.example.otherkeyboard", setupFlag = false, homePkg = null, facts = facts))
+    }
+
+    @Test fun webViewIsCore() {
+        assertTrue(ExtrasSafety.isCore("com.android.webview"))
+        assertTrue(ExtrasSafety.isCore("com.google.android.webview"))
+        assertTrue(ExtrasSafety.isCore("com.google.android.trichromelibrary"))
     }
 
     @Test fun homeRowSelectableRules() = runTest {
