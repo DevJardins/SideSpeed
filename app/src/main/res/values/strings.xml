@@ -58,6 +58,12 @@
     <string name="home_tile_tools">Tools</string>
     <!-- Home screen tile title for version, updates, and companion info. -->
     <string name="home_tile_about">About</string>
+    <!-- One-time pointer on Home after a bulk run, suggesting a launch measurement. -->
+    <string name="home_benchmark_pointer">See the difference on one app: open it and choose Measure now. Measuring compiles that app again.</string>
+    <!-- Banner button opening My Apps from the benchmark pointer. -->
+    <string name="home_benchmark_pointer_open">Open My apps</string>
+    <!-- Banner button dismissing the benchmark pointer. -->
+    <string name="home_benchmark_pointer_dismiss">Not now</string>
 
     <!-- My Apps -->
     <!-- Status pill for an app compiled with the "speed" ART filter. Keep "speed". -->
@@ -155,6 +161,40 @@
     <string name="compile_launch_time_before_after_hint">Opens the app on screen while timing.</string>
     <string name="compile_launch_measure_now">Measure now</string>
     <string name="compile_launch_measure_hint">Opens the app on screen twice. Takes a few minutes for large apps.</string>
+    <!-- Button that opens the sharing confirm view for one launch measurement. -->
+    <string name="compile_share_button">Share this result</string>
+    <!-- Confirm view title: every field below is sent exactly as shown. -->
+    <string name="compile_share_title">This is what will be sent</string>
+    <!-- Label for the TV model row in the sharing confirm view. -->
+    <string name="compile_share_field_tv">TV model</string>
+    <!-- Label for the Android version row in the sharing confirm view. -->
+    <string name="compile_share_field_android">Android version</string>
+    <!-- Label for the measured app row in the sharing confirm view; the value is its package name. -->
+    <string name="compile_share_field_app">App</string>
+    <!-- Label for the measured app version code row in the sharing confirm view. -->
+    <string name="compile_share_field_app_version">App version</string>
+    <!-- Label for the compile mode row in the sharing confirm view. -->
+    <string name="compile_share_field_mode">Compile mode</string>
+    <!-- Label for the before-compile launch time row in the sharing confirm view. -->
+    <string name="compile_share_field_before">Launch before</string>
+    <!-- Label for the after-compile launch time row in the sharing confirm view. -->
+    <string name="compile_share_field_after">Launch after</string>
+    <!-- Label for the SideSpeed version row in the sharing confirm view. Keep: SideSpeed -->
+    <string name="compile_share_field_sidespeed">SideSpeed version</string>
+    <!-- Label for the sharing ID row in the sharing confirm view. -->
+    <string name="compile_share_field_id">Sharing ID</string>
+    <!-- Explains the sharing ID under its row in the sharing confirm view. -->
+    <string name="compile_share_field_id_note">A random ID made for sharing, so you can remove your results.</string>
+    <!-- Where shared results go and what the server keeps. Shown above Send and Cancel. %1$s is the results host. -->
+    <string name="compile_share_where">Sent to %1$s. Shared results are published there after review. Your IP address reaches the server to deliver this but is not kept.</string>
+    <!-- Sends the shown launch result. -->
+    <string name="compile_share_send">Send</string>
+    <!-- Backs out of the sharing confirm view without sending. -->
+    <string name="compile_share_cancel">Cancel</string>
+    <!-- The launch result was shared; the button stays disabled for that result. -->
+    <string name="compile_share_sent">Shared</string>
+    <!-- The launch result could not be sent. Send stays available. -->
+    <string name="compile_share_failed">Couldn\'t send. Check the TV\'s internet connection.</string>
     <!-- Keep: SideSpeed -->
     <string name="compile_launch_busy_waiting_self">Waiting for SideSpeed to finish optimizing itself…</string>
     <!-- Keep: SideSpeed -->
@@ -657,6 +697,16 @@
     <string name="about_update_available">SideSpeed %1$s is available</string>
     <!-- Secondary button dismissing the update prompt on About. -->
     <string name="about_update_later">Later</string>
+    <!-- Button on About removing every result this TV shared. Shown only when a sharing ID exists. -->
+    <string name="about_remove_shared">Remove my shared results</string>
+    <!-- Removal confirm text on About. -->
+    <string name="about_remove_shared_confirm">This removes every result this TV shared, including published ones.</string>
+    <!-- Confirm button deleting every shared result on About. -->
+    <string name="about_remove_shared_yes">Remove</string>
+    <!-- Status line on About after every shared result was removed. -->
+    <string name="about_remove_shared_done">Removed.</string>
+    <!-- Status line on About when removing the shared results fails. -->
+    <string name="about_remove_shared_failed">Couldn\'t remove. Check the TV\'s internet connection.</string>
     <!-- Error shown when SideSpeed lacks permission to install APKs from unknown sources. %1$s is the retry button label ("Retry" or "Try again"). Keep: SideSpeed -->
     <string name="update_unknown_sources">Allow SideSpeed to install apps, then press %1$s.</string>
     <!-- Self-update failure when the GitHub release tag is malformed. -->

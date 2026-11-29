@@ -8,6 +8,11 @@ about_language_not_complete	Not complete in this version. Showing English for no
 about_language_same_as_device	Same as device
 about_language_selected	✓ %1$s
 about_made_by	Made with ♥ by DevJardins
+about_remove_shared	Remove my shared results
+about_remove_shared_confirm	This removes every result this TV shared, including published ones.
+about_remove_shared_done	Removed.
+about_remove_shared_failed	Couldn\\'t remove. Check the TV\\'s internet connection.
+about_remove_shared_yes	Remove
 about_scan_phone	Scan with your phone.
 about_support_kofi	Support SideSpeed on Ko-fi
 about_title	About
@@ -93,6 +98,23 @@ compile_result_failure_detail	Failure: %1$s
 compile_result_success	Success
 compile_running_note	A compile is running — please wait until it finishes.
 compile_selected	✓ %1$s
+compile_share_button	Share this result
+compile_share_cancel	Cancel
+compile_share_failed	Couldn\\'t send. Check the TV\\'s internet connection.
+compile_share_field_after	Launch after
+compile_share_field_android	Android version
+compile_share_field_app	App
+compile_share_field_app_version	App version
+compile_share_field_before	Launch before
+compile_share_field_id	Sharing ID
+compile_share_field_id_note	A random ID made for sharing, so you can remove your results.
+compile_share_field_mode	Compile mode
+compile_share_field_sidespeed	SideSpeed version
+compile_share_field_tv	TV model
+compile_share_send	Send
+compile_share_sent	Shared
+compile_share_title	This is what will be sent
+compile_share_where	Sent to %1$s. Shared results are published there after review. Your IP address reaches the server to deliver this but is not kept.
 compile_show_log	Show log
 compile_start	Start compile
 compile_success_title	Compiled to %1$s
@@ -157,6 +179,9 @@ home_auto_up_to_date	up to date
 home_auto_waiting#one	%1$d waiting
 home_auto_waiting#other	%1$d waiting
 home_auto_waiting_helper	waiting for the helper
+home_benchmark_pointer	See the difference on one app: open it and choose Measure now. Measuring compiles that app again.
+home_benchmark_pointer_dismiss	Not now
+home_benchmark_pointer_open	Open My apps
 home_header_caption	%1$s · %2$s
 home_helper_running	● Helper running
 home_self_optimized	SideSpeed optimized

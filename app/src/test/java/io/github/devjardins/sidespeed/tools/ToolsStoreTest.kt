@@ -2,8 +2,11 @@ package io.github.devjardins.sidespeed.tools
 
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.testing.english
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolsStoreTest {
@@ -95,5 +98,47 @@ class ToolsStoreTest {
         assertEquals(500_000_000L, CleanupThreshold.MB_500.bytes)
         assertEquals(1_000_000_000L, CleanupThreshold.GB_1.bytes)
         assertEquals(2_000_000_000L, CleanupThreshold.GB_2.bytes)
+    }
+
+    private fun dataStoreToolsStore(dir: java.io.File): DataStoreToolsStore {
+        val dataStore: androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> =
+            androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(
+                scope = kotlinx.coroutines.CoroutineScope(
+                    kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob(),
+                ),
+                produceFile = { java.io.File(dir, "tools.preferences_pb") },
+            )
+        return DataStoreToolsStore(dataStore)
+    }
+
+    @Test fun ensureRemovalId_isStable_untilCleared() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("tools-store-test").toFile()
+        try {
+            val store = dataStoreToolsStore(dir)
+            assertNull(store.benchmarkRemovalId.first())
+            val id = store.ensureBenchmarkRemovalId()
+            assertTrue(Regex("[0-9a-f]{32}").matches(id))
+            assertEquals(id, store.benchmarkRemovalId.first())
+            assertEquals(id, store.ensureBenchmarkRemovalId())
+            store.clearBenchmarkRemovalId()
+            assertNull(store.benchmarkRemovalId.first())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun clearRemovalId_clearsSharedAt() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("tools-store-test").toFile()
+        try {
+            val store = dataStoreToolsStore(dir)
+            store.ensureBenchmarkRemovalId()
+            assertNull(store.benchmarkSharedAt("com.example.tv").first())
+            store.setBenchmarkSharedAt("com.example.tv", 456L)
+            assertEquals(456L, store.benchmarkSharedAt("com.example.tv").first())
+            store.clearBenchmarkRemovalId()
+            assertNull(store.benchmarkSharedAt("com.example.tv").first())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

@@ -2,6 +2,7 @@ package io.github.devjardins.sidespeed.tools
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -50,6 +51,22 @@ class FakeUpdateStore : ToolsStore {
     override suspend fun addExtrasDismissedSuggestion(folderId: String) {}
     override val extrasAcceptedSuggestions: Flow<Set<String>> = MutableStateFlow(emptySet())
     override suspend fun addExtrasAcceptedSuggestion(folderId: String) {}
+
+    private val removalId = MutableStateFlow<String?>(null)
+    private val sharedAt = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val pointerDone = MutableStateFlow(false)
+    override val benchmarkRemovalId: Flow<String?> = removalId
+    override suspend fun ensureBenchmarkRemovalId(): String =
+        removalId.value ?: newRemovalId().also { removalId.value = it }
+    override suspend fun setBenchmarkRemovalId(id: String) { removalId.value = id }
+    override suspend fun clearBenchmarkRemovalId() {
+        removalId.value = null
+        sharedAt.value = emptyMap()
+    }
+    override fun benchmarkSharedAt(pkg: String): Flow<Long?> = sharedAt.map { it[pkg] }
+    override suspend fun setBenchmarkSharedAt(pkg: String, atMs: Long) { sharedAt.value += pkg to atMs }
+    override val benchmarkPointerDone: Flow<Boolean> = pointerDone
+    override suspend fun setBenchmarkPointerDone() { pointerDone.value = true }
 }
 
 class UpdateCheckTest {

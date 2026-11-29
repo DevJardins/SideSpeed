@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.devjardins.sidespeed.status.TvAddress
 import io.github.devjardins.sidespeed.tools.Animations
+import io.github.devjardins.sidespeed.tools.BenchmarkClient
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.githubReleaseFetch
 import io.github.devjardins.sidespeed.updates.pickVariant
@@ -49,6 +50,8 @@ import io.github.devjardins.sidespeed.ui.apps.AppsScreen
 import io.github.devjardins.sidespeed.ui.apps.AppsViewModel
 import io.github.devjardins.sidespeed.ui.apps.AutoOptimizeScreen
 import io.github.devjardins.sidespeed.ui.apps.UpdateBannerSlot
+import io.github.devjardins.sidespeed.ui.home.BenchmarkPointer
+import io.github.devjardins.sidespeed.ui.home.shouldShowBenchmarkPointer
 import io.github.devjardins.sidespeed.ui.home.HomeScreen
 import io.github.devjardins.sidespeed.ui.home.exitToSystemHome
 import io.github.devjardins.sidespeed.ui.home.homeExitIntent
@@ -117,6 +120,8 @@ class MainActivity : ComponentActivity() {
                         versionName,
                     ),
                     startUpdate = { tag -> c.selfUpdater.start(tag) },
+                    tools = c.toolsStore,
+                    removeClient = BenchmarkClient(),
                     // Same debug hook as the Apps banner: debuggable builds act as if 9.9.9 shipped.
                     debugNewerTag = if (c.selfBuild.debuggable) "9.9.9" else null,
                 ) as T
@@ -133,6 +138,11 @@ class MainActivity : ComponentActivity() {
                     store = c.maintenanceStore,
                     launches = c.launchRunner,
                     status = c.compileStatus, helperUp = { c.helper.ping() != null },
+                    tools = c.toolsStore,
+                    shareClient = BenchmarkClient(),
+                    tvModel = android.os.Build.MODEL,
+                    androidApi = android.os.Build.VERSION.SDK_INT,
+                    appVersion = BuildConfig.VERSION_NAME,
                 ) as T
         })[CompileViewModel::class.java]
     }
@@ -486,6 +496,25 @@ class MainActivity : ComponentActivity() {
                                 container.selfUpdater,
                                 container.updateBusy,
                             )
+                            val history by container.maintenanceStore.history.collectAsState(initial = emptyList())
+                            val launchResults by container.toolsStore.launchResults().collectAsState(initial = emptyMap())
+                            val pointerDone by container.toolsStore.benchmarkPointerDone.collectAsState(initial = true)
+                            if (shouldShowBenchmarkPointer(history, launchResults, pointerDone)) {
+                                BenchmarkPointer(
+                                    onOpenMyApps = {
+                                        lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.MY_APPS.name
+                                        showMyApps = true
+                                        lifecycleScope.launch {
+                                            runCatching { container.toolsStore.setBenchmarkPointerDone() }
+                                        }
+                                    },
+                                    onDismiss = {
+                                        lifecycleScope.launch {
+                                            runCatching { container.toolsStore.setBenchmarkPointerDone() }
+                                        }
+                                    },
+                                )
+                            }
                         },
                         tvAddress = tvAddress,
                         selfCompile = (application as SideSpeedApp).container.prefs.selfCompile,

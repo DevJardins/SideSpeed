@@ -64,6 +64,7 @@ An app update throws away its compiled code. SideSpeed compiles it again, one ap
 - **History:** the last 20 automatic compiles, on the Auto-optimize screen.
 - **Mode:** **speed** (default) or **speed-profile**, on an app's screen. Remembered per app.
 - **Launch time:** times how long an app takes to open, before and after compiling. For example `1.9 s → 1.1 s (42% faster)`. **Measure** checks any app again.
+- **Community benchmarks:** **Share this result** sends one launch comparison after showing every field it sends. Shared results appear at [sidespeed.app/results](https://sidespeed.app/results).
 
 Work waits while the helper is down and picks up when it's back. SideSpeed also compiles itself the next time you leave it while the helper runs.
 

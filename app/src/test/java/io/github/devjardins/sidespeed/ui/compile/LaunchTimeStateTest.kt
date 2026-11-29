@@ -22,6 +22,7 @@ import io.github.devjardins.sidespeed.tools.CleanupThreshold as ToolsCleanupThre
 import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.tools.RestorePending
+import io.github.devjardins.sidespeed.tools.newRemovalId
 import io.github.devjardins.sidespeed.tools.ToolsCommands
 import io.github.devjardins.sidespeed.tools.ToolsStore
 import kotlinx.coroutines.CoroutineScope
@@ -109,6 +110,22 @@ class LaunchTimeStateTest {
         override suspend fun addExtrasDismissedSuggestion(folderId: String) {}
         override val extrasAcceptedSuggestions: Flow<Set<String>> = MutableStateFlow(emptySet())
         override suspend fun addExtrasAcceptedSuggestion(folderId: String) {}
+
+        private val removalId = MutableStateFlow<String?>(null)
+        private val sharedAt = MutableStateFlow<Map<String, Long>>(emptyMap())
+        private val pointerDone = MutableStateFlow(false)
+        override val benchmarkRemovalId: Flow<String?> = removalId
+        override suspend fun ensureBenchmarkRemovalId(): String =
+            removalId.value ?: newRemovalId().also { removalId.value = it }
+        override suspend fun setBenchmarkRemovalId(id: String) { removalId.value = id }
+        override suspend fun clearBenchmarkRemovalId() {
+            removalId.value = null
+            sharedAt.value = emptyMap()
+        }
+        override fun benchmarkSharedAt(pkg: String): Flow<Long?> = sharedAt.map { it[pkg] }
+        override suspend fun setBenchmarkSharedAt(pkg: String, atMs: Long) { sharedAt.value += pkg to atMs }
+        override val benchmarkPointerDone: Flow<Boolean> = pointerDone
+        override suspend fun setBenchmarkPointerDone() { pointerDone.value = true }
     }
 
     /** Stateful scripted runner: handler sees (command, per-command call index). */

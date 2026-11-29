@@ -1,7 +1,9 @@
 package io.github.devjardins.sidespeed.ui.compile
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.devjardins.sidespeed.BuildConfig
 import io.github.devjardins.sidespeed.compile.CompileEvent
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.CompileOutcome
@@ -14,9 +16,15 @@ import io.github.devjardins.sidespeed.status.CompileStatus
 import io.github.devjardins.sidespeed.status.DexoptParser
 import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.status.StatusChecker
+import io.github.devjardins.sidespeed.tools.BenchmarkClient
+import io.github.devjardins.sidespeed.tools.BenchmarkSubmission
 import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.LaunchRunner
+import io.github.devjardins.sidespeed.tools.ShareOutcome
+import io.github.devjardins.sidespeed.tools.ToolsStore
+import io.github.devjardins.sidespeed.tools.benchmarkSubmission
 import io.github.devjardins.sidespeed.tools.needsBeforeMeasure
+import io.github.devjardins.sidespeed.tools.newRemovalId
 import io.github.devjardins.sidespeed.ui.text.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +55,19 @@ data class CompileUiState(
 const val MAX_LOG_LINES = 2000
 
 /**
+ * Sharing state for one launch result on the Compile screen: hidden until a
+ * complete, current measurement exists that this TV has not shared yet.
+ */
+sealed interface ShareState {
+    data object Hidden : ShareState
+    data object Ready : ShareState
+    data class Confirming(val sub: BenchmarkSubmission) : ShareState
+    data object Sending : ShareState
+    data object Sent : ShareState
+    data class Failed(val sub: BenchmarkSubmission) : ShareState
+}
+
+/**
  * Launch-timing state for one package on the Compile screen. [launchable] is
  * false when the app has no launch activity SideSpeed can open; [stale] marks
  * a stored result from an older installed version.
@@ -71,6 +92,11 @@ class CompileViewModel(
     private val clock: () -> Long = System::currentTimeMillis,
     private val status: CompileStatus? = null,
     private val helperUp: suspend () -> Boolean = { true },
+    private val tools: ToolsStore? = null,
+    private val shareClient: BenchmarkClient? = null,
+    private val tvModel: String = "",
+    private val androidApi: Int = Build.VERSION.SDK_INT,
+    private val appVersion: String = BuildConfig.VERSION_NAME,
 ) : ViewModel() {
     private val _state = MutableStateFlow(CompileUiState())
     val state: StateFlow<CompileUiState> = _state.asStateFlow()
@@ -78,8 +104,19 @@ class CompileViewModel(
     private val _launch = MutableStateFlow(LaunchUiState())
     val launch: StateFlow<LaunchUiState> = _launch.asStateFlow()
 
+    private val _share = MutableStateFlow<ShareState>(ShareState.Hidden)
+    val share: StateFlow<ShareState> = _share.asStateFlow()
+
     private var progressJob: Job? = null
     private var storedJob: Job? = null
+    private var sharePkg: String? = null
+    private var shareInstalledVersion: Long? = null
+    /** The ID the confirm view shows before the first Send persists it; shown == sent. */
+    private var previewRemovalId: String? = null
+    /** The stored result the share state was last computed for; equal re-emissions change nothing. */
+    private var lastShareStored: LaunchResult? = null
+    /** `atMs` of the result the confirm view shows; the send marks exactly that one shared. */
+    private var confirmStoredAtMs: Long? = null
 
     /** Clears the previous run's output (called when a package is opened); ignored while a compile is running. */
     fun reset() {
@@ -189,6 +226,11 @@ class CompileViewModel(
      */
     fun loadLaunch(pkg: String) {
         val r = launches ?: return
+        sharePkg = pkg
+        _share.value = ShareState.Hidden
+        previewRemovalId = null
+        lastShareStored = null
+        confirmStoredAtMs = null
         progressJob?.cancel()
         progressJob = viewModelScope.launch(dispatcher) {
             r.progressFor(pkg).collect { p -> _launch.value = _launch.value.copy(busy = p?.busy, error = p?.error) }
@@ -196,6 +238,7 @@ class CompileViewModel(
         storedJob?.cancel()
         storedJob = viewModelScope.launch(dispatcher) {
             val d = r.describe(pkg)
+            shareInstalledVersion = d.version?.versionCode
             r.storedResults(pkg).collect { stored ->
                 val stale = stored != null && d.version != null &&
                     (stored.versionCode != d.version.versionCode || stored.lastUpdateTime != d.version.lastUpdateTime)
@@ -204,8 +247,89 @@ class CompileViewModel(
                 _launch.value = _launch.value.copy(
                     launchable = d.launchable, stored = stored, stale = stale, needsBefore = needs, checked = true,
                 )
+                // The store re-emits the same result when an unrelated key changes
+                // (e.g. marking this very result shared): only a new result recomputes.
+                if (stored != lastShareStored) {
+                    lastShareStored = stored
+                    refreshShare()
+                }
             }
         }
+    }
+
+    /** Builds the submission for the currently shown result, or null when it must not be shared. */
+    private fun currentSubmission(removalId: String): BenchmarkSubmission? {
+        val stored = _launch.value.stored ?: return null
+        val installed = shareInstalledVersion ?: return null
+        if (_launch.value.stale) return null
+        return benchmarkSubmission(stored, installed, tvModel, androidApi, appVersion, removalId)
+    }
+
+    /** Ready when a complete, current result exists that this TV has not shared yet. */
+    private suspend fun refreshShare(allowClobber: Boolean = false) {
+        if (!allowClobber) {
+            when (_share.value) {
+                is ShareState.Confirming, is ShareState.Sending, is ShareState.Failed -> return
+                else -> Unit
+            }
+        }
+        val t = tools
+        val stored = _launch.value.stored
+        val pkg = sharePkg
+        _share.value = if (t != null && stored != null && pkg != null && currentSubmission("") != null &&
+            t.benchmarkSharedAt(pkg).first() != stored.atMs
+        ) {
+            ShareState.Ready
+        } else {
+            ShareState.Hidden
+        }
+    }
+
+    /** Opens the confirm view showing the exact ID the Send will use. */
+    fun onShare() {
+        val t = tools ?: return
+        if (currentSubmission("") == null) return
+        if (_share.value != ShareState.Ready) return
+        viewModelScope.launch(dispatcher) {
+            val id = t.benchmarkRemovalId.first()
+                ?: previewRemovalId
+                ?: newRemovalId().also { previewRemovalId = it }
+            val sub = currentSubmission(id) ?: return@launch
+            confirmStoredAtMs = _launch.value.stored?.atMs
+            _share.value = ShareState.Confirming(sub)
+        }
+    }
+
+    /** Sends the shown submission; persists the shown ID first so shown == sent. */
+    fun onSendShare() {
+        val sub = when (val s = _share.value) {
+            is ShareState.Confirming -> s.sub
+            is ShareState.Failed -> s.sub
+            else -> return
+        }
+        val client = shareClient ?: return
+        val t = tools ?: return
+        val pkg = sharePkg ?: return
+        val confirmedAtMs = confirmStoredAtMs ?: _launch.value.stored?.atMs ?: return
+        _share.value = ShareState.Sending
+        viewModelScope.launch(dispatcher) {
+            if (t.benchmarkRemovalId.first() == null) t.setBenchmarkRemovalId(sub.removalId)
+            val id = t.benchmarkRemovalId.first() ?: sub.removalId
+            when (client.send(sub.copy(removalId = id))) {
+                ShareOutcome.Sent -> {
+                    t.setBenchmarkSharedAt(pkg, confirmedAtMs)
+                    previewRemovalId = null
+                    _share.value = ShareState.Sent
+                }
+                ShareOutcome.Failed -> _share.value = ShareState.Failed(sub)
+            }
+        }
+    }
+
+    /** Backs out of the confirm view; nothing is sent and no network call runs. */
+    fun onCancelShare() {
+        if (_share.value !is ShareState.Confirming && _share.value !is ShareState.Failed) return
+        viewModelScope.launch(dispatcher) { refreshShare(allowClobber = true) }
     }
 
     fun setLaunchChecked(v: Boolean) {
