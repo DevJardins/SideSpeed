@@ -29,7 +29,7 @@
   },
   {
     "package": "com.mitv.overseaservice",
-    "note": "overseas ad-service partner helper (OS3)",
+    "note": "overseas ad-service partner helper (OS3), and the LED-DFX owner; see the note above",
     "home": false,
     "setup": false,
     "optional": false

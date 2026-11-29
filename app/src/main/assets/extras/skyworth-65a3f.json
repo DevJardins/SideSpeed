@@ -57,9 +57,9 @@
   },
   {
     "package": "com.coocaa.os.upgrade",
-    "note": "",
+    "note": "OTA updater, left enabled: uncomment to disable it and stop updates",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   }
 ]

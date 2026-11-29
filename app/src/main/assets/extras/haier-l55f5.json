@@ -1,0 +1,149 @@
+[
+  {
+    "package": "com.yunos.advert.service",
+    "note": "AdvertService + FakeNotification: system ads",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.tv.electag",
+    "note": "ad material library: no entry components, silent download perms",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.activeuser",
+    "note": "active-user stats upload (BOOT_SEND_ACCESSTOKEN, SCREEN_ON)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.tv.modelintroduction",
+    "note": "retail demo mode",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.tv.downloadapk",
+    "note": "background APK downloader (boot + connectivity), silent installs",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.yunos.tv.edu",
+    "note": "AliOS education content app",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.yunos.music",
+    "note": "AliOS music app (RECORD_AUDIO)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.tv.intelligentvoice",
+    "note": "Haier voice assistant",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.tv.tmallasr",
+    "note": "Tmall Genie ASR",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.tv.voicemedia",
+    "note": "voice media search",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.tv.mic.detect",
+    "note": "microphone detection",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.uhome.uplustv",
+    "note": "U+ cloud TV",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haierubic.usmartdevice",
+    "note": "smart-device service (remote power control)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.tv.iotprovider",
+    "note": "IoT provider",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.yunos.osupdate",
+    "note": "AliOS firmware update service: kept enabled in the",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.haier.tv.appversion",
+    "note": "Haier app updater with INSTALL_PACKAGES (background app installs)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.deskclock",
+    "note": "AOSP clock",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.calendar",
+    "note": "AOSP calendar",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.contacts",
+    "note": "AOSP contacts",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.camera2",
+    "note": "AOSP camera",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.haier.tv.provision",
+    "note": "preferred HOME stub; disabled after the launcher took Home",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]

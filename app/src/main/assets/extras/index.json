@@ -150,7 +150,7 @@
       "id": "amazon-fire-tv-stick-lite-2020",
       "match": null,
       "os": "Fire OS 7.7.1.7 / Android 9",
-      "tv": "Amazon Fire TV Stick Lite, 1st gen 2020 (AFTSS, sheldon)",
+      "tv": "Amazon Fire TV Stick Lite / HD, 1st gen 2020 (AFTSS, sheldon)",
       "variant": "default"
     },
     {
@@ -223,6 +223,15 @@
       "match": null,
       "os": "Android TV 11",
       "tv": "ASUS M1G Google TV (MOKA, dahu, Realtek RTD2851F), US",
+      "variant": "default"
+    },
+    {
+      "brand": "Aurzen",
+      "file": "aurzen-boom-air.json",
+      "id": "aurzen-boom-air",
+      "match": null,
+      "os": "Google TV 11",
+      "tv": "Aurzen BOOM Air portable projector (SDMC, AURZEN_BOOMAIR, himalaya, MediaTek m7332)",
       "variant": "default"
     },
     {
@@ -316,6 +325,24 @@
       "variant": "default"
     },
     {
+      "brand": "BTV",
+      "file": "btv-b11.json",
+      "id": "btv-b11",
+      "match": null,
+      "os": "Android TV 9",
+      "tv": "BTV B11 (franklin, Amlogic), streaming box",
+      "variant": "default"
+    },
+    {
+      "brand": "BTV",
+      "file": "btv-b13.json",
+      "id": "btv-b13",
+      "match": null,
+      "os": "Android 11",
+      "tv": "BTV B13 (ohm, Amlogic/Droidlogic), streaming box",
+      "variant": "default"
+    },
+    {
       "brand": "BYINTEK",
       "file": "byintek-t5-max.json",
       "id": "byintek-t5-max",
@@ -361,6 +388,15 @@
       "variant": "default"
     },
     {
+      "brand": "Cecotec",
+      "file": "cecotec-shandao--turbo-x-txv-au4395smt.json",
+      "id": "cecotec-shandao",
+      "match": null,
+      "os": "Android TV 14",
+      "tv": "Cecotec VQU10065S 65\" QLED (Vestel-built, shandao, MediaTek), Spain",
+      "variant": "turbo-x-txv-au4395smt"
+    },
+    {
       "brand": "Challenger",
       "file": "challenger-32t22bt.json",
       "id": "challenger-32t22bt",
@@ -403,6 +439,24 @@
       "match": null,
       "os": "Google TV 14",
       "tv": "CHiQ AI PONT (Changhong GTVU65, dangni, MediaTek mt5867); also CHiQ L32FM10V",
+      "variant": "default"
+    },
+    {
+      "brand": "CHiQ",
+      "file": "chiq-m75q10s.json",
+      "id": "chiq-m75q10s",
+      "match": null,
+      "os": "Google TV 14",
+      "tv": "CHiQ M75Q10S 75\" 4K (Changhong \"AI PONT MAX FF\", G4FFDVB87, ventura, MediaTek mt5889)",
+      "variant": "default"
+    },
+    {
+      "brand": "CHiQ",
+      "file": "chiq-u43qm8v.json",
+      "id": "chiq-u43qm8v",
+      "match": null,
+      "os": "Google TV 11",
+      "tv": "CHiQ U43QM8V 43\" (Changhong AI PONT, DVB99CQ, changi)",
       "variant": "default"
     },
     {
@@ -474,7 +528,7 @@
       "id": "dexp-a651",
       "match": null,
       "os": "Android TV 14",
-      "tv": "DEXP A651 (Changhong AI PONT, longshan); also Hyundai AI PONT",
+      "tv": "DEXP A651 (Changhong AI PONT, longshan); also Hyundai AI PONT (H-LED50QBU7500)",
       "variant": "default"
     },
     {
@@ -523,12 +577,30 @@
       "variant": "default"
     },
     {
+      "brand": "Element",
+      "file": "element-e450ad65g.json",
+      "id": "element-e450ad65g",
+      "match": null,
+      "os": "Google TV 14",
+      "tv": "Element E450AD65G (65\" 4K Google TV, kaitak, MTC/MediaTek), US",
+      "variant": "default"
+    },
+    {
       "brand": "ENGY",
       "file": "engy-ai-pont.json",
       "id": "engy-ai-pont",
       "match": null,
       "os": "Google TV 14",
       "tv": "ENGY AI PONT (DVB64; Changhong build, set reports CHiQ, device alimos)",
+      "variant": "default"
+    },
+    {
+      "brand": "Epson",
+      "file": "epson-ef21.json",
+      "id": "epson-ef21",
+      "match": null,
+      "os": "Google TV 14",
+      "tv": "Epson EF-21 laser projector (SDMC, HB35, himalaya, MediaTek m7332)",
       "variant": "default"
     },
     {
@@ -613,6 +685,15 @@
       "variant": "default"
     },
     {
+      "brand": "Formuler",
+      "file": "formuler-z10-neo.json",
+      "id": "formuler-z10-neo",
+      "match": null,
+      "os": "Android TV 10",
+      "tv": "Formuler Z10 Neo",
+      "variant": "default"
+    },
+    {
       "brand": "Freebox",
       "file": "freebox-player-pop.json",
       "id": "freebox-player-pop",
@@ -628,6 +709,15 @@
       "match": null,
       "os": "Google TV 14",
       "tv": "Gadnic PROJ100W projector (built-in Google TV stick: SkyworthDigital YYT, Amlogic HP46B), Argentina",
+      "variant": "default"
+    },
+    {
+      "brand": "Glofiish",
+      "file": "glofiish-ix40.json",
+      "id": "glofiish-ix40",
+      "match": null,
+      "os": "Android TV 7.1.1",
+      "tv": "Glofiish iX 40 Smart 40\" (RealtekATV, Android TV 7.1.1)",
       "variant": "default"
     },
     {
@@ -749,6 +839,15 @@
     },
     {
       "brand": "Haier",
+      "file": "haier-l55f5.json",
+      "id": "haier-l55f5",
+      "match": null,
+      "os": "Android 13 (AliOS-family firmware)",
+      "tv": "Haier L55F5 (LRM9633_ALI7H_A)",
+      "variant": "default"
+    },
+    {
+      "brand": "Haier",
       "file": "haier-matrixtv-be.json",
       "id": "haier-matrixtv-be",
       "match": null,
@@ -772,6 +871,24 @@
       "match": null,
       "os": "Android TV 9",
       "tv": "Hikeen smart TV (\"Smart\"/SmartTV, Realtek RTD285O, Zeasn)",
+      "variant": "default"
+    },
+    {
+      "brand": "Hikeen",
+      "file": "hikeen-smart-rtd285o--jvc-lt-58n785.json",
+      "id": "hikeen-smart-rtd285o",
+      "match": null,
+      "os": "Android TV 9",
+      "tv": "Hikeen smart TV (\"Smart\"/SmartTV, Realtek RTD285O, Zeasn)",
+      "variant": "jvc-lt-58n785"
+    },
+    {
+      "brand": "Hisense",
+      "file": "hisense-40a4h.json",
+      "id": "hisense-40a4h",
+      "match": null,
+      "os": "Android TV 14",
+      "tv": "Hisense 40A4H (SmartTV, hayward, huashan_na; Hisense/CVTE board, MediaTek mt5867), US",
       "variant": "default"
     },
     {
@@ -803,6 +920,15 @@
     },
     {
       "brand": "Hisense",
+      "file": "hisense-65u8h.json",
+      "id": "hisense-65u8h",
+      "match": null,
+      "os": "Google TV 11",
+      "tv": "Hisense 65U8H (wuyishan, MediaTek MT9900), US",
+      "variant": "default"
+    },
+    {
+      "brand": "Hisense",
       "file": "hisense-85e7q.json",
       "id": "hisense-85e7q",
       "match": null,
@@ -830,11 +956,20 @@
     },
     {
       "brand": "Hisense",
+      "file": "hisense-fire-tv-55qd6qf--43qd65qfc.json",
+      "id": "hisense-fire-tv-55qd6qf",
+      "match": null,
+      "os": "Fire OS 8.1.8.0 / Android 11",
+      "tv": "Hisense 55QD6QF / 43QD65QFC Fire TV (AFTOLCBC82, ginza), Canada and US",
+      "variant": "43qd65qfc"
+    },
+    {
+      "brand": "Hisense",
       "file": "hisense-fire-tv-55qd6qf.json",
       "id": "hisense-fire-tv-55qd6qf",
       "match": null,
       "os": "Fire OS 8.1.8.0 / Android 11",
-      "tv": "Hisense 55QD6QF Fire TV (AFTOLCBC82, ginza), Canada",
+      "tv": "Hisense 55QD6QF / 43QD65QFC Fire TV (AFTOLCBC82, ginza), Canada and US",
       "variant": "default"
     },
     {
@@ -906,7 +1041,7 @@
       "id": "hisense-smarttv-4k-ffm-lushan",
       "match": null,
       "os": "Google TV 12",
-      "tv": "Hisense SmartTV 4K FFM (lushan, MediaTek MT9676), Mongolia; Hisense 65QD5N (lushan), US",
+      "tv": "Hisense SmartTV 4K FFM (lushan, MediaTek MT9676), Mongolia; Hisense 65QD5N and 43A7N (lushan), US",
       "variant": "default"
     },
     {
@@ -924,7 +1059,7 @@
       "id": "hisense-u75-hengshan",
       "match": null,
       "os": "Google TV 12",
-      "tv": "Hisense U75 / 75U75N / 65U7ESG / 65U86LUA (hengshan, MediaTek), Latin America and US",
+      "tv": "Hisense U75 / 75U75N / 65U7ESG / 65U86LUA / 75U75LUA (hengshan, MediaTek), Latin America and US",
       "variant": "65u7esg"
     },
     {
@@ -933,8 +1068,17 @@
       "id": "hisense-u75-hengshan",
       "match": null,
       "os": "Google TV 12",
-      "tv": "Hisense U75 / 75U75N / 65U7ESG / 65U86LUA (hengshan, MediaTek), Latin America and US",
+      "tv": "Hisense U75 / 75U75N / 65U7ESG / 65U86LUA / 75U75LUA (hengshan, MediaTek), Latin America and US",
       "variant": "65u86lua"
+    },
+    {
+      "brand": "Hisense",
+      "file": "hisense-u75-hengshan--75u75lua.json",
+      "id": "hisense-u75-hengshan",
+      "match": null,
+      "os": "Google TV 12",
+      "tv": "Hisense U75 / 75U75N / 65U7ESG / 65U86LUA / 75U75LUA (hengshan, MediaTek), Latin America and US",
+      "variant": "75u75lua"
     },
     {
       "brand": "Hisense",
@@ -942,7 +1086,16 @@
       "id": "hisense-u75-hengshan",
       "match": null,
       "os": "Google TV 12",
-      "tv": "Hisense U75 / 75U75N / 65U7ESG / 65U86LUA (hengshan, MediaTek), Latin America and US",
+      "tv": "Hisense U75 / 75U75N / 65U7ESG / 65U86LUA / 75U75LUA (hengshan, MediaTek), Latin America and US",
+      "variant": "default"
+    },
+    {
+      "brand": "Hisense",
+      "file": "hisense-u75-hengshan-android14.json",
+      "id": "hisense-u75-hengshan-android14",
+      "match": null,
+      "os": "Google TV 14",
+      "tv": "Hisense 65U75K (hengshan, MediaTek), US",
       "variant": "default"
     },
     {
@@ -1069,6 +1222,15 @@
       "match": null,
       "os": "Google TV 14",
       "tv": "JMGO N1S projector (K80A, holan, MediaTek m7332), Australia",
+      "variant": "default"
+    },
+    {
+      "brand": "JVC",
+      "file": "jvc-4k-isdb-ktc-hongkong.json",
+      "id": "jvc-4k-isdb-ktc-hongkong",
+      "match": null,
+      "os": "Google TV launcher on Android TV 11",
+      "tv": "JVC 4K ISDB TV (KTC, KTC_JVC_4K_ISDB_22GV1, hongkong, MediaTek m7632)",
       "variant": "default"
     },
     {
@@ -1306,6 +1468,15 @@
       "variant": "default"
     },
     {
+      "brand": "MediaTek",
+      "file": "mediatek-m7332.json",
+      "id": "mediatek-m7332",
+      "match": null,
+      "os": "Android 11",
+      "tv": "MediaTek m7332 board (Chinese \"RP\" firmware, sold unbranded)",
+      "variant": "default"
+    },
+    {
       "brand": "Metz",
       "file": "metz-43mub8000.json",
       "id": "metz-43mub8000",
@@ -1348,6 +1519,15 @@
       "match": null,
       "os": "Android TV 11",
       "tv": "MTC UK 2K Android TV (tabata, MediaTek m5621; JVC-family firmware, `android.autoinstalls.config.JVC` present), UK",
+      "variant": "default"
+    },
+    {
+      "brand": "Next",
+      "file": "next-nek7.json",
+      "id": "next-nek7",
+      "match": null,
+      "os": "Android TV 9",
+      "tv": "Next NEK7 (SDT newton, MECOOL-built Amlogic), Turkey, streaming box",
       "variant": "default"
     },
     {
@@ -1429,6 +1609,15 @@
       "match": null,
       "os": "Android 14",
       "tv": "Nonete portable projector (Allwinner H726, h726_p2, reports ADT-3), 1 GB, 720p",
+      "variant": "default"
+    },
+    {
+      "brand": "NVIDIA Shield",
+      "file": "nvidia-shield-tv-2015.json",
+      "id": "nvidia-shield-tv-2015",
+      "match": null,
+      "os": "Android TV 11",
+      "tv": "NVIDIA SHIELD TV 2015 (foster)",
       "variant": "default"
     },
     {
@@ -1684,7 +1873,7 @@
       "id": "philips-50pud7406",
       "match": null,
       "os": "Android TV 11 and 14",
-      "tv": "Philips 50PUD7406/43 (TPV, PH0M_EA_T32, MStar/MediaTek), Chile; 55PUS7906/12, Lithuania; 50PUS7906/12, Germany; 43PUS7406/12, Italy; 50PUD7406/77, Latin America; 50PUS8107/12, EU; 65PUS7956, EU; 43PUS8007/12, Germany",
+      "tv": "Philips 50PUD7406/43 (TPV, PH0M_EA_T32, MStar/MediaTek), Chile; 55PUS7906/12, Lithuania; 50PUS7906/12, Germany; 43PUS7406/12, Italy; 50PUD7406/77, Latin America; 50PUS8107/12, EU; 65PUS7956, EU; 43PUS8007/12, Germany; 43PUS7906/12, EU/UK",
       "variant": "default"
     },
     {
@@ -1743,11 +1932,20 @@
     },
     {
       "brand": "Philips",
+      "file": "philips-55pus7503--55pus7363.json",
+      "id": "philips-55pus7503",
+      "match": null,
+      "os": "Android TV 8.0",
+      "tv": "Philips 55PUS7503/12, 50PUS7303/12, 49PUS7502/12 and 55PUS7363/12 (TP Vision TPM171E, PH7M_EU_5596, MediaTek MT5891), Europe",
+      "variant": "55pus7363"
+    },
+    {
+      "brand": "Philips",
       "file": "philips-55pus7503.json",
       "id": "philips-55pus7503",
       "match": null,
       "os": "Android TV 8.0",
-      "tv": "Philips 55PUS7503/12 and 50PUS7303/12 (TP Vision TPM171E, PH7M_EU_5596, MediaTek MT5891), Europe",
+      "tv": "Philips 55PUS7503/12, 50PUS7303/12, 49PUS7502/12 and 55PUS7363/12 (TP Vision TPM171E, PH7M_EU_5596, MediaTek MT5891), Europe",
       "variant": "default"
     },
     {
@@ -1756,7 +1954,7 @@
       "id": "philips-65oled706",
       "match": null,
       "os": "Android TV 11",
-      "tv": "Philips 65OLED706/12 (TP Vision, PH1M_EA_9970A, MediaTek MT5895), France; 55OLED706/12, Poland and Germany",
+      "tv": "Philips 65OLED706/12 (TP Vision, PH1M_EA_9970A, MediaTek MT5895), France; 55OLED706/12, Poland, Germany and Austria",
       "variant": "default"
     },
     {
@@ -1775,6 +1973,15 @@
       "match": null,
       "os": "Android TV 11",
       "tv": "Philips 65OLED907/12 and 55OLED907/12 (TP Vision, PH1M_EA_9970A, MediaTek MT5895), UK and France",
+      "variant": "default"
+    },
+    {
+      "brand": "Philips",
+      "file": "philips-65oled908.json",
+      "id": "philips-65oled908",
+      "match": null,
+      "os": "Google TV 14",
+      "tv": "Philips 65OLED908/12 (TPV, PH1M_WW_9972, MediaTek), France",
       "variant": "default"
     },
     {
@@ -1846,7 +2053,7 @@
       "id": "philips-google-tv-ta1",
       "match": null,
       "os": "Google TV 14",
-      "tv": "Philips 65PUS8729/60 (TPV, PH1M_WW_9972, MediaTek), Russia; 55OLED718/12, Bulgaria",
+      "tv": "Philips 65PUS8729/60 (TPV, PH1M_WW_9972, MediaTek), Russia; 55OLED718/12, Bulgaria; 65OLED818/12, Italy",
       "variant": "default"
     },
     {
@@ -1882,7 +2089,7 @@
       "id": "philips-tpm191e",
       "match": null,
       "os": "Android TV 12",
-      "tv": "Philips TPM191E / 50PUS8505 / 55OLED854 / 65OLED804 / 50PUS7354 / 43PUS7304 / 65PUS8204 / 65PUS7354 / 70PUS8545 / 58PUS8505 (TP Vision, PH9M_EA_5599, MediaTek MT5887), Europe",
+      "tv": "Philips TPM191E / 50PUS8505 / 55OLED854 / 65OLED804 / 50PUS7354 / 43PUS7304 / 50PUS7304/12 / 65PUS8204 / 65PUS7354 / 70PUS8545 / 58PUS8505 (TP Vision, PH9M_EA_5599, MediaTek MT5887), Europe",
       "variant": "default"
     },
     {
@@ -2000,6 +2207,15 @@
       "match": null,
       "os": "Android TV 11",
       "tv": "Redmi TV 43\" (MiTV-MOOQ3, tarzan)",
+      "variant": "default"
+    },
+    {
+      "brand": "Rockchip",
+      "file": "rockchip-u1-max.json",
+      "id": "rockchip-u1-max",
+      "match": null,
+      "os": "Android 9",
+      "tv": "U1 Max (Rockchip rk3328, generic box)",
       "variant": "default"
     },
     {
@@ -2135,6 +2351,15 @@
       "match": null,
       "os": "Google TV 14",
       "tv": "SHARP 2T-C32GH3000I (SHARP 2K Smart TV-A; Skyworth-built, beomil, MediaTek mt5867), Indonesia",
+      "variant": "default"
+    },
+    {
+      "brand": "SHARP",
+      "file": "sharp-2t-c43gh3000x.json",
+      "id": "sharp-2t-c43gh3000x",
+      "match": null,
+      "os": "Google TV 11",
+      "tv": "SHARP 2T-C43GH3000X (SHARP 2K Smart TV; Skyworth-built, umeda, MediaTek mt5867), Philippines",
       "variant": "default"
     },
     {
@@ -2283,6 +2508,24 @@
     },
     {
       "brand": "Skyworth",
+      "file": "skyworth-7t864-h5d.json",
+      "id": "skyworth-7t864-h5d",
+      "match": null,
+      "os": "Coocaa OS / Android 10",
+      "tv": "Skyworth 7T864_H5D (MediaTek MT9638), China market",
+      "variant": "default"
+    },
+    {
+      "brand": "Skyworth",
+      "file": "skyworth-8n05-q30.json",
+      "id": "skyworth-8n05-q30",
+      "match": null,
+      "os": "Coocaa CCOS / Android 8.0",
+      "tv": "Skyworth 8N05 Q30 / 65Q30 (nt72671_a32, Novatek NT72671, 2 GB), China market",
+      "variant": "default"
+    },
+    {
+      "brand": "Skyworth",
       "file": "skyworth-8r40-k5c.json",
       "id": "skyworth-8r40-k5c",
       "match": null,
@@ -2337,6 +2580,15 @@
     },
     {
       "brand": "Skyworth",
+      "file": "skyworth-swtv-22ae-fhd-android11.json",
+      "id": "skyworth-swtv-22ae-fhd-android11",
+      "match": null,
+      "os": "Google TV 11",
+      "tv": "Skyworth SWTV-22AE-FHD (umeda, MediaTek), Motorola-branded, Android 11 firmware RTM7.230903.221",
+      "variant": "default"
+    },
+    {
+      "brand": "Skyworth",
       "file": "skyworth-swtv-24ae-4k-nf.json",
       "id": "skyworth-swtv-24ae-4k-nf",
       "match": null,
@@ -2372,12 +2624,21 @@
       "variant": "default"
     },
     {
+      "brand": "Smarttech",
+      "file": "smarttech-apollo-premium-4k--launcher.json",
+      "id": "smarttech-apollo-premium-4k",
+      "match": null,
+      "os": "Google TV 14",
+      "tv": "Smarttech Apollo Premium 4K (Expressluck marina, MediaTek m7332, 2 GB)",
+      "variant": "launcher"
+    },
+    {
       "brand": "Sony",
       "file": "sony-bravia-4k-gb.json",
       "id": "sony-bravia-4k-gb",
       "match": null,
       "os": "Android TV 9",
-      "tv": "Sony BRAVIA 4K GB (KD-75XE8596, KD-55XE9005, KD-65XD7505, XBR-49X705D; BRAVIA_ATV2_EU, BRAVIA_ATV2_BR)",
+      "tv": "Sony BRAVIA 4K GB (KD-75XE8596, KD-55XE9005, KD-65XD7505, XBR-49X705D; BRAVIA_ATV2_EU, BRAVIA_ATV2_BR, BRAVIA_ATV2_SA)",
       "variant": "default"
     },
     {
@@ -2404,7 +2665,7 @@
       "id": "sony-bravia-4k-ur3",
       "match": null,
       "os": "Android TV 10",
-      "tv": "Sony BRAVIA 4K UR3 / KD-55X8000H / KD-65A8 / XBR-55A8H / KD-43XH8196 (BRAVIA_UR3, MediaTek mt5893), EU, TW and US",
+      "tv": "Sony BRAVIA 4K UR3 / KD-55X8000H / KD-65A8 / XBR-55A8H / KD-43XH8196 / KD-65XH8096 (BRAVIA_UR3, MediaTek mt5893), EU, TW and US",
       "variant": "default"
     },
     {
@@ -2413,7 +2674,7 @@
       "id": "sony-bravia-4k-ur3",
       "match": null,
       "os": "Android TV 10",
-      "tv": "Sony BRAVIA 4K UR3 / KD-55X8000H / KD-65A8 / XBR-55A8H / KD-43XH8196 (BRAVIA_UR3, MediaTek mt5893), EU, TW and US",
+      "tv": "Sony BRAVIA 4K UR3 / KD-55X8000H / KD-65A8 / XBR-55A8H / KD-43XH8196 / KD-65XH8096 (BRAVIA_UR3, MediaTek mt5893), EU, TW and US",
       "variant": "display-only"
     },
     {
@@ -2449,8 +2710,17 @@
       "id": "sony-bravia-4k-vh21-eu",
       "match": null,
       "os": "Google TV 12",
-      "tv": "Sony BRAVIA 4K VH21 (XR-55A80K, 2022, BRAVIA_VH21, MediaTek mt5895), EU",
+      "tv": "Sony BRAVIA 4K VH21 (XR-55A80K and XR-77A80K, 2022, BRAVIA_VH21, MediaTek mt5895), EU",
       "variant": "default"
+    },
+    {
+      "brand": "Sony",
+      "file": "sony-bravia-4k-vh21-eu--xr-77a80k.json",
+      "id": "sony-bravia-4k-vh21-eu",
+      "match": null,
+      "os": "Google TV 12",
+      "tv": "Sony BRAVIA 4K VH21 (XR-55A80K and XR-77A80K, 2022, BRAVIA_VH21, MediaTek mt5895), EU",
+      "variant": "xr-77a80k"
     },
     {
       "brand": "Sony",
@@ -2512,8 +2782,17 @@
       "id": "sony-bravia-ae2",
       "match": null,
       "os": "Google TV 14",
-      "tv": "Sony BRAVIA 4K AE2 (BRAVIA_AE2, MediaTek MT5897), North America",
+      "tv": "Sony BRAVIA 4K AE2 (BRAVIA_AE2, MediaTek MT5897), North America and Europe",
       "variant": "default"
+    },
+    {
+      "brand": "Sony",
+      "file": "sony-bravia-ae2--k55xr50-eu.json",
+      "id": "sony-bravia-ae2",
+      "match": null,
+      "os": "Google TV 14",
+      "tv": "Sony BRAVIA 4K AE2 (BRAVIA_AE2, MediaTek MT5897), North America and Europe",
+      "variant": "k55xr50-eu"
     },
     {
       "brand": "Sony",
@@ -2625,6 +2904,15 @@
     },
     {
       "brand": "Sony",
+      "file": "sony-kd-55x80j.json",
+      "id": "sony-kd-55x80j",
+      "match": null,
+      "os": "Android 12 (no Play Store)",
+      "tv": "Sony BRAVIA KD-55X80J (2021, BRAVIA_VH2, MediaTek), China",
+      "variant": "default"
+    },
+    {
+      "brand": "Sony",
       "file": "sony-kd-55x8509c.json",
       "id": "sony-kd-55x8509c",
       "match": null,
@@ -2692,7 +2980,7 @@
       "id": "sony-kd-65x82l",
       "match": null,
       "os": "Google TV 12",
-      "tv": "Sony BRAVIA KD-55X82L / KD-65X82L / XR-65X90L / BRAVIA 4K VH22 (2023, BRAVIA_VH22, MediaTek), India, US and Australia",
+      "tv": "Sony BRAVIA KD-55X82L / KD-65X82L / KD-75X82L / XR-65X90L / BRAVIA 4K VH22 (2023, BRAVIA_VH22, MediaTek), India, US and Australia",
       "variant": "default"
     },
     {
@@ -2702,6 +2990,15 @@
       "match": null,
       "os": "Android TV 8.0",
       "tv": "Sony BRAVIA KD-65X9300D (2016, SVP-DTV15, MediaTek), Asia-Pacific",
+      "variant": "default"
+    },
+    {
+      "brand": "Sony",
+      "file": "sony-kdl-43w800d.json",
+      "id": "sony-kdl-43w800d",
+      "match": null,
+      "os": "Android TV 8.0",
+      "tv": "Sony BRAVIA KDL-43W800D (2015, \"BRAVIA 2015\", SVP-DTV15, MediaTek), India/Pan-Asia firmware",
       "variant": "default"
     },
     {
@@ -3003,6 +3300,15 @@
     },
     {
       "brand": "TCL",
+      "file": "tcl-43s434.json",
+      "id": "tcl-43s434",
+      "match": null,
+      "os": "Android TV 9",
+      "tv": "TCL 43S434 (4-Series, C02_4K_US, BeyondTV, Realtek), US AP12 build",
+      "variant": "default"
+    },
+    {
+      "brand": "TCL",
       "file": "tcl-43s450f-ca.json",
       "id": "tcl-43s450f-ca",
       "match": null,
@@ -3044,6 +3350,15 @@
       "match": null,
       "os": "Android TV 8.0",
       "tv": "TCL 50DP660 / L49C2US (\"Percee TV\", tcl_eu, MediaTek MT5658 / board mt5891, V8-T658T01-LF1V602 / V570)",
+      "variant": "default"
+    },
+    {
+      "brand": "TCL",
+      "file": "tcl-50ep660.json",
+      "id": "tcl-50ep660",
+      "match": null,
+      "os": "Android TV 9",
+      "tv": "TCL 50EP660 (France, BeyondTV, Realtek RTD2851, AP06)",
       "variant": "default"
     },
     {
@@ -3169,7 +3484,7 @@
       "id": "tcl-55p7k",
       "match": null,
       "os": "Google TV 12",
-      "tv": "TCL 55P7K, Middle East (G10, G10_4K_GB, Realtek RTD2875P); also TCL 55C655, Italy, and TCL 55T7B, Turkey (same build)",
+      "tv": "TCL 55P7K, Middle East (G10, G10_4K_GB, Realtek RTD2875P); also TCL 55C655, Italy, TCL 55T7B, Turkey, and TCL 43T69C, Italy (G10_4K_GB_NF_32BIT, AS50)",
       "variant": "default"
     },
     {
@@ -3196,7 +3511,16 @@
       "id": "tcl-55q7d-pro-google-tv",
       "match": null,
       "os": "Google TV 14",
-      "tv": "TCL 55Q7D Pro and 50QM8B (Smart TV Pro, G08, G08_4K_GB, MediaTek tcl9618), EU Google TV build",
+      "tv": "TCL 55Q7D Pro, 65Q7D Pro and 50QM8B (Smart TV Pro, G08, G08_4K_GB, MediaTek tcl9618), EU Google TV build",
+      "variant": "default"
+    },
+    {
+      "brand": "TCL",
+      "file": "tcl-55q9k.json",
+      "id": "tcl-55q9k",
+      "match": null,
+      "os": "Android TV 11",
+      "tv": "TCL 55Q9K (China, tcl_mt5879_cn)",
       "variant": "default"
     },
     {
@@ -3241,7 +3565,7 @@
       "id": "tcl-65c6k-google-tv",
       "match": null,
       "os": "Google TV 14",
-      "tv": "TCL 65C6K (Smart TV Pro, G08, G08_4K_GB, MediaTek tcl9618 / mt5896, SoC MT9689), Latin America; also TCL 55C6K, Vietnam & India",
+      "tv": "TCL 65C6K (Smart TV Pro, G08, G08_4K_GB, MediaTek tcl9618 / mt5896, SoC MT9689), Latin America; also TCL 55C6K, Vietnam & India; also TCL 85C6K, Czechia (EU)",
       "variant": "default"
     },
     {
@@ -3345,6 +3669,15 @@
     },
     {
       "brand": "TCL",
+      "file": "tcl-65q6-cn.json",
+      "id": "tcl-65q6-cn",
+      "match": null,
+      "os": "Android TV 8.0",
+      "tv": "TCL 65Q6 (China, 2019, sugarcane, MStar MS848)",
+      "variant": "default"
+    },
+    {
+      "brand": "TCL",
       "file": "tcl-65q650g.json",
       "id": "tcl-65q650g",
       "match": null,
@@ -3358,7 +3691,7 @@
       "id": "tcl-65qm8l-google-tv",
       "match": null,
       "os": "Google TV 14",
-      "tv": "TCL 65QM8L (Smart TV Pro, G17, G17_4K_US, MediaTek tcl9655), 2025, US",
+      "tv": "TCL 65QM8L and 75QM8L (Smart TV Pro, G17, G17_4K_US, MediaTek tcl9655), 2025, US",
       "variant": "default"
     },
     {
@@ -3489,11 +3822,20 @@
     },
     {
       "brand": "TCL",
+      "file": "tcl-c755-google-tv--55c805.json",
+      "id": "tcl-c755-google-tv",
+      "match": null,
+      "os": "Google TV 14",
+      "tv": "TCL C755 QD-Mini LED, 2024, Australia and UAE; C805 in Europe (G08, MediaTek tcl9618)",
+      "variant": "55c805"
+    },
+    {
+      "brand": "TCL",
       "file": "tcl-c755-google-tv.json",
       "id": "tcl-c755-google-tv",
       "match": null,
       "os": "Google TV 14",
-      "tv": "TCL C755 QD-Mini LED, 2024, Australia and UAE (G08, MediaTek tcl9618)",
+      "tv": "TCL C755 QD-Mini LED, 2024, Australia and UAE; C805 in Europe (G08, MediaTek tcl9618)",
       "variant": "default"
     },
     {
@@ -3529,7 +3871,7 @@
       "id": "tcl-g03-google-tv",
       "match": null,
       "os": "Google TV 11",
-      "tv": "TCL Smart TV Pro (G03, G03_4K_GB / G03_4K_US, BeyondTV4, Realtek R51MT05 / R51MT08, V8-R51MT05-LF1V620 / LF1V652 / LF1V813, V8-R51MT08-LF1V053), Middle East, EU (TCL 50C641), US (TCL 65S45G) and Latin America firmware, TCL 50S546, TCL 43P739",
+      "tv": "TCL Smart TV Pro (G03, G03_4K_GB / G03_4K_US, BeyondTV4, Realtek R51MT05 / R51MT08, V8-R51MT05-LF1V620 / LF1V652 / LF1V813, V8-R51MT08-LF1V053), Middle East, EU (TCL 50C641), US (TCL 65S45G), Latin America, Asia-Pacific (Indonesia) and Australian firmware, TCL 50S546, TCL 43P739, TCL 43P735, TCL 43P755",
       "variant": "default"
     },
     {
@@ -3565,7 +3907,7 @@
       "id": "tcl-g07-google-tv",
       "match": null,
       "os": "Google TV 11",
-      "tv": "TCL Smart TV (G07, G07_4K_GB_NF, Realtek RTD2851A, 2 GB)",
+      "tv": "TCL Smart TV (G07, G07_4K_GB_NF, Realtek RTD2851A, 2 GB; also sold as the TCL 55P61B)",
       "variant": "default"
     },
     {
@@ -3574,6 +3916,15 @@
       "id": "tcl-g08-au-android12",
       "match": null,
       "os": "Google TV 12",
+      "tv": "TCL Smart TV Pro (G08, G08_4K_GB, MediaTek), Australian firmware",
+      "variant": "default"
+    },
+    {
+      "brand": "TCL",
+      "file": "tcl-g08-au-android14.json",
+      "id": "tcl-g08-au-android14",
+      "match": null,
+      "os": "Google TV 14",
       "tv": "TCL Smart TV Pro (G08, G08_4K_GB, MediaTek), Australian firmware",
       "variant": "default"
     },
@@ -3597,11 +3948,20 @@
     },
     {
       "brand": "TCL",
+      "file": "tcl-g09-google-tv--50p7k.json",
+      "id": "tcl-g09-google-tv",
+      "match": null,
+      "os": "Google TV 12",
+      "tv": "TCL Smart TV Pro (G09, G09_4K_GB, Amlogic T5M, 2 GB), UK firmware, Brazil; also TCL 50P7K, Brazil (AS23)",
+      "variant": "50p7k"
+    },
+    {
+      "brand": "TCL",
       "file": "tcl-g09-google-tv.json",
       "id": "tcl-g09-google-tv",
       "match": null,
       "os": "Google TV 12",
-      "tv": "TCL Smart TV Pro (G09, G09_4K_GB, Amlogic T5M, 2 GB), UK firmware, Brazil",
+      "tv": "TCL Smart TV Pro (G09, G09_4K_GB, Amlogic T5M, 2 GB), UK firmware, Brazil; also TCL 50P7K, Brazil (AS23)",
       "variant": "default"
     },
     {
@@ -3609,8 +3969,8 @@
       "file": "tcl-g10-google-tv.json",
       "id": "tcl-g10-google-tv",
       "match": null,
-      "os": "Google TV 12",
-      "tv": "TCL 55\" 4K Google TV, 2023 (G10, G10_4K_US_NF); also TCL 55P6K, Spain and TCL 43P69K, Netherlands (G10_4K_GB_NF_32BIT); and TCL 55Q651G, US (G10_4K_US_NF); and TCL 55Q6CS, India (G10_4K_GB); and TCL 55C6KS, Italy (G10_4K_GB); and TCL 55C69B, France (G10_4K_GB); and TCL 55QM5K, US (G10_4K_US_NF)",
+      "os": "Google TV 12 and 14",
+      "tv": "TCL 55\" 4K Google TV, 2023 (G10, G10_4K_US_NF); also TCL 55P6K, Spain and TCL 43P69K, Netherlands (G10_4K_GB_NF_32BIT); and TCL 55Q651G, US (G10_4K_US_NF); and TCL 55Q6CS, India (G10_4K_GB); and TCL 55C6KS, Italy (G10_4K_GB); and TCL 55C69B, France (G10_4K_GB); and TCL 55QM5K, US (G10_4K_US_NF); and TCL S551G, US (G10_4K_US_NF); and TCL Smart TV (G10_4K_GB_NF_32BIT, Android 14 AU02)",
       "variant": "default"
     },
     {
@@ -3728,6 +4088,24 @@
       "match": null,
       "os": "Android TV 14",
       "tv": "Thomson 43RT1055 FA Series (SPPL-built, sauve, Realtek RTD2841A), India",
+      "variant": "default"
+    },
+    {
+      "brand": "Thomson",
+      "file": "thomson-65qg7c14.json",
+      "id": "thomson-65qg7c14",
+      "match": null,
+      "os": "Google TV 14",
+      "tv": "Thomson 65QG7C14 (Expressluck-built, cottongreen, Thomson_4K_RATV3, Realtek rtd6748)",
+      "variant": "default"
+    },
+    {
+      "brand": "Thomson",
+      "file": "thomson-atv-r1.json",
+      "id": "thomson-atv-r1",
+      "match": null,
+      "os": "Android TV 9",
+      "tv": "Thomson ATV R1 (SCBC, R1, Realtek), Russia",
       "variant": "default"
     },
     {
@@ -3875,6 +4253,15 @@
       "variant": "default"
     },
     {
+      "brand": "Verizon",
+      "file": "verizon-stream-tv-gen2.json",
+      "id": "verizon-stream-tv-gen2",
+      "match": null,
+      "os": "Android TV 14",
+      "tv": "Verizon Stream TV, 2nd gen (ARRIS VIP7802W, Broadcom f354), US",
+      "variant": "default"
+    },
+    {
       "brand": "Vidda",
       "file": "vidda-c1s-mt9669.json",
       "id": "vidda-c1s-mt9669",
@@ -3890,6 +4277,15 @@
       "match": null,
       "os": "Android TV 11",
       "tv": "Vidda VIDAA_TV (Hisense sub-brand; device MT9653, board mt5879), China JuUI",
+      "variant": "default"
+    },
+    {
+      "brand": "Vidda",
+      "file": "vidda-vl7r-pro.json",
+      "id": "vidda-vl7r-pro",
+      "match": null,
+      "os": "Android 14 (VIDAA)",
+      "tv": "Vidda VL7R-PRO 4K Laser Projector (MediaTek MT9655, board mt5877), China JuUI",
       "variant": "default"
     },
     {
@@ -3917,6 +4313,24 @@
       "match": null,
       "os": "Android TV 11",
       "tv": "Vityas Hi TV 50 (KTC/KGZN build, board m7332)",
+      "variant": "default"
+    },
+    {
+      "brand": "Vivensis",
+      "file": "vivensis-vx-smart.json",
+      "id": "vivensis-vx-smart",
+      "match": null,
+      "os": "Android TV 12",
+      "tv": "Vivensis VX Smart (`HYR2B-Vivensis`, SkyworthDigital, Realtek)",
+      "variant": "default"
+    },
+    {
+      "brand": "VSTV",
+      "file": "vstv-mt9255t.json",
+      "id": "vstv-mt9255t",
+      "match": null,
+      "os": "Android 9",
+      "tv": "VSTV MT9255T (MediaTek mt5862)",
       "variant": "default"
     },
     {
@@ -4028,12 +4442,21 @@
       "variant": "default"
     },
     {
+      "brand": "XGIMI",
+      "file": "xgimi-z9x-china.json",
+      "id": "xgimi-z9x-china",
+      "match": null,
+      "os": "Android 12",
+      "tv": "XGIMI Z9X projector (Product_raptor, snake_deep, G0074), China",
+      "variant": "default"
+    },
+    {
       "brand": "Xiaomi",
       "file": "xiaomi-f2-fire-tv-aftma2857f.json",
       "id": "xiaomi-f2-fire-tv-aftma2857f",
       "match": null,
       "os": "Fire OS 7.7.1.7 / Android 9",
-      "tv": "Xiaomi F2 Fire TV (AFTMA2857F, shine)",
+      "tv": "Xiaomi F2 Fire TV / Xiaomi TV F Pro 32 2026 (AFTMA2857F, L32MB-FPEU, shine)",
       "variant": "default"
     },
     {
@@ -4105,7 +4528,7 @@
       "id": "xiaomi-mitv-aesp0",
       "match": null,
       "os": "Android TV 9",
-      "tv": "Xiaomi MiTV-AESP0 stick (aquaman, 1 GB)",
+      "tv": "Xiaomi Mi TV Stick, first generation 1080p (MDZ-24-AA, reports as MiTV-AESP0, aquaman, 1 GB)",
       "variant": "default"
     },
     {
@@ -4155,11 +4578,20 @@
     },
     {
       "brand": "Xiaomi",
+      "file": "xiaomi-mitv-astr0--50-2025.json",
+      "id": "xiaomi-mitv-astr0",
+      "match": null,
+      "os": "Android 14 (HyperOS 3, CN build)",
+      "tv": "Xiaomi Redmi Smart TV A Pro 55\"/50\" 2025 Energy-saving (MiTV-ASTR0, blueplanet, Amlogic), China firmware OS3.0.106.0 / OS3.0.119.0.USTAATV, 3 GB RAM",
+      "variant": "50-2025"
+    },
+    {
+      "brand": "Xiaomi",
       "file": "xiaomi-mitv-astr0.json",
       "id": "xiaomi-mitv-astr0",
       "match": null,
       "os": "Android 14 (HyperOS 3, CN build)",
-      "tv": "Xiaomi Redmi Smart TV A Pro 55\" 2025 Energy-saving (MiTV-ASTR0, blueplanet, Amlogic), China firmware OS3.0.106.0.USTAATV, 3 GB RAM",
+      "tv": "Xiaomi Redmi Smart TV A Pro 55\"/50\" 2025 Energy-saving (MiTV-ASTR0, blueplanet, Amlogic), China firmware OS3.0.106.0 / OS3.0.119.0.USTAATV, 3 GB RAM",
       "variant": "default"
     },
     {
@@ -4221,7 +4653,7 @@
       "file": "xiaomi-mitv-axso2.json",
       "id": "xiaomi-mitv-axso2",
       "match": null,
-      "os": "Android TV 9",
+      "os": "Android TV 9 / 11",
       "tv": "Xiaomi MiTV-AXSO2 (dangalUHD, India, 2 GB)",
       "variant": "default"
     },
@@ -4236,10 +4668,19 @@
     },
     {
       "brand": "Xiaomi",
+      "file": "xiaomi-mitv-ayfr0--android11.json",
+      "id": "xiaomi-mitv-ayfr0",
+      "match": null,
+      "os": "Android TV 11 / 14",
+      "tv": "Xiaomi TV Stick 4K (MiTV-AYFR0, soul, Amlogic), streaming stick",
+      "variant": "android11"
+    },
+    {
+      "brand": "Xiaomi",
       "file": "xiaomi-mitv-ayfr0.json",
       "id": "xiaomi-mitv-ayfr0",
       "match": null,
-      "os": "Android TV 14",
+      "os": "Android TV 11 / 14",
       "tv": "Xiaomi TV Stick 4K (MiTV-AYFR0, soul, Amlogic), streaming stick",
       "variant": "default"
     },
@@ -4451,5 +4892,5 @@
       "variant": "default"
     }
   ],
-  "upstream_commit": "ddc3b2cdce299a5f30aa2da2437edc40f3cf6f2e"
+  "upstream_commit": "3de030ded68a046cd45a79aab9e53fb031ce639b"
 }

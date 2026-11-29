@@ -144,6 +144,6 @@
     "note": "",
     "home": true,
     "setup": false,
-    "optional": false
+    "optional": true
   }
 ]

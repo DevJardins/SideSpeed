@@ -36,6 +36,9 @@ CORE_EXACT = {
     "com.mediatek.tis",
     "com.mediatek.tv.service",
     "com.mediatek.tv.agent",
+    "com.android.webview",
+    "com.google.android.webview",
+    "com.google.android.trichromelibrary",
     "io.github.devjardins.sidespeed",
 }
 
@@ -92,6 +95,10 @@ SETUP_PACKAGES = {
     "com.amazon.tv.ffsprovisioneeclient",
     "com.amazon.whisperjoin.wss.wifiprovisioner",
     "com.softwinner.provision",
+    "com.arris.setup",
+    "com.omni.simplesetup",
+    "com.uei.quicksetsetup",
+    "com.google.android.tvsetup.partnercustomizer",
 }
 
 

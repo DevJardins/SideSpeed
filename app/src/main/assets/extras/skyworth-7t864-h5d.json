@@ -1,0 +1,107 @@
+[
+  {
+    "package": "com.tianci.ad",
+    "note": "Tianci advertising cloud push receiver, keeps a background connection open",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tianci.de",
+    "note": "Tianci Data Engine daemons listening for package add/update",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.skyworth.performance.monitors",
+    "note": "Background performance/telemetry monitor",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.skyworth.testtime",
+    "note": "Factory test timer",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.skyworthdigital.stb.dataprovider",
+    "note": "Diagnostics data provider",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.skyworth.microphone",
+    "note": "Karaoke / external microphone companion; com.loostone.tuning keeps system audio",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.coocaa.guide",
+    "note": "Boot guide and EPG program guide / push receiver; not used without broadcast TV",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tianci.appstore",
+    "note": "Built-in app store. Disabling it leaves no way to install apps without a sideload.",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.skyworth.angel.voice",
+    "note": "Remote voice key / XiaoWei AI assistant",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.skyworth.smartcast",
+    "note": "Phone screen casting",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.coocaa.os.upgrade",
+    "note": "System OTA updater. Keep it if you want firmware updates.",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.coocaa.theme_package_ccos_nine",
+    "note": "Stock Coocaa OS theme. Kept here because Office Mode still draws its home with it.",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.coocaa.app_browser",
+    "note": "App store browser",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.coocaa.tvmanager",
+    "note": "CooCaa content recommendation and app/storage scanning manager; also scans USB, so keep it if USB drives must show up",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.coocaa.factory",
+    "note": "Factory menu app. This is where the ADB switch lives, so keep it if you may need to turn ADB back on.",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]

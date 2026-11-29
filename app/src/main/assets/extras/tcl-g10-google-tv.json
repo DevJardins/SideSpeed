@@ -280,6 +280,34 @@
     "optional": true
   },
   {
+    "package": "com.tcl.android.webview",
+    "note": "TCL's own WebView; Google's stays on",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.partnersetup",
+    "note": "partner setup at first boot",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.onetimeinitializer",
+    "note": "one-time setup at first boot",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.syncadapters.calendar",
+    "note": "Google Calendar sync",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.google.android.katniss",
     "note": "Google Assistant",
     "home": false,

@@ -1,0 +1,135 @@
+[
+  {
+    "package": "com.nvidia.stats",
+    "note": "anonymous usage statistics",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.nvidia.feedback",
+    "note": "crash reports and the \"send feedback\" form",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.feedback",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "android.autoinstalls.config.nvidia",
+    "note": "Play auto-installs of partner apps",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.nvidia.shield.welcome",
+    "note": "first-run promo",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.nvidia.factorybundling",
+    "note": "accessory bundle offers",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.nvidia.shield.beta",
+    "note": "beta programme",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.nvidia.shieldbeta",
+    "note": "beta programme",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.nvidia.shield.registration",
+    "note": "product registration",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.nvidia.tegrazone3",
+    "note": "\"NVIDIA Games\" app and row",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.nvidia.factorysyschecker",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.nvidia.inputviewer",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.printspooler",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.dynsystem",
+    "note": "Dynamic System Updates (GSI loader)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.cts.ctsshim",
+    "note": "CTS test shim",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.cts.priv.ctsshim",
+    "note": "CTS test shim",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.onetimeinitializer",
+    "note": "runs once at first boot",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.play.games",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.tvlauncher",
+    "note": "",
+    "home": true,
+    "setup": false,
+    "optional": false
+  }
+]

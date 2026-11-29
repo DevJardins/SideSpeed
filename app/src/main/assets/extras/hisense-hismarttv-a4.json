@@ -21,6 +21,13 @@
     "optional": false
   },
   {
+    "package": "com.google.android.partnersetup",
+    "note": "partner referral tracking; off on the second unit for one session so far, and in the Android 11 list",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.google.android.tvrecommendations",
     "note": "",
     "home": false,
@@ -75,6 +82,13 @@
     "home": false,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "com.hisense.hibrowser",
+    "note": "HiBrowser, the browser on the second unit's build; off there for one session so far",
+    "home": false,
+    "setup": false,
+    "optional": true
   },
   {
     "package": "com.google.android.music",

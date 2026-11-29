@@ -29,6 +29,9 @@ object ExtrasSafety {
         "com.mediatek.tis",
         "com.mediatek.tv.service",
         "com.mediatek.tv.agent",
+        "com.android.webview",
+        "com.google.android.webview",
+        "com.google.android.trichromelibrary",
     ) + SideSpeedPackages.ALL
 
     private val providerOk = setOf(

@@ -243,5 +243,26 @@
     "home": false,
     "setup": false,
     "optional": true
+  },
+  {
+    "package": "tv.mopa.ginga",
+    "note": "Ginga, the interactive-TV middleware of Brazil's ISDB-Tb broadcasts",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.magiconnectfree",
+    "note": "TCL MagiConnect, the phone-to-TV companion; Cast is mediashell, kept",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.gallery",
+    "note": "TCL's own screensavers and photo frame; Google's screensaver is dreamx",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

@@ -7,13 +7,6 @@
     "optional": false
   },
   {
-    "package": "com.google.android.partnersetup",
-    "note": "",
-    "home": false,
-    "setup": false,
-    "optional": false
-  },
-  {
     "package": "android.autoinstalls.config.google.gtvpai",
     "note": "Play partner auto-installs",
     "home": false,
@@ -30,13 +23,6 @@
   {
     "package": "com.google.android.apps.tv.dreamx",
     "note": "ambient mode screensaver",
-    "home": false,
-    "setup": false,
-    "optional": false
-  },
-  {
-    "package": "com.apps.scast",
-    "note": "likely screen mirroring",
     "home": false,
     "setup": false,
     "optional": false
@@ -75,6 +61,41 @@
     "home": false,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "com.google.android.katniss",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.realtek.connecteddevices",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.realtek.connecteddevices.overlay",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.realtek.energymode",
+    "note": "disabled on this set with no issue seen",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.realtek.rtkvirtualkeyboard",
+    "note": "Realtek on-screen keyboard; off on this set (latin IME kept), left on here: lists never disable a keyboard",
+    "home": false,
+    "setup": false,
+    "optional": true
   },
   {
     "package": "com.android.adservices.api",
@@ -140,6 +161,13 @@
     "optional": false
   },
   {
+    "package": "com.apps.mk.sk",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
     "package": "com.apps.puresound",
     "note": "",
     "home": false,
@@ -169,7 +197,7 @@
   },
   {
     "package": "com.google.android.tungsten.setupwraith",
-    "note": "setup wizard; on this set YouTube casting from a phone still works after a reboot (tested 2026-10-25)",
+    "note": "setup wizard; com.realtek.systemservice re-enables it at every boot",
     "home": false,
     "setup": true,
     "optional": false

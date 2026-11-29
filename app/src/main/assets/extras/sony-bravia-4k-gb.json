@@ -162,7 +162,7 @@
   },
   {
     "package": "com.google.android.backdrop",
-    "note": "ambient screensaver, replaced by the launcher's Clock",
+    "note": "ambient screensaver; first point screensaver_components and",
     "home": false,
     "setup": false,
     "optional": false

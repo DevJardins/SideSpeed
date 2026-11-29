@@ -204,21 +204,35 @@
   },
   {
     "package": "com.google.android.katniss",
-    "note": "Google Assistant / voice search; the mic button stops working (5th)",
+    "note": "Google Assistant / voice search; the mic button stops working (5th, 6th)",
     "home": false,
     "setup": false,
     "optional": true
   },
   {
     "package": "com.sony.dtv.assistantadapter",
-    "note": "Sony's Assistant setup glue, boot receiver only (5th)",
+    "note": "Sony's Assistant setup glue, boot receiver only (5th, 6th)",
     "home": false,
     "setup": false,
     "optional": true
   },
   {
     "package": "com.google.android.youtube.tvmusic",
-    "note": "YouTube Music (system app) (5th)",
+    "note": "YouTube Music (system app) (5th, 6th)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.apps.mediashell",
+    "note": "Chromecast built-in; casting to the TV stops (6th)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.airplayapp",
+    "note": "AirPlay (6th)",
     "home": false,
     "setup": false,
     "optional": true

@@ -1,0 +1,128 @@
+[
+  {
+    "package": "com.tianci.ad",
+    "note": "boot ad",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tianci.push",
+    "note": "push service with usage analytics",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.coocaa.sysreport",
+    "note": "usage reporting on boot, screen and app install",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tongji.cesu",
+    "note": "statistics agent",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tianci.autoinstaller",
+    "note": "silently installs promoted apps",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.coocaa.messageprovider",
+    "note": "message and push provider",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.coocaa.mall",
+    "note": "shopping portal",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.coocaa.app_browser",
+    "note": "promoted-app browser",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.coocaa.tvpitv",
+    "note": "shopping channel",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.coocaa.os.customerservice",
+    "note": "remote support and help",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.skyworth.smarthome_tv",
+    "note": "smart-home hub",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.skyworth.skymarket",
+    "note": "Skyworth app market",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.bajintech.karaok",
+    "note": "karaoke",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.coocaa.educate",
+    "note": "kids and education channel",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tianci.family.photograph",
+    "note": "family photo album",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.dianshiyouhua",
+    "note": "\"TV optimiser\" cleaner",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.qq.cleaning",
+    "note": "cleaner",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tianci.appstore",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]

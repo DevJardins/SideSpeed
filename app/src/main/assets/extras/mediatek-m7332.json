@@ -1,0 +1,156 @@
+[
+  {
+    "package": "com.rp.instroduce",
+    "note": "vendor intro slides, run once and never again",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.rp.uhd",
+    "note": "4K demo app; its service crash-loops (see the header)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.rp.memoryclean",
+    "note": "\"memory cleaner\": kills apps in the background",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.rp.calculator",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.rp.calendar",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.rp.writenumbertool",
+    "note": "factory serial-number writer, no use outside the line",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.toofifi",
+    "note": "cast receiver hub: AirPlay, Chromecast and DLNA from phones",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.mphotool.apiservice",
+    "note": "the service behind it, phones home and holds LAN ports open",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.fqcx.welcome",
+    "note": "full-screen welcome/promo app at boot",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.fqcx.wb",
+    "note": "vendor helper that opens a promo page",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.printspooler",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.mediatek.android.leanbacklauncher.partnercustomizer",
+    "note": "partner rows for the stock launcher",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "fusion.android.tv.demo",
+    "note": "retail demo mode",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.mstar.android.tv.disclaimercustomization",
+    "note": "disclaimer screen, first-run only",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.providers.calendar",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.dreams.basic",
+    "note": "stock \"colors\" screensaver",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.wallpaperbackup",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.rp.launcher",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.rp.factorytest",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.rp.rpfactory",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.rp.hardwaredetect",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "mediatek.factorymenu.ui",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]

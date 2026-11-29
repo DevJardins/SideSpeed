@@ -406,6 +406,13 @@
     "optional": true
   },
   {
+    "package": "com.sony.dtv.b2b.ipcontrolsettings",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.sony.dtv.b2b.frameworkextension",
     "note": "",
     "home": false,
@@ -464,6 +471,48 @@
   {
     "package": "com.android.providers.userdictionary",
     "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.partnersetup",
+    "note": "Google RLZ install-attribution provider",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.tts",
+    "note": "Google text-to-speech (unused with TalkBack off)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.notificationcenter",
+    "note": "BRAVIA notifications inbox",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.QuickSetupCustomizer",
+    "note": "first-time setup customizer",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.customersupport.provider.res",
+    "note": "resource provider for disabled customersupport",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.serviceinformation",
+    "note": "Sony service/warranty info stub",
     "home": false,
     "setup": false,
     "optional": true

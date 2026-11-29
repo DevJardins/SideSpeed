@@ -45,12 +45,14 @@ private class FakeExtrasQueries(
     val tvInput: Set<String> = emptySet(),
     var settingsFails: Boolean = false,
     var tvInputFails: Boolean = false,
+    val keyboard: String? = null,
 ) : ExtrasQueries {
     var settingsCallCount = 0
     var tvInputCallCount = 0
 
     override fun labelOf(pkg: String): String? = labels[pkg]
     override fun isInstalled(pkg: String): Boolean = pkg in installed
+    override fun activeKeyboardPackage(): String? = keyboard
     override fun settingsHandlerPackages(): Set<String>? {
         settingsCallCount++
         return if (settingsFails) null else settings
@@ -198,10 +200,11 @@ class ExtrasTest {
         val rows = e.rows(meta, disabled = setOf("com.example.bloat"), NO_PROTECTION)
         val bloat = rows.first { it.entry.pkg == "com.example.bloat" }
         assertEquals(ExtrasRowKind.Off, bloat.kind)
+        assertFalse(bloat.checked)
         val on = rows.first { it.entry.pkg == "com.example.optional" }
         assertFalse(on.checked)
         val fresh = e.rows(meta, emptySet(), NO_PROTECTION).first { it.entry.pkg == "com.example.bloat" }
-        assertTrue(fresh.checked)
+        assertFalse(fresh.checked)
     }
 
     @Test fun protectedReasons() = runTest {
@@ -216,6 +219,20 @@ class ExtrasTest {
         val rows = e.rows(meta, emptySet(), facts)
         assertEquals(ExtrasRowKind.Protected, rows.first { it.entry.pkg == "com.google.android.tungsten.setupwraith" }.kind)
         assertTrue(e.isProtected("com.tv.input", setupFlag = false, homePkg = null, facts = facts))
+    }
+
+    @Test fun activeKeyboardIsProtected() = runTest {
+        val q = FakeExtrasQueries(keyboard = "com.example.keyboard")
+        val e = extras(queries = q)
+        val facts = e.loadProtectionFacts()!!
+        assertTrue(e.isProtected("com.example.keyboard", setupFlag = false, homePkg = null, facts = facts))
+        assertFalse(e.isProtected("com.example.otherkeyboard", setupFlag = false, homePkg = null, facts = facts))
+    }
+
+    @Test fun webViewIsCore() {
+        assertTrue(ExtrasSafety.isCore("com.android.webview"))
+        assertTrue(ExtrasSafety.isCore("com.google.android.webview"))
+        assertTrue(ExtrasSafety.isCore("com.google.android.trichromelibrary"))
     }
 
     @Test fun homeRowSelectableRules() = runTest {
@@ -427,6 +444,28 @@ class ExtrasTest {
         assertEquals(ExtrasRowKind.Off, row.kind)
         assertTrue(row.selectable)
         assertEquals("This is a home screen app.", row.caption?.english())
+    }
+
+    @Test fun rowsStartUnticked() = runTest {
+        val meta = sampleIndex().lists.first()
+        val e = extras()
+        val rows = e.rows(meta, emptySet(), NO_PROTECTION)
+        assertTrue(rows.isNotEmpty())
+        rows.forEach { assertFalse(it.checked) }
+        val offRows = e.rows(meta, disabled = setOf("com.example.bloat"), NO_PROTECTION)
+        offRows.forEach { assertFalse(it.checked) }
+    }
+
+    @Test fun captionsPerKind() = runTest {
+        val meta = sampleIndex().lists.first()
+        val e = extras()
+        val rows = e.rows(meta, emptySet(), NO_PROTECTION)
+        assertEquals("Safe to turn off", rows.first { it.entry.pkg == "com.example.bloat" }.caption?.english())
+        assertEquals("Optional", rows.first { it.entry.pkg == "com.example.optional" }.caption?.english())
+        assertEquals("This is a home screen app.", rows.first { it.entry.home }.caption?.english())
+        val offRows = e.rows(meta, disabled = setOf("com.example.bloat", "com.example.optional"), NO_PROTECTION)
+        assertEquals("Safe to turn off", offRows.first { it.entry.pkg == "com.example.bloat" }.caption?.english())
+        assertEquals("Optional", offRows.first { it.entry.pkg == "com.example.optional" }.caption?.english())
     }
 
     @Test fun turnOnSelectedEnablesOnlyTickedOffRows() = runTest {

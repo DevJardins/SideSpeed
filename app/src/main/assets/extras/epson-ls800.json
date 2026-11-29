@@ -68,5 +68,12 @@
     "home": false,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "com.google.android.backdrop",
+    "note": "Ambient screensaver, showed Glance content after a Play update",
+    "home": false,
+    "setup": false,
+    "optional": false
   }
 ]

@@ -65,6 +65,8 @@ data class ExtrasRow(
 data class ProtectionFacts(
     val settingsHandlers: Set<String>,
     val tvInputHardware: Set<String>,
+    /** The keyboard the TV uses now; turning it off would leave no way to type. */
+    val activeKeyboard: String? = null,
 )
 
 data class ExtrasRunOutcome(
@@ -119,6 +121,8 @@ interface ExtrasQueries {
     fun settingsHandlerPackages(): Set<String>?
     /** null when the query failed. */
     fun tvInputHardwarePackages(): Set<String>?
+    /** Package of the current default keyboard, or null when none is set or it can't be read. */
+    fun activeKeyboardPackage(): String?
 }
 
 interface ExtrasDisableCommands {
@@ -208,7 +212,7 @@ class Extras(
     suspend fun loadProtectionFacts(): ProtectionFacts? = withContext(ioDispatcher) {
         val settings = queries.settingsHandlerPackages() ?: return@withContext null
         val tvInput = queries.tvInputHardwarePackages() ?: return@withContext null
-        ProtectionFacts(settings, tvInput)
+        ProtectionFacts(settings, tvInput, queries.activeKeyboardPackage())
     }
 
     suspend fun refresh(
@@ -267,7 +271,7 @@ class Extras(
             return ExtrasRow(entry, label, ExtrasRowKind.NotInstalled, selectable = false, checked = false, caption = null, failedLine)
         }
         if (entry.pkg in disabled) {
-            val caption = if (entry.home) UiText.Res(R.string.extras_row_home_caption) else null
+            val caption = if (entry.home) UiText.Res(R.string.extras_row_home_caption) else listCaption(entry)
             return ExtrasRow(
                 entry,
                 label,
@@ -278,19 +282,23 @@ class Extras(
                 failedLine,
             )
         }
-        val (selectable, caption) = homeRowSelectable(entry, homePkg, homePkgHomeInList)
+        val (selectable, homeCaption) = homeRowSelectable(entry, homePkg, homePkgHomeInList)
         val effectiveSelectable = selectable && !forceNonSelectable
-        val checked = effectiveSelectable && !entry.optional && !entry.home
+        val caption = if (entry.home) homeCaption else listCaption(entry)
         return ExtrasRow(
             entry,
             label,
             ExtrasRowKind.On,
             selectable = effectiveSelectable,
-            checked = checked,
+            checked = false,
             caption = caption,
             failedLine = failedLine,
         )
     }
+
+    private fun listCaption(entry: ExtrasEntry): UiText =
+        if (entry.optional) UiText.Res(R.string.extras_row_optional_caption)
+        else UiText.Res(R.string.extras_row_safe_caption)
 
     private fun homeRowSelectable(
         entry: ExtrasEntry,
@@ -319,6 +327,7 @@ class Extras(
         if (facts != null) {
             if (pkg in facts.settingsHandlers) return true
             if (pkg in facts.tvInputHardware) return true
+            if (pkg == facts.activeKeyboard) return true
         }
         return false
     }

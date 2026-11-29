@@ -127,28 +127,28 @@
   },
   {
     "package": "com.sony.dtv.usercontext",
-    "note": "user context providers; also KD-43XH8196",
+    "note": "user context providers; also KD-43XH8196, KD-65XH8096",
     "home": false,
     "setup": false,
     "optional": true
   },
   {
     "package": "com.sony.dtv.sonybugreportsys",
-    "note": "Sony bug-report/log uploader; also KD-43XH8196",
+    "note": "Sony bug-report/log uploader; also KD-43XH8196, KD-65XH8096",
     "home": false,
     "setup": false,
     "optional": true
   },
   {
     "package": "com.sony.dtv.b2b.hotelmode",
-    "note": "hotel mode",
+    "note": "hotel mode; also KD-65XH8096",
     "home": false,
     "setup": false,
     "optional": true
   },
   {
     "package": "com.sony.dtv.b2b.rs232csupport",
-    "note": "RS-232 control for hotel installs",
+    "note": "RS-232 control for hotel installs; also KD-65XH8096",
     "home": false,
     "setup": false,
     "optional": true
@@ -169,7 +169,7 @@
   },
   {
     "package": "com.sony.dtv.videoframeserver",
-    "note": "reads Samba TV data and the EPG; INTERNET",
+    "note": "reads Samba TV data and the EPG; INTERNET; also KD-65XH8096",
     "home": false,
     "setup": false,
     "optional": true
@@ -183,14 +183,63 @@
   },
   {
     "package": "com.sony.dtv.airplayapp",
-    "note": "AirPlay receiver (persistent)",
+    "note": "AirPlay receiver (persistent); also KD-65XH8096",
     "home": false,
     "setup": false,
     "optional": true
   },
   {
     "package": "com.sony.dtv.homekit",
-    "note": "HomeKit (persistent)",
+    "note": "HomeKit (persistent); also KD-65XH8096",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.bivlinfo",
+    "note": "Discover feeds",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "android.autoinstalls.config.sony.bravia",
+    "note": "Play auto-install of partner apps",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.tvlaunchercustomizer",
+    "note": "stock launcher rows and app order; the remote's app buttons do not use it",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.seeds.iot",
+    "note": "\"TV Control with Smart Speakers\" (Alexa / Google Home), INTERNET",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.seeds.iot.remotestart",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.seeds.auth",
+    "note": "Sony \"seeds\" account link for the two above",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.apple.atve.sony.appletv",
+    "note": "Apple TV app, unused there",
     "home": false,
     "setup": false,
     "optional": true

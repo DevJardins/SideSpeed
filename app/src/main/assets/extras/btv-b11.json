@@ -1,0 +1,114 @@
+[
+  {
+    "package": "com.android.icore",
+    "note": "not an Android package: obfuscated, in /data/app, INSTALL/DELETE_PACKAGES, location, starts at boot",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.factorytools.factorystability",
+    "note": "factory stress tool with INSTALL_PACKAGES (disabled only, never opened)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.feedback",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.apps.pixelmigrate",
+    "note": "Pixel data migration, meaningless on a box",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.bb.ota",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.bb.otaback",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.droid.stbbtvapp",
+    "note": "\"VIVO TV\": showed a \"service under maintenance\" screen",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.droidlogic.miracast",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.droidlogic.mediacenter",
+    "note": "\"Chromecast+\", a DLNA renderer",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.dreams.phototable",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.camera2",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.smspush",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.chrome",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.gallery3d",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.music",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.deskclock",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  }
+]

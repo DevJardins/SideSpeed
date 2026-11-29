@@ -119,6 +119,20 @@
     "optional": false
   },
   {
+    "package": "com.android.providers.calendar",
+    "note": "calendar provider (second unit, four weeks: nothing missed)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.mstar.android.tv.disclaimercustomization",
+    "note": "vendor disclaimer pop-ups (second unit, four weeks)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
     "package": "com.android.settings.intelligence",
     "note": "the search box inside Settings; the menus keep working",
     "home": false,
@@ -150,6 +164,48 @@
     "package": "com.google.android.tvlauncher",
     "note": "launcher/build-and-install.sh disables the stock launcher itself, after Home has moved",
     "home": true,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.amazonvideo.livingroom",
+    "note": "Prime Video",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.youtube.tvmusic",
+    "note": "YouTube Music",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.play.games",
+    "note": "Play Games",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.katniss",
+    "note": "Google Assistant and voice search",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.tts",
+    "note": "Google Speech Services; the Assistant speaks with it",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.tv.remote.service",
+    "note": "the phone-app remote",
+    "home": false,
     "setup": false,
     "optional": true
   }

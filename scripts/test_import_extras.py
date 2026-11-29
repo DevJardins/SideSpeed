@@ -61,6 +61,18 @@ class ParseDebloatTest(unittest.TestCase):
         entries = import_extras.parse_debloat(text)
         self.assertEqual([e["package"] for e in entries], ["com.example.ok"])
 
+    def test_setup_wizard_packages_flagged(self) -> None:
+        text = (
+            "com.arris.setup\n"
+            "com.omni.simplesetup\n"
+            "com.uei.quicksetsetup\n"
+            "com.google.android.tvsetup.partnercustomizer\n"
+        )
+        entries = import_extras.parse_debloat(text)
+        self.assertEqual(len(entries), 4)
+        for e in entries:
+            self.assertTrue(e["setup"], e["package"])
+
     def test_home_and_setup_flags(self) -> None:
         text = (
             "com.google.android.apps.tv.launcherx\n"

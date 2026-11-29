@@ -145,5 +145,12 @@
     "home": false,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "com.duokan.factorytest",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
   }
 ]

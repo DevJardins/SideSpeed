@@ -1,0 +1,86 @@
+[
+  {
+    "package": "tv.formuler.siptv.leanbacklauncher.real",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "tv.formuler.helpcenter",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "tv.formuler.real.upgrade",
+    "note": "firmware updater, left enabled",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "tv.formuler.remoteupgrade.z",
+    "note": "firmware updater, left enabled",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "tv.formuler.service.networkstorage.real",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "tv.formuler.service.real",
+    "note": "KEEP: MyTVOnline binds its TVService; disabled, the tuner reports tvservice_not_connected",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "tv.formuler.productservice",
+    "note": "KEEP: MyTVOnline binds its AFR service; disabled, it crashes on launch (\"failed to bind afr service\")",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.dreams.basic",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.wallpaperbackup",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.providers.userdictionary",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.feedback",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.mediatek.wwtv.tvcenter",
+    "note": "Live TV / tuner - KEPT for HDMI/antenna",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]
