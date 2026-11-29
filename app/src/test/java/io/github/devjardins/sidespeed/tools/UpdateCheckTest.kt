@@ -58,6 +58,7 @@ class FakeUpdateStore : ToolsStore {
     override val benchmarkRemovalId: Flow<String?> = removalId
     override suspend fun ensureBenchmarkRemovalId(): String =
         removalId.value ?: newRemovalId().also { removalId.value = it }
+    override suspend fun setBenchmarkRemovalId(id: String) { removalId.value = id }
     override suspend fun clearBenchmarkRemovalId() {
         removalId.value = null
         sharedAt.value = emptyMap()

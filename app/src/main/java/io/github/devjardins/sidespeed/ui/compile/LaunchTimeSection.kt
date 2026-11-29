@@ -78,6 +78,10 @@ fun LaunchTimeSection(
     onCheckedChange: (Boolean) -> Unit,
     onMeasure: () -> Unit,
     modifier: Modifier = Modifier,
+    share: ShareState = ShareState.Hidden,
+    onShare: () -> Unit = {},
+    onSendShare: () -> Unit = {},
+    onCancelShare: () -> Unit = {},
 ) {
     val busyFocus = remember { FocusRequester() }
     val measureFocus = remember { FocusRequester() }
@@ -139,6 +143,13 @@ fun LaunchTimeSection(
                     color = SsColors.TextSecondary,
                 )
             }
+            BenchmarkShareRow(
+                share = share,
+                launchBusy = launch.busy != null,
+                onShare = onShare,
+                onSend = onSendShare,
+                onCancel = onCancelShare,
+            )
             val busyText = launch.busy
             if (busyText != null) {
                 Row(

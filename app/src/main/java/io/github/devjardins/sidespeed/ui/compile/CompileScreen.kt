@@ -109,6 +109,7 @@ fun CompileScreen(
 ) {
     val state by vm.state.collectAsState()
     val launch by vm.launch.collectAsState()
+    val share by vm.share.collectAsState()
     val pkg = remember(app) { PackageName.parse(app.packageName) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val result = state.result
@@ -179,6 +180,10 @@ fun CompileScreen(
                     launch = launch,
                     onCheckedChange = vm::setLaunchChecked,
                     onMeasure = { if (pkg != null) vm.measure(pkg, app.label) },
+                    share = share,
+                    onShare = vm::onShare,
+                    onSendShare = vm::onSendShare,
+                    onCancelShare = vm::onCancelShare,
                 )
             }
 

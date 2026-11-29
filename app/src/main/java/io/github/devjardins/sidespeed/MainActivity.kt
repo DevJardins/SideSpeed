@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.devjardins.sidespeed.status.TvAddress
 import io.github.devjardins.sidespeed.tools.Animations
+import io.github.devjardins.sidespeed.tools.BenchmarkClient
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.githubReleaseFetch
 import io.github.devjardins.sidespeed.updates.pickVariant
@@ -133,6 +134,11 @@ class MainActivity : ComponentActivity() {
                     store = c.maintenanceStore,
                     launches = c.launchRunner,
                     status = c.compileStatus, helperUp = { c.helper.ping() != null },
+                    tools = c.toolsStore,
+                    shareClient = BenchmarkClient(),
+                    tvModel = android.os.Build.MODEL,
+                    androidApi = android.os.Build.VERSION.SDK_INT,
+                    appVersion = BuildConfig.VERSION_NAME,
                 ) as T
         })[CompileViewModel::class.java]
     }

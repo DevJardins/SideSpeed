@@ -92,6 +92,8 @@ interface ToolsStore {
     /** The random ID shared results are filed under, once the first Send creates it. */
     val benchmarkRemovalId: Flow<String?>
     suspend fun ensureBenchmarkRemovalId(): String
+    /** Persists the exact ID the confirm view showed, so the shown and sent IDs match. */
+    suspend fun setBenchmarkRemovalId(id: String)
     suspend fun clearBenchmarkRemovalId()
     /** `atMs` of the `LaunchResult` already shared for [pkg], if any; sharing needs a new measurement. */
     fun benchmarkSharedAt(pkg: String): Flow<Long?>
@@ -338,6 +340,12 @@ class DataStoreToolsStore(private val store: DataStore<Preferences>) : ToolsStor
             if (!prefs.contains(removalIdKey)) prefs[removalIdKey] = created
         }
         return store.data.map { prefs -> prefs[removalIdKey] }.first() ?: created
+    }
+
+    override suspend fun setBenchmarkRemovalId(id: String) {
+        store.edit { prefs ->
+            prefs[removalIdKey] = id
+        }
     }
 
     override suspend fun clearBenchmarkRemovalId() {
