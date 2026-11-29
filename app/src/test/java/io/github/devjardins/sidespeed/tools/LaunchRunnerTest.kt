@@ -159,6 +159,7 @@ class LaunchRunnerTest {
         assertEquals(1900L, saved.beforeMs)
         assertEquals(1100L, saved.afterMs)
         assertEquals(7L, saved.versionCode)
+        assertEquals(CompileMode.SPEED, saved.benchmarkMode)
         assertNull(store.pending.value)
         assertTrue(r.progress.value.isEmpty())
     }

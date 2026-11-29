@@ -282,7 +282,9 @@ class LaunchRunner(
                 else -> return timingMessage(r)
             }
             return try {
-                store.setLaunchResult(LaunchResult(pkg.value, ver.versionCode, ver.lastUpdateTime, before, after, clock()))
+                store.setLaunchResult(
+                    LaunchResult(pkg.value, ver.versionCode, ver.lastUpdateTime, before, after, clock(), benchmarkMode = mode),
+                )
                 null
             } catch (e: CancellationException) {
                 throw e

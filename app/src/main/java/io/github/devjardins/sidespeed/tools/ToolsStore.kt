@@ -42,6 +42,7 @@ data class LaunchResult(
     val beforeMs: Long?,
     val afterMs: Long,
     val atMs: Long,
+    val benchmarkMode: CompileMode? = null,
 )
 
 data class AnimationOriginals(val window: String?, val transition: String?, val animator: String?)
@@ -99,12 +100,13 @@ internal fun parseCleanupRecord(raw: String?): CleanupRecord? {
     return CleanupRecord(atMs = atMs, freedBytes = freed, skipped = parts[2].ifEmpty { null })
 }
 
-/** `"<versionCode>|<lastUpdateTime>|<beforeMs>|<afterMs>|<atMs>"`; empty before decodes as null. */
+/** The optional final field identifies results measured after a compilation reset. */
 internal fun encodeLaunchResult(r: LaunchResult): String =
-    "${r.versionCode}|${r.lastUpdateTime}|${r.beforeMs?.toString().orEmpty()}|${r.afterMs}|${r.atMs}"
+    "${r.versionCode}|${r.lastUpdateTime}|${r.beforeMs?.toString().orEmpty()}|${r.afterMs}|${r.atMs}" +
+        (r.benchmarkMode?.let { "|${it.arg}" } ?: "")
 
 internal fun parseLaunchResult(pkg: String, raw: String?): LaunchResult? {
-    val parts = raw?.split("|", limit = 5)?.takeIf { it.size == 5 } ?: return null
+    val parts = raw?.split("|", limit = 7)?.takeIf { it.size in 5..6 } ?: return null
     return LaunchResult(
         pkg = pkg,
         versionCode = parts[0].toLongOrNull() ?: return null,
@@ -112,6 +114,7 @@ internal fun parseLaunchResult(pkg: String, raw: String?): LaunchResult? {
         beforeMs = parts[2].ifEmpty { null }?.let { it.toLongOrNull() ?: return null },
         afterMs = parts[3].toLongOrNull() ?: return null,
         atMs = parts[4].toLongOrNull() ?: return null,
+        benchmarkMode = CompileMode.entries.firstOrNull { it.arg == parts.getOrNull(5) },
     )
 }
 
