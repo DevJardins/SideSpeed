@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask on Discord
+    url: https://sidespeed.app/discord
+    about: Questions, setup help and ideas. Bugs can be filed here too.

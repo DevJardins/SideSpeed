@@ -2,6 +2,8 @@
 
 <img src="docs/brand/sidespeed-logo-2026.png" alt="SideSpeed logo" width="320">
 
+Questions, bugs or ideas: join the [SideSpeed Discord](https://sidespeed.app/discord).
+
 <!-- discord-guide:start -->
 SideSpeed makes sideloaded apps on Android TV and Fire TV start and run faster. Store apps are compiled to native code. Sideloaded apps are not. SideSpeed compiles them and keeps them compiled after updates. It is free.
 
@@ -217,6 +219,8 @@ Release builds:
 ## Support
 
 SideSpeed is free. To say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/devjardins).
+
+For help, bug reports and ideas, join the [SideSpeed Discord](https://sidespeed.app/discord).
 
 ## License
 
