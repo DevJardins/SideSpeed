@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -13,6 +14,7 @@ import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.ui.text.UiText
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 enum class CleanupThreshold(val bytes: Long?) {
@@ -87,6 +89,16 @@ interface ToolsStore {
     /** Suggested extras list ids the user accepted with "Use this list". */
     val extrasAcceptedSuggestions: Flow<Set<String>>
     suspend fun addExtrasAcceptedSuggestion(folderId: String)
+    /** The random ID shared results are filed under, once the first Send creates it. */
+    val benchmarkRemovalId: Flow<String?>
+    suspend fun ensureBenchmarkRemovalId(): String
+    suspend fun clearBenchmarkRemovalId()
+    /** `atMs` of the `LaunchResult` already shared for [pkg], if any; sharing needs a new measurement. */
+    fun benchmarkSharedAt(pkg: String): Flow<Long?>
+    suspend fun setBenchmarkSharedAt(pkg: String, atMs: Long)
+    /** The Home pointer to Measure now was shown or dismissed; it appears once ever. */
+    val benchmarkPointerDone: Flow<Boolean>
+    suspend fun setBenchmarkPointerDone()
 }
 
 /** `"<atMs>|<freedBytes>|<skipped>"`; empty middle/last fields decode as null. */
@@ -157,6 +169,7 @@ internal fun parseAnimationOriginals(raw: String?): AnimationOriginals? {
 }
 
 private const val LAUNCH_PREFIX = "launch_"
+private const val SHARED_AT_PREFIX = "benchmark_shared_"
 
 private val Context.toolsDataStore by preferencesDataStore("sidespeed_tools")
 
@@ -175,6 +188,8 @@ class DataStoreToolsStore(private val store: DataStore<Preferences>) : ToolsStor
     private val extrasDisabledKey = stringPreferencesKey("extras_disabled")
     private val extrasDismissedKey = stringSetPreferencesKey("extras_suggested_dismissed")
     private val extrasAcceptedKey = stringSetPreferencesKey("extras_suggested_accepted")
+    private val removalIdKey = stringPreferencesKey("benchmark_removal_id")
+    private val pointerDoneKey = booleanPreferencesKey("benchmark_pointer_done")
 
     private fun launchKey(pkg: String) = stringPreferencesKey("$LAUNCH_PREFIX$pkg")
 
@@ -295,9 +310,52 @@ class DataStoreToolsStore(private val store: DataStore<Preferences>) : ToolsStor
         prefs[extrasAcceptedKey].orEmpty()
     }
 
+    override fun benchmarkSharedAt(pkg: String): Flow<Long?> = store.data.map { prefs ->
+        prefs[longPreferencesKey("$SHARED_AT_PREFIX$pkg")]
+    }
+
+    override suspend fun setBenchmarkSharedAt(pkg: String, atMs: Long) {
+        store.edit { prefs ->
+            prefs[longPreferencesKey("$SHARED_AT_PREFIX$pkg")] = atMs
+        }
+    }
+
     override suspend fun addExtrasAcceptedSuggestion(folderId: String) {
         store.edit { prefs ->
             prefs[extrasAcceptedKey] = prefs[extrasAcceptedKey].orEmpty() + folderId
+        }
+    }
+
+    override val benchmarkRemovalId: Flow<String?> = store.data.map { prefs ->
+        prefs[removalIdKey]
+    }
+
+    override suspend fun ensureBenchmarkRemovalId(): String {
+        val existing = store.data.map { prefs -> prefs[removalIdKey] }.first()
+        if (existing != null) return existing
+        val created = newRemovalId()
+        store.edit { prefs ->
+            if (!prefs.contains(removalIdKey)) prefs[removalIdKey] = created
+        }
+        return store.data.map { prefs -> prefs[removalIdKey] }.first() ?: created
+    }
+
+    override suspend fun clearBenchmarkRemovalId() {
+        store.edit { prefs ->
+            prefs.remove(removalIdKey)
+            prefs.asMap().keys
+                .filter { it.name.startsWith(SHARED_AT_PREFIX) }
+                .forEach { prefs.remove(it) }
+        }
+    }
+
+    override val benchmarkPointerDone: Flow<Boolean> = store.data.map { prefs ->
+        prefs[pointerDoneKey] ?: false
+    }
+
+    override suspend fun setBenchmarkPointerDone() {
+        store.edit { prefs ->
+            prefs[pointerDoneKey] = true
         }
     }
 }
