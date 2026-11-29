@@ -20,7 +20,7 @@ network information, or device identifier. Nothing is sent until you press
 IP address.
 
 **Remove my shared results** in About deletes everything your TV's sharing
-ID sent, including published rows.
+ID sent, including published rows. The results page can take up to 5 minutes to drop them.
 
 ## Review and publish
 
