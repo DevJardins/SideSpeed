@@ -158,7 +158,9 @@ extras_restore_everything	Restore everything
 extras_row_failed	Failed: %1$s
 extras_row_home_blocked	Choose another home screen first in Tools → Home screen.
 extras_row_home_caption	This is a home screen app.
+extras_row_optional_caption	Optional
 extras_row_refused	refused
+extras_row_safe_caption	Safe to turn off
 extras_source_note	Lists come from the CleanYourTV project.
 extras_suggested_prompt	This list looks like your TV: %1$s. Check the model before turning anything off.
 extras_title	Turn off extras

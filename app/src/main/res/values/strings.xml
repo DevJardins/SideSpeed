@@ -517,6 +517,10 @@
     <string name="extras_row_home_caption">This is a home screen app.</string>
     <!-- Caption under a home screen row when it cannot be turned off yet. Arrow points from Tools to Home screen; in right-to-left languages use ←. -->
     <string name="extras_row_home_blocked">Choose another home screen first in Tools → Home screen.</string>
+    <!-- Caption under a Turn off extras row the list recommends turning off. -->
+    <string name="extras_row_safe_caption">Safe to turn off</string>
+    <!-- Caption under a Turn off extras row the list marks as optional. -->
+    <string name="extras_row_optional_caption">Optional</string>
     <!-- Short reason shown after "Failed: " when the helper refuses an action on a package. -->
     <string name="extras_row_refused">refused</string>
     <!-- Per-row failure line on Turn off extras. %1$s is the error reason. -->

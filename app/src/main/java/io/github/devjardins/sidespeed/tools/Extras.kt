@@ -267,7 +267,7 @@ class Extras(
             return ExtrasRow(entry, label, ExtrasRowKind.NotInstalled, selectable = false, checked = false, caption = null, failedLine)
         }
         if (entry.pkg in disabled) {
-            val caption = if (entry.home) UiText.Res(R.string.extras_row_home_caption) else null
+            val caption = if (entry.home) UiText.Res(R.string.extras_row_home_caption) else listCaption(entry)
             return ExtrasRow(
                 entry,
                 label,
@@ -278,19 +278,23 @@ class Extras(
                 failedLine,
             )
         }
-        val (selectable, caption) = homeRowSelectable(entry, homePkg, homePkgHomeInList)
+        val (selectable, homeCaption) = homeRowSelectable(entry, homePkg, homePkgHomeInList)
         val effectiveSelectable = selectable && !forceNonSelectable
-        val checked = effectiveSelectable && !entry.optional && !entry.home
+        val caption = if (entry.home) homeCaption else listCaption(entry)
         return ExtrasRow(
             entry,
             label,
             ExtrasRowKind.On,
             selectable = effectiveSelectable,
-            checked = checked,
+            checked = false,
             caption = caption,
             failedLine = failedLine,
         )
     }
+
+    private fun listCaption(entry: ExtrasEntry): UiText =
+        if (entry.optional) UiText.Res(R.string.extras_row_optional_caption)
+        else UiText.Res(R.string.extras_row_safe_caption)
 
     private fun homeRowSelectable(
         entry: ExtrasEntry,

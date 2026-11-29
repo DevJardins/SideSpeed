@@ -198,10 +198,11 @@ class ExtrasTest {
         val rows = e.rows(meta, disabled = setOf("com.example.bloat"), NO_PROTECTION)
         val bloat = rows.first { it.entry.pkg == "com.example.bloat" }
         assertEquals(ExtrasRowKind.Off, bloat.kind)
+        assertFalse(bloat.checked)
         val on = rows.first { it.entry.pkg == "com.example.optional" }
         assertFalse(on.checked)
         val fresh = e.rows(meta, emptySet(), NO_PROTECTION).first { it.entry.pkg == "com.example.bloat" }
-        assertTrue(fresh.checked)
+        assertFalse(fresh.checked)
     }
 
     @Test fun protectedReasons() = runTest {
@@ -427,6 +428,28 @@ class ExtrasTest {
         assertEquals(ExtrasRowKind.Off, row.kind)
         assertTrue(row.selectable)
         assertEquals("This is a home screen app.", row.caption?.english())
+    }
+
+    @Test fun rowsStartUnticked() = runTest {
+        val meta = sampleIndex().lists.first()
+        val e = extras()
+        val rows = e.rows(meta, emptySet(), NO_PROTECTION)
+        assertTrue(rows.isNotEmpty())
+        rows.forEach { assertFalse(it.checked) }
+        val offRows = e.rows(meta, disabled = setOf("com.example.bloat"), NO_PROTECTION)
+        offRows.forEach { assertFalse(it.checked) }
+    }
+
+    @Test fun captionsPerKind() = runTest {
+        val meta = sampleIndex().lists.first()
+        val e = extras()
+        val rows = e.rows(meta, emptySet(), NO_PROTECTION)
+        assertEquals("Safe to turn off", rows.first { it.entry.pkg == "com.example.bloat" }.caption?.english())
+        assertEquals("Optional", rows.first { it.entry.pkg == "com.example.optional" }.caption?.english())
+        assertEquals("This is a home screen app.", rows.first { it.entry.home }.caption?.english())
+        val offRows = e.rows(meta, disabled = setOf("com.example.bloat", "com.example.optional"), NO_PROTECTION)
+        assertEquals("Safe to turn off", offRows.first { it.entry.pkg == "com.example.bloat" }.caption?.english())
+        assertEquals("Optional", offRows.first { it.entry.pkg == "com.example.optional" }.caption?.english())
     }
 
     @Test fun turnOnSelectedEnablesOnlyTickedOffRows() = runTest {
