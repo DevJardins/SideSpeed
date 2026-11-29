@@ -118,6 +118,8 @@ class MainActivity : ComponentActivity() {
                         versionName,
                     ),
                     startUpdate = { tag -> c.selfUpdater.start(tag) },
+                    tools = c.toolsStore,
+                    removeClient = BenchmarkClient(),
                     // Same debug hook as the Apps banner: debuggable builds act as if 9.9.9 shipped.
                     debugNewerTag = if (c.selfBuild.debuggable) "9.9.9" else null,
                 ) as T

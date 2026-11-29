@@ -67,12 +67,17 @@ fun AboutScreen(
     val ui by viewModel.state.collectAsState()
     val promptTag = ui.promptTag
     // Back closes the prompt first; only with no prompt does it leave the screen.
-    BackHandler(enabled = promptTag == null, onBack = onBack)
+    BackHandler(enabled = promptTag == null && !ui.confirmingRemoval, onBack = onBack)
     BackHandler(enabled = promptTag != null) { viewModel.dismissPrompt() }
+    BackHandler(enabled = promptTag == null && ui.confirmingRemoval) { viewModel.onCancelRemove() }
     // Give the D-pad a starting point: the Back button takes focus when the screen opens,
     // unless returning from the Language screen, which focuses the Language row instead.
     val backFocus = remember { FocusRequester() }
+    val removeCancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (!focusLanguageRow) runCatching { backFocus.requestFocus() } }
+    LaunchedEffect(ui.confirmingRemoval) {
+        if (ui.confirmingRemoval) runCatching { removeCancelFocus.requestFocus() }
+    }
     LaunchedEffect(focusLanguageRow) {
         if (focusLanguageRow) {
             // Wait out the Language screen releasing focus, as LanguageScreen does.
@@ -135,6 +140,53 @@ fun AboutScreen(
                     }
                     line?.let {
                         Text(it, style = SsType.Body, color = SsColors.TextBody)
+                    }
+                }
+            }
+            if (ui.removalId != null || ui.removalDone) {
+                SsCard(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        when {
+                            ui.confirmingRemoval -> {
+                                Text(
+                                    stringResource(R.string.about_remove_shared_confirm),
+                                    style = SsType.Body,
+                                    color = SsColors.TextBody,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    SsButton(
+                                        stringResource(R.string.about_remove_shared_yes),
+                                        onClick = { viewModel.onConfirmRemove() },
+                                    )
+                                    SsButton(
+                                        stringResource(R.string.update_banner_cancel),
+                                        onClick = { viewModel.onCancelRemove() },
+                                        modifier = Modifier.focusRequester(removeCancelFocus),
+                                    )
+                                }
+                            }
+                            ui.removalDone -> Text(
+                                stringResource(R.string.about_remove_shared_done),
+                                style = SsType.Body,
+                                color = SsColors.TextBody,
+                            )
+                            else -> {
+                                SsButton(
+                                    stringResource(R.string.about_remove_shared),
+                                    onClick = { viewModel.onRemoveShared() },
+                                )
+                                if (ui.removalFailed) {
+                                    Text(
+                                        stringResource(R.string.about_remove_shared_failed),
+                                        style = SsType.Body,
+                                        color = SsColors.DangerCardText,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

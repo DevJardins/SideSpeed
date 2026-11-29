@@ -691,6 +691,16 @@
     <string name="about_update_available">SideSpeed %1$s is available</string>
     <!-- Secondary button dismissing the update prompt on About. -->
     <string name="about_update_later">Later</string>
+    <!-- Button on About removing every result this TV shared. Shown only when a sharing ID exists. -->
+    <string name="about_remove_shared">Remove my shared results</string>
+    <!-- Removal confirm text on About. -->
+    <string name="about_remove_shared_confirm">This removes every result this TV shared, including published ones.</string>
+    <!-- Confirm button deleting every shared result on About. -->
+    <string name="about_remove_shared_yes">Remove</string>
+    <!-- Status line on About after every shared result was removed. -->
+    <string name="about_remove_shared_done">Removed.</string>
+    <!-- Status line on About when removing the shared results fails. -->
+    <string name="about_remove_shared_failed">Couldn\'t remove. Check the TV\'s internet connection.</string>
     <!-- Error shown when SideSpeed lacks permission to install APKs from unknown sources. %1$s is the retry button label ("Retry" or "Try again"). Keep: SideSpeed -->
     <string name="update_unknown_sources">Allow SideSpeed to install apps, then press %1$s.</string>
     <!-- Self-update failure when the GitHub release tag is malformed. -->
