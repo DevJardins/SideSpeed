@@ -1,0 +1,282 @@
+[
+  {
+    "package": "com.vstv.diagnosis",
+    "note": "\"Diagnosis\" - vendor telemetry/self-test app",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.vstv.factory",
+    "note": "\"Factory Menu\" - service-menu UI",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.vstv.factory.test",
+    "note": "VsFactoryTest - panel/burn-in test routines",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.vstv.upgradecenter",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vstv.ota",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.printspooler",
+    "note": "no printing on this board",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.wallpaperbackup",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.dreams.basic",
+    "note": "screensaver/daydream",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.soundrecorder",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.htmlviewer",
+    "note": "opens file:// HTML; the browser app covers this",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.backupconfirm",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.sharedstoragebackup",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.proxyhandler",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.cts.ctsshim",
+    "note": "CTS test shims, no UI",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.cts.priv.ctsshim",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.onetimeinitializer",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.partnersetup",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.vstv.tv.assistant",
+    "note": "\"TvAssistant\" - remote microphone / voice assistant",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.katniss",
+    "note": "Google Assistant + voice search (remote mic button)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.vs.phone.remote.search.assistants",
+    "note": "\"VsVoiceAssistants\" - voice search backend",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.tv.remote.service",
+    "note": "Google TV phone remote app pairing (not voice, but unused)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vstv.mcast",
+    "note": "\"MiraCast\" - screen casting from a phone",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vstv_india.mediacenter",
+    "note": "\"Media Center\" - USB/network media playback",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vstv.filebrowser",
+    "note": "\"FileBrowser\" - on-TV file manager",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.marvin.talkback",
+    "note": "Android Accessibility Suite (screen reader)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.syncadapters.calendar",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.syncadapters.contacts",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.vending",
+    "note": "Play Store (+ its child processes)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.gms",
+    "note": "Play Services: persistent/gms/unstable/ui, ~85 MB PSS",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.gsf",
+    "note": "Google Services Framework, only useful with gms",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vs.phoneremote.google",
+    "note": "\"Phone Remote\" pairing, unused while voice/phone remote is off.",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vstv.mercurylauncher",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vstv.fbhome",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vstv.input",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vstv.septembersettings",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vstv.global.service",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mediatek.tvinput",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mediatek.tvinputservice.arbitratorservice",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mediatek.wwtv.tvcenter",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.webview",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]

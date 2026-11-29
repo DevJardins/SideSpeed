@@ -1,0 +1,310 @@
+[
+  {
+    "package": "com.hisense.business.ad",
+    "note": "ad SDK",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.service.ad",
+    "note": "ad service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.platformreport",
+    "note": "platform data reporter",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.logupload",
+    "note": "log uploader",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.hitv.das",
+    "note": "DasApp reporter (JuUI)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.service.message",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.demonstrate",
+    "note": "shop demo loop",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.hotelmenu",
+    "note": "hotel mode menu",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.meetingroom",
+    "note": "meeting-room mode, answers HOME at -100",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.jamdeo.tv.fte",
+    "note": "first-run wizard (already past)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.electronictutorial",
+    "note": "electronic manual",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.vision.aibook",
+    "note": "AI picture book",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.tv.weather",
+    "note": "stock weather tile",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.jamdeo.calendar",
+    "note": "calendar",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.ju.miguvideoTV.cmcc",
+    "note": "Migu Video carrier preload",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.kookong.tvplus",
+    "note": "TV plus / remote live content",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.vt.ambiencelife",
+    "note": "ambience / wallpaper gimmick",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.speech.enchatroom",
+    "note": "English chat room gimmick",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.hitv.hicloud.account",
+    "note": "HiCloud vendor account",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.hitv.payment",
+    "note": "payment service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.locking",
+    "note": "lock service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.ms.ucast.ucastapp",
+    "note": "ucast casting",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.ms.weshare",
+    "note": "weshare casting",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.multiscreen.screenhelper",
+    "note": "multi-screen helper",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.pcm.share",
+    "note": "PC screen share",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.nas.pt",
+    "note": "vendor NAS client",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.nasservice",
+    "note": "vendor NAS background service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.keylab.speech.core.vidaa",
+    "note": "speech core service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.keylab.speech.view.vidaa",
+    "note": "speech assistant UI and second-screen launcher",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hispeech.ai.area",
+    "note": "HiSpeech AI service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.intelligent.speech",
+    "note": "intelligent speech engine",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.msvoicetome",
+    "note": "voice service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.vt.mic.service",
+    "note": "microphone background service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.aispeech.dui.dds.tvassistant",
+    "note": "TV assistant voice stub",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.tv.aivirtualassistant",
+    "note": "AI virtual assistant character",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.nearby.halfsheet",
+    "note": "nearby halfsheet",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.wallpaperpicker",
+    "note": "AOSP wallpaper picker",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.wechathci",
+    "note": "voice handwriting input engine",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.jamdeo.screensaver",
+    "note": "stock screensaver",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.jamdeo.tv.jurestartapp",
+    "note": "restart helper",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.jamdeo.tv.mediacenter",
+    "note": "stock media center",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.childlock",
+    "note": "child lock",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.aiot",
+    "note": "smart home IoT service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.jamdeo.tv.vod",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  }
+]

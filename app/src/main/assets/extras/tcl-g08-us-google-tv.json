@@ -245,6 +245,20 @@
     "optional": false
   },
   {
+    "package": "tv.pluto.android",
+    "note": "Pluto TV",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.roku.web.trc",
+    "note": "Roku's free streaming app (The Roku Channel)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.google.android.apps.tv.launcherx",
     "note": "",
     "home": true,

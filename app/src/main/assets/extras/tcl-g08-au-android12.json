@@ -120,10 +120,10 @@
   },
   {
     "package": "com.mediatek.backgrounddetection",
-    "note": "",
+    "note": "KEEP: on the standby path; disabled, deep standby (STR) aborts (#4499)",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   },
   {
     "package": "com.mediatek.network",

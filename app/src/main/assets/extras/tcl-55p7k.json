@@ -64,7 +64,7 @@
   },
   {
     "package": "com.tcl.interactive",
-    "note": "TCL TIAS background service",
+    "note": "TCL TIAS background service; also Live TV's HbbTV, which the 43T69C",
     "home": false,
     "setup": false,
     "optional": false
@@ -275,6 +275,27 @@
   {
     "package": "com.tcl.gamebar",
     "note": "game bar overlay",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.youtube.tv",
+    "note": "YouTube; that unit uses SmartTube, with the remote's YouTube key mapped to it",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.airplay2",
+    "note": "AirPlay",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.realtek.airplay2",
+    "note": "AirPlay receiver (Realtek)",
     "home": false,
     "setup": false,
     "optional": true

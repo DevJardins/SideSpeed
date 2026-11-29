@@ -168,6 +168,55 @@
     "optional": false
   },
   {
+    "package": "com.android.printspooler",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tcl.android.webview",
+    "note": "spare webview; com.google.android.webview is the active one",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.mediatek.support.webview",
+    "note": "spare webview",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.mediatek.backgrounddetection",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.mediatek.network",
+    "note": "MediaTek network monitor; Wi-Fi and ADB kept working",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.syncadapters.calendar",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.onetimeinitializer",
+    "note": "runs once at first setup",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.google.android.play.games",
     "note": "",
     "home": false,
@@ -275,6 +324,48 @@
   {
     "package": "com.google.android.youtube.tv",
     "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.videos",
+    "note": "Play Movies & TV (off on the fourth unit)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.disney.disneyplus",
+    "note": "Disney+ (off on the fourth unit)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.wbd.stream",
+    "note": "HBO Max (off on the fourth unit)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.iqiyi.i18n.tv",
+    "note": "iQIYI (off on the fourth unit)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.t_solo",
+    "note": "\"listen alone\" headphone audio (off on the fourth unit)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.hearaid",
+    "note": "hearing test; off on the fourth unit, sound not checked; the India unit",
     "home": false,
     "setup": false,
     "optional": true

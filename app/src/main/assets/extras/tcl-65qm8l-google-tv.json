@@ -166,5 +166,117 @@
     "home": true,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "com.tcl.tv.plus",
+    "note": "TCLtv+ free streaming app; untick its shortcut in the Input panel's \"+\" editor too",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.gamebar",
+    "note": "game bar overlay on HDMI inputs",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.ui_mediaCenter",
+    "note": "USB media player",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.browser",
+    "note": "TCL web browser",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.play.games",
+    "note": "Play Games",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.t_solo",
+    "note": "T-Solo \"listen alone\" screen; headphones still pair in Settings without it",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.netflix.ninja",
+    "note": "Netflix",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.amazonvideo.livingroom",
+    "note": "Prime Video",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.youtube.tvmusic",
+    "note": "YouTube Music",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.disney.disneyplus",
+    "note": "Disney+",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.hulu.livingroomplus",
+    "note": "Hulu",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.youtube.tvunplugged",
+    "note": "YouTube TV",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tubitv",
+    "note": "Tubi",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.haystack.android",
+    "note": "Haystack News",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.instagram.airwave",
+    "note": "Instagram for TV",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.katniss",
+    "note": "Google Assistant, voice search and Gemini",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

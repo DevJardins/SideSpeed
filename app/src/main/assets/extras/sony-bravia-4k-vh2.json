@@ -327,5 +327,33 @@
     "home": false,
     "setup": false,
     "optional": true
+  },
+  {
+    "package": "com.google.android.katniss",
+    "note": "Google Assistant",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.voicesearch",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.assistantadapter",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.smartmediaapp",
+    "note": "Sony Media Player (USB and network files)",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

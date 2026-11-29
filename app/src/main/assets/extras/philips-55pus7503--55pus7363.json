@@ -1,0 +1,198 @@
+[
+  {
+    "package": "tv.inscape.tvclient.inscapeacr",
+    "note": "Inscape ACR: identifies what is on screen, HDMI included",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "org.droidtv.candeebug",
+    "note": "\"DAC\" analytics (runs together with org.droidtv.gel)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "org.droidtv.gel",
+    "note": "\"GEL\" analytics",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "org.droidtv.tv.frameworklogger",
+    "note": "Framework and reboot logging",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.partnersetup",
+    "note": "Google Partner Setup: RLZ attribution pings",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.feedback",
+    "note": "Market Feedback Agent",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.tvtutorials",
+    "note": "Android TV first-run tutorials",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "org.droidtv.nettvrecommender",
+    "note": "Philips NetTV / Top Picks recommendation row",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "org.droidtv.sticker",
+    "note": "Philips store-demo stickers",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "org.droidtv.twittershare",
+    "note": "Philips Twitter sharing",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "org.droidtv.demome",
+    "note": "Retail demonstration app (\"Demo-Men\u00fc\"); needs TVINPUT_ALLOW=1",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "org.droidtv.usagelogger",
+    "note": "Philips usage and device logging; needs TVINPUT_ALLOW=1",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.opera.sdk.example",
+    "note": "Opera TV SDK sample app, the \"Webbrowser\" tile",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.tvlauncher",
+    "note": "",
+    "home": true,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.tvrecommendations",
+    "note": "Android TV recommendations/content rows",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.leanbacklauncher.recommendations",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "org.droidtv.amazonalexa",
+    "note": "Alexa",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.videos",
+    "note": "Google Play Movies & TV",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.music",
+    "note": "Google Play Music",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.play.games",
+    "note": "Google Play Games",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "org.droidtv.nettv.market",
+    "note": "\"Philips TV Collection\" app gallery",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "org.droidtv.nettvapps",
+    "note": "Gallery's preload installer",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "org.droidtv.nettv_launcherapp",
+    "note": "Opens the NetTV web apps",
+    "home": true,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "org.droidtv.nettvregistration",
+    "note": "Philips account registration for NetTV",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "org.droidtv.nettvapp3093",
+    "note": "ARD Mediathek (NetTV web app)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "org.droidtv.nettvapp4836",
+    "note": "Social TV (NetTV web app)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "org.droidtv.nettvapp5118",
+    "note": "NetTV web app (N24 tile)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "org.droidtv.dlna",
+    "note": "DLNA/UPnP server and renderer (process org.droidtv.upnp)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]

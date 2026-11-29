@@ -57,7 +57,7 @@
   },
   {
     "package": "com.android.toofifi",
-    "note": "phone-remote service on port 8899 (no auth), mic, camera, location",
+    "note": "phone-remote service on port 8899 (no auth), mic, camera, location; a",
     "home": false,
     "setup": false,
     "optional": true

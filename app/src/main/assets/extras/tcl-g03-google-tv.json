@@ -84,6 +84,20 @@
     "optional": false
   },
   {
+    "package": "com.tcl.tv.tclchannel",
+    "note": "off on the AR37 US unit (see the header), left on in the shared list",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.tv.plus",
+    "note": "off on the AR37 US unit (see the header), left on in the shared list",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "android.autoinstalls.config.google.gtvpai",
     "note": "silently installs partner apps",
     "home": false,

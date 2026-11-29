@@ -140,6 +140,20 @@
     "optional": true
   },
   {
+    "package": "com.formovie.launchboard",
+    "note": "untested for days: Formovie app drawer (MainActivity with ALL_APPS and a",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.netflix.ninja",
+    "note": "off by choice on the third unit (no account); preloaded, so disabled",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.google.android.tvlauncher",
     "note": "",
     "home": true,

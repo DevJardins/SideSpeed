@@ -1,0 +1,135 @@
+[
+  {
+    "package": "com.xgimi.adservice",
+    "note": "XGIMI ad service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.datareporter",
+    "note": "usage/telemetry reporter",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.bugreportsender",
+    "note": "bug report uploader",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.msgcenter",
+    "note": "push message/notification center",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.instruction30",
+    "note": "help/instruction content",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.doubanfm",
+    "note": "\u8c46\u74e3FM / XGIMI music radio",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.stream.video",
+    "note": "XGIMI video/VIP content app",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.atmosphere",
+    "note": "dynamic/ambient screensaver",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.ktcp.tvvideo",
+    "note": "\u4e91\u89c6\u542c\u6781\u5149",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.netease.cloudmusic.tv",
+    "note": "\u7f51\u6613\u4e91\u97f3\u4e50",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tencent.qqmusictv",
+    "note": "QQ \u97f3\u4e50",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.gitvjimi.video",
+    "note": "GITV / \u6781\u7c73\u89c6\u9891\u5185\u5bb9",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.cibn.tv",
+    "note": "CIBN",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.account",
+    "note": "account stub",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.user",
+    "note": "account/VIP/backup UI and provider",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.payview",
+    "note": "VIP/payment UI",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.duertts",
+    "note": "\u6781\u7c73\u8bed\u97f3 (MonitorService accessibility / TTS)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.katniss",
+    "note": "Google TV Assistant / voice search",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.xgimi.upgrade",
+    "note": "OTA updater; kept enabled by default",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]

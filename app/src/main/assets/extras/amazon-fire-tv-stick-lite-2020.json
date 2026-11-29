@@ -133,6 +133,34 @@
     "optional": false
   },
   {
+    "package": "com.amazon.neodelegate",
+    "note": "Neo telemetry delegate (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.neopactservice",
+    "note": "Neo telemetry pact service (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.device_remote_config_sync_service",
+    "note": "remote config sync (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.dpcclient",
+    "note": "device policy/provisioning client (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.amazon.kso.blackbird",
     "note": "launcher ad sync / bidding",
     "home": false,
@@ -238,6 +266,13 @@
     "optional": false
   },
   {
+    "package": "com.amazon.tv.notificationcenter",
+    "note": "notification center UI (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.amazon.tahoe",
     "note": "Amazon Kids (FreeTime)",
     "home": false,
@@ -322,6 +357,111 @@
     "optional": false
   },
   {
+    "package": "com.amazon.fireos.cirruscloud",
+    "note": "Cirrus cloud sync (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.sync.provider.ipc",
+    "note": "account sync IPC provider (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.alta.h2clientservice",
+    "note": "Alta HTTP/2 client service (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.communication.discovery",
+    "note": "device communication discovery (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.csm.htmlruntime",
+    "note": "CSM HTML runtime (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.recess",
+    "note": "idle/recess helper (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.rtcsessioncontroller",
+    "note": "RTC session controller (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.spiderpork",
+    "note": "Amazon device helper (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.dummy.alarmclock",
+    "note": "unused dummy placeholder (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.dummy.calendar",
+    "note": "unused dummy placeholder (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.dummy.contacts",
+    "note": "unused dummy placeholder (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.dummy.gallery",
+    "note": "unused dummy placeholder (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.dummy.music",
+    "note": "unused dummy placeholder (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.dummy.settings",
+    "note": "unused dummy placeholder (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.printspooler",
+    "note": "Android print spooler, unused on a stick (HD / PS7717.5746N, Spain)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.amazon.tv.alexaalerts",
     "note": "alarms, timers, reminders",
     "home": false,
@@ -390,5 +530,75 @@
     "home": false,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "com.amazon.alexa.datastore.app",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.alexadirectivebrokerservice",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.aria",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.cardinal",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.firetv.androidskillconnectioncapability",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.spotify.mediabrowserservice",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.tcomm.jackson",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.vizzini.ftvcds",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.ivona.orchestrator",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.ivona.tts.oem",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]
