@@ -128,7 +128,7 @@ The desktop installers are unsigned:
 2. Press **Add a TV**. Type its address or use **Find TVs**.
 3. When the TV asks, tick **Always allow**.
 
-- TVs with Wireless debugging pair once with a code, then use an encrypted connection.
+- TVs with Wireless debugging pair once with a code, then use an encrypted connection. The Companion shows how to open the TV's pairing screen and fills in the port when that screen is open.
 - Other TVs connect the older way, only after you agree. Anyone on your network could see or change the commands sent.
 - Before any other command, each TV proves it's the one you added. A TV added before this check waits until you press **Confirm** on Home.
 
