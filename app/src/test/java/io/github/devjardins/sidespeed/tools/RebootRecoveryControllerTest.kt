@@ -11,9 +11,13 @@ import io.github.devjardins.sidespeed.maintenance.SecureSettingsWriter
 import io.github.devjardins.sidespeed.maintenance.sha256HexLower
 import io.github.devjardins.sidespeed.ui.setup.SettingsReader
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,7 +40,7 @@ class RebootRecoveryControllerTest {
         override val enabled: Flow<Boolean> = enabledFlow
         override suspend fun setEnabled(v: Boolean) { enabledFlow.value = v }
         override val allowedBssidHashes: Flow<Set<String>> = hashesFlow
-        override suspend fun addAllowedBssidHashes(hashes: Set<String>) { hashesFlow.value += hashes }
+        override suspend fun replaceAllowedBssidHashes(hashes: Set<String>) { hashesFlow.value = hashes }
         override suspend fun clearAllowedBssidHashes() { hashesFlow.value = emptySet() }
         override val pendingRevokes: Flow<Boolean> = pendingFlow
         override suspend fun setPendingRevokes(v: Boolean) { pendingFlow.value = v }
@@ -86,11 +90,13 @@ class RebootRecoveryControllerTest {
         var revokeAllResult: ToolResult<Unit> = ToolResult.Ok(Unit),
         var trustedResult: ToolResult<List<String>> = ToolResult.Ok(listOf(BSSID_1)),
         var onRevokeCall: (() -> Unit)? = null,
+        private val beforeGrantCompletes: suspend () -> Unit = {},
     ) : RebootRecoveryCommands {
         val calls = mutableListOf<String>()
 
         override suspend fun grantRebootRecovery(): ToolResult<Unit> {
             calls += "grant"
+            beforeGrantCompletes()
             if (grantResult is ToolResult.Ok) {
                 perms.secureSettings = true
                 perms.location = true
@@ -121,6 +127,64 @@ class RebootRecoveryControllerTest {
             calls += "trusted"
             return trustedResult
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun cancellingInFlightGrantKeepsCleanupPendingAndRevokesSecureSettings() = runTest {
+        val perms = FakePermissions()
+        val store = FakeStore()
+        val finishGrant = CompletableDeferred<Unit>()
+        var pendingAtGrant = false
+        val commands = FakeCommands(perms, beforeGrantCompletes = {
+            pendingAtGrant = store.pendingRevokes.first()
+            finishGrant.await()
+        })
+        val ctrl = pairedController(store, perms, commands)
+
+        val enabling = launch { ctrl.enable() }
+        runCurrent()
+        enabling.cancel()
+        val retrying = launch { ctrl.runPendingRevokesIfNeeded(allowKill = false) }
+        runCurrent()
+        val retryFinishedDuringGrant = retrying.isCompleted
+        finishGrant.complete(Unit)
+        enabling.join()
+        retrying.join()
+
+        assertTrue("Cleanup must already be pending when the grant starts", pendingAtGrant)
+        assertFalse("Cleanup must wait for the grant to finish", retryFinishedDuringGrant)
+        assertFalse(store.enabled.first())
+        assertTrue(store.pendingRevokes.first())
+        assertEquals(listOf("grant", "revoke-secure"), commands.calls)
+        assertFalse(perms.hasSecureSettings())
+        assertTrue(perms.hasAny())
+    }
+
+    @Test fun enableWithHelperDownAndNoGrantsClearsPendingRevokes() = runTest {
+        val perms = FakePermissions()
+        val store = FakeStore()
+        val commands = FakeCommands(perms, grantResult = ToolResult.HelperDown)
+        val ctrl = pairedController(store, perms, commands)
+
+        assertEquals(EnableResult.HelperDown, ctrl.enable())
+        assertEquals(listOf("grant"), commands.calls)
+        assertFalse(store.enabled.first())
+        assertFalse(store.pendingRevokes.first())
+        assertFalse(perms.hasAny())
+    }
+
+    @Test fun successfulEnableClearsPendingRevokes() = runTest {
+        val perms = FakePermissions()
+        val store = FakeStore()
+        val commands = FakeCommands(perms, beforeGrantCompletes = {
+            assertTrue(store.pendingRevokes.first())
+        })
+        val ctrl = pairedController(store, perms, commands)
+
+        assertEquals(EnableResult.Enabled, ctrl.enable())
+        assertTrue(store.enabled.first())
+        assertFalse(store.pendingRevokes.first())
+        assertTrue(perms.hasAll())
     }
 
     @Test fun enableRefusesWithoutPairingWhenTlsProbeFailsWithWirelessOn() = runTest {
@@ -673,6 +737,26 @@ class RebootRecoveryControllerTest {
         assertTrue(store.pendingRevokes.first())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun startupRetriesPendingRevokesWhenHelperReturns() = runTest {
+        val perms = FakePermissions(secureSettings = true, location = true)
+        val store = FakeStore(initialPendingRevokes = true)
+        val commands = FakeCommands(perms, revokeAllResult = ToolResult.HelperDown)
+        val ctrl = pairedController(store, perms, commands)
+
+        backgroundScope.launch { ctrl.retryPendingRevokes() }
+        runCurrent()
+        assertEquals(listOf("revoke-all"), commands.calls)
+        assertTrue(store.pendingRevokes.first())
+
+        commands.revokeAllResult = ToolResult.Ok(Unit)
+        testScheduler.advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(listOf("revoke-all", "revoke-all"), commands.calls)
+        assertFalse(store.pendingRevokes.first())
+        assertFalse(perms.hasAny())
+    }
+
     @Test fun syncTrustedBssidsAddsNewMeshNodesAndClearsNoticeOnReturn() = runTest {
         val perms = FakePermissions(secureSettings = true, location = true)
         val commands = FakeCommands(perms, trustedResult = ToolResult.Ok(listOf(BSSID_1)))
@@ -699,6 +783,37 @@ class RebootRecoveryControllerTest {
         commands.trustedResult = ToolResult.Ok(listOf(BSSID_1, BSSID_2))
         assertNull(ctrl.syncTrustedBssidsIfEnabled())
         assertTrue(sha256HexLower(BSSID_2) in store.allowedBssidHashes.first())
+    }
+
+    @Test fun successfulSyncRemovesNetworksAndroidNoLongerTrusts() = runTest {
+        val perms = FakePermissions(secureSettings = true, location = true)
+        val commands = FakeCommands(perms, trustedResult = ToolResult.Ok(listOf(BSSID_2)))
+        val store = FakeStore(initialEnabled = true, initialHashes = setOf(sha256HexLower(BSSID_1)))
+        val ctrl = pairedController(store, perms, commands)
+
+        assertEquals(RecoveryNotice.NEEDS_ALWAYS_ALLOW_TOGGLE, ctrl.syncTrustedBssidsIfEnabled())
+        assertEquals(setOf(sha256HexLower(BSSID_2)), store.allowedBssidHashes.first())
+    }
+
+    @Test fun successfulEmptySyncClearsAllNetworks() = runTest {
+        val perms = FakePermissions(secureSettings = true, location = true)
+        val commands = FakeCommands(perms, trustedResult = ToolResult.Ok(emptyList()))
+        val store = FakeStore(initialEnabled = true, initialHashes = setOf(sha256HexLower(BSSID_1)))
+        val ctrl = pairedController(store, perms, commands)
+
+        assertEquals(RecoveryNotice.NEEDS_ALWAYS_ALLOW_TOGGLE, ctrl.syncTrustedBssidsIfEnabled())
+        assertTrue(store.allowedBssidHashes.first().isEmpty())
+    }
+
+    @Test fun failedTrustedNetworkSyncKeepsStoredHashes() = runTest {
+        val perms = FakePermissions(secureSettings = true, location = true)
+        val commands = FakeCommands(perms, trustedResult = ToolResult.Failed("could not read networks"))
+        val hashes = setOf(sha256HexLower(BSSID_1), sha256HexLower(BSSID_2))
+        val store = FakeStore(initialEnabled = true, initialHashes = hashes)
+        val ctrl = pairedController(store, perms, commands)
+
+        assertNull(ctrl.syncTrustedBssidsIfEnabled())
+        assertEquals(hashes, store.allowedBssidHashes.first())
     }
 
     @Test fun hasPendingSecureSettingsRevokeReflectsHelperAvailabilityOnDisable() = runTest {
@@ -736,6 +851,21 @@ class RebootRecoveryControllerTest {
         assertEquals(DisableResult.Deferred, ctrlDown.disable())
         assertTrue(ctrlDown.hasPendingSecureSettingsRevoke())
     }
+
+    private fun pairedController(store: FakeStore, perms: FakePermissions, commands: FakeCommands) =
+        RebootRecoveryController(
+            commands = commands,
+            store = store,
+            prefs = FakePrefs(tls = true),
+            bssidReader = BssidReader { BssidState.Found(BSSID_1) },
+            settings = SettingsReader { 1 },
+            secureWriter = SecureSettingsWriter { true },
+            permissions = perms,
+            jobs = FakeJobs(),
+            isFireOs = false,
+            sdkInt = 35,
+            isWifiConnected = { true },
+        )
 
     private companion object {
         const val BSSID_1 = "02:15:b2:00:00:01"

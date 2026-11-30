@@ -10,18 +10,23 @@ import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.data.SelfCompile
 import io.github.devjardins.sidespeed.status.StatusChecker
+import io.github.devjardins.sidespeed.testing.english
 import io.github.devjardins.sidespeed.tools.AnimationOriginals
 import io.github.devjardins.sidespeed.tools.BenchmarkClient
+import io.github.devjardins.sidespeed.tools.BenchmarkField
+import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.CleanupRecord
 import io.github.devjardins.sidespeed.tools.CleanupThreshold as ToolsCleanupThreshold
 import io.github.devjardins.sidespeed.tools.DisabledRecord
 import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.tools.RestorePending
-import io.github.devjardins.sidespeed.tools.ShareOutcome
 import io.github.devjardins.sidespeed.tools.ToolsCommands
 import io.github.devjardins.sidespeed.tools.ToolsStore
+import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.newRemovalId
+import io.github.devjardins.sidespeed.ui.about.AboutViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +42,8 @@ import kotlinx.coroutines.test.setMain
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -136,7 +143,11 @@ class BenchmarkShareStateTest {
         http = { method, url, body -> posts += Triple(method, url, body); status },
     )
 
-    private fun vm(store: FakeShareStore, client: BenchmarkClient, scope: kotlinx.coroutines.CoroutineScope) = CompileViewModel(
+    private fun vm(
+        store: FakeShareStore,
+        scope: kotlinx.coroutines.CoroutineScope,
+        benchmarkShares: BenchmarkShareRepository = BenchmarkShareRepository(store, client()),
+    ) = CompileViewModel(
         runner = CompileRunner(ScriptRunner()),
         checker = StatusChecker(ScriptRunner()),
         prefs = FakePrefs(),
@@ -151,8 +162,7 @@ class BenchmarkShareStateTest {
             launchActivityOf = { "com.nuvio.tv.Main" },
             versionOf = { PkgVersion(7, 100) },
         ),
-        tools = store,
-        shareClient = client,
+        benchmarkShares = benchmarkShares,
         tvModel = "Example TV",
         androidApi = 34,
         appVersion = "0.9.0",
@@ -167,7 +177,7 @@ class BenchmarkShareStateTest {
     @Test fun share_readyAfterCompleteCurrentResult() = runTest(timeout = 10.seconds) {
         val store = FakeShareStore()
         store.seed(result())
-        val v = vm(store, client(), backgroundScope)
+        val v = vm(store, backgroundScope)
         v.loadLaunch("com.nuvio.tv"); settle()
         assertEquals(ShareState.Ready, v.share.value)
     }
@@ -175,7 +185,7 @@ class BenchmarkShareStateTest {
     @Test fun share_hiddenWhenStale() = runTest(timeout = 10.seconds) {
         val store = FakeShareStore()
         store.seed(result().copy(versionCode = 6))
-        val v = vm(store, client(), backgroundScope)
+        val v = vm(store, backgroundScope)
         v.loadLaunch("com.nuvio.tv"); settle()
         assertEquals(ShareState.Hidden, v.share.value)
     }
@@ -183,7 +193,7 @@ class BenchmarkShareStateTest {
     @Test fun share_hiddenWhenNoBeforeOrMode() = runTest(timeout = 10.seconds) {
         val store = FakeShareStore()
         store.seed(result().copy(benchmarkMode = null))
-        val v = vm(store, client(), backgroundScope)
+        val v = vm(store, backgroundScope)
         v.loadLaunch("com.nuvio.tv"); settle()
         assertEquals(ShareState.Hidden, v.share.value)
         store.seed(result().copy(beforeMs = null))
@@ -194,7 +204,7 @@ class BenchmarkShareStateTest {
     @Test fun share_confirmShowsSameIdThatIsSent() = runTest(timeout = 10.seconds) {
         val store = FakeShareStore()
         store.seed(result())
-        val v = vm(store, client(), backgroundScope)
+        val v = vm(store, backgroundScope)
         v.loadLaunch("com.nuvio.tv"); settle()
         v.onShare(); settle()
         val shown = (v.share.value as ShareState.Confirming).sub
@@ -207,7 +217,7 @@ class BenchmarkShareStateTest {
     @Test fun send_success_marksSharedAt_andShowsShared() = runTest(timeout = 10.seconds) {
         val store = FakeShareStore()
         store.seed(result())
-        val v = vm(store, client(), backgroundScope)
+        val v = vm(store, backgroundScope)
         v.loadLaunch("com.nuvio.tv"); settle()
         v.onShare(); settle()
         v.onSendShare(); settle()
@@ -215,11 +225,68 @@ class BenchmarkShareStateTest {
         assertEquals(ShareState.Sent, v.share.value)
     }
 
+    @Test fun confirmation_showsExactPostedLaunchTimes() = runTest(timeout = 10.seconds) {
+        val store = FakeShareStore()
+        store.seed(result().copy(beforeMs = 1949, afterMs = 9))
+        val v = vm(store, backgroundScope)
+        v.loadLaunch(pkg.value); settle()
+        v.onShare(); settle()
+        val shown = (v.share.value as ShareState.Confirming).sub
+        v.onSendShare(); settle()
+        val body = JSONObject(posts.single().third!!)
+
+        assertEquals("1.949 s", fieldValue(BenchmarkField.BEFORE, shown).english())
+        assertEquals("0.009 s", fieldValue(BenchmarkField.AFTER, shown).english())
+        assertEquals(1949L, body.getLong("before_ms"))
+        assertEquals(9L, body.getLong("after_ms"))
+    }
+
+    @Test fun remove_waitsForInFlightShareAndDeletesItsRow() = runTest(timeout = 10.seconds) {
+        val store = FakeShareStore()
+        store.seed(result())
+        val finishPost = CompletableDeferred<Unit>()
+        val rows = mutableSetOf<String>()
+        val client = BenchmarkClient(baseUrl = "https://example.invalid", http = { method, url, body ->
+            if (method == "POST") {
+                finishPost.await()
+                rows += JSONObject(body!!).getString("removal_id")
+                201
+            } else {
+                rows.remove(url.substringAfterLast('/'))
+                204
+            }
+        })
+        val shares = BenchmarkShareRepository(store, client)
+        val compile = vm(store, backgroundScope, shares)
+        val about = AboutViewModel(
+            check = UpdateCheck({ "" }, store, { 0L }, "0.9.0"),
+            startUpdate = {},
+            ioDispatcher = dispatcher,
+            benchmarkShares = shares,
+        )
+        compile.loadLaunch(pkg.value); settle()
+        compile.onShare(); settle()
+        compile.onSendShare(); settle()
+        assertEquals(ShareState.Sending, compile.share.value)
+        about.onRemoveShared()
+        assertTrue(about.state.value.confirmingRemoval)
+        about.onConfirmRemove(); settle()
+        val removedBeforePostFinished = about.state.value.removalDone
+        finishPost.complete(Unit)
+        settle()
+
+        assertFalse(removedBeforePostFinished)
+        assertTrue(about.state.value.removalDone)
+        assertTrue(rows.isEmpty())
+        assertNull(store.benchmarkRemovalId.first())
+        assertNull(store.benchmarkSharedAt(pkg.value).first())
+    }
+
     @Test fun send_failure_keepsSendAvailable() = runTest(timeout = 10.seconds) {
         status = 500
         val store = FakeShareStore()
         store.seed(result())
-        val v = vm(store, client(), backgroundScope)
+        val v = vm(store, backgroundScope)
         v.loadLaunch("com.nuvio.tv"); settle()
         v.onShare(); settle()
         v.onSendShare(); settle()
@@ -234,7 +301,7 @@ class BenchmarkShareStateTest {
     @Test fun share_hiddenAfterShared_untilNewMeasurement() = runTest(timeout = 10.seconds) {
         val store = FakeShareStore()
         store.seed(result(atMs = 1L))
-        val v = vm(store, client(), backgroundScope)
+        val v = vm(store, backgroundScope)
         v.loadLaunch("com.nuvio.tv"); settle()
         v.onShare(); settle()
         v.onSendShare(); settle()
@@ -248,7 +315,7 @@ class BenchmarkShareStateTest {
     @Test fun cancel_returnsToReady_noNetworkCall() = runTest(timeout = 10.seconds) {
         val store = FakeShareStore()
         store.seed(result())
-        val v = vm(store, client(), backgroundScope)
+        val v = vm(store, backgroundScope)
         v.loadLaunch("com.nuvio.tv"); settle()
         v.onShare(); settle()
         assertTrue(v.share.value is ShareState.Confirming)

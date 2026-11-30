@@ -34,9 +34,10 @@ class RebootRecoveryStoreTest {
 
         val h1 = sha256HexLower("02:15:b2:00:00:01")
         val h2 = sha256HexLower("AA:BB:CC:DD:EE:FF")
-        store.addAllowedBssidHashes(setOf(h1))
-        store.addAllowedBssidHashes(setOf(h2))
+        store.replaceAllowedBssidHashes(setOf(h1, h2))
         assertEquals(setOf(h1, h2), store.allowedBssidHashes.first())
+        store.replaceAllowedBssidHashes(setOf(h2))
+        assertEquals(setOf(h2), store.allowedBssidHashes.first())
 
         store.clearAllowedBssidHashes()
         assertEquals(emptySet<String>(), store.allowedBssidHashes.first())

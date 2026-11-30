@@ -31,8 +31,10 @@ and the release files on GitHub.
   The Trusted Network is recognised by its router, not by the Wi-Fi name.
 - The TV app asks for location only when you turn on "After a restart",
   to see which Wi-Fi network it is on. It never reads or keeps your position,
-  and it sends nothing. It keeps only SHA-256 hashes of the networks you allowed,
-  on the TV. Turning the switch off takes the permission back.
+  and it sends nothing. It keeps only SHA-256 hashes of the networks Android
+  trusts, on the TV. Each successful refresh replaces that list. If a refresh
+  fails, SideSpeed keeps the last list it read. Turning the switch off takes the
+  permission back.
 
 ## What protects what
 
@@ -99,7 +101,7 @@ It can also install apps and trigger compiles over the same ADB link:
 
 - A fresh install or an update is inspected locally first, capped and validated as described in "Updates" above, then streamed with synthetic split names. The TV's package manager still enforces signatures and version ordering.
 - The TV is compiled next over `CompileStatusProvider.call()` (`app/.../status/CompileStatusProvider.kt`), which throws `SecurityException` unless `Binder.getCallingUid() == 2000` (the ADB shell user). That check is the very first statement of both `call()` and `dispatchCall()`, before any argument is read or state is touched. The shell command is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method compile_package --arg <pkg> --extra keep:b:<true|false>` or `--method optimize_now`, built by `TvCommands.kt`. An older TV without the provider reports `Unsupported` and the install still succeeds with a note to update SideSpeed on the TV. The `status` provider's `query` path is gated separately by `android.permission.DUMP`.
-- The `content call` path wakes a cold TV process via `RemoteCompileJob` (`JOB_ID_REMOTE_COMPILE = 4103`, `setOverrideDeadline(0)`) and is requested with priority `speed`.
+- The `content call` path wakes a cold TV process via `RemoteCompileJob` (`JOB_ID_REMOTE_COMPILE = 4103`, `setOverrideDeadline(0)`). `MaintenanceEngine` reuses the app's last recorded compile mode and defaults to `speed`.
 - Companion installs use the dedicated connector (`TvSessions.openForInstall`). **Optimize now** uses the normal connector (`TvSessions.open`). Both use the Trusted Network check, the `TvIdentity.prepare` proof and the TV's TLS requirements. `TlsBoundSession.openPackageCmd` refuses to open an install stream when TLS has not been negotiated.
 
 - It contacts TVs only at private addresses, or at overlay addresses
@@ -147,10 +149,12 @@ These are known limits. Each one is a choice, and the reason is given.
   While the switch is on, SideSpeed holds `WRITE_SECURE_SETTINGS` (granted only
   after you confirm the warning in Tools) so it can turn wireless debugging back
   on after a reboot on a network you allowed. That permission can change other
-  system settings on Android; SideSpeed's code uses it strictly for
-  `adb_wifi_enabled = 1` (enforced by a static test), and revokes it when you
-  turn the switch off. With the switch on, wireless debugging stays on after a
-  restart.
+  system settings on Android. SideSpeed uses it strictly for
+  `adb_wifi_enabled = 1` (enforced by a static test). SideSpeed records that
+  cleanup is pending before requesting the permissions. If setup is interrupted
+  or you turn the switch off, SideSpeed retries cleanup on app startup and
+  while waiting for the helper to return. Android may close SideSpeed when
+  its location permissions are revoked.
 - **The older connection is not encrypted.** Some TVs cannot use an encrypted link.
   The Companion can still reach them the older way, but only after you tick
   "I understand. Connect the older way." for that TV.

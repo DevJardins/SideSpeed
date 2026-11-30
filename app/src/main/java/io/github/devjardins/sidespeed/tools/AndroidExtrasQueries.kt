@@ -5,10 +5,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.webkit.WebView
 
 class AndroidExtrasQueries(context: Context, private val ownPackage: String) : ExtrasQueries {
     private val pm: PackageManager = context.packageManager
     private val resolver = context.contentResolver
+
+    // Older Android versions still use the static protections in ExtrasSafety.
+    override fun activeWebViewPackage(): String? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WebView.getCurrentWebViewPackage()?.packageName
+        else null
 
     override fun activeKeyboardPackage(): String? = try {
         Settings.Secure.getString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD)

@@ -17,6 +17,7 @@ class SideSpeedApp : Application() {
         super.onCreate()
         Security.insertProviderAt(Conscrypt.newProvider(), 1)
         container = AppContainer(this)
+        container.appScope.launch { container.rebootRecoveryController.retryPendingRevokes() }
         // A killed update (or a crash mid-download) leaves files behind; never install those.
         container.appScope.launch { container.selfUpdater.clearStaleFiles() }
     }
