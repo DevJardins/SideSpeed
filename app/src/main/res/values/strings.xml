@@ -564,9 +564,9 @@
     <!-- Headline for the initial ADB safety warning screen. -->
     <string name="setup_warning_title">Before you start</string>
     <!-- Safety warning: translate the meaning exactly; do not soften or shorten. Keep: ADB, SideSpeed -->
-    <string name="setup_adb_warning">ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access. SideSpeed uses ADB to start its helper. The helper compiles apps, installs updates, and applies changes in Tools.</string>
-    <!-- Optional setup tip on supported TVs. %1$s is the exact title of the After a restart card in Tools. -->
-    <string name="setup_restart_helper_hint">On Wi-Fi, you can turn on “%1$s” in Tools to restart the helper automatically.</string>
+    <string name="setup_adb_warning">ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access. SideSpeed uses ADB to start its helper. The helper compiles apps, installs updates, and applies changes in Tools. It stops when the TV restarts.</string>
+    <!-- Optional setup tip on supported TVs, shown right after the ADB warning. "it" is the helper. %1$s is the exact title of the After a restart card in Tools. -->
+    <string name="setup_restart_helper_hint">On Wi-Fi, turn on “%1$s” in Tools to start it again on its own.</string>
     <!-- Button acknowledging the initial ADB safety warning. -->
     <string name="setup_warning_ack">I understand</string>
     <!-- Subtitle on Google TV / Android TV setup screen. Keep: SideSpeed -->
