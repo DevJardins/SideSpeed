@@ -125,7 +125,7 @@ Delegate with T3's `delegate_task`.
 - State caveats plainly, next to the choice they qualify.
 - Setup warns that ADB debugging must stay on and that anyone
   on the network could ask the TV for access
-  (`ui/setup/SetupScreen.kt`, string `setup_lan_warning`).
+  (`ui/setup/SetupScreen.kt`, string `setup_adb_warning`).
 - The animation speed card says "It does not make apps load faster"
   (`ui/tools/AnimationsCard.kt`, string `tools_animations_body`).
 - Companion UI copy lives in `companion/src/commonMain/composeResources/values/strings.xml`

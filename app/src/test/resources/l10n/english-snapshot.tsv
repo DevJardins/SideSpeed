@@ -220,6 +220,7 @@ maint_notif_optimizing#one	Optimizing apps (%1$d left)
 maint_notif_optimizing#other	Optimizing apps (%1$d left)
 maint_notif_waiting_helper	Waiting for the helper
 maint_notif_watching	Watching for apps to optimize
+setup_adb_warning	ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access. SideSpeed uses ADB to start its helper. The helper compiles apps, installs updates, and applies changes in Tools.
 setup_checking	Checking…
 setup_fire_os_companion_hint	Open SideSpeed Companion on your phone or computer. It starts the helper for you. Get it from %1$s
 setup_fire_os_stale_helper	The helper is running but out of date (SideSpeed was updated). Restart it from SideSpeed Companion, or use Other ways to run it.
@@ -229,7 +230,6 @@ setup_headline	Allow SideSpeed on this TV
 setup_hide_pairing	Hide pairing
 setup_keypad_clr	Clr
 setup_keypad_del	Del
-setup_lan_warning_v2	ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access; SideSpeed only uses it to compile apps. Turning ADB off stops SideSpeed\\'s helper. After a restart it stays stopped unless you turn on “After a restart” in Tools.
 setup_open_dev_settings	Open developer settings
 setup_other_ways_hide	Hide other ways
 setup_other_ways_show	Other ways to run it
@@ -257,6 +257,7 @@ setup_reason_adb_unreachable	ADB not reachable
 setup_reason_helper_not_started	Helper did not start
 setup_reason_on_box_refused	This TV didn\\'t allow ADB from SideSpeed
 setup_refused_hint	Your TV doesn\\'t accept direct connections. Pair with a code instead.
+setup_restart_helper_hint	On Wi-Fi, you can turn on “%1$s” in Tools to restart the helper automatically.
 setup_status_helper_outdated	Last check: the helper is out of date
 setup_status_last_check	Last check: %1$s
 setup_status_waiting_allow	Last check: waiting for the Allow debugging prompt

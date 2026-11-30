@@ -2,10 +2,9 @@ package io.github.devjardins.sidespeed.ui.about
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.devjardins.sidespeed.tools.BenchmarkClient
+import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.ManualCheckResult
 import io.github.devjardins.sidespeed.tools.ShareOutcome
-import io.github.devjardins.sidespeed.tools.ToolsStore
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -43,16 +42,15 @@ class AboutViewModel(
     private val startUpdate: (String) -> Unit,
     private val debugNewerTag: String? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val tools: ToolsStore? = null,
-    private val removeClient: BenchmarkClient? = null,
+    private val benchmarkShares: BenchmarkShareRepository? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AboutUiState())
     val state: StateFlow<AboutUiState> = _state.asStateFlow()
 
     init {
-        tools?.let { t ->
+        benchmarkShares?.let { shares ->
             viewModelScope.launch(ioDispatcher) {
-                t.benchmarkRemovalId.collect { id ->
+                shares.removalId.collect { id ->
                     _state.update { it.copy(removalId = id) }
                 }
             }
@@ -105,16 +103,12 @@ class AboutViewModel(
      * is forgotten, so the row hides; on failure the ID is kept and Remove stays available.
      */
     fun onConfirmRemove() {
-        val id = _state.value.removalId ?: return
-        val client = removeClient ?: return
-        val t = tools ?: return
+        if (_state.value.removalId == null) return
+        val shares = benchmarkShares ?: return
         _state.update { it.copy(confirmingRemoval = false) }
         viewModelScope.launch(ioDispatcher) {
-            when (client.removeAll(id)) {
-                ShareOutcome.Sent -> {
-                    t.clearBenchmarkRemovalId()
-                    _state.update { it.copy(removalDone = true, removalFailed = false) }
-                }
+            when (shares.removeAll()) {
+                ShareOutcome.Sent -> _state.update { it.copy(removalDone = true, removalFailed = false) }
                 ShareOutcome.Failed -> _state.update { it.copy(removalFailed = true, removalDone = false) }
             }
         }

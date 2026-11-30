@@ -2,6 +2,7 @@ package io.github.devjardins.sidespeed.ui.setup
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,13 @@ internal const val RELEASES_URL = "github.com/DevJardins/SideSpeed/releases"
 internal fun setupFireOsCompanionHint(): UiText =
     uiText(R.string.setup_fire_os_companion_hint, UiText.Ltr(RELEASES_URL))
 
+internal fun setupWarningTexts(isFireOs: Boolean, sdkInt: Int): List<UiText> = buildList {
+    add(UiText.Res(R.string.setup_adb_warning))
+    if (!isFireOs && sdkInt >= Build.VERSION_CODES.R) {
+        add(uiText(R.string.setup_restart_helper_hint, UiText.Res(R.string.tools_reboot_title)))
+    }
+}
+
 @Composable
 fun SetupScreen(vm: SetupViewModel, onReady: () -> Unit) {
     val state by vm.state.collectAsState()
@@ -117,7 +125,11 @@ private fun WarningContent(vm: SetupViewModel) {
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Text(stringResource(R.string.setup_warning_title), style = SsType.Headline, color = SsColors.TextPrimary)
     SsCard(Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.setup_lan_warning_v2), style = SsType.Body, color = SsColors.TextBody, modifier = Modifier.padding(24.dp))
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            setupWarningTexts(vm.isFireOs, Build.VERSION.SDK_INT).forEach { warning ->
+                Text(warning.resolve(), style = SsType.Body, color = SsColors.TextBody)
+            }
+        }
     }
     SsButton(stringResource(R.string.setup_warning_ack), onClick = vm::acknowledgeWarning, modifier = Modifier.focusRequester(focus))
 }

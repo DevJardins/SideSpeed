@@ -16,15 +16,13 @@ import io.github.devjardins.sidespeed.status.CompileStatus
 import io.github.devjardins.sidespeed.status.DexoptParser
 import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.status.StatusChecker
-import io.github.devjardins.sidespeed.tools.BenchmarkClient
+import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.BenchmarkSubmission
 import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.tools.ShareOutcome
-import io.github.devjardins.sidespeed.tools.ToolsStore
 import io.github.devjardins.sidespeed.tools.benchmarkSubmission
 import io.github.devjardins.sidespeed.tools.needsBeforeMeasure
-import io.github.devjardins.sidespeed.tools.newRemovalId
 import io.github.devjardins.sidespeed.ui.text.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -92,8 +90,7 @@ class CompileViewModel(
     private val clock: () -> Long = System::currentTimeMillis,
     private val status: CompileStatus? = null,
     private val helperUp: suspend () -> Boolean = { true },
-    private val tools: ToolsStore? = null,
-    private val shareClient: BenchmarkClient? = null,
+    private val benchmarkShares: BenchmarkShareRepository? = null,
     private val tvModel: String = "",
     private val androidApi: Int = Build.VERSION.SDK_INT,
     private val appVersion: String = BuildConfig.VERSION_NAME,
@@ -111,8 +108,6 @@ class CompileViewModel(
     private var storedJob: Job? = null
     private var sharePkg: String? = null
     private var shareInstalledVersion: Long? = null
-    /** The ID the confirm view shows before the first Send persists it; shown == sent. */
-    private var previewRemovalId: String? = null
     /** The stored result the share state was last computed for; equal re-emissions change nothing. */
     private var lastShareStored: LaunchResult? = null
     /** `atMs` of the result the confirm view shows; the send marks exactly that one shared. */
@@ -228,7 +223,6 @@ class CompileViewModel(
         val r = launches ?: return
         sharePkg = pkg
         _share.value = ShareState.Hidden
-        previewRemovalId = null
         lastShareStored = null
         confirmStoredAtMs = null
         progressJob?.cancel()
@@ -273,11 +267,11 @@ class CompileViewModel(
                 else -> Unit
             }
         }
-        val t = tools
+        val shares = benchmarkShares
         val stored = _launch.value.stored
         val pkg = sharePkg
-        _share.value = if (t != null && stored != null && pkg != null && currentSubmission("") != null &&
-            t.benchmarkSharedAt(pkg).first() != stored.atMs
+        _share.value = if (shares != null && stored != null && pkg != null && currentSubmission("") != null &&
+            shares.sharedAt(pkg).first() != stored.atMs
         ) {
             ShareState.Ready
         } else {
@@ -287,14 +281,11 @@ class CompileViewModel(
 
     /** Opens the confirm view showing the exact ID the Send will use. */
     fun onShare() {
-        val t = tools ?: return
+        val shares = benchmarkShares ?: return
         if (currentSubmission("") == null) return
         if (_share.value != ShareState.Ready) return
         viewModelScope.launch(dispatcher) {
-            val id = t.benchmarkRemovalId.first()
-                ?: previewRemovalId
-                ?: newRemovalId().also { previewRemovalId = it }
-            val sub = currentSubmission(id) ?: return@launch
+            val sub = currentSubmission(shares.previewRemovalId()) ?: return@launch
             confirmStoredAtMs = _launch.value.stored?.atMs
             _share.value = ShareState.Confirming(sub)
         }
@@ -307,20 +298,12 @@ class CompileViewModel(
             is ShareState.Failed -> s.sub
             else -> return
         }
-        val client = shareClient ?: return
-        val t = tools ?: return
-        val pkg = sharePkg ?: return
+        val shares = benchmarkShares ?: return
         val confirmedAtMs = confirmStoredAtMs ?: _launch.value.stored?.atMs ?: return
         _share.value = ShareState.Sending
         viewModelScope.launch(dispatcher) {
-            if (t.benchmarkRemovalId.first() == null) t.setBenchmarkRemovalId(sub.removalId)
-            val id = t.benchmarkRemovalId.first() ?: sub.removalId
-            when (client.send(sub.copy(removalId = id))) {
-                ShareOutcome.Sent -> {
-                    t.setBenchmarkSharedAt(pkg, confirmedAtMs)
-                    previewRemovalId = null
-                    _share.value = ShareState.Sent
-                }
+            when (shares.send(sub, confirmedAtMs)) {
+                ShareOutcome.Sent -> _share.value = ShareState.Sent
                 ShareOutcome.Failed -> _share.value = ShareState.Failed(sub)
             }
         }
