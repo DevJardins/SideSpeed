@@ -46,6 +46,7 @@ private class FakeExtrasQueries(
     var settingsFails: Boolean = false,
     var tvInputFails: Boolean = false,
     val keyboard: String? = null,
+    val webView: String? = null,
 ) : ExtrasQueries {
     var settingsCallCount = 0
     var tvInputCallCount = 0
@@ -53,6 +54,7 @@ private class FakeExtrasQueries(
     override fun labelOf(pkg: String): String? = labels[pkg]
     override fun isInstalled(pkg: String): Boolean = pkg in installed
     override fun activeKeyboardPackage(): String? = keyboard
+    override fun activeWebViewPackage(): String? = webView
     override fun settingsHandlerPackages(): Set<String>? {
         settingsCallCount++
         return if (settingsFails) null else settings
@@ -233,6 +235,23 @@ class ExtrasTest {
         assertTrue(ExtrasSafety.isCore("com.android.webview"))
         assertTrue(ExtrasSafety.isCore("com.google.android.webview"))
         assertTrue(ExtrasSafety.isCore("com.google.android.trichromelibrary"))
+    }
+
+    @Test fun activeOemWebView_isProtectedInRowsAndWhenTurningOff() = runTest {
+        val pkg = "com.tcl.android.webview"
+        val entry = ExtrasEntry(pkg, "", home = false, setup = false, optional = false)
+        val other = ONN_ENTRIES.first()
+        val queries = FakeExtrasQueries(installed = mutableSetOf(pkg, other.pkg), webView = pkg)
+        val commands = FakeExtrasCommands()
+        val entries = listOf(entry, other)
+        val extras = extras(queries = queries, commands = commands, entries = { entries })
+        val rows = extras.refresh(sampleIndex().lists.first()).rows.associateBy { it.entry.pkg }
+        val facts = extras.loadProtectionFacts()!!
+        extras.turnOffSelected(rows.keys, entries, emptySet(), homePkgHomeInList = false, facts = facts)
+
+        assertEquals(ExtrasRowKind.Protected, rows.getValue(pkg).kind)
+        assertFalse(rows.getValue(pkg).selectable)
+        assertEquals(listOf(other.pkg), commands.disableCalls)
     }
 
     @Test fun homeRowSelectableRules() = runTest {

@@ -67,6 +67,7 @@ data class ProtectionFacts(
     val tvInputHardware: Set<String>,
     /** The keyboard the TV uses now; turning it off would leave no way to type. */
     val activeKeyboard: String? = null,
+    val activeWebView: String? = null,
 )
 
 data class ExtrasRunOutcome(
@@ -123,6 +124,8 @@ interface ExtrasQueries {
     fun tvInputHardwarePackages(): Set<String>?
     /** Package of the current default keyboard, or null when none is set or it can't be read. */
     fun activeKeyboardPackage(): String?
+    /** Package the system uses for WebView, if available on this TV. */
+    fun activeWebViewPackage(): String?
 }
 
 interface ExtrasDisableCommands {
@@ -212,7 +215,12 @@ class Extras(
     suspend fun loadProtectionFacts(): ProtectionFacts? = withContext(ioDispatcher) {
         val settings = queries.settingsHandlerPackages() ?: return@withContext null
         val tvInput = queries.tvInputHardwarePackages() ?: return@withContext null
-        ProtectionFacts(settings, tvInput, queries.activeKeyboardPackage())
+        val webView = try {
+            queries.activeWebViewPackage()
+        } catch (_: RuntimeException) {
+            return@withContext null
+        }
+        ProtectionFacts(settings, tvInput, queries.activeKeyboardPackage(), webView)
     }
 
     suspend fun refresh(
@@ -328,6 +336,7 @@ class Extras(
             if (pkg in facts.settingsHandlers) return true
             if (pkg in facts.tvInputHardware) return true
             if (pkg == facts.activeKeyboard) return true
+            if (pkg == facts.activeWebView) return true
         }
         return false
     }

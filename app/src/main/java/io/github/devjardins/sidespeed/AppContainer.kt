@@ -26,6 +26,7 @@ import io.github.devjardins.sidespeed.tools.RebootRecoveryController
 import io.github.devjardins.sidespeed.tools.loadExtrasIndex
 import io.github.devjardins.sidespeed.tools.loadExtrasList
 import io.github.devjardins.sidespeed.tools.Cleanup
+import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.DataStoreToolsStore
 import io.github.devjardins.sidespeed.tools.DeviceInfo
 import io.github.devjardins.sidespeed.tools.LaunchRunner
@@ -111,6 +112,7 @@ class AppContainer(context: Context) {
     val compileRunner: CompileRunner by lazy { CompileRunner(helper) }
 
     val toolsStore: ToolsStore by lazy { DataStoreToolsStore(appContext) }
+    val benchmarkShares by lazy { BenchmarkShareRepository(toolsStore) }
 
     /** Only use after Setup reports the helper ready. */
     val toolsCommands: ToolsCommands by lazy { ToolsCommands(helper) { helper.ping() != null } }

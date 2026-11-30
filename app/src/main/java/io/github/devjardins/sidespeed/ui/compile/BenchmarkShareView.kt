@@ -51,14 +51,14 @@ private fun fieldLabel(field: BenchmarkField): Int = when (field) {
     BenchmarkField.REMOVAL_ID -> R.string.compile_share_field_id
 }
 
-private fun fieldValue(field: BenchmarkField, sub: BenchmarkSubmission): UiText = when (field) {
+internal fun fieldValue(field: BenchmarkField, sub: BenchmarkSubmission): UiText = when (field) {
     BenchmarkField.TV_MODEL -> UiText.Ltr(sub.tvModel)
     BenchmarkField.ANDROID -> UiText.Integer(sub.api.toLong())
     BenchmarkField.APP -> UiText.Ltr(sub.pkg)
     BenchmarkField.APP_VERSION -> UiText.Integer(sub.versionCode)
     BenchmarkField.MODE -> UiText.Ltr(sub.mode.arg)
-    BenchmarkField.BEFORE -> formatLaunchMs(sub.beforeMs)
-    BenchmarkField.AFTER -> formatLaunchMs(sub.afterMs)
+    BenchmarkField.BEFORE -> formatLaunchMs(sub.beforeMs, digits = 3)
+    BenchmarkField.AFTER -> formatLaunchMs(sub.afterMs, digits = 3)
     BenchmarkField.SIDESPEED_VERSION -> UiText.Ltr(sub.appVersion)
     BenchmarkField.REMOVAL_ID -> UiText.Ltr(sub.removalId)
 }
@@ -211,8 +211,8 @@ private fun SharedLine(modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier
-            .focusable()
             .onFocusChanged { focused = it.hasFocus }
+            .focusable()
             .background(if (focused) SsColors.Raised else Color.Transparent, CardShape)
             .border(BorderStroke(SsDimens.FocusRing, if (focused) SsColors.Accent else Color.Transparent), CardShape)
             .padding(horizontal = 20.dp, vertical = 10.dp),

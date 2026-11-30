@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.ui.about
 
 import io.github.devjardins.sidespeed.tools.BenchmarkClient
+import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.FakeUpdateStore
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import kotlinx.coroutines.Dispatchers
@@ -38,8 +39,7 @@ class BenchmarkRemoveTest {
         check = UpdateCheck({ "" }, store, { 1_000L }, "0.4.0"),
         startUpdate = {},
         ioDispatcher = dispatcher,
-        tools = store,
-        removeClient = client,
+        benchmarkShares = BenchmarkShareRepository(store, client),
     )
 
     @Test fun remove_hiddenWithoutId() = runTest {

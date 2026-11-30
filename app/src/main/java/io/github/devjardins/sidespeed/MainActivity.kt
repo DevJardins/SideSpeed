@@ -35,7 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.devjardins.sidespeed.status.TvAddress
 import io.github.devjardins.sidespeed.tools.Animations
-import io.github.devjardins.sidespeed.tools.BenchmarkClient
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.githubReleaseFetch
 import io.github.devjardins.sidespeed.updates.pickVariant
@@ -120,8 +119,7 @@ class MainActivity : ComponentActivity() {
                         versionName,
                     ),
                     startUpdate = { tag -> c.selfUpdater.start(tag) },
-                    tools = c.toolsStore,
-                    removeClient = BenchmarkClient(),
+                    benchmarkShares = c.benchmarkShares,
                     // Same debug hook as the Apps banner: debuggable builds act as if 9.9.9 shipped.
                     debugNewerTag = if (c.selfBuild.debuggable) "9.9.9" else null,
                 ) as T
@@ -138,8 +136,7 @@ class MainActivity : ComponentActivity() {
                     store = c.maintenanceStore,
                     launches = c.launchRunner,
                     status = c.compileStatus, helperUp = { c.helper.ping() != null },
-                    tools = c.toolsStore,
-                    shareClient = BenchmarkClient(),
+                    benchmarkShares = c.benchmarkShares,
                     tvModel = android.os.Build.MODEL,
                     androidApi = android.os.Build.VERSION.SDK_INT,
                     appVersion = BuildConfig.VERSION_NAME,
