@@ -25,7 +25,9 @@ import com.flyfishxu.kadb.mdns.MdnsConfig
 import com.flyfishxu.kadb.mdns.MdnsServiceType
 import io.github.devjardins.sidespeed.companion.discovery.Discovery
 import io.github.devjardins.sidespeed.companion.discovery.KadbMdnsConnectPorts
+import io.github.devjardins.sidespeed.companion.discovery.KadbMdnsPairPorts
 import io.github.devjardins.sidespeed.companion.discovery.MdnsSource
+import io.github.devjardins.sidespeed.companion.discovery.SharedMdnsBrowser
 import io.github.devjardins.sidespeed.companion.discovery.SocketAdbProbe
 import io.github.devjardins.sidespeed.companion.discovery.StlsOffer
 import io.github.devjardins.sidespeed.companion.discovery.SocketDatagramQuery
@@ -114,9 +116,10 @@ fun main() {
     // every up, non-loopback, non-virtual interface, IPv4 and IPv6.
     // MdnsConfig only has serviceTypes and preferIpv4. preferIpv4 is not read when those
     // JmDNS instances are opened. The constructor that takes a backend factory is internal.
-    val ports = KadbMdnsConnectPorts(open = {
-        KadbMdnsJvm(MdnsConfig(serviceTypes = setOf(MdnsServiceType.TLS_CONNECT)))
+    val mdnsBrowser = SharedMdnsBrowser(open = {
+        KadbMdnsJvm(MdnsConfig(serviceTypes = setOf(MdnsServiceType.TLS_CONNECT, MdnsServiceType.TLS_PAIRING)))
     })
+    val ports = KadbMdnsConnectPorts(mdnsBrowser)
     val linkOffer = StlsOffer(SocketAdbProbe())
     val pairer = kadbPairer(DesktopDirs.keyDir()) { store.tvs().map { it.address }.toSet() }
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -160,7 +163,7 @@ fun main() {
     )
     val vm = CompanionViewModel(
         store, fingerprints, upkeep, connector, discovery, scope,
-        overlay = overlay, pairer = pairer, ports = ports, linkOffer = linkOffer,
+        overlay = overlay, pairer = pairer, ports = ports, pairPorts = KadbMdnsPairPorts(mdnsBrowser), linkOffer = linkOffer,
         identity = identity,
         installConnector = KadbTvConnector.forInstalls(DesktopDirs.keyDir()),
     )

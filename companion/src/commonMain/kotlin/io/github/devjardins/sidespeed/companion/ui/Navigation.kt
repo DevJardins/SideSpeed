@@ -141,10 +141,22 @@ fun CompanionApp(
         else -> Screen.ABOUT
     }
     val up = page.up().takeIf { screen != Screen.LOADING && screen != Screen.FIRST_RUN }
+    val pairingOnHome = screen == Screen.HOME && state.tvs.any {
+        it.id == state.pairing?.tvId && it.attention != TvAttention.NONE
+    }
+    val pairingPanelVisible = screen == Screen.ADD || pairingOnHome
+    DisposableEffect(vm, pairingPanelVisible) {
+        vm.setPairingPanelVisible(pairingPanelVisible)
+        onDispose { vm.setPairingPanelVisible(false) }
+    }
+    val goUp = {
+        if (page == Page.ADD) vm.cancelPairing()
+        nav.goUp()
+    }
     // On the install screen Back cancels while that is still allowed, and is swallowed once the TV is committing.
     val installPhase = state.install?.phase
     systemBack(up != null || installing) {
-        if (installing) { if (installPhase?.canCancel == true) vm.cancelInstall() } else nav.goUp()
+        if (installing) { if (installPhase?.canCancel == true) vm.cancelInstall() } else goUp()
     }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(Modifier.fillMaxSize().background(Ss.background)) {
@@ -192,7 +204,7 @@ fun CompanionApp(
                     DisposableEffect(Unit) { onDispose { vm.onDispose() } }
                     AddTvScreen(
                         state, vm::findTvsIn, vm::addTvByAddress, vm::cancelFind, vm::keepScanning,
-                        onBack = { nav.goUp() },
+                        onBack = goUp,
                         onClassicCheck = vm::setClassicChecked,
                         onStartPair = { vm.startPairing(it) },
                         onSubmitPair = vm::submitPair,

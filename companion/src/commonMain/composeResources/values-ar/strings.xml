@@ -3,7 +3,6 @@
     <string name="home_status_unknown">لم يتم الفحص بعد</string>
     <string name="activity_self_not_optimized">لم يتم التحسين بعد</string>
     <string name="home_tv_unproven">لم يثبت هذا التلفاز أنه الجهاز الذي أضفته، لذلك أوقف SideSpeed الاتصال به. إذا تمت إعادة ضبط التلفاز، فأزله وأضفه مرة أخرى.</string>
-    <string name="pair_steps">على التلفزيون، افتح الإعدادات →خيارات المطور → تصحيح الأخطاء اللاسلكي→ إقران الجهاز برمز الإقران.</string>
     <string name="pair_code_label">رمز الاقتران</string>
     <string name="common_add">إضافة</string>
     <string name="first_run_title">اختر شبكتك الموثوقة</string>

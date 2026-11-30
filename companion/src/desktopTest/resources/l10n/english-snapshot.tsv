@@ -155,8 +155,13 @@ pair_classic_ack_check	I understand. Connect the older way.
 pair_code_label	Pairing code
 pair_connect_port_hint	Type the port shown on the TV's Wireless debugging screen (after the colon in the IP address).
 pair_failed	Pairing did not finish. Check the code and the port, then try again.
+pair_found_screen	Found the TV's pairing screen.
+pair_google_step_about	On the TV, open Settings → System → About. On some TVs this is Settings → Device Preferences → About.
+pair_google_step_build	Select Android TV OS build seven times to turn on Developer options. On some TVs it is called Build.
+pair_google_step_numbered	%1$d. %2$s
+pair_google_step_pair	Select Pair device with pairing code. Keep that screen open.
+pair_google_step_wireless	Go back, open Developer options → Wireless debugging, and turn it on.
 pair_port_label	Port
-pair_steps	On the TV, open Settings → Developer options → Wireless debugging → Pair device with pairing code.
 pair_unreachable	The TV could not be reached on that port.
 pair_wrong_code	That pairing code was not accepted. Check the code on the TV and try again.
 settings_add_trusted_network	Add as Trusted Network

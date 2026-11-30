@@ -11,7 +11,9 @@ import com.flyfishxu.kadb.mdns.MdnsConfig
 import com.flyfishxu.kadb.mdns.MdnsServiceType
 import io.github.devjardins.sidespeed.companion.discovery.Discovery
 import io.github.devjardins.sidespeed.companion.discovery.KadbMdnsConnectPorts
+import io.github.devjardins.sidespeed.companion.discovery.KadbMdnsPairPorts
 import io.github.devjardins.sidespeed.companion.discovery.MdnsSource
+import io.github.devjardins.sidespeed.companion.discovery.SharedMdnsBrowser
 import io.github.devjardins.sidespeed.companion.discovery.SocketAdbProbe
 import io.github.devjardins.sidespeed.companion.discovery.StlsOffer
 import io.github.devjardins.sidespeed.companion.discovery.SocketDatagramQuery
@@ -54,9 +56,10 @@ class Graph(app: Application, scope: CoroutineScope) {
     val connector = KadbTvConnector(AndroidDirs.keyDir(app))
     val identity = TvIdentity.forKeys(AndroidDirs.keyDir(app))
     // Same shared browser as desktop. NsdManager has no interface list, so Android does not pick one.
-    val ports = KadbMdnsConnectPorts(open = {
-        KadbMdnsAndroid(app, MdnsConfig(serviceTypes = setOf(MdnsServiceType.TLS_CONNECT)))
+    val mdnsBrowser = SharedMdnsBrowser(open = {
+        KadbMdnsAndroid(app, MdnsConfig(serviceTypes = setOf(MdnsServiceType.TLS_CONNECT, MdnsServiceType.TLS_PAIRING)))
     })
+    val ports = KadbMdnsConnectPorts(mdnsBrowser)
     val linkOffer = StlsOffer(SocketAdbProbe())
     val pairer = kadbPairer(AndroidDirs.keyDir(app)) { store.tvs().map { it.address }.toSet() }
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,7 +81,7 @@ class Graph(app: Application, scope: CoroutineScope) {
     /** One view model for the whole process: rotating or recreating the Activity doesn't restart it. */
     val viewModel = CompanionViewModel(
         store, fingerprints, upkeep, connector, discovery, scope,
-        pairer = pairer, ports = ports, linkOffer = linkOffer,
+        pairer = pairer, ports = ports, pairPorts = KadbMdnsPairPorts(mdnsBrowser), linkOffer = linkOffer,
         identity = identity,
         installConnector = KadbTvConnector.forInstalls(AndroidDirs.keyDir(app)),
         transferHost = AndroidInstallTransferHost(app),

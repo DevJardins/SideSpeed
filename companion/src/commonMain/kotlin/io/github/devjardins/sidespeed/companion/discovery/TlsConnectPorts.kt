@@ -83,8 +83,8 @@ class MdnsConnectPortFinder(
  */
 class KadbMdnsConnectPorts(
     private val browser: SharedMdnsBrowser,
-    private val timeoutMs: Long,
-    private val clock: () -> Long,
+    private val timeoutMs: Long = MdnsConnectPortFinder.BROWSE_MS,
+    private val clock: () -> Long = { System.currentTimeMillis() },
 ) : ConnectPortFinder {
     constructor(
         open: suspend () -> KadbMdns,
