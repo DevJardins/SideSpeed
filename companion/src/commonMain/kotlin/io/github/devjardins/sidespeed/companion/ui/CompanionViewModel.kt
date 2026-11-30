@@ -7,6 +7,7 @@ import io.github.devjardins.sidespeed.companion.discovery.DiscoveryEvent
 import io.github.devjardins.sidespeed.companion.discovery.DiscoveryPlan
 import io.github.devjardins.sidespeed.companion.discovery.DiscoverySummary
 import io.github.devjardins.sidespeed.companion.discovery.ConnectPortFinder
+import io.github.devjardins.sidespeed.companion.discovery.PairPortFinder
 import io.github.devjardins.sidespeed.companion.discovery.ProbeResult
 import io.github.devjardins.sidespeed.companion.discovery.RangeChoice
 import io.github.devjardins.sidespeed.companion.discovery.diagnose
@@ -97,7 +98,6 @@ import io.github.devjardins.sidespeed.companion.resources.pair_classic_ack_check
 import io.github.devjardins.sidespeed.companion.resources.pair_code_label
 import io.github.devjardins.sidespeed.companion.resources.pair_connect_port_hint
 import io.github.devjardins.sidespeed.companion.resources.pair_port_label
-import io.github.devjardins.sidespeed.companion.resources.pair_steps
 import io.github.devjardins.sidespeed.companion.resources.settings_no_network_to_trust
 import io.github.devjardins.sidespeed.companion.resources.settings_no_overlay
 import io.github.devjardins.sidespeed.companion.resources.tailnet_default_name
@@ -161,6 +161,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -194,7 +197,6 @@ object Copy {
     val BAD_RANGE: UiText = UiText.Res(Res.string.add_bad_range, listOf(UiText.Ltr("192.168.1.0/24")))
     val NOT_CHECKED_HERE: UiText = UiText.Res(Res.string.home_not_checked_here)
     val OLDER_COPY: UiText = UiText.Res(Res.string.home_older_copy)
-    val PAIR_STEPS: UiText = UiText.Res(Res.string.pair_steps)
     val PAIR_CODE: UiText = UiText.Res(Res.string.pair_code_label)
     val PAIR_PORT: UiText = UiText.Res(Res.string.pair_port_label)
     val PAIR: UiText = UiText.Res(Res.string.pair_button)
@@ -369,6 +371,9 @@ data class PairingForm(
     val tvId: String? = null,
     val error: UiText? = null,
     val askConnectPort: Boolean = false,
+    val suggestedPairPort: Int? = null,
+    // Copies share this identity, but reopening the form even at the same address starts a new lookup.
+    internal val requestId: Any = Any(),
 )
 
 /** The cleartext acknowledgment, shown before a classic TV is added. */
@@ -471,6 +476,7 @@ class CompanionViewModel(
     private val transferHost: InstallTransferHost = NoOpTransferHost,
     /** Runs every blocking ADB call of an install or optimize request. Never Main: a cancelled call closes its link on the caller's thread. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val pairPorts: PairPortFinder = NO_PAIR_PORTS,
 ) {
     private val overlayGate = overlay?.let(::OverlayGate)
     private val sessions = TvSessions(
@@ -494,7 +500,8 @@ class CompanionViewModel(
     private val _state = MutableStateFlow(CompanionUiState())
     val state: StateFlow<CompanionUiState> = _state.asStateFlow()
     private var homeVisible = false
-    private var foreground = true
+    private val foreground = MutableStateFlow(true)
+    private val pairingPanelVisible = MutableStateFlow(false)
     private var pollJob: Job? = null
     private val activities = mutableMapOf<String, TvActivity>()
     private val pollSessions = mutableMapOf<String, TvSession>()
@@ -513,6 +520,41 @@ class CompanionViewModel(
 
     init {
         scope.launch { refresh() }
+        if (pairPorts !== NO_PAIR_PORTS) scope.launch { watchPairPorts() }
+    }
+
+    internal fun setPairingPanelVisible(visible: Boolean) {
+        pairingPanelVisible.value = visible
+    }
+
+    private suspend fun watchPairPorts() {
+        combine(state, pairingPanelVisible, foreground) { ui, visible, inForeground ->
+            ui.pairing?.takeIf { visible && inForeground && !it.askConnectPort }
+                ?.let { it.address to it.requestId }
+        }.distinctUntilChanged().collectLatest { request ->
+            val (address, requestId) = request ?: return@collectLatest
+            while (true) {
+                val port = try {
+                    pairPorts.find(address)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Discovery is optional. The person can still enter the port from the TV.
+                    null
+                }
+                if (port != null) {
+                    currentCoroutineContext().ensureActive()
+                    _state.update { ui ->
+                        val form = ui.pairing
+                        if (form != null && form.requestId === requestId && !form.askConnectPort &&
+                            pairingPanelVisible.value && foreground.value && port != form.suggestedPairPort
+                        ) ui.copy(pairing = form.copy(suggestedPairPort = port))
+                        else ui
+                    }
+                }
+                delay(PAIR_POLL_MS)
+            }
+        }
     }
 
     fun onOpen() {
@@ -651,14 +693,14 @@ class CompanionViewModel(
             val port = portText.trim().toIntOrNull()
             val result = if (port == null) PairResult.Failed(PairCopy.BAD_PORT) else pairer.pair(form.address, port, code.trim())
             if (result !is PairResult.Paired) {
-                _state.update { it.copy(pairing = form.copy(error = result.message())) }
+                _state.update { it.updatePairing(form) { copy(error = result.message()) } }
                 return@locked
             }
             val again = contactRefusal(form.address, existing)
             if (again != null) return@locked rejectPairing(form, again)
             val connect = ports.find(form.address)?.takeIf { it != TvConnector.DEFAULT_PORT }
             if (connect == null) {
-                _state.update { it.copy(pairing = form.copy(error = null, askConnectPort = true)) }
+                _state.update { it.updatePairing(form) { copy(error = null, askConnectPort = true) } }
                 return@locked
             }
             saveEncrypted(form, connect)
@@ -670,7 +712,7 @@ class CompanionViewModel(
         val form = _state.value.pairing ?: return
         val port = portText.trim().toIntOrNull()
         if (port == null || port !in 1..65535 || port == TvConnector.DEFAULT_PORT) {
-            _state.update { it.copy(pairing = form.copy(error = Copy.BAD_CONNECT_PORT)) }
+            _state.update { it.updatePairing(form) { copy(error = Copy.BAD_CONNECT_PORT) } }
             return
         }
         locked { saveEncrypted(form, port) }
@@ -929,8 +971,8 @@ class CompanionViewModel(
 
     /** The app moved to the foreground (true) or background (false). */
     fun setForeground(inForeground: Boolean) {
-        if (foreground == inForeground) return
-        foreground = inForeground
+        if (foreground.value == inForeground) return
+        foreground.value = inForeground
         updatePolling()
     }
 
@@ -939,7 +981,7 @@ class CompanionViewModel(
         pollJob = null
         pollSessions.values.forEach { runCatching { it.close() } }
         pollSessions.clear()
-        if (!homeVisible || !foreground) return
+        if (!homeVisible || !foreground.value) return
         pollJob = scope.launch { pollLoop() }
     }
 
@@ -1550,10 +1592,13 @@ class CompanionViewModel(
         } ?: run {
             if (existing != null && store.tvs().firstOrNull { it.id == existing.id }?.unproven == true) return
             if (different) {
-                _state.update { it.copy(pairing = form.copy(error = Copy.DIFFERENT_DEVICE), error = Copy.DIFFERENT_DEVICE, busy = false) }
+                _state.update {
+                    it.updatePairing(form) { copy(error = Copy.DIFFERENT_DEVICE) }
+                        .copy(error = Copy.DIFFERENT_DEVICE, busy = false)
+                }
             } else {
                 val message = _state.value.error
-                _state.update { it.copy(pairing = form.copy(error = message)) }
+                _state.update { it.updatePairing(form) { copy(error = message) } }
             }
             return
         }
@@ -1561,7 +1606,10 @@ class CompanionViewModel(
         val model = found.model
         val maker = found.maker
         if (serial.isBlank()) {
-            _state.update { it.copy(pairing = form.copy(error = Copy.NO_SERIAL), error = Copy.NO_SERIAL, busy = false) }
+            _state.update {
+                it.updatePairing(form) { copy(error = Copy.NO_SERIAL) }
+                    .copy(error = Copy.NO_SERIAL, busy = false)
+            }
             return
         }
         if (existing != null) {
@@ -1700,8 +1748,17 @@ class CompanionViewModel(
     }
 
     private suspend fun rejectPairing(form: PairingForm, message: UiText) {
-        _state.update { it.copy(pairing = form.copy(error = message), busy = false) }
+        _state.update { it.updatePairing(form) { copy(error = message) }.copy(busy = false) }
         refresh(error = message)
+    }
+
+    /** Apply the result to the current form, preserving a suggestion that arrived while the action ran. */
+    private inline fun CompanionUiState.updatePairing(
+        form: PairingForm,
+        update: PairingForm.() -> PairingForm,
+    ): CompanionUiState {
+        val current = pairing
+        return if (current != null && current.requestId === form.requestId) copy(pairing = current.update()) else this
     }
 
     private suspend fun refresh(
@@ -1887,6 +1944,8 @@ class CompanionViewModel(
 
     private companion object {
         var counter = 0
+        val NO_PAIR_PORTS = PairPortFinder { null }
+        const val PAIR_POLL_MS = 1_000L
         /** Home-screen activity polls run this often, one TV at a time, reusing each TV's session. */
         const val ACTIVITY_POLL_MS = 3_000L
         /** Consecutive poll failures that park a TV until the next screen visit. */

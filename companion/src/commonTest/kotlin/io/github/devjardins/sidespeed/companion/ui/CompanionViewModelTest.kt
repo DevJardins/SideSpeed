@@ -7,6 +7,7 @@ import io.github.devjardins.sidespeed.companion.discovery.Diagnosis
 import io.github.devjardins.sidespeed.companion.discovery.Discovery
 import io.github.devjardins.sidespeed.companion.discovery.FakeLan
 import io.github.devjardins.sidespeed.companion.discovery.HostSource
+import io.github.devjardins.sidespeed.companion.discovery.PairPortFinder
 import io.github.devjardins.sidespeed.companion.discovery.ProbeResult
 import io.github.devjardins.sidespeed.companion.discovery.SweepSource
 import io.github.devjardins.sidespeed.companion.discovery.helpFor
@@ -45,6 +46,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.io.IOException
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -1220,6 +1222,163 @@ class CompanionViewModelTest {
                 "Anyone on your network could see or change the commands it sends.",
             Copy.CLASSIC_ACK.english(),
         )
+    }
+
+    @Test
+    fun suggestsPairPortForOpenForm() = runTest {
+        val vm = pairingVm { host -> if (host == "192.168.4.24") 37123 else null }
+        vm.startPairing("192.168.4.24")
+        runCurrent()
+        assertEquals(37123, vm.state.value.pairing?.suggestedPairPort)
+    }
+
+    @Test
+    fun suggestionResetsWhenAddressChanges() = runTest {
+        val vm = pairingVm { host -> if (host == "192.168.4.24") 37123 else null }
+        vm.startPairing("192.168.4.24")
+        runCurrent()
+        assertEquals(37123, vm.state.value.pairing?.suggestedPairPort)
+        vm.cancelPairing()
+        vm.startPairing("192.168.4.25")
+        runCurrent()
+        assertEquals("192.168.4.25", vm.state.value.pairing?.address)
+        assertNull(vm.state.value.pairing?.suggestedPairPort)
+    }
+
+    @Test
+    fun pollingStopsWhenPairingCloses() = runTest {
+        var calls = 0
+        var cancelled = false
+        val vm = pairingVm {
+            calls += 1
+            try {
+                delay(2_000)
+                37123
+            } finally {
+                cancelled = true
+            }
+        }
+        vm.startPairing("192.168.4.24")
+        runCurrent()
+        assertEquals(1, calls)
+        vm.cancelPairing()
+        advanceTimeBy(10_000)
+        assertTrue(cancelled)
+        assertEquals(1, calls)
+        assertNull(vm.state.value.pairing)
+    }
+
+    @Test
+    fun switchingToAnotherScreenPausesPairingLookup() = runTest {
+        var calls = 0
+        val vm = pairingVm { calls += 1; null }
+        vm.startPairing("192.168.4.24")
+        runCurrent()
+        assertEquals(1, calls)
+        vm.setPairingPanelVisible(false)
+        advanceTimeBy(10_000)
+        assertEquals(1, calls)
+        vm.setPairingPanelVisible(true)
+        runCurrent()
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun askingForConnectPortStopsPairingLookup() = runTest {
+        var calls = 0
+        val vm = pairingVm(pairer = Pairer { _, _, _ -> PairResult.Paired }) {
+            calls += 1
+            37123
+        }
+        vm.startPairing("192.168.5.20")
+        runCurrent()
+        assertEquals(1, calls)
+        vm.submitPair("123456", "37123")
+        runCurrent()
+        assertTrue(vm.state.value.pairing?.askConnectPort == true)
+        advanceTimeBy(10_000)
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun aFailedConnectionAfterCancelClearsBusyAndKeepsTheFormClosed() = runTest {
+        val fake = tv().apply { outputs[TvCommands.SERIAL] = "" }
+        val r = rig(trusted = true, fake = fake)
+        val vm = CompanionViewModel(
+            r.store, r.source, r.upkeep, r.connector, r.discovery, this,
+            pairer = Pairer { _, _, _ -> PairResult.Paired },
+            ports = ConnectPortFinder { 38123 },
+        )
+        fake.onClose = vm::cancelPairing
+        vm.startPairing("192.168.5.20")
+        vm.submitPair("123456", "37123")
+        runCurrent()
+        assertTrue(fake.closed)
+        assertEquals(Copy.NO_SERIAL, vm.state.value.error)
+        assertFalse(vm.state.value.busy)
+        assertNull(vm.state.value.pairing)
+    }
+
+    @Test
+    fun reopeningTheSameAddressStartsAFreshLookup() = runTest {
+        var calls = 0
+        val vm = pairingVm {
+            calls += 1
+            if (calls == 1) delay(2_000)
+            if (calls == 1) 37123 else 40001
+        }
+        vm.startPairing("192.168.4.24")
+        runCurrent()
+        vm.cancelPairing()
+        vm.startPairing("192.168.4.24")
+        runCurrent()
+        assertEquals(2, calls)
+        assertEquals(40001, vm.state.value.pairing?.suggestedPairPort)
+    }
+
+    @Test
+    fun finderFailureLeavesFormUnchanged() = runTest {
+        var calls = 0
+        val vm = pairingVm {
+            when (++calls) {
+                1 -> throw IOException()
+                2 -> 37123
+                else -> null
+            }
+        }
+        vm.startPairing("192.168.4.24")
+        val initialForm = vm.state.value.pairing
+        runCurrent()
+        assertEquals(initialForm, vm.state.value.pairing)
+        assertNull(vm.state.value.error)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(37123, vm.state.value.pairing?.suggestedPairPort)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(3, calls)
+        assertEquals(37123, vm.state.value.pairing?.suggestedPairPort)
+    }
+
+    @Test
+    fun newSuggestionReplacesOnlyUntouchedField() {
+        assertEquals("37123", nextPortText("", null, 37123))
+        assertEquals("40001", nextPortText("37123", "37123", 40001))
+        assertEquals("5", nextPortText("5", "37123", 40001))
+        assertEquals("37123", nextPortText("37123", null, 40001))
+        assertEquals("37123", nextPortText("37123", "37123", null))
+        assertEquals("", nextPortText("", null, null))
+    }
+
+    private fun TestScope.pairingVm(
+        pairer: Pairer = Pairer { _, _, _ -> error("Pairing must be submitted explicitly") },
+        pairPorts: PairPortFinder,
+    ): CompanionViewModel {
+        val r = rig(trusted = true)
+        return CompanionViewModel(
+            r.store, r.source, r.upkeep, r.connector, r.discovery, backgroundScope,
+            pairer = pairer, pairPorts = pairPorts,
+        ).also { it.setPairingPanelVisible(true) }
     }
 
     @Test

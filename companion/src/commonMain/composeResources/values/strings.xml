@@ -271,8 +271,18 @@
     <string name="add_keep_scanning">Keep scanning</string>
     <!-- Button label for a discovered TV while adding it is in progress. Keep both spaces before Adding…. %1$s is the TV IP address. -->
     <string name="add_host_adding">%1$s  Adding…</string>
-    <!-- Instructions for wireless debugging pairing on Android TV / Google TV. Match Android's Wireless debugging settings labels. On Fire TV use the device's own label for the Network debugging setting, not a literal translation. -->
-    <string name="pair_steps">On the TV, open Settings → Developer options → Wireless debugging → Pair device with pairing code.</string>
+    <!-- Pairing step 1. Match the TV's settings labels for Settings, System, About, and Device Preferences. -->
+    <string name="pair_google_step_about">On the TV, open Settings → System → About. On some TVs this is Settings → Device Preferences → About.</string>
+    <!-- Pairing step 2. Match the TV's labels for Android TV OS build, Build, and Developer options. -->
+    <string name="pair_google_step_build">Select Android TV OS build seven times to turn on Developer options. On some TVs it is called Build.</string>
+    <!-- Pairing step 3. Match the TV's labels for Developer options and Wireless debugging. -->
+    <string name="pair_google_step_wireless">Go back, open Developer options → Wireless debugging, and turn it on.</string>
+    <!-- Pairing step 4. Match the TV's label for Pair device with pairing code. -->
+    <string name="pair_google_step_pair">Select Pair device with pairing code. Keep that screen open.</string>
+    <!-- A numbered pairing instruction. %1$d is the step number and %2$s is the translated instruction. -->
+    <string name="pair_google_step_numbered">%1$d. %2$s</string>
+    <!-- Confirmation shown when SideSpeed fills the port from the TV's pairing screen. -->
+    <string name="pair_found_screen">Found the TV's pairing screen.</string>
     <!-- Label above the 6-digit pairing code text field. -->
     <string name="pair_code_label">Pairing code</string>
     <!-- Label above the numeric port text field in pairing. -->

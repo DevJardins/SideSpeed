@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,8 +28,15 @@ import io.github.devjardins.sidespeed.companion.resources.add_stop
 import io.github.devjardins.sidespeed.companion.resources.common_add
 import io.github.devjardins.sidespeed.companion.resources.common_cancel
 import io.github.devjardins.sidespeed.companion.resources.home_add_tv
+import io.github.devjardins.sidespeed.companion.resources.pair_found_screen
+import io.github.devjardins.sidespeed.companion.resources.pair_google_step_about
+import io.github.devjardins.sidespeed.companion.resources.pair_google_step_build
+import io.github.devjardins.sidespeed.companion.resources.pair_google_step_numbered
+import io.github.devjardins.sidespeed.companion.resources.pair_google_step_pair
+import io.github.devjardins.sidespeed.companion.resources.pair_google_step_wireless
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.companion.ui.text.resolve
+import io.github.devjardins.sidespeed.companion.ui.text.uiText
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -119,16 +127,32 @@ fun PairingBlock(
     onConnectPort: (String) -> Unit,
     onCancel: () -> Unit,
 ) {
-    var code by remember(form.address) { mutableStateOf("") }
-    var port by remember(form.address) { mutableStateOf("") }
-    var connect by remember(form.address) { mutableStateOf("") }
-    SsText(Copy.PAIR_STEPS.resolve(), Ss.caption)
+    var code by remember(form.requestId) { mutableStateOf("") }
+    var port by remember(form.requestId) { mutableStateOf("") }
+    var lastFilled by remember(form.requestId) { mutableStateOf<String?>(null) }
+    var connect by remember(form.requestId) { mutableStateOf("") }
     form.error?.let { SsText(it.resolve(), Ss.caption.copy(color = Ss.dangerText)) }
     if (!form.askConnectPort) {
+        LaunchedEffect(form.requestId, form.suggestedPairPort) {
+            val next = nextPortText(port, lastFilled, form.suggestedPairPort)
+            if (next != port) {
+                port = next
+                lastFilled = next
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            googlePairingSteps.forEachIndexed { index, step ->
+                SsText(uiText(Res.string.pair_google_step_numbered, index + 1, uiText(step)).resolve(), Ss.caption)
+            }
+        }
+        if (lastFilled != null) SsText(stringResource(Res.string.pair_found_screen), Ss.caption)
         SsText(Copy.PAIR_CODE.resolve(), Ss.caption)
         SsTextField(code, { code = it }, "123456", ltr = true)
         SsText(Copy.PAIR_PORT.resolve(), Ss.caption)
-        SsTextField(port, { port = it }, "37123", ltr = true)
+        SsTextField(port, {
+            port = it
+            lastFilled = null
+        }, "37123", ltr = true)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SsButton(Copy.PAIR.resolve(), { onSubmit(code, port) }, primary = true)
             SsButton(stringResource(Res.string.common_cancel), onCancel)
@@ -143,3 +167,13 @@ fun PairingBlock(
         }
     }
 }
+
+private val googlePairingSteps = listOf(
+    Res.string.pair_google_step_about,
+    Res.string.pair_google_step_build,
+    Res.string.pair_google_step_wireless,
+    Res.string.pair_google_step_pair,
+)
+
+internal fun nextPortText(current: String, lastFilled: String?, suggested: Int?): String =
+    if (suggested != null && (current.isEmpty() || current == lastFilled)) suggested.toString() else current
