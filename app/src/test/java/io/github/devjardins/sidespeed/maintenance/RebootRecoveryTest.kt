@@ -36,7 +36,7 @@ class RebootRecoveryTest {
         override val enabled: Flow<Boolean> = enabledFlow
         override suspend fun setEnabled(v: Boolean) { enabledFlow.value = v }
         override val allowedBssidHashes: Flow<Set<String>> = hashesFlow
-        override suspend fun addAllowedBssidHashes(hashes: Set<String>) { hashesFlow.value += hashes }
+        override suspend fun replaceAllowedBssidHashes(hashes: Set<String>) { hashesFlow.value = hashes }
         override suspend fun clearAllowedBssidHashes() { hashesFlow.value = emptySet() }
         override val pendingRevokes: Flow<Boolean> = pendingFlow
         override suspend fun setPendingRevokes(v: Boolean) { pendingFlow.value = v }

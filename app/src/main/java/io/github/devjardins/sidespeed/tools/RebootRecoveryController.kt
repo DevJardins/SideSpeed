@@ -16,7 +16,14 @@ import io.github.devjardins.sidespeed.maintenance.sha256HexLower
 import io.github.devjardins.sidespeed.ui.setup.SettingsReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 interface RebootRecoveryCommands {
@@ -117,81 +124,86 @@ class RebootRecoveryController(
     private val isWifiConnected: () -> Boolean,
     private val probeWirelessTls: suspend () -> Boolean = { false },
 ) {
+    private val recoveryLock = Mutex()
+
     fun canEnable(): Boolean = !isFireOs && sdkInt >= 30 && isWifiConnected()
 
     fun hasPendingSecureSettingsRevoke(): Boolean = permissions.hasSecureSettings()
 
-    suspend fun enable(): EnableResult {
-        if (!canEnable()) return EnableResult.NoWifiOrOldAndroid
+    suspend fun enable(): EnableResult = recoveryLock.withLock {
+        if (!canEnable()) return@withLock EnableResult.NoWifiOrOldAndroid
 
         var paired = prefs.pairedTls.first()
         var wroteAdbWifi = false
         if (!paired && settings.getInt(SettingsReader.ADB_WIFI_ENABLED) == 1) {
-            if (!probeWirelessTls()) return EnableResult.NeedsPairing
+            if (!probeWirelessTls()) return@withLock EnableResult.NeedsPairing
             prefs.setPairedTls(true)
             paired = true
         }
 
-        when (commands.grantRebootRecovery()) {
-            is ToolResult.HelperDown -> return EnableResult.HelperDown
-            is ToolResult.Ok -> Unit
-            else -> {
-                rollbackFailedGrant()
-                return EnableResult.GrantFailed
-            }
-        }
-        if (!permissions.hasAll()) {
-            rollbackFailedGrant()
-            return EnableResult.GrantFailed
-        }
-
-        if (!paired) {
-            // Permissions are granted while enabled is still false: record pendingRevokes before
-            // suspending on the TLS probe so the invariant holds across cancellation or process death.
+        try {
             store.setPendingRevokes(true)
-            val probed = try {
-                if (secureWriter.enableAdbWifi()) {
-                    wroteAdbWifi = true
-                    probeWirelessTls()
+            currentCoroutineContext().ensureActive()
+            // The helper finishes granting even if its client disconnects. Wait for its reply
+            // before reacting to cancellation so rollback cannot race the grant.
+            val grant = withContext(NonCancellable) { commands.grantRebootRecovery() }
+            currentCoroutineContext().ensureActive()
+            if (grant !is ToolResult.Ok || !permissions.hasAll()) {
+                turnOffAndRevoke()
+                return@withLock if (grant == ToolResult.HelperDown) {
+                    EnableResult.HelperDown
                 } else {
-                    false
+                    EnableResult.GrantFailed
                 }
-            } catch (e: CancellationException) {
-                withContext(NonCancellable) { rollbackFailedGrant() }
-                throw e
             }
-            if (!probed) {
-                rollbackFailedGrant()
-                return EnableResult.NeedsPairing
+
+            if (!paired) {
+                wroteAdbWifi = secureWriter.enableAdbWifi()
+                if (!wroteAdbWifi || !probeWirelessTls()) {
+                    turnOffAndRevoke()
+                    return@withLock EnableResult.NeedsPairing
+                }
+                prefs.setPairedTls(true)
             }
-            prefs.setPairedTls(true)
+
+            store.setEnabled(true)
+            store.setPendingRevokes(false)
+            store.setDailyRefreshFailed(false)
+            jobs.scheduleDaily()
+        } catch (e: CancellationException) {
+            turnOffAndRevoke()
+            throw e
         }
 
-        // Persist enabled immediately after grants succeed so the invariant holds even if Step 5 is abandoned.
-        store.setEnabled(true)
-        store.setPendingRevokes(false)
-        store.setDailyRefreshFailed(false)
-        jobs.scheduleDaily()
-
-        return evaluateAndSyncNetwork(mayTriggerPrompt = !wroteAdbWifi)
+        evaluateAndSyncNetwork(mayTriggerPrompt = !wroteAdbWifi)
     }
 
-    suspend fun disable(): DisableResult {
-        // Persist OFF, flag pending revokes, clear hashes, and cancel jobs BEFORE calling the helper.
-        store.setEnabled(false)
-        store.setPendingRevokes(true)
-        store.clearAllowedBssidHashes()
-        jobs.cancelAll()
+    suspend fun disable(): DisableResult = recoveryLock.withLock {
+        if (turnOffAndRevoke()) DisableResult.Disabled else DisableResult.Deferred
+    }
 
-        runPendingRevokesIfNeeded(allowKill = false)
-        return if (store.pendingRevokes.first()) DisableResult.Deferred else DisableResult.Disabled
+    /** Retries recorded cleanup from process startup, even when no maintenance work is scheduled. */
+    suspend fun retryPendingRevokes() {
+        combine(store.enabled, store.pendingRevokes) { enabled, pending -> !enabled && pending }
+            .distinctUntilChanged()
+            .collect { pending ->
+                if (pending) {
+                    while (!runPendingRevokesIfNeeded(allowKill = true)) {
+                        delay(REVOKE_RETRY_MS)
+                    }
+                }
+            }
     }
 
     /**
      * Completes deferred permission revokes whenever the feature is disabled.
      * Returns true once all four recovery permissions are confirmed denied.
      */
-    suspend fun runPendingRevokesIfNeeded(allowKill: Boolean): Boolean {
+    suspend fun runPendingRevokesIfNeeded(allowKill: Boolean): Boolean = recoveryLock.withLock {
+        revokePermissionsIfDisabled(allowKill)
+    }
+
+    private suspend fun revokePermissionsIfDisabled(allowKill: Boolean): Boolean {
         if (store.enabled.first()) return true
         if (!permissions.hasAny()) {
             store.setPendingRevokes(false)
@@ -218,10 +230,10 @@ class RebootRecoveryController(
      * so mesh nodes join automatically as they are marked "Always allow", and returns any active
      * setup notice for the Tools card.
      */
-    suspend fun syncTrustedBssidsIfEnabled(): RecoveryNotice? {
-        if (isFireOs || !store.enabled.first()) return null
+    suspend fun syncTrustedBssidsIfEnabled(): RecoveryNotice? = recoveryLock.withLock {
+        if (isFireOs || !store.enabled.first()) return@withLock null
         syncTrustedFromHelper()
-        return when (val state = bssidReader.read()) {
+        when (val state = bssidReader.read()) {
             BssidState.LocationOff -> RecoveryNotice.NEEDS_LOCATION_SETTING
             BssidState.NotOnWifi -> null
             is BssidState.Found -> {
@@ -237,12 +249,13 @@ class RebootRecoveryController(
         }
     }
 
-    private suspend fun rollbackFailedGrant() {
-        store.setEnabled(false)
+    private suspend fun turnOffAndRevoke(): Boolean = withContext(NonCancellable) {
+        // Record cleanup before switching Off, then clear trust and jobs before calling the helper.
         store.setPendingRevokes(true)
+        store.setEnabled(false)
         store.clearAllowedBssidHashes()
         jobs.cancelAll()
-        runPendingRevokesIfNeeded(allowKill = false)
+        revokePermissionsIfDisabled(allowKill = false)
     }
 
     private suspend fun evaluateAndSyncNetwork(mayTriggerPrompt: Boolean): EnableResult {
@@ -279,9 +292,11 @@ class RebootRecoveryController(
             val hashes = res.value.mapNotNull { mac ->
                 TrustedBssids.normalizeBssid(mac)?.let { sha256HexLower(it) }
             }.toSet()
-            if (hashes.isNotEmpty()) {
-                store.addAllowedBssidHashes(hashes)
-            }
+            store.replaceAllowedBssidHashes(hashes)
         }
+    }
+
+    private companion object {
+        const val REVOKE_RETRY_MS = 30_000L
     }
 }
