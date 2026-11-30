@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
 /** What the ongoing notification shows. [percent] is -1 when the total is not known. */
@@ -85,35 +86,54 @@ class InstallNotificationModel(private val throttleMs: Long = 250, private val c
  * so an end and a start racing on different threads always agree on which side stops the service.
  */
 class ForegroundHandoff<S : Any> {
-    private var active = false
+    private var lastTransferId = Long.MIN_VALUE
+    private var active: Transfer? = null
+    private data class Transfer(val id: Long, val onTimeout: () -> Unit)
     private var live: S? = null
     private var liveStartId = 0
 
     @Synchronized
-    fun begin() {
-        active = true
+    fun begin(transferId: Long, onTimeout: () -> Unit = {}): Boolean {
+        if (transferId <= lastTransferId) return false
+        lastTransferId = transferId
+        active = Transfer(transferId, onTimeout)
+        return true
     }
+
+    @Synchronized
+    fun owns(transferId: Long): Boolean = active?.id == transferId
 
     /** Called by the service right after startForeground. True to keep running; false means stop now. */
     @Synchronized
     fun foregrounded(service: S, startId: Int): Boolean {
+        if (active == null) return false
         live = service
         liveStartId = startId
-        return active
+        return true
     }
 
     /** Ends the transfer. Returns the foreground service and its start id for the host to stop, or null when none is up. */
     @Synchronized
-    fun end(): Pair<S, Int>? {
-        active = false
+    fun end(transferId: Long): Pair<S, Int>? {
+        if (!owns(transferId)) return null
+        active = null
         val s = live ?: return null
         live = null
         return s to liveStartId
     }
 
+    /** Takes the cancellation callback for the current service start, if it still owns a transfer. */
+    @Synchronized
+    fun timedOut(service: S, startId: Int): (() -> Unit)? {
+        if (live !== service || liveStartId != startId) return null
+        val transfer = active ?: return null
+        end(transfer.id)
+        return transfer.onTimeout
+    }
+
     /** The service in the foreground while a transfer runs, for notification updates. */
     @Synchronized
-    fun current(): S? = if (active) live else null
+    fun current(): S? = live
 
     @Synchronized
     fun destroyed(service: S) {
@@ -137,7 +157,7 @@ internal class RefreshStampGate {
     fun isLatest(stamp: Long): Boolean = stamp == seq.get()
 }
 
-/** Shared between the host (called from the install's IO thread) and the service. */
+/** The host and service coordinate ownership and notification updates on the main thread. */
 internal object InstallTransferState {
     val model = InstallNotificationModel { System.currentTimeMillis() }
     val handoff = ForegroundHandoff<InstallTransferService>()
@@ -179,6 +199,17 @@ class InstallTransferService : Service() {
         if (stopSelfResult(startId)) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        val cancelTransfer = InstallTransferState.handoff.timedOut(this, startId)
+        if (cancelTransfer != null) {
+            InstallTransferState.model.end()
+            InstallTransferState.refreshGate.invalidate()
+        }
+        // Android gives the service only a few seconds to stop. The transfer cleans up separately.
+        stopFromHost(startId)
+        cancelTransfer?.invoke()
+    }
+
     override fun onDestroy() {
         InstallTransferState.handoff.destroyed(this)
         scope.cancel()
@@ -195,11 +226,12 @@ class InstallTransferService : Service() {
                 if (snapshot.committing) Res.string.notif_install_committing else Res.string.notif_install_uploading,
                 args,
             ).resolveSuspend(rtl)
-            // Superseded while the text was being resolved: a newer refresh owns the notification now.
-            if (!InstallTransferState.refreshGate.isLatest(stamp)) return@launch
-            // Ended while the text was being resolved: do not repost over a cancelled notification.
-            if (InstallTransferState.model.current() == null) return@launch
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, build(snapshot, text))
+            withContext(Dispatchers.Main.immediate) {
+                // Check and post on the same thread that changes the transfer owner.
+                if (!InstallTransferState.refreshGate.isLatest(stamp)) return@withContext
+                if (InstallTransferState.model.current() == null) return@withContext
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, build(snapshot, text))
+            }
         }
     }
 
@@ -234,25 +266,41 @@ class AndroidInstallTransferHost(private val context: Context) : InstallTransfer
     private val model = InstallTransferState.model
     private val handoff = InstallTransferState.handoff
 
-    override fun onStart(tvName: String, appName: String) {
-        model.start(tvName, appName)
-        handoff.begin()
-        InstallTransferState.refreshGate.invalidate()
-        // Refused when the app cannot start a foreground service right now; the install itself still runs.
-        runCatching { ContextCompat.startForegroundService(context, Intent(context, InstallTransferService::class.java)) }
+    private val main = ContextCompat.getMainExecutor(context)
+
+    override fun onStart(transferId: Long, tvName: String, appName: String, onTimeout: () -> Unit) {
+        main.execute {
+            if (!handoff.begin(transferId, onTimeout)) return@execute
+            model.start(tvName, appName)
+            InstallTransferState.refreshGate.invalidate()
+            val service = handoff.current()
+            if (service != null) {
+                model.current()?.let { service.refresh(it) }
+            } else {
+                // The install can still run if Android refuses the foreground service start.
+                runCatching {
+                    ContextCompat.startForegroundService(context, Intent(context, InstallTransferService::class.java))
+                }
+            }
+        }
     }
 
-    override fun onProgress(bytesSent: Long, totalBytes: Long, committing: Boolean) {
-        val snapshot = model.progress(bytesSent, totalBytes, committing) ?: return
-        handoff.current()?.refresh(snapshot)
+    override fun onProgress(transferId: Long, bytesSent: Long, totalBytes: Long, committing: Boolean) {
+        main.execute {
+            if (!handoff.owns(transferId)) return@execute
+            val snapshot = model.progress(bytesSent, totalBytes, committing) ?: return@execute
+            handoff.current()?.refresh(snapshot)
+        }
     }
 
-    override fun onEnd() {
-        model.end()
-        InstallTransferState.refreshGate.invalidate()
-        // Never stopService here: a service still starting would be stopped before startForeground and crash the
-        // app. Only a service already in the foreground is stopped, on the main thread; a pending one stops itself.
-        val (service, startId) = handoff.end() ?: return
-        ContextCompat.getMainExecutor(context).execute { service.stopFromHost(startId) }
+    override fun onEnd(transferId: Long) {
+        main.execute {
+            if (!handoff.owns(transferId)) return@execute
+            model.end()
+            InstallTransferState.refreshGate.invalidate()
+            // A pending start must enter the foreground before it can stop itself.
+            val (service, startId) = handoff.end(transferId) ?: return@execute
+            service.stopFromHost(startId)
+        }
     }
 }

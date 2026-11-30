@@ -265,7 +265,7 @@ Keep it true when you change anything below.
   that address; without one,
   exactly the same IPv4 DNS servers, ignoring IPv6 and Tailscale's
   100.64.0.0/10. A recorded hardware address is never changed.
-- `CompileStatusProvider.call()` exposes only `compile_package` and `optimize_now` and throws `SecurityException` unless `Binder.getCallingUid() == 2000` (shell). The check is the first statement of both `call()` and `dispatchCall()` (`app/.../status/CompileStatusProvider.kt`), before any argument or state is read. Non-shell callers, including apps and root (uid 0), are refused. The shell command is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method <method> --arg <pkg> --extra keep:b:<true|false>` built by `TvCommands.kt`; `TvSessions.openForInstall` opens that verified session with a 120 s install timeout.
+- `CompileStatusProvider.call()` exposes only `compile_package` and `optimize_now` and throws `SecurityException` unless `Binder.getCallingUid() == 2000` (shell). The check is the first statement of both `call()` and `dispatchCall()` (`app/.../status/CompileStatusProvider.kt`), before any argument or state is read. Non-shell callers, including apps and root (uid 0), are refused. The shell command is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method <method> --arg <pkg> --extra keep:b:<true|false>` built by `TvCommands.kt`; `compile_package` runs in the verified install session from `TvSessions.openForInstall` (120 s install timeout); `optimize_now` runs in a normal verified session from `TvSessions.open`.
 
 ## 6. Versions and releases
 

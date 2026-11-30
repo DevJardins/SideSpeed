@@ -22,6 +22,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -107,6 +109,7 @@ class AdbPackageInstallerTest {
             isBundle = false,
             base = meta,
             splits = emptyList(),
+            singleApkSha256 = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString(),
         )
         val selection = SplitSelection(
             splits = listOf(SelectedSplit(meta, "base.apk", null)),
@@ -334,7 +337,7 @@ class AdbPackageInstallerTest {
 
         assertEquals(
             listOf(
-                listOf("install-create", "-r", "-S", apkBytes.size.toString()),
+                listOf("install-create", "-r", "-S", apkBytes.size.toString(), "--pkg", pkg.packageName),
                 listOf("install-write", "-S", apkBytes.size.toString(), "77", "base.apk", "-"),
                 listOf("install-commit", "77"),
             ),
@@ -433,7 +436,7 @@ class AdbPackageInstallerTest {
 
             assertEquals(
                 listOf(
-                    listOf("install-create", "-r", "-S", bundleSel.totalBytes.toString()),
+                    listOf("install-create", "-r", "-S", bundleSel.totalBytes.toString(), "--pkg", bundlePkg.packageName),
                     listOf("install-write", "-S", baseBytes.size.toString(), "88", "base.apk", "-"),
                     listOf("install-write", "-S", abiBytes.size.toString(), "88", "split_1.apk", "-"),
                     listOf("install-write", "-S", langBytes.size.toString(), "88", "split_2.apk", "-"),
@@ -478,6 +481,54 @@ class AdbPackageInstallerTest {
         assertFalse(selfOutcome.compileRequested)
         assertFalse(selfOutcome.tvNeedsUpdate)
         assertTrue(selfSession.sent.none { it.contains("compile_package") })
+    }
+
+    @Test
+    fun install_refuses_invalid_or_inconsistent_reviewed_names_before_sending_commands() = runTest {
+        val bytes = ByteArray(16)
+        val (pkg, selection) = singlePkg(bytes = bytes)
+        val mismatched = singleMeta("com.example.other")
+        val commands = mutableListOf<List<String>>()
+        val session = FakeTvSession(packageCmdHandler = {
+            commands += it.toList()
+            RecordingInstallStream("Failure")
+        })
+        val installer = AdbPackageInstaller()
+        val source = InstallTestFixtures.ByteArrayInstallSource("Example.apk", bytes)
+
+        for ((reviewed, selected) in listOf(
+            pkg.copy(packageName = "invalid name") to selection,
+            pkg to selection.copy(splits = listOf(SelectedSplit(mismatched, "base.apk", null))),
+        )) {
+            assertEquals(
+                InstallError.NotAnApk,
+                installer.install(session, "SER-1", reviewed, selected, source, false, {}, {}).installErrorOrNull(),
+            )
+        }
+        assertTrue(session.sent.isEmpty())
+        assertTrue(commands.isEmpty())
+    }
+
+    @Test
+    fun install_abandons_if_single_apk_bytes_change_after_review() = runTest {
+        val bytes = InstallTestFixtures.buildApkBytes(InstallTestFixtures.AxmlSpec())
+        val source = InstallTestFixtures.ByteArrayInstallSource("Example.apk", bytes)
+        val pkg = ApkInspector.inspect(source).getOrThrow()
+        val selection = SplitSelector.select(pkg, DeviceProfile(emptyList(), 320, "en-US")).getOrThrow()
+        // Alter only the final byte. Package metadata and the byte count are unchanged.
+        bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
+        val commands = mutableListOf<String>()
+        val session = FakeTvSession(packageCmdHandler = {
+            commands += it.first()
+            RecordingInstallStream(if (it.first() == "install-create") "Success: created install session [11]" else "Success")
+        })
+        val abandoned = mutableListOf<String>()
+
+        val result = AdbPackageInstaller().install(session, "SER-1", pkg, selection, source, false, {}, { abandoned += it })
+
+        assertEquals(InstallError.CorruptArchive, result.installErrorOrNull())
+        assertEquals(listOf("11"), abandoned)
+        assertFalse("install-commit" in commands)
     }
 
     @Test
@@ -765,6 +816,46 @@ class AdbPackageInstallerTest {
         }
         assertFalse(packageCmdDelegated)
         assertTrue(inner.closed)
+    }
+
+    @Test
+    fun cancelling_upload_closes_a_blocked_apk_read() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val released = CountDownLatch(1)
+        val inputClosed = CountDownLatch(1)
+        val bytes = ByteArray(16)
+        val (pkg, selection) = singlePkg(bytes = bytes)
+        val source = object : InstallSource {
+            override val displayName = "Example.apk"
+            override val sizeBytes = bytes.size.toLong()
+            override fun asZipFile() = null
+            override fun close() = Unit
+            override fun openStream() = object : InputStream() {
+                override fun read(): Int {
+                    started.complete(Unit)
+                    released.await()
+                    throw IOException("stream closed")
+                }
+                override fun close() {
+                    inputClosed.countDown()
+                    released.countDown()
+                }
+            }
+        }
+        val session = FakeTvSession(packageCmdHandler = {
+            RecordingInstallStream(if (it.first() == "install-create") "Success: created install session [8]" else "Success")
+        })
+        val job = launch(Dispatchers.IO) {
+            AdbPackageInstaller().install(session, "SER-1", pkg, selection, source, false, {}, {})
+        }
+        started.await()
+        job.cancel()
+        try {
+            assertTrue(inputClosed.await(2, TimeUnit.SECONDS), "The active input must close independently of the read")
+        } finally {
+            released.countDown()
+            job.join()
+        }
     }
 
     @Test

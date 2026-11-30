@@ -92,6 +92,8 @@ data class InspectedPackage(
      * [ApkInspector.selectVariant] before selecting splits or installing.
      */
     val variants: List<InspectedVariant>? = null,
+    /** Digest of the same single-APK stream its manifest was read from. */
+    val singleApkSha256: String? = null,
 )
 
 data class DeviceProfile(

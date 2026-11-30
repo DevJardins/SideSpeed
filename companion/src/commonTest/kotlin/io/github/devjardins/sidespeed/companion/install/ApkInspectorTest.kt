@@ -12,6 +12,7 @@ import io.github.devjardins.sidespeed.companion.install.InstallTestFixtures.buil
 import io.github.devjardins.sidespeed.companion.install.InstallTestFixtures.buildTocBytes
 import io.github.devjardins.sidespeed.companion.install.InstallTestFixtures.buildZipBytes
 import io.github.devjardins.sidespeed.companion.install.InstallTestFixtures.TocVariantSpec
+import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -52,6 +53,7 @@ class ApkInspectorTest {
             val inspected = ApkInspector.inspect(zipBacked).getOrThrow()
             assertEquals("com.example.large", inspected.packageName)
             assertFalse(inspected.isBundle)
+            assertEquals(MessageDigest.getInstance("SHA-256").digest(apkBytes).toHexString(), inspected.singleApkSha256)
         }
     }
 

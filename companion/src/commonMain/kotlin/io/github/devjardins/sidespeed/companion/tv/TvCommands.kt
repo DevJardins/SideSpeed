@@ -36,6 +36,7 @@ object TvCommands {
         const val BUNDLE_PREFIX = "Bundle[{"
         const val BUNDLE_SUFFIX = "}]"
         const val RESULT_NULL = "Result: null"
+        const val ARG_PACKAGE = "--pkg"
         const val UNSUPPORTED_OP = "UnsupportedOperationException"
     }
 
@@ -147,6 +148,13 @@ object TvCommands {
     const val CALL_OPTIMIZE_NOW = "content call --uri $STATUS_URI --method optimize_now"
 
     private val SESSION_ID = Regex("^[0-9]{1,10}$")
+
+    /** Binds the install session to the package named in the inspected manifest. */
+    fun installCreateArgs(pkg: String, sizeBytes: Long): Array<String> {
+        requirePackage(pkg)
+        require(sizeBytes > 0)
+        return arrayOf("install-create", "-r", "-S", sizeBytes.toString(), Tokens.ARG_PACKAGE, pkg)
+    }
 
     /** Arguments for `cmd package install-abandon`, run on a fresh session to drop a half-written install session. */
     fun installAbandonArgs(sessionId: String): Array<String> {

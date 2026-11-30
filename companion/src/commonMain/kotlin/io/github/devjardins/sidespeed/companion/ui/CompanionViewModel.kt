@@ -155,6 +155,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -171,6 +172,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 object Copy {
     /** Shown under a TV; the screen re-evaluates it on a timer so it never freezes. */
@@ -318,9 +320,9 @@ fun cardActions(card: TvCardState): List<TvCardAction> {
 
 /** Receives install progress so a platform can keep a notification or foreground service alive. All calls default to nothing. */
 interface InstallTransferHost {
-    fun onStart(tvName: String, appName: String) {}
-    fun onProgress(bytesSent: Long, totalBytes: Long, committing: Boolean) {}
-    fun onEnd() {}
+    fun onStart(transferId: Long, tvName: String, appName: String, onTimeout: () -> Unit) {}
+    fun onProgress(transferId: Long, bytesSent: Long, totalBytes: Long, committing: Boolean) {}
+    fun onEnd(transferId: Long) {}
 }
 
 object NoOpTransferHost : InstallTransferHost
@@ -1117,7 +1119,10 @@ class CompanionViewModel(
                 s.copy(install = cur.copy(phase = InstallPhase.Transferring(0L, review.totalBytes, 0L)))
             }
         }
-        if (accepted) startStage(r) { transferStage(r) }
+        if (accepted) {
+            val transferId = nextTransferId.incrementAndGet()
+            startStage(r) { transferStage(r, transferId) }
+        }
     }
 
     /** Stops the install and drops the file. Refused once the TV is committing, when it can no longer be undone. */
@@ -1137,10 +1142,9 @@ class CompanionViewModel(
         if (!accepted) return
         r.ended.set(true)
         run.compareAndSet(r, null)
-        val job = r.job
-        job?.cancel()
-        // The upload may still be unwinding and abandoning its session. The file closes only after it stops.
-        if (job == null) r.closeSource() else job.invokeOnCompletion { r.closeSource() }
+        r.job?.cancel()
+        // Closing the source can unblock the picker while inspection or transfer is still reading from it.
+        scope.launch(ioDispatcher) { r.closeSource() }
     }
 
     /** Re-checks the TV and file after a failure that can be tried again, then shows the review. */
@@ -1185,7 +1189,7 @@ class CompanionViewModel(
     private fun startStage(r: InstallRun, body: suspend () -> Unit) {
         val job = scope.launch(start = CoroutineStart.LAZY) { body() }
         r.job = job
-        job.start()
+        if (r.ended.get()) job.cancel() else job.start()
     }
 
     /** Applies [change] to the install of [r] unless it was cancelled or replaced. */
@@ -1338,7 +1342,7 @@ class CompanionViewModel(
     }
 
     /** Checks the Trusted Network again, then streams the chosen files to the TV and hands the result to the card. */
-    private suspend fun transferStage(r: InstallRun) {
+    private suspend fun transferStage(r: InstallRun, transferId: Long) {
         var hostStarted = false
         try {
             val pkg = r.pkg
@@ -1350,53 +1354,59 @@ class CompanionViewModel(
                 val message = installGateMessage(r.tvId)
                 return failRun(r, message, canRetry = message != Copy.TV_UNPROVEN)
             }
-            transferHost.onStart(saved.name, pkg.displayLabel)
-            hostStarted = true
-            val result = withContext(ioDispatcher) {
-                openChecked(saved, forInstall = true).use { session ->
-                    installer.install(
-                        session = session,
-                        tvSerial = saved.serial,
-                        pkg = pkg,
-                        selection = pre.selection,
-                        source = r.source,
-                        keepOptimized = ui.keepOptimized,
-                        onPhase = { onInstallPhase(r, it) },
-                        abandonOnFreshSession = { id -> abandonSession(saved, id) },
-                    )
+            val result = withTimeoutOrNull(INSTALL_TRANSFER_TIMEOUT_MS) {
+                val transfer = currentCoroutineContext().job
+                transfer.ensureActive()
+                transferHost.onStart(transferId, saved.name, pkg.displayLabel) { transfer.cancel() }
+                hostStarted = true
+                withContext(ioDispatcher) {
+                    openChecked(saved, forInstall = true).use { session ->
+                        installer.install(
+                            session = session,
+                            tvSerial = saved.serial,
+                            pkg = pkg,
+                            selection = pre.selection,
+                            source = r.source,
+                            keepOptimized = ui.showKeepToggle && ui.keepOptimized,
+                            onPhase = { onInstallPhase(r, transferId, it) },
+                            abandonOnFreshSession = { id -> abandonSession(saved, id) },
+                        )
+                    }
                 }
-            }
+            } ?: return failRun(r, Copy.INSTALL_FAILED, canRetry = true)
             val outcome = result.getOrNull()
             if (outcome != null) return finishRun(r, Copy.installed(outcome))
             val error = result.installErrorOrNull()
             failRun(r, error?.let(Copy::installError) ?: Copy.INSTALL_FAILED, canRetry(error))
         } catch (e: CancellationException) {
-            throw e
+            currentCoroutineContext().ensureActive()
+            // The host timed out this transfer, so the install screen remains available for a retry.
+            failRun(r, Copy.INSTALL_FAILED, canRetry = true)
         } catch (e: Exception) {
             if (e is TvWrongDevice) persistWrongDevice(r.tvId)
             failRun(r, openFailure(e), canRetry(e))
         } finally {
-            if (hostStarted) transferHost.onEnd()
+            if (hostStarted) transferHost.onEnd(transferId)
         }
     }
 
-    private fun onInstallPhase(r: InstallRun, phase: InstallTransferPhase) {
+    private fun onInstallPhase(r: InstallRun, transferId: Long, phase: InstallTransferPhase) {
         when (phase) {
             is InstallTransferPhase.Transferring -> {
                 updateInstall(r) {
                     it.copy(phase = InstallPhase.Transferring(phase.bytesSent, phase.totalBytes, phase.bytesPerSec))
                 }
-                transferHost.onProgress(phase.bytesSent, phase.totalBytes, committing = false)
+                transferHost.onProgress(transferId, phase.bytesSent, phase.totalBytes, committing = false)
             }
             InstallTransferPhase.Committing -> {
                 updateInstall(r) { it.copy(phase = InstallPhase.Committing) }
                 val total = r.preflight?.selection?.totalBytes ?: 0L
-                transferHost.onProgress(total, total, committing = true)
+                transferHost.onProgress(transferId, total, total, committing = true)
             }
             InstallTransferPhase.StartingCompile -> {
                 updateInstall(r) { it.copy(phase = InstallPhase.StartingCompile) }
                 val total = r.preflight?.selection?.totalBytes ?: 0L
-                transferHost.onProgress(total, total, committing = true)
+                transferHost.onProgress(transferId, total, total, committing = true)
             }
         }
     }
@@ -1404,7 +1414,9 @@ class CompanionViewModel(
     /** Drops a half-written install session from a fresh connection, because the first one is already closed. */
     private suspend fun abandonSession(tv: SavedTv, sessionId: String) {
         withContext(ioDispatcher) {
-            openChecked(tv, forInstall = true).use { session ->
+            val saved = trustedTv(tv.id) ?: return@withContext
+            if (saved.serial != tv.serial || saved.identitySecret != tv.identitySecret) return@withContext
+            openChecked(saved, forInstall = true).use { session ->
                 session.openPackageCmd(*TvCommands.installAbandonArgs(sessionId)).use { it.readAllText() }
             }
         }
@@ -1955,6 +1967,8 @@ class CompanionViewModel(
 
         /** How long closing the app waits for an upload to abandon its session on the TV. */
         const val SHUTDOWN_WAIT_MS = 5_000L
+        private const val INSTALL_TRANSFER_TIMEOUT_MS = 30 * 60 * 1_000L
+        private val nextTransferId = AtomicLong()
         /** Legacy TVs asked at once whether they can use an encrypted link. The screen does not wait for them. */
         const val OFFER_LOOKUP_LIMIT = 4
     }
