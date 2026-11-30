@@ -31,8 +31,10 @@ and the release files on GitHub.
   The Trusted Network is recognised by its router, not by the Wi-Fi name.
 - The TV app asks for location only when you turn on "After a restart",
   to see which Wi-Fi network it is on. It never reads or keeps your position,
-  and it sends nothing. It keeps only SHA-256 hashes of the networks you allowed,
-  on the TV. Turning the switch off takes the permission back.
+  and it sends nothing. It keeps only SHA-256 hashes of the networks Android
+  trusts, on the TV. Each successful refresh replaces that list. If a refresh
+  fails, SideSpeed keeps the last list it read. Turning the switch off takes the
+  permission back.
 
 ## What protects what
 
@@ -140,10 +142,12 @@ These are known limits. Each one is a choice, and the reason is given.
   While the switch is on, SideSpeed holds `WRITE_SECURE_SETTINGS` (granted only
   after you confirm the warning in Tools) so it can turn wireless debugging back
   on after a reboot on a network you allowed. That permission can change other
-  system settings on Android; SideSpeed's code uses it strictly for
-  `adb_wifi_enabled = 1` (enforced by a static test), and revokes it when you
-  turn the switch off. With the switch on, wireless debugging stays on after a
-  restart.
+  system settings on Android. SideSpeed uses it strictly for
+  `adb_wifi_enabled = 1` (enforced by a static test). SideSpeed records that
+  cleanup is pending before requesting the permissions. If setup is interrupted
+  or you turn the switch off, SideSpeed retries cleanup on app startup and
+  while waiting for the helper to return. Android may close SideSpeed when
+  its location permissions are revoked.
 - **The older connection is not encrypted.** Some TVs cannot use an encrypted link.
   The Companion can still reach them the older way, but only after you tick
   "I understand. Connect the older way." for that TV.

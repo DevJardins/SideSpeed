@@ -75,7 +75,7 @@ interface RebootRecoveryStore {
     suspend fun setEnabled(v: Boolean)
 
     val allowedBssidHashes: Flow<Set<String>>
-    suspend fun addAllowedBssidHashes(hashes: Set<String>)
+    suspend fun replaceAllowedBssidHashes(hashes: Set<String>)
     suspend fun clearAllowedBssidHashes()
 
     val pendingRevokes: Flow<Boolean>
@@ -106,9 +106,8 @@ class DataStoreRebootRecoveryStore(private val store: DataStore<Preferences>) : 
     }
 
     override val allowedBssidHashes: Flow<Set<String>> = store.data.map { it[allowedHashesKey] ?: emptySet() }
-    override suspend fun addAllowedBssidHashes(hashes: Set<String>) {
-        if (hashes.isEmpty()) return
-        store.edit { it[allowedHashesKey] = (it[allowedHashesKey] ?: emptySet()) + hashes }
+    override suspend fun replaceAllowedBssidHashes(hashes: Set<String>) {
+        store.edit { it[allowedHashesKey] = hashes }
     }
 
     override suspend fun clearAllowedBssidHashes() {
