@@ -1,6 +1,8 @@
 package io.github.devjardins.sidespeed.companion.discovery
 
 import com.flyfishxu.kadb.mdns.KadbMdns
+import com.flyfishxu.kadb.mdns.MdnsDiscoveryState
+import com.flyfishxu.kadb.mdns.MdnsEndpoint
 import com.flyfishxu.kadb.mdns.MdnsServiceType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +25,7 @@ class SharedMdnsBrowser(
     private val open: suspend () -> KadbMdns,
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val idleMs: Long = IDLE_MS,
-    private val stopScope: CoroutineScope,
+    private val stopScope: CoroutineScope = MdnsBrowsers.stopScope,
     private val pollMs: Long = POLL_MS,
 ) {
     private val mutex = Mutex()
@@ -32,8 +34,18 @@ class SharedMdnsBrowser(
 
     private class Session(val mdns: KadbMdns, var lastUse: Long)
 
-    /** The services the live browser has right now. Starts one on the first call. */
-    suspend fun services(): List<TlsConnectService> {
+    /** The connect services the live browser has right now. Starts one on the first call. */
+    suspend fun services(): List<TlsConnectService> =
+        services(MdnsServiceType.TLS_CONNECT) { it.connectDevices }
+
+    /** The pairing services the same browser has right now. */
+    suspend fun pairingServices(): List<TlsConnectService> =
+        services(MdnsServiceType.TLS_PAIRING) { it.pairDevices }
+
+    private suspend fun services(
+        type: MdnsServiceType,
+        endpoints: (MdnsDiscoveryState) -> List<MdnsEndpoint>,
+    ): List<TlsConnectService> {
         val mdns = mutex.withLock {
             val now = clock()
             val live = current
@@ -48,8 +60,8 @@ class SharedMdnsBrowser(
             }
         }
         ensureWatcher()
-        return mdns.state.value.connectDevices
-            .filter { it.serviceType == MdnsServiceType.TLS_CONNECT }
+        return endpoints(mdns.state.value)
+            .filter { it.serviceType == type }
             .map { TlsConnectService(it.host, it.port, it.name) }
     }
 

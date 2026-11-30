@@ -2,6 +2,8 @@ package io.github.devjardins.sidespeed.companion.discovery
 
 import com.flyfishxu.kadb.mdns.KadbMdns
 import com.flyfishxu.kadb.mdns.MdnsDiscoveryState
+import com.flyfishxu.kadb.mdns.MdnsEndpoint
+import com.flyfishxu.kadb.mdns.MdnsServiceType
 import com.flyfishxu.kadb.mdns.MdnsStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -22,6 +24,25 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class SharedMdnsBrowserTest {
+    @Test
+    fun pairingServicesReadPairDevicesOnly() = runTest {
+        val connect = MdnsEndpoint("adb-tv", "192.168.4.24", 38123, MdnsServiceType.TLS_CONNECT)
+        val pair = MdnsEndpoint("adb-tv", "192.168.4.24", 37123, MdnsServiceType.TLS_PAIRING)
+        var opens = 0
+        val browser = browser(
+            open = {
+                opens += 1
+                quietMdns(connectDevices = listOf(connect), pairDevices = listOf(connect, pair))
+            },
+            clock = { testScheduler.currentTime },
+            stopScope = backgroundScope,
+        )
+
+        assertEquals(listOf(TlsConnectService(pair.host, pair.port, pair.name)), browser.pairingServices())
+        assertEquals(listOf(TlsConnectService(connect.host, connect.port, connect.name)), browser.services())
+        assertEquals(1, opens)
+    }
+
     @Test
     fun twoLookupsInARowStartOneBrowser() = runTest {
         var opens = 0
@@ -148,9 +169,13 @@ class SharedMdnsBrowserTest {
         pollMs: Long = SharedMdnsBrowser.POLL_MS,
     ) = SharedMdnsBrowser(open, clock, SharedMdnsBrowser.IDLE_MS, stopScope, pollMs)
 
-    private fun quietMdns(onStop: () -> Unit = {}) = object : KadbMdns {
+    private fun quietMdns(
+        connectDevices: List<MdnsEndpoint> = emptyList(),
+        pairDevices: List<MdnsEndpoint> = emptyList(),
+        onStop: () -> Unit = {},
+    ) = object : KadbMdns {
         override val state = MutableStateFlow(
-            MdnsDiscoveryState(MdnsStatus.STARTED, false, emptyList(), emptyList()),
+            MdnsDiscoveryState(MdnsStatus.STARTED, false, connectDevices, pairDevices),
         )
         override fun start() {}
         override fun stop() = onStop()
