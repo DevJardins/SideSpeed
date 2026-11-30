@@ -6,9 +6,12 @@ import android.provider.OpenableColumns
 import io.github.devjardins.sidespeed.companion.install.ApkInspector
 import io.github.devjardins.sidespeed.companion.install.InstallSource
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipFile
 
 private const val STAGING_DIR = "install-staging"
@@ -41,11 +44,32 @@ class AndroidInstallSource(
     /** Set by [close] before it takes the lock, so a copy in progress stops at its next read. */
     @Volatile private var closed = false
 
-    /** The picker stream a copy is reading, so [close] can unblock a read that is waiting on the provider. */
-    @Volatile private var stagingInput: InputStream? = null
+    // A picker read can block while staging, checking the header, or streaming a single APK.
+    private val activeInput = AtomicReference<InputStream?>()
 
     @Synchronized
-    override fun openStream(): InputStream = staged?.inputStream() ?: opener()
+    override fun openStream(): InputStream {
+        if (closed) throw IOException()
+        val input = staged?.inputStream() ?: opener()
+        val tracked = object : FilterInputStream(input) {
+            private val streamClosed = AtomicBoolean(false)
+
+            override fun close() {
+                if (!streamClosed.compareAndSet(false, true)) return
+                try {
+                    super.close()
+                } finally {
+                    activeInput.compareAndSet(this, null)
+                }
+            }
+        }
+        activeInput.set(tracked)
+        if (closed) {
+            tracked.close()
+            throw IOException()
+        }
+        return tracked
+    }
 
     @Synchronized
     override fun asZipFile(): ZipFile? {
@@ -57,8 +81,10 @@ class AndroidInstallSource(
         return try {
             copyCapped(file)
             if (closed) throw IOException("Closed while staging")
-            staged = file
-            ZipFile(file).also { zip = it }
+            ZipFile(file).also {
+                staged = file
+                zip = it
+            }
         } catch (_: IOException) {
             // Too big, unreadable or cancelled: the caller falls back to the stream, which reports the real error.
             stageFailed = true
@@ -68,25 +94,18 @@ class AndroidInstallSource(
     }
 
     private fun copyCapped(target: File) {
-        opener().use { input ->
-            stagingInput = input
-            try {
-                // Closed between the check above and taking the stream: stop before reading anything.
-                if (closed) throw IOException("Closed while staging")
-                target.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (!closed) {
-                        val n = input.read(buf)
-                        if (n < 0) return
-                        total += n
-                        if (total > maxBytes) throw IOException("Install file is over the size limit")
-                        out.write(buf, 0, n)
-                    }
-                    throw IOException("Closed while staging")
+        openStream().use { input ->
+            target.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (!closed) {
+                    val n = input.read(buf)
+                    if (n < 0) return
+                    total += n
+                    if (total > maxBytes) throw IOException("Install file is over the size limit")
+                    out.write(buf, 0, n)
                 }
-            } finally {
-                stagingInput = null
+                throw IOException("Closed while staging")
             }
         }
     }
@@ -94,7 +113,7 @@ class AndroidInstallSource(
     override fun close() {
         // Before the lock: a bundle copy holds it, and this makes the copy stop and delete its partial file.
         closed = true
-        stagingInput?.let { runCatching { it.close() } }
+        activeInput.get()?.let { runCatching { it.close() } }
         closeLocked()
     }
 

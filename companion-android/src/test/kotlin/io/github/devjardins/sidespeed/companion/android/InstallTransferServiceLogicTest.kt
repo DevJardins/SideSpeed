@@ -155,31 +155,75 @@ class InstallTransferServiceLogicTest {
     fun foreground_handoff_stops_only_a_foregrounded_service() {
         // The install ends before the service starts: the host stops nothing, and the late start stops itself.
         val early = ForegroundHandoff<String>()
-        early.begin()
-        assertNull(early.end())
+        early.begin(1)
+        assertNull(early.end(1))
         assertFalse(early.foregrounded("svc", 1))
 
         // The service is in the foreground first: the host gets it back with its start id to stop.
         val normal = ForegroundHandoff<String>()
-        normal.begin()
+        normal.begin(1)
         assertTrue(normal.foregrounded("svc", 3))
         assertEquals("svc", normal.current())
-        assertEquals("svc" to 3, normal.end())
+        assertEquals("svc" to 3, normal.end(1))
         assertNull(normal.current())
-        assertNull(normal.end())
+        assertNull(normal.end(1))
 
         // A destroyed service is never handed back.
         val gone = ForegroundHandoff<String>()
-        gone.begin()
+        gone.begin(1)
         gone.foregrounded("svc", 1)
         gone.destroyed("svc")
-        assertNull(gone.end())
+        assertNull(gone.end(1))
 
         // A second install after the first: the newer start id is the one to stop.
         val again = ForegroundHandoff<String>()
-        again.begin(); again.foregrounded("svc", 1); again.end()
-        again.begin(); assertTrue(again.foregrounded("svc", 2))
-        assertEquals("svc" to 2, again.end())
+        again.begin(1); again.foregrounded("svc", 1); again.end(1)
+        again.begin(2); assertTrue(again.foregrounded("svc", 2))
+        assertEquals("svc" to 2, again.end(2))
+    }
+
+    @Test
+    fun late_end_leaves_the_newer_transfer_in_foreground() {
+        val h = ForegroundHandoff<String>()
+        h.begin(1)
+        h.foregrounded("svc", 1)
+        h.begin(2)
+        h.foregrounded("svc", 2)
+
+        assertFalse(h.owns(1))
+        assertNull(h.end(1))
+        assertEquals("svc", h.current())
+        assertEquals("svc" to 2, h.end(2))
+    }
+
+    @Test
+    fun data_sync_service_declares_the_android_15_timeout_callback() {
+        assertEquals(InstallTransferService::class.java, InstallTransferService::class.java
+            .getMethod("onTimeout", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).declaringClass)
+    }
+
+    @Test
+    fun service_timeout_cancels_only_the_transfer_that_owns_its_start() {
+        val cancelled = mutableListOf<Long>()
+        val h = ForegroundHandoff<String>()
+        h.begin(1) { cancelled += 1L }
+        h.foregrounded("svc", 1)
+        h.begin(2) { cancelled += 2L }
+        h.foregrounded("svc", 2)
+
+        assertNull(h.timedOut("svc", 1))
+        h.timedOut("svc", 2)?.invoke()
+        assertEquals(listOf(2L), cancelled)
+        assertNull(h.current())
+        assertNull(h.end(2))
+    }
+
+    @Test
+    fun closed_source_cannot_reopen_the_picker() {
+        val source = AndroidInstallSource("Example.apk", -1, { error("picker reopened") }, tmp.newFolder())
+        source.close()
+        val failure = runCatching { source.openStream() }.exceptionOrNull()
+        assertTrue(failure is IOException)
     }
 
     @Test
@@ -213,12 +257,12 @@ class InstallTransferServiceLogicTest {
     fun foreground_handoff_agrees_under_racing_end_and_start() {
         repeat(500) {
             val h = ForegroundHandoff<String>()
-            h.begin()
+            h.begin(1)
             val keep = AtomicReference<Boolean>()
             val stopped = AtomicReference<Pair<String, Int>?>()
             val go = CountDownLatch(1)
             val a = thread { go.await(); keep.set(h.foregrounded("svc", 1)) }
-            val b = thread { go.await(); stopped.set(h.end()) }
+            val b = thread { go.await(); stopped.set(h.end(1)) }
             go.countDown(); a.join(); b.join()
             // Exactly one side stops the service.
             assertTrue(keep.get() == (stopped.get() != null))

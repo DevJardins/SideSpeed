@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import java.io.IOException
 import java.io.InputStream
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipException
@@ -164,11 +165,19 @@ class AdbPackageInstaller(
         ) {
             return InstallError.CorruptArchive.asFailure()
         }
+        if (pkg.base.manifest.packageName != pkg.packageName ||
+            selection.splits.any { it.entry.manifest.packageName != pkg.packageName }
+        ) {
+            return InstallError.NotAnApk.asFailure()
+        }
         for (split in selection.splits) {
             if (!SAFE_SPLIT_PATTERN.matches(split.safeName) || split.entry.sizeBytes <= 0L) {
                 return InstallError.CorruptArchive.asFailure()
             }
         }
+
+        val expectedDigest = pkg.singleApkSha256
+        if (!pkg.isBundle && expectedDigest == null) return InstallError.CorruptArchive.asFailure()
 
         var sessionId: String? = null
         var committed = false
@@ -182,6 +191,7 @@ class AdbPackageInstaller(
         }
 
         val activeStream = AtomicReference<InstallStream?>(null)
+        val activeInput = AtomicReference<InputStream?>(null)
 
         fun <T> withTrackedStream(ctx: CoroutineContext, stream: InstallStream, block: (InstallStream) -> T): T {
             activeStream.set(stream)
@@ -205,6 +215,8 @@ class AdbPackageInstaller(
                         awaitCancellation()
                     } finally {
                         if (!cleanExit.get()) {
+                            val input = activeInput.getAndSet(null)
+                            if (input != null) abortScope.launch { runCatching { input.close() } }
                             val stream = activeStream.getAndSet(null)
                             abortScope.launch {
                                 runCatching { session.close() }
@@ -216,12 +228,7 @@ class AdbPackageInstaller(
                 try {
                     val createOut = withContext(ioDispatcher) {
                         val ctx = currentCoroutineContext()
-                        val stream = session.openPackageCmd(
-                            Tokens.CMD_INSTALL_CREATE,
-                            Tokens.ARG_REPLACE,
-                            Tokens.ARG_SIZE,
-                            selection.totalBytes.toString(),
-                        )
+                        val stream = session.openPackageCmd(*TvCommands.installCreateArgs(pkg.packageName, selection.totalBytes))
                         withTrackedStream(ctx, stream) { readNonBlankResponse(it) }
                     }
 
@@ -259,8 +266,10 @@ class AdbPackageInstaller(
                             )
 
                             val splitSize = split.entry.sizeBytes
-                            val input = openSplitStream(pkg.isBundle, source, zipFile, split)
-                            val writeOut = input.use { src ->
+                            val digest = expectedDigest?.let { MessageDigest.getInstance("SHA-256") }
+                            val writeOut = openSplitStream(pkg.isBundle, source, zipFile, split).use { src ->
+                                activeInput.set(src)
+                                ctx.ensureActive()
                                 val stream = session.openPackageCmd(
                                     Tokens.CMD_INSTALL_WRITE,
                                     Tokens.ARG_SIZE,
@@ -284,6 +293,7 @@ class AdbPackageInstaller(
                                         }
                                         if (n == 0) continue
                                         ctx.ensureActive()
+                                        digest?.update(buffer, 0, n)
                                         dst.write(buffer, 0, n)
                                         writtenForSplit += n.toLong()
                                         totalSent += n.toLong()
@@ -310,7 +320,7 @@ class AdbPackageInstaller(
                                     } catch (e: IOException) {
                                         throw LocalSourceReadException(e)
                                     }
-                                    if (trailing != -1) {
+                                    if (trailing != -1 || digest?.digest()?.toHexString() != expectedDigest) {
                                         throw LocalSourceReadException()
                                     }
                                     ctx.ensureActive()
@@ -318,6 +328,7 @@ class AdbPackageInstaller(
                                     readNonBlankResponse(dst)
                                 }
                             }
+                            activeInput.set(null)
 
                             if (!isInstallSuccess(writeOut)) {
                                 throw InstallException(mapInstallFailure(writeOut))
@@ -525,10 +536,8 @@ class AdbPackageInstaller(
 
     private object Tokens {
         const val PM_PATH_PREFIX = "package:"
-        const val CMD_INSTALL_CREATE = "install-create"
         const val CMD_INSTALL_WRITE = "install-write"
         const val CMD_INSTALL_COMMIT = "install-commit"
-        const val ARG_REPLACE = "-r"
         const val ARG_SIZE = "-S"
         const val STDIN_TOKEN = "-"
         const val INSTALL_SUCCESS_PREFIX = "Success"

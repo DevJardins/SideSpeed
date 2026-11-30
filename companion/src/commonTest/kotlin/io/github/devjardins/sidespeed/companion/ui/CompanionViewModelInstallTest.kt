@@ -23,8 +23,11 @@ import io.github.devjardins.sidespeed.companion.tv.TvCommands
 import io.github.devjardins.sidespeed.companion.tv.TvConnector
 import io.github.devjardins.sidespeed.companion.upkeep.TcpScanner
 import io.github.devjardins.sidespeed.companion.upkeep.Upkeep
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.ByteArrayInputStream
@@ -98,16 +101,25 @@ class CompanionViewModelInstallTest {
         val progress = mutableListOf<Triple<Long, Long, Boolean>>()
         val phases = mutableListOf<String>()
         var ends = 0
+        var timeout: (() -> Unit)? = null
         var phaseProbe: () -> String = { "" }
-        override fun onStart(tvName: String, appName: String) { starts += tvName to appName }
-        override fun onProgress(bytesSent: Long, totalBytes: Long, committing: Boolean) {
+        override fun onStart(transferId: Long, tvName: String, appName: String, onTimeout: () -> Unit) {
+            starts += tvName to appName
+            timeout = onTimeout
+        }
+        override fun onProgress(transferId: Long, bytesSent: Long, totalBytes: Long, committing: Boolean) {
             progress += Triple(bytesSent, totalBytes, committing)
             phases += phaseProbe()
         }
-        override fun onEnd() { ends++ }
+        override fun onEnd(transferId: Long) { ends++ }
     }
 
-    private inner class Rig(scope: TestScope, extraOutputs: Map<String, String> = emptyMap(), trusted: Boolean = true) {
+    private inner class Rig(
+        scope: TestScope,
+        extraOutputs: Map<String, String> = emptyMap(),
+        trusted: Boolean = true,
+        vmScope: CoroutineScope = scope,
+    ) {
         var fp: NetworkFingerprint = if (trusted) home else elsewhere
         val args = mutableListOf<List<String>>()
         val sessions = mutableListOf<FakeTvSession>()
@@ -133,10 +145,13 @@ class CompanionViewModelInstallTest {
             put(TvCommands.PIDOF, "123")
             put(TvCommands.cmdline(123), "app_process\u0000--apk=$apk")
             put(TvCommands.callCompilePackage(pkgName, keepOptimized = true), "Result: Bundle[{ok=true, queued=1, req_seq=7}]")
+            put(TvCommands.callCompilePackage(pkgName, keepOptimized = false), "Result: Bundle[{ok=true, queued=1, req_seq=7}]")
             putAll(extraOutputs)
         }
         var onCommit: () -> Unit = {}
+        var beforeConnect: suspend () -> Unit = {}
         val connector = TvConnector { _, _ ->
+            beforeConnect()
             FakeTvSession(
                 outputs,
                 packageCmdHandler = { a ->
@@ -162,7 +177,7 @@ class CompanionViewModelInstallTest {
         val io = UnconfinedTestDispatcher(scope.testScheduler)
         val vm = CompanionViewModel(
             store, source, Upkeep(store, source, connector, HelperKeeper(), TcpScanner()) { 1_000_000L }, connector,
-            Discovery(listOf(SweepSource), FakeLan()), scope, { 1_000_000L }, { "tv-1" },
+            Discovery(listOf(SweepSource), FakeLan()), vmScope, { 1_000_000L }, { "tv-1" },
             installConnector = connector, transferHost = host, ioDispatcher = io,
         ).also { host.phaseProbe = { it.state.value.install?.phase?.let { p -> p::class.simpleName } ?: "none" } }
     }
@@ -276,7 +291,7 @@ class CompanionViewModelInstallTest {
         assertTrue(r.host.progress.last().third)
         assertEquals(1, source.closes)
         assertEquals("Example installed. SideSpeed will optimize it next.", r.vm.state.value.installNotice["tv-1"]?.english())
-        assertTrue(TvCommands.callCompilePackage(pkgName, true) in r.sessions.flatMap { it.sent })
+        assertTrue(TvCommands.callCompilePackage(pkgName, false) in r.sessions.flatMap { it.sent })
         r.vm.dismissInstallNotice("tv-1")
         assertTrue(r.vm.state.value.installNotice.isEmpty())
     }
@@ -327,6 +342,82 @@ class CompanionViewModelInstallTest {
         assertTrue(r.args.none { it[0] == "install-abandon" })
         assertEquals("Example installed. SideSpeed will optimize it next.", r.vm.state.value.installNotice["tv-1"]?.english())
         assertEquals(1, committed.closes)
+    }
+
+    @Test fun cleanup_does_not_open_a_new_connection_after_the_network_changes() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(this)
+        val source = TrackedSource("Example.apk", apkBytes()) {
+            if (r.args.any { it.first() == "install-write" }) {
+                r.fp = elsewhere
+                r.vm.cancelInstall()
+            }
+        }
+        r.vm.beginInstall("tv-1", source)
+        runCurrent()
+        r.vm.confirmInstall()
+        runCurrent()
+
+        assertNull(r.vm.state.value.install)
+        assertEquals(2, r.sessions.size)
+        assertTrue(r.args.none { it.first() == "install-abandon" })
+    }
+
+    @Test fun confirm_sends_no_keep_choice_when_the_review_hid_it() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(this)
+        r.vm.beginInstall("tv-1", TrackedSource("Example.apk", apkBytes()))
+        runCurrent()
+        assertFalse(r.vm.state.value.install!!.showKeepToggle)
+        r.vm.confirmInstall()
+        runCurrent()
+
+        val commands = r.sessions.flatMap { it.sent }
+        assertTrue(TvCommands.callCompilePackage(pkgName, false) in commands)
+        assertFalse(TvCommands.callCompilePackage(pkgName, true) in commands)
+    }
+
+    @Test fun confirm_sends_the_keep_choice_when_the_review_shows_it() = runTest(UnconfinedTestDispatcher()) {
+        val status = "Row: 0 v=1, state=idle, pkg=, label=, mode=, started_ms=, queue=0, " +
+            "last_pkg=, last_label=, last_result=, last_ms=, self=optimized, version=0.9.0, remote=1"
+        val r = Rig(this, mapOf(TvCommands.STATUS_QUERY to status))
+        r.vm.setHomeVisible(true)
+        runCurrent()
+        r.vm.setHomeVisible(false)
+        r.vm.beginInstall("tv-1", TrackedSource("Example.apk", apkBytes()))
+        runCurrent()
+        assertTrue(r.vm.state.value.install!!.showKeepToggle)
+        r.vm.confirmInstall()
+        runCurrent()
+
+        assertTrue(TvCommands.callCompilePackage(pkgName, true) in r.sessions.flatMap { it.sent })
+    }
+
+    @Test fun service_timeout_shows_install_failure_and_allows_retry() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(this, vmScope = backgroundScope)
+        r.vm.beginInstall("tv-1", TrackedSource("Example.apk", apkBytes()))
+        runCurrent()
+        r.beforeConnect = { awaitCancellation() }
+        r.vm.confirmInstall()
+        runCurrent()
+        r.host.timeout?.invoke() ?: error("Transfer never started")
+        runCurrent()
+
+        assertEquals(InstallPhase.Failed(Copy.INSTALL_FAILED, canRetry = true), r.vm.state.value.install?.phase)
+        assertEquals(1, r.host.ends)
+    }
+
+    @Test fun transfer_deadline_ends_the_host_and_shows_the_existing_failure() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(this, vmScope = backgroundScope)
+        r.vm.beginInstall("tv-1", TrackedSource("Example.apk", apkBytes()))
+        runCurrent()
+        r.beforeConnect = { awaitCancellation() }
+        r.vm.confirmInstall()
+        runCurrent()
+        assertEquals(1, r.host.starts.size)
+
+        advanceTimeBy(30 * 60 * 1000L)
+        runCurrent()
+        assertEquals(InstallPhase.Failed(Copy.INSTALL_FAILED, canRetry = true), r.vm.state.value.install?.phase)
+        assertEquals(1, r.host.ends)
     }
 
     @Test fun optimizeNow_sends_content_call_and_updates_notice() = runTest(UnconfinedTestDispatcher()) {

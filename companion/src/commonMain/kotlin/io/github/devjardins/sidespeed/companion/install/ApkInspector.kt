@@ -6,6 +6,8 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.PushbackInputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
@@ -58,7 +60,7 @@ object ApkInspector {
     ): Result<InspectedPackage> {
         val rootManifest = zipFile.getEntry(MANIFEST_ENTRY)
         if (rootManifest != null && !rootManifest.isDirectory) {
-            return inspectSingleApkInZipFile(source, zipFile, rootManifest, reportedSize)
+            return inspectStreamedApk(source, reportedSize)
         }
 
         val rawApks = ArrayList<Pair<ZipEntry, String>>()
@@ -272,52 +274,6 @@ object ApkInspector {
         return InspectedVariant(minSdk = minSdk, base = base, splits = group.filter { it !== base })
     }
 
-    private fun inspectSingleApkInZipFile(
-        source: InstallSource,
-        zipFile: ZipFile,
-        manifestEntry: ZipEntry,
-        reportedSize: Long?,
-    ): Result<InspectedPackage> {
-        if (manifestEntry.size > MAX_MANIFEST_BYTES) return InstallError.TooLarge.asFailure()
-        val manifestBytes = try {
-            zipFile.getInputStream(manifestEntry).use { readBoundedBytes(it, MAX_MANIFEST_BYTES) }
-        } catch (e: IOException) {
-            return Result.failure(InstallException(InstallError.CorruptArchive, e))
-        } ?: return InstallError.TooLarge.asFailure()
-
-        val manifest = AxmlManifestParser.parse(manifestBytes) ?: return InstallError.CorruptArchive.asFailure()
-        val apkSize = if (reportedSize != null) {
-            reportedSize
-        } else {
-            try {
-                measureStreamSize(source)
-            } catch (_: SizeLimitExceededException) {
-                return InstallError.TooLarge.asFailure()
-            } catch (e: IOException) {
-                return Result.failure(InstallException(InstallError.CorruptArchive, e))
-            }
-        }
-
-        val resourceLabel = resolveResourceLabel(manifest.labelResId, readArscFromZip(zipFile))
-        val base = ApkEntryMeta(
-            zipEntryName = null,
-            sizeBytes = apkSize,
-            manifest = manifest,
-            resourceLabel = resourceLabel,
-        )
-        return Result.success(
-            InspectedPackage(
-                packageName = manifest.packageName,
-                displayLabel = pickDisplayLabel(manifest, resourceLabel, null, source.displayName),
-                versionCode = manifest.versionCode,
-                versionName = manifest.versionName,
-                isBundle = false,
-                base = base,
-                splits = emptyList(),
-            ),
-        )
-    }
-
     private fun inspectInnerApkEntry(zipFile: ZipFile, entry: ZipEntry): Result<ApkEntryMeta> {
         if (entry.size > MAX_INSTALL_BYTES) return InstallError.TooLarge.asFailure()
         return try {
@@ -364,84 +320,92 @@ object ApkInspector {
     private fun inspectStreamedApk(source: InstallSource, reportedSize: Long?): Result<InspectedPackage> {
         return try {
             source.openStream().use { rawStream ->
-                val bounded = CountingBoundedInputStream(rawStream, MAX_INSTALL_BYTES)
-                val zis = ZipInputStream(bounded)
-                var manifestBytes: ByteArray? = null
-                var arscBytes: ByteArray? = null
-                var arscDone = false
-                var sawObb = false
-                var sawApkEntry = false
-                var scannedUncompressed = 0L
-
-                // Entries arrive in order and resources.arsc may sit on either side of the
-                // manifest, so keep scanning until both are found. Only the manifest and the
-                // bounded arsc table are retained; everything else is drained and forgotten.
-                while (true) {
-                    val entry = zis.nextEntry ?: break
-                    val normalized = normalizeZipPath(entry.name)
-                    if (!entry.isDirectory && isObbPath(normalized)) {
-                        sawObb = true
-                    }
-                    if (!entry.isDirectory && normalized.endsWith(".apk", ignoreCase = true)) {
-                        sawApkEntry = true
-                    }
-                    if (!entry.isDirectory && entry.name == MANIFEST_ENTRY && manifestBytes == null) {
-                        if (entry.size > MAX_MANIFEST_BYTES) {
-                            return InstallError.TooLarge.asFailure()
-                        }
-                        manifestBytes = readBoundedBytes(zis, MAX_MANIFEST_BYTES)
-                            ?: return InstallError.TooLarge.asFailure()
-                    } else if (!entry.isDirectory && entry.name == ARSC_ENTRY && !arscDone) {
-                        arscDone = true
-                        val (bytes, consumed) = readArscOrSkip(zis, entry.size, MAX_INSTALL_BYTES - scannedUncompressed)
-                        arscBytes = bytes
-                        scannedUncompressed += consumed
-                    } else if (!entry.isDirectory) {
-                        if (entry.size > MAX_INSTALL_BYTES) {
-                            return InstallError.TooLarge.asFailure()
-                        }
-                        scannedUncompressed += drainEntryWithinBudget(
-                            zis,
-                            MAX_INSTALL_BYTES - scannedUncompressed,
-                        )
-                    }
-                    if (manifestBytes != null && arscDone) break
+                val digest = MessageDigest.getInstance("SHA-256")
+                val bounded = CountingBoundedInputStream(DigestInputStream(rawStream, digest), MAX_INSTALL_BYTES)
+                val input = PushbackInputStream(bounded, 4)
+                val magic = ByteArray(4)
+                if (readFullyUpTo(input, magic, magic.size) != magic.size || !isZipMagic(magic)) {
+                    return InstallError.NotAnApk.asFailure()
                 }
+                input.unread(magic)
+                ZipInputStream(input).use { zis ->
+                    var manifestBytes: ByteArray? = null
+                    var arscBytes: ByteArray? = null
+                    var arscDone = false
+                    var sawObb = false
+                    var sawApkEntry = false
+                    var scannedUncompressed = 0L
 
-                if (manifestBytes == null) {
-                    return when {
-                        sawObb -> InstallError.ObbNotSupported.asFailure()
-                        sawApkEntry -> InstallError.CorruptArchive.asFailure()
-                        else -> InstallError.NotAnApk.asFailure()
+                    // Entries arrive in order and resources.arsc may sit on either side of the
+                    // manifest, so keep scanning until both are found. Only the manifest and the
+                    // bounded arsc table are retained; everything else is drained and forgotten.
+                    while (true) {
+                        val entry = zis.nextEntry ?: break
+                        val normalized = normalizeZipPath(entry.name)
+                        if (!entry.isDirectory && isObbPath(normalized)) {
+                            sawObb = true
+                        }
+                        if (!entry.isDirectory && normalized.endsWith(".apk", ignoreCase = true)) {
+                            sawApkEntry = true
+                        }
+                        if (!entry.isDirectory && entry.name == MANIFEST_ENTRY && manifestBytes == null) {
+                            if (entry.size > MAX_MANIFEST_BYTES) {
+                                return InstallError.TooLarge.asFailure()
+                            }
+                            manifestBytes = readBoundedBytes(zis, MAX_MANIFEST_BYTES)
+                                ?: return InstallError.TooLarge.asFailure()
+                        } else if (!entry.isDirectory && entry.name == ARSC_ENTRY && !arscDone) {
+                            arscDone = true
+                            val (bytes, consumed) = readArscOrSkip(zis, entry.size, MAX_INSTALL_BYTES - scannedUncompressed)
+                            arscBytes = bytes
+                            scannedUncompressed += consumed
+                        } else if (!entry.isDirectory) {
+                            if (entry.size > MAX_INSTALL_BYTES) {
+                                return InstallError.TooLarge.asFailure()
+                            }
+                            scannedUncompressed += drainEntryWithinBudget(
+                                zis,
+                                MAX_INSTALL_BYTES - scannedUncompressed,
+                            )
+                        }
+                        if (manifestBytes != null && arscDone) break
                     }
-                }
 
-                val manifest = AxmlManifestParser.parse(manifestBytes)
-                    ?: return InstallError.CorruptArchive.asFailure()
-                val apkSize = if (reportedSize != null) {
-                    reportedSize
-                } else {
+                    if (manifestBytes == null) {
+                        return when {
+                            sawObb -> InstallError.ObbNotSupported.asFailure()
+                            sawApkEntry -> InstallError.CorruptArchive.asFailure()
+                            else -> InstallError.NotAnApk.asFailure()
+                        }
+                    }
+
+                    val manifest = AxmlManifestParser.parse(manifestBytes)
+                        ?: return InstallError.CorruptArchive.asFailure()
+                    // The ZIP parser does not consume the whole file (e.g. signing block and directory).
+                    // Bytes already buffered by it have been hashed. Read the rest from the raw stream.
                     drainBounded(bounded)
-                    bounded.bytesRead
+                    val apkSize = bounded.bytesRead
+                    if (reportedSize != null && apkSize != reportedSize) return InstallError.CorruptArchive.asFailure()
+                    val resourceLabel = resolveResourceLabel(manifest.labelResId, arscBytes)
+                    val base = ApkEntryMeta(
+                        zipEntryName = null,
+                        sizeBytes = apkSize,
+                        manifest = manifest,
+                        resourceLabel = resourceLabel,
+                    )
+                    Result.success(
+                        InspectedPackage(
+                            packageName = manifest.packageName,
+                            displayLabel = pickDisplayLabel(manifest, resourceLabel, null, source.displayName),
+                            versionCode = manifest.versionCode,
+                            versionName = manifest.versionName,
+                            isBundle = false,
+                            base = base,
+                            splits = emptyList(),
+                            singleApkSha256 = digest.digest().toHexString(),
+                        ),
+                    )
                 }
-                val resourceLabel = resolveResourceLabel(manifest.labelResId, arscBytes)
-                val base = ApkEntryMeta(
-                    zipEntryName = null,
-                    sizeBytes = apkSize,
-                    manifest = manifest,
-                    resourceLabel = resourceLabel,
-                )
-                Result.success(
-                    InspectedPackage(
-                        packageName = manifest.packageName,
-                        displayLabel = pickDisplayLabel(manifest, resourceLabel, null, source.displayName),
-                        versionCode = manifest.versionCode,
-                        versionName = manifest.versionName,
-                        isBundle = false,
-                        base = base,
-                        splits = emptyList(),
-                    ),
-                )
             }
         } catch (_: SizeLimitExceededException) {
             InstallError.TooLarge.asFailure()
@@ -490,20 +454,6 @@ object ApkInspector {
     }
 
     /** Reads one seekable `resources.arsc` entry, bounded; null when missing, oversized, or unreadable. */
-    private fun readArscFromZip(zipFile: ZipFile): ByteArray? {
-        val entry = try {
-            zipFile.getEntry(ARSC_ENTRY)
-        } catch (_: Exception) {
-            return null
-        } ?: return null
-        if (entry.isDirectory || entry.size > ArscLabelResolver.MAX_ARSC_BYTES) return null
-        return try {
-            zipFile.getInputStream(entry).use { readBoundedBytes(it, ArscLabelResolver.MAX_ARSC_BYTES) }
-        } catch (_: IOException) {
-            null
-        }
-    }
-
     /**
      * Reads the current [ZipInputStream] entry as an arsc table when it fits the cap; a larger
      * table is drained and skipped (the label falls back) without failing the inspection.
@@ -569,14 +519,6 @@ object ApkInspector {
 
     private fun sanitizeLabel(raw: String): String? =
         raw.replace(Regex("[\\u0000-\\u001F\\u007F]+"), " ").trim().takeIf { it.isNotEmpty() }
-
-    private fun measureStreamSize(source: InstallSource): Long {
-        return source.openStream().use { stream ->
-            val bounded = CountingBoundedInputStream(stream, MAX_INSTALL_BYTES)
-            drainBounded(bounded)
-            bounded.bytesRead
-        }
-    }
 
     private fun drainBounded(stream: InputStream) {
         val buf = ByteArray(STREAM_BUFFER_BYTES)
