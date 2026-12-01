@@ -1,0 +1,38 @@
+package io.github.devjardins.sidespeed.lab
+
+/** Fake adb for tests: canned outputs keyed by exact argument list; never touches a device. */
+class FakeAdb : Adb {
+    /** Every call as `listOf("shell"|"host") + args`. */
+    val calls = mutableListOf<List<String>>()
+    private val stubs = mutableMapOf<List<String>, AdbResult>()
+
+    fun onShell(vararg args: String, out: String = "", exit: Int = 0, err: String = ""): FakeAdb {
+        stubs[listOf("shell") + args.toList()] = AdbResult(exit, out, err)
+        return this
+    }
+
+    fun onHost(vararg args: String, out: String = "", exit: Int = 0, err: String = ""): FakeAdb {
+        stubs[listOf("host") + args.toList()] = AdbResult(exit, out, err)
+        return this
+    }
+
+    override fun shell(vararg args: String, timeoutMs: Long): AdbResult {
+        val key = listOf("shell") + args.toList()
+        calls += key
+        return stubs[key] ?: AdbResult(1, "", "FakeAdb: no stub for ${key.joinToString(" ")}")
+    }
+
+    override fun host(vararg args: String, timeoutMs: Long): AdbResult {
+        val key = listOf("host") + args.toList()
+        calls += key
+        return stubs[key] ?: AdbResult(1, "", "FakeAdb: no stub for ${key.joinToString(" ")}")
+    }
+
+    override fun startShell(vararg args: String): Process =
+        throw UnsupportedOperationException("FakeAdb does not start processes")
+
+    /** Shell argument lists in call order, without the "shell" prefix. */
+    fun shells(): List<List<String>> = calls.filter { it.firstOrNull() == "shell" }.map { it.drop(1) }
+
+    fun countShell(vararg args: String): Int = shells().count { it == args.toList() }
+}
