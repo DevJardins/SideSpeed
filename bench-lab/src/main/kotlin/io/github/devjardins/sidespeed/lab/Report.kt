@@ -115,6 +115,61 @@ object Report {
         return out.toString()
     }
 
+    /** Plain-English recheck report: what the compile state was, what it is now, and the fresh verdict. */
+    fun recheckMarkdown(m: Manifest, filterThen: String, filterNow: String, verdict: BenchVerdict?): String {
+        val out = StringBuilder()
+        out.appendLine("# Recheck of ${m.appPkg} on ${m.device}")
+        out.appendLine()
+        out.appendLine("Compile state then: $filterThen. Now: $filterNow.")
+        out.appendLine()
+        out.appendLine(verdictLine(m, CompareRun(emptyList(), emptyList(), verdict, true)))
+        return out.toString()
+    }
+
+    private fun videoLine(state: String, sec: Double?): String =
+        if (sec == null) "Visually complete for $state: unknown."
+        else "Visually complete for $state: ${"%.2f".format(sec)} s."
+
+    /** Plain-English video report: the visually-complete seconds per state, plus the restore line. */
+    fun videoMarkdown(
+        m: Manifest,
+        a: String,
+        b: String,
+        aSec: Double?,
+        bSec: Double?,
+        restored: Boolean,
+    ): String {
+        val out = StringBuilder()
+        out.appendLine("# ${m.appPkg} on ${m.device}: $a vs $b (video)")
+        out.appendLine()
+        out.appendLine(videoLine(a, aSec))
+        out.appendLine(videoLine(b, bSec))
+        out.appendLine()
+        val filter = m.filterAfter ?: m.filterBefore
+        if (restored) {
+            out.appendLine("Restored to $filter: yes")
+        } else {
+            out.appendLine("Restored to $filter: NO, run `bench-lab restore`")
+        }
+        return out.toString()
+    }
+
+    /** Plain-English trace report: where the trace file is, plus the restore line. */
+    fun traceMarkdown(m: Manifest, state: String, fileName: String, restored: Boolean): String {
+        val out = StringBuilder()
+        out.appendLine("# Trace of ${m.appPkg} on ${m.device} ($state)")
+        out.appendLine()
+        out.appendLine("Trace: $fileName")
+        out.appendLine()
+        val filter = m.filterAfter ?: m.filterBefore
+        if (restored) {
+            out.appendLine("Restored to $filter: yes")
+        } else {
+            out.appendLine("Restored to $filter: NO, run `bench-lab restore`")
+        }
+        return out.toString()
+    }
+
     /** Self-contained HTML report: the same words as Markdown plus an inline SVG dot chart. No scripts. */
     fun html(m: Manifest, run: CompareRun): String {
         val (a, b) = statesOf(m, run)
