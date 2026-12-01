@@ -94,8 +94,8 @@ object Report {
         for (state in ordered) {
             out.appendLine("## $state")
             out.appendLine()
-            out.appendLine("| launches | median | IQR | min–max | compiled | compile time |")
-            out.appendLine("|---|---|---|---|---|---|")
+            out.appendLine("| state | launches | median | IQR | min–max | compiled | compile time |")
+            out.appendLine("|---|---|---|---|---|---|---|")
             out.appendLine(tableRow(state, statsOf(run, state)))
             out.appendLine()
         }

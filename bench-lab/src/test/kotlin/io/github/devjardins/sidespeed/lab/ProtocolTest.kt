@@ -215,4 +215,21 @@ class ProtocolTest {
             .onShell("pm", "path", app.pkg, out = "")
         assertEquals(null, protocols(adb, tempStore()).compiledBytes(app.pkg))
     }
+
+    @Test
+    fun refusesWhileAnEarlierRunIsUnrestored() {
+        val adb = protocolAdb(slowFastTimes())
+        val store = tempStore()
+        // An earlier run crashed after compiling to speed: the true original (verify) is pending.
+        store.save(device.nickname, app.pkg, "verify")
+        val error = assertFailsWith<IllegalStateException> {
+            protocols(adb, store).compare(device, app, "speed", CompareSettings("verify", "speed"))
+        }
+        assertEquals(
+            "${app.pkg} on ${device.nickname} wasn't restored after an earlier run; run `bench-lab restore` first.",
+            error.message,
+        )
+        assertEquals(listOf(Triple(device.nickname, app.pkg, "verify")), store.pending())
+        assertTrue(adb.calls.none { it.contains("compile") })
+    }
 }

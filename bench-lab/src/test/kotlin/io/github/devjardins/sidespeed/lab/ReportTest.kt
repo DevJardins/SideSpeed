@@ -48,4 +48,12 @@ class ReportTest {
         assertEquals(8, Regex("<circle").findAll(html).count())
         assertTrue(html.contains("#93BFA2"), "report uses the SsTokens sage accent")
     }
+
+    @Test
+    fun markdownTableRowsMatchHeader() {
+        val md = Report.markdown(sampleManifest(), timedRun(listOf(1000L, 1010L, 990L, 1005L), listOf(700L, 710L, 690L, 705L)))
+        val tableLines = md.lines().filter { it.startsWith("|") }
+        val widths = tableLines.map { line -> line.count { it == '|' } }.toSet()
+        assertEquals(1, widths.size, "table rows and header differ: $tableLines")
+    }
 }

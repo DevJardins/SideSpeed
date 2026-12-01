@@ -54,6 +54,10 @@ class Protocols(
         require(s.order.isNotEmpty() && s.order.all { it == 'A' || it == 'B' }) {
             "order must use only A and B, was ${s.order}"
         }
+        // A crashed earlier run leaves the true original pending; saving again would replace it.
+        check(restore.pending().none { it.first == device.nickname && it.second == app.pkg }) {
+            "${app.pkg} on ${device.nickname} wasn't restored after an earlier run; run `bench-lab restore` first."
+        }
         val component = componentOf(app)
         restore.save(device.nickname, app.pkg, original)
         val blocks = mutableListOf<BlockRecord>()

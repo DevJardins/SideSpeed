@@ -47,7 +47,7 @@ class RestoreTest {
         val dir = tempDir()
         DeviceLock(dir, "onn").use {
             val error = assertFailsWith<IllegalStateException> { DeviceLock(dir, "onn") }
-            assertEquals("onn is busy with another run", error.message)
+            assertTrue(error.message!!.startsWith("onn is busy with another run (delete "))
         }
         // Released on close: a new lock works.
         DeviceLock(dir, "onn").use { }

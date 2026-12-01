@@ -51,7 +51,7 @@ class RestoreStore(private val dir: File) {
 
 /**
  * One run per device at a time. Creating a second [DeviceLock] for a held nickname
- * throws `IllegalStateException("<nick> is busy with another run")`.
+ * throws `IllegalStateException` naming the lock file, which a killed run leaves behind.
  */
 class DeviceLock(dir: File, nickname: String) : AutoCloseable {
     private val lockFile: File
@@ -60,7 +60,11 @@ class DeviceLock(dir: File, nickname: String) : AutoCloseable {
         dir.mkdirs()
         val safe = nickname.replace(Regex("[^A-Za-z0-9._-]"), "_")
         lockFile = File(dir, "$safe.lock")
-        if (!lockFile.createNewFile()) throw IllegalStateException("$nickname is busy with another run")
+        if (!lockFile.createNewFile()) {
+            throw IllegalStateException(
+                "$nickname is busy with another run (delete ${lockFile.path} if no run is going).",
+            )
+        }
     }
 
     override fun close() {
