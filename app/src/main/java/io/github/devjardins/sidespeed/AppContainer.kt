@@ -48,12 +48,14 @@ import io.github.devjardins.sidespeed.ui.setup.SettingsReader
 import io.github.devjardins.sidespeed.compile.CompileRunner
 import io.github.devjardins.sidespeed.status.StatusChecker
 import io.github.devjardins.sidespeed.maintenance.AndroidBssidReader
+import io.github.devjardins.sidespeed.maintenance.AndroidPlaybackProbe
 import io.github.devjardins.sidespeed.maintenance.AndroidSecureSettingsWriter
 import io.github.devjardins.sidespeed.maintenance.DataStoreMaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.DataStoreRebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.MaintenanceEngine
 import io.github.devjardins.sidespeed.maintenance.MaintenanceService
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
+import io.github.devjardins.sidespeed.maintenance.PlaybackProbe
 import io.github.devjardins.sidespeed.maintenance.RebootRecovery
 import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.SelfCompiler
@@ -118,7 +120,8 @@ class AppContainer(context: Context) {
     val toolsCommands: ToolsCommands by lazy { ToolsCommands(helper) { helper.ping() != null } }
 
     /** Free-up-space actions; automatic cleanup runs from [MaintenanceService]. */
-    val cleanup: Cleanup by lazy { Cleanup(toolsCommands, deviceInfo, toolsStore) }
+    val playbackProbe: PlaybackProbe by lazy { AndroidPlaybackProbe(appContext) }
+    val cleanup: Cleanup by lazy { Cleanup(toolsCommands, deviceInfo, toolsStore, playing = playbackProbe::isPlaying) }
 
     /**
      * True while the TV is busy with something an update must not interrupt: a compile, a
@@ -347,6 +350,9 @@ class AppContainer(context: Context) {
                 appScope.launch { rebootRecoveryController.runPendingRevokesIfNeeded(allowKill = true) }
             },
             status = compileStatus,
+            playing = playbackProbe::isPlaying,
+            readFilter = { statusChecker.check(it).filter },
+            freeBytes = { runCatching { deviceInfo.storage().freeBytes }.getOrNull() },
         )
     }
 

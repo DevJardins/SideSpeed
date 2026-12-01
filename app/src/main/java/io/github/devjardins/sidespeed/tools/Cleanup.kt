@@ -16,6 +16,7 @@ class Cleanup(
     private val commands: ToolsCommands,
     private val deviceInfo: DeviceInfo,
     private val store: ToolsStore,
+    private val playing: () -> Boolean = { false },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _running = MutableStateFlow(false)
@@ -42,10 +43,11 @@ class Cleanup(
 
     /**
      * One automatic-cleanup pass for the 6 h loop: null (no call, no record) when the setting is
-     * off or free space is already at/above the threshold, otherwise trims to the threshold.
+     * off, playback is active, or free space is at/above the threshold. Otherwise trims to the threshold.
      */
     suspend fun maybeAuto(): CleanupRecord? {
         val thresholdBytes = store.cleanupThreshold.first().bytes ?: return null
+        if (playing()) return null
         val before = deviceInfo.storage().freeBytes
         if (before >= thresholdBytes) return null
         return tracked {

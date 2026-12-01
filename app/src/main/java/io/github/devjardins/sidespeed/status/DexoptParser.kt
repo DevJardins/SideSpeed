@@ -60,7 +60,7 @@ object DexoptParser {
         statusRegex.findAll(line).map { it.groupValues[1] }.firstOrNull { !it.startsWith("k") }
             ?: filterRegex.find(line)?.groupValues?.get(1)
 
-    private fun rank(filter: String) = when (filter) {
+    internal fun rank(filter: String): Int = when (filter) {
         "speed" -> 2
         "speed-profile" -> 1
         else -> 0

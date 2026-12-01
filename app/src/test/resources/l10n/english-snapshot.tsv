@@ -209,6 +209,7 @@ home_benchmark_pointer_dismiss	Not now
 home_benchmark_pointer_open	Open My apps
 home_header_caption	%1$s · %2$s
 home_helper_running	● Helper running
+home_maint_waiting_playback	Waiting until playback stops
 home_self_optimized	SideSpeed optimized
 home_self_optimizes_on_leave	SideSpeed optimizes itself when you leave
 home_sideloaded_count#one	%1$d sideloaded
@@ -239,7 +240,10 @@ maint_history_title	Auto-optimize history
 maint_job_connection_lost	Connection lost
 maint_job_error	Error
 maint_job_failure	Failure
+maint_job_low_storage	Skipped: not enough free space
+maint_job_not_applied	Android kept the old version
 maint_job_success	Success
+maint_job_success_unchecked	Done, couldn\\'t confirm
 maint_mode_selected	✓ %1$s
 maint_notif_free_space	Keeping free space above %1$s
 maint_notif_keeping#one	Keeping %1$d app optimized

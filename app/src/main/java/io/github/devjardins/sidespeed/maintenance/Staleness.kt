@@ -5,6 +5,7 @@ import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.data.LastCompile
+import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.ui.text.UiText
 
@@ -25,11 +26,39 @@ fun needsCompile(app: AppEntry, last: LastCompile?, badge: StatusBadge?): Boolea
     }
 }
 
+/** Ticked apps are covered even when the mode would otherwise exclude them. */
+internal fun maintainedApps(
+    mode: AutoOptimizeMode,
+    ticked: List<AppEntry>,
+    all: List<AppEntry>,
+    ownPackage: String,
+    skip: String?,
+): List<AppEntry> {
+    val covered = when (mode) {
+        AutoOptimizeMode.SELECTED -> emptyList()
+        AutoOptimizeMode.SIDELOADED -> all.filter { it.isSideloaded }
+        AutoOptimizeMode.ALL -> all.filter { !it.isSystem }
+    }
+    return (ticked + covered)
+        .filter { it.packageName != ownPackage && it.packageName != skip && PackageNames.isValid(it.packageName) }
+        .distinctBy { it.packageName }
+}
+
+/** History is newest first. An update after the attempt makes that install eligible again. */
+internal fun notAppliedPackages(history: List<JobRecord>, apps: Map<String, AppEntry>): Set<String> =
+    history.distinctBy { it.pkg }.filter { record ->
+        record.messageKey == JobMessage.NOT_APPLIED.name &&
+            apps[record.pkg]?.let { record.epochMs > it.lastUpdateTime } == true
+    }.map { it.pkg }.toSet()
+
 enum class JobMessage(@StringRes val res: Int) {
     SUCCESS(R.string.maint_job_success),
     FAILURE(R.string.maint_job_failure),
     CONNECTION_LOST(R.string.maint_job_connection_lost),
     ERROR(R.string.maint_job_error),
+    SUCCESS_UNCHECKED(R.string.maint_job_success_unchecked),
+    NOT_APPLIED(R.string.maint_job_not_applied),
+    LOW_STORAGE(R.string.maint_job_low_storage),
     ;
 
     fun text(detail: String?): UiText =
@@ -51,6 +80,7 @@ data class JobRecord(
             ?: UiText.Raw(message)
 }
 
+const val LOW_STORAGE_BYTES = 500_000_000L
 const val HISTORY_LIMIT = 20
 
 /** Newest first, capped at [HISTORY_LIMIT]. */

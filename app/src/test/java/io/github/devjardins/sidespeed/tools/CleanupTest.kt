@@ -92,6 +92,7 @@ class CleanupTest {
         threshold: CleanupThreshold = CleanupThreshold.OFF,
         beforeFree: Long = 5_200_000_000L,
         afterFree: Long = 6_040_000_000L,
+        playing: Boolean = false,
     ): Fixture {
         val fake = FakeAdbBackend()
         val commands = ToolsCommands(fake) { helperUp }
@@ -99,7 +100,7 @@ class CleanupTest {
             listOf(StorageInfo(beforeFree, total), StorageInfo(afterFree, total)),
         )
         val store = FakeToolsStore(threshold)
-        return Fixture(fake, device, store, Cleanup(commands, device, store) { atMs })
+        return Fixture(fake, device, store, Cleanup(commands, device, store, clock = { atMs }, playing = { playing }))
     }
 
     @Test fun cleanNowTrimsEverythingAndRecordsFreed() = runTest {
@@ -153,6 +154,27 @@ class CleanupTest {
         val record = cleanup.cleanNow()
         assertEquals(CleanupRecord(atMs = atMs, freedBytes = null, skipped = "Failure"), record)
         assertEquals("Failure", record.skipText()?.english())
+        assertEquals(record, store.lastFlow.value)
+    }
+
+    @Test fun maybeAutoSkipsWhilePlaying() = runTest {
+        val (fake, device, store, cleanup) = fixture(
+            threshold = CleanupThreshold.GB_1,
+            beforeFree = 100_000_000L,
+            playing = true,
+        )
+        assertNull(cleanup.maybeAuto())
+        assertTrue(fake.commands.isEmpty())
+        assertEquals(0, device.storageCalls)
+        assertNull(store.lastFlow.value)
+    }
+
+    @Test fun cleanNowIgnoresPlayback() = runTest {
+        val (fake, _, store, cleanup) = fixture(playing = true)
+        fake.on("pm trim-caches 999999999999999") { emptyList<String>() to 0 }
+        val record = cleanup.cleanNow()
+        assertEquals(listOf("pm trim-caches 999999999999999"), fake.commands)
+        assertEquals(CleanupRecord(atMs = atMs, freedBytes = 840_000_000L, skipped = null), record)
         assertEquals(record, store.lastFlow.value)
     }
 

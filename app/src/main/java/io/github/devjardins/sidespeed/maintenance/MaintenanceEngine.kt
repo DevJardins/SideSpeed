@@ -10,6 +10,7 @@ import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.status.CompileStatus
+import io.github.devjardins.sidespeed.status.DexoptParser
 import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.ui.text.StringLookup
 import io.github.devjardins.sidespeed.ui.text.resolve
@@ -37,6 +38,9 @@ data class MaintenanceState(
     /** Only apps with work queued, running, or a failure awaiting retry. */
     val phases: Map<String, JobPhase> = emptyMap(),
     val helperDown: Boolean = false,
+    val waitingForPlayback: Boolean = false,
+    val gaveUp: Set<String> = emptySet(),
+    val lowStorage: Set<String> = emptySet(),
 ) {
     val queueLength: Int get() = phases.values.count { it == JobPhase.WAITING || it == JobPhase.RUNNING }
 }
@@ -65,6 +69,10 @@ class MaintenanceEngine(
     private val retryDelayMs: Long = 30 * 60_000L,
     private val maxRetries: Int = 3,
     private val helperPollMs: Long = 30_000L,
+    private val playing: () -> Boolean = { false },
+    private val playbackPollMs: Long = 60_000L,
+    private val readFilter: suspend (String) -> String? = { null },
+    private val freeBytes: () -> Long? = { null },
 ) {
     private class Failure(val updateTime: Long, val attempts: Int, val due: Boolean)
 
@@ -79,9 +87,11 @@ class MaintenanceEngine(
     private var running: String? = null
     private var maintainedNow: Set<String> = emptySet()
     private var helperDown = false
+    private var waitingForPlayback = false
     private val failures = HashMap<String, Failure>()
+    private val lowStorageSkipped = HashSet<String>()
 
-    /** `lastUpdateTime` each app had when it last compiled successfully; stops a skewed clock looping a recompile. */
+    /** `lastUpdateTime` of each completed install, including when Android kept its old compile state. */
     private val done = HashMap<String, Long>()
     private val scanLock = Mutex()
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -105,11 +115,14 @@ class MaintenanceEngine(
         state.first { it.phases[pkg] != JobPhase.RUNNING }
     }
 
-    /** Manual retry: forgets earlier failures of [pkg] and enqueues it if stale. */
+    /** Manually retries [pkg], including when Android kept the old compile state. */
     fun retry(pkg: String) {
+        if (pkg == ownPackage || !PackageNames.isValid(pkg)) return
         synchronized(lock) {
             failures.remove(pkg)
             done.remove(pkg)
+            priorityOneShot.add(pkg)
+            if (running == pkg) reRequested.add(pkg)
         }
         scan()
     }
@@ -157,13 +170,14 @@ class MaintenanceEngine(
                     it.packageName != skip &&
                     PackageNames.isValid(it.packageName)
             }
-            val badgeByPkg = fetchBadges(sideloaded.map { it.packageName }.toSet())
+            val apps = sideloaded.associateBy { it.packageName }
+            val notApplied = notAppliedPackages(store.history.first(), apps)
+            val badgeByPkg = fetchBadges(apps.keys)
             for (app in sideloaded) {
                 val last = prefs.lastCompile(app.packageName).first()
-                if (needsCompile(app, last, badgeByPkg[app.packageName]) && eligible(app)) {
-                    synchronized(lock) { oneShotTargets.add(app.packageName) }
-                    if (enqueue(app.packageName)) newlyEnqueued++
-                }
+                if (needsCompile(app, last, badgeByPkg[app.packageName]) &&
+                    enqueueEligible(app, notApplied, keepOneShot = true)
+                ) newlyEnqueued++
             }
         }
         val scanEnqueued = scanOnce()
@@ -182,18 +196,17 @@ class MaintenanceEngine(
     }
 
     private suspend fun scanOnce(): Int {
+        synchronized(lock) {
+            if (lowStorageSkipped.isNotEmpty() && freeBytes()?.let { it >= LOW_STORAGE_BYTES } == true) {
+                lowStorageSkipped.clear()
+            }
+        }
         val ticked = store.maintained.first()
         val mode = store.mode.first()
         val tickedApps = ticked.mapNotNull { p -> source.find(p) ?: run { store.setMaintained(p, false); null } }
-        val covered = when (mode) {
-            AutoOptimizeMode.SELECTED -> emptyList()
-            AutoOptimizeMode.SIDELOADED -> source.list().filter { it.isSideloaded }
-            AutoOptimizeMode.ALL -> source.list().filter { !it.isSystem }
-        }
+        val all = if (mode == AutoOptimizeMode.SELECTED) emptyList() else source.list()
         val skip = measuring()
-        val set: List<AppEntry> = (tickedApps + covered)
-            .filter { it.packageName != ownPackage && it.packageName != skip && PackageNames.isValid(it.packageName) }
-            .distinctBy { it.packageName }
+        val set = maintainedApps(mode, tickedApps, all, ownPackage, skip)
         val names = set.map { it.packageName }.toSet()
         val extraNames = synchronized(lock) {
             if (skip != null) {
@@ -216,11 +229,15 @@ class MaintenanceEngine(
                 null
             }
         }
+        val apps = (set + extraApps).associateBy { it.packageName }
+        val notApplied = notAppliedPackages(store.history.first(), apps)
         synchronized(lock) {
             maintainedNow = names
             val retained = names + priorityOneShot + oneShotTargets
             queue.retainAll(retained)
-            failures.keys.retainAll(retained)
+            failures.entries.removeAll { (pkg, failure) ->
+                pkg !in retained || apps[pkg]?.let { it.lastUpdateTime != failure.updateTime } == true
+            }
         }
         val badgeByPkg = fetchBadges(names)
         var enqueued = 0
@@ -229,12 +246,12 @@ class MaintenanceEngine(
             val isOneShot = synchronized(lock) {
                 app.packageName in priorityOneShot || app.packageName in oneShotTargets
             }
-            if ((isOneShot || needsCompile(app, last, badgeByPkg[app.packageName])) && eligible(app)) {
-                if (enqueue(app.packageName)) enqueued++
-            }
+            if ((isOneShot || needsCompile(app, last, badgeByPkg[app.packageName])) &&
+                enqueueEligible(app, notApplied)
+            ) enqueued++
         }
         for (app in extraApps) {
-            if (eligible(app) && enqueue(app.packageName)) enqueued++
+            if (enqueueEligible(app, notApplied)) enqueued++
         }
         publish()
         return enqueued
@@ -249,16 +266,22 @@ class MaintenanceEngine(
             emptyMap()
         }
 
-    private fun eligible(app: AppEntry): Boolean = synchronized(lock) {
-        val f = failures[app.packageName]
-        if (f != null && f.updateTime != app.lastUpdateTime) failures.remove(app.packageName)
-        val failed = failures[app.packageName]
-        if (failed != null && !failed.due) return false
-        done[app.packageName] != app.lastUpdateTime
+    private fun enqueueEligible(
+        app: AppEntry,
+        notApplied: Set<String>,
+        keepOneShot: Boolean = false,
+    ): Boolean = synchronized(lock) {
+        val pkg = app.packageName
+        if (pkg in notApplied && pkg !in priorityOneShot) return false
+        val failure = failures[pkg]
+        if (failure?.updateTime == app.lastUpdateTime && !failure.due) return false
+        if (done[pkg] == app.lastUpdateTime) return false
+        if (keepOneShot) oneShotTargets.add(pkg)
+        enqueue(pkg)
     }
 
     private fun enqueue(pkg: String): Boolean {
-        val added = synchronized(lock) { pkg != running && queue.add(pkg) }
+        val added = synchronized(lock) { pkg != running && pkg !in lowStorageSkipped && queue.add(pkg) }
         if (added) wake.trySend(Unit)
         return added
     }
@@ -267,7 +290,10 @@ class MaintenanceEngine(
         while (true) {
             val pkg = synchronized(lock) {
                 priorityOneShot.firstOrNull { it in queue } ?: queue.firstOrNull()
-            } ?: return
+            } ?: run {
+                setWaitingForPlayback(false)
+                return
+            }
             // A launch sequence owns this package right now: drop it (its own
             // recompile is the maintenance), a later scan re-adds it if stale.
             if (pkg == measuring()) {
@@ -286,6 +312,12 @@ class MaintenanceEngine(
                 continue
             }
             setHelperDown(false)
+            val playbackActive = playing()
+            setWaitingForPlayback(playbackActive)
+            if (playbackActive) {
+                delay(playbackPollMs)
+                continue
+            }
             val taken = synchronized(lock) { (queue.remove(pkg)).also { if (it) running = pkg } }
             if (!taken) continue
             publish()
@@ -322,6 +354,11 @@ class MaintenanceEngine(
             dropOneShot(pkg, force = true)
             return
         }
+        if (mode == CompileMode.SPEED && freeBytes()?.let { it < LOW_STORAGE_BYTES } == true) {
+            synchronized(lock) { lowStorageSkipped.add(pkg) }
+            recordHistory(app, JobMessage.LOW_STORAGE, success = false)
+            return
+        }
         val start = clock()
         status?.onStart(pkg, app.label, mode.arg)
         var finished: CompileEvent.Finished? = null
@@ -336,9 +373,11 @@ class MaintenanceEngine(
         val result = finished ?: CompileEvent.Finished(false, false, CompileOutcome.Failure)
         when {
             result.success -> {
-                status?.onFinish(pkg, app.label, true)
-                // The start time, not the end: an update that lands mid-compile stays newer and gets compiled again.
-                prefs.setLastCompile(pkg, LastCompile(start, mode))
+                val jobMessage = successMessage(pkg, mode)
+                val applied = jobMessage != JobMessage.NOT_APPLIED
+                status?.onFinish(pkg, app.label, applied)
+                // An update that lands mid-compile stays newer than this attempt.
+                if (applied) prefs.setLastCompile(pkg, LastCompile(start, mode))
                 synchronized(lock) {
                     if (pkg !in reRequested) {
                         done[pkg] = app.lastUpdateTime
@@ -346,8 +385,8 @@ class MaintenanceEngine(
                     }
                 }
                 dropOneShot(pkg, force = false)
-                val message = JobMessage.SUCCESS.text(null).resolve(strings, rtl = false)
-                store.addHistory(JobRecord(pkg, app.label, clock(), true, message, JobMessage.SUCCESS.name))
+                val recordedAt = if (applied) clock() else start
+                recordHistory(app, jobMessage, success = applied, at = recordedAt)
             }
             !helperUp() -> {
                 status?.onHelperLost()
@@ -356,8 +395,7 @@ class MaintenanceEngine(
             else -> {
                 status?.onFinish(pkg, app.label, false)
                 val (jobMessage, detail) = classifyJobFailure(result.outcome)
-                val message = jobMessage.text(detail).resolve(strings, rtl = false)
-                store.addHistory(JobRecord(pkg, app.label, clock(), false, message, jobMessage.name, detail))
+                recordHistory(app, jobMessage, success = false, detail = detail)
                 val failure = synchronized(lock) {
                     if (pkg in reRequested) {
                         null
@@ -385,6 +423,33 @@ class MaintenanceEngine(
         }
     }
 
+    private suspend fun successMessage(pkg: String, mode: CompileMode): JobMessage {
+        if (mode != CompileMode.SPEED) return JobMessage.SUCCESS
+        val filter = try {
+            readFilter(pkg)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return JobMessage.SUCCESS_UNCHECKED
+        return if (DexoptParser.rank(filter) >= DexoptParser.rank(mode.arg)) {
+            JobMessage.SUCCESS
+        } else {
+            JobMessage.NOT_APPLIED
+        }
+    }
+
+    private suspend fun recordHistory(
+        app: AppEntry,
+        outcome: JobMessage,
+        success: Boolean,
+        detail: String? = null,
+        at: Long = clock(),
+    ) {
+        val message = outcome.text(detail).resolve(strings, rtl = false)
+        store.addHistory(JobRecord(app.packageName, app.label, at, success, message, outcome.name, detail))
+    }
+
     private fun dropOneShot(pkg: String, force: Boolean) = synchronized(lock) {
         if (force) reRequested.remove(pkg)
         if (force || pkg !in reRequested) {
@@ -403,6 +468,7 @@ class MaintenanceEngine(
         val wasDown = synchronized(lock) {
             val was = helperDown
             helperDown = down
+            if (down) waitingForPlayback = false
             was
         }
         // The drain loop calls with false on every pass while up; fire only on the transition.
@@ -411,13 +477,32 @@ class MaintenanceEngine(
         publish()
     }
 
+    private fun setWaitingForPlayback(waiting: Boolean) {
+        synchronized(lock) {
+            if (waitingForPlayback == waiting) return
+            waitingForPlayback = waiting
+        }
+        publish()
+    }
+
     private fun publish() {
         val (queueSize, nextState) = synchronized(lock) {
             val phases = LinkedHashMap<String, JobPhase>()
             queue.forEach { phases[it] = JobPhase.WAITING }
             running?.let { phases[it] = JobPhase.RUNNING }
-            failures.keys.forEach { if (it !in phases) phases[it] = JobPhase.RETRY }
-            queue.size to MaintenanceState(maintainedNow, phases, helperDown)
+            val gaveUp = mutableSetOf<String>()
+            for ((pkg, failure) in failures) {
+                if (failure.attempts > maxRetries) gaveUp.add(pkg)
+                else if (pkg !in phases && pkg !in lowStorageSkipped) phases[pkg] = JobPhase.RETRY
+            }
+            queue.size to MaintenanceState(
+                maintained = maintainedNow,
+                phases = phases,
+                helperDown = helperDown,
+                waitingForPlayback = waitingForPlayback && queue.isNotEmpty(),
+                gaveUp = gaveUp,
+                lowStorage = lowStorageSkipped.toSet(),
+            )
         }
         status?.setQueueWaiting(queueSize)
         status?.setRetrying(nextState.phases.values.count { it == JobPhase.RETRY })
