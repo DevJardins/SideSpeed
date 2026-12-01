@@ -381,16 +381,19 @@ class AdbPackageInstallerTest {
                 "splits/../evil base name;rm -rf.apk",
                 baseBytes.size.toLong(),
                 ApkManifestInfo("com.example.bundle", 200L, "2.0", null, null, false, "Bundle"),
+                sha256 = MessageDigest.getInstance("SHA-256").digest(baseBytes).toHexString(),
             )
             val abiMeta = ApkEntryMeta(
                 "splits/weird arm64 split.apk",
                 abiBytes.size.toLong(),
                 ApkManifestInfo("com.example.bundle", 200L, "2.0", "config.arm64_v8a", null, false, null),
+                sha256 = MessageDigest.getInstance("SHA-256").digest(abiBytes).toHexString(),
             )
             val langMeta = ApkEntryMeta(
                 "splits/locale fr.apk",
                 langBytes.size.toLong(),
                 ApkManifestInfo("com.example.bundle", 200L, "2.0", "config.fr", null, false, null),
+                sha256 = MessageDigest.getInstance("SHA-256").digest(langBytes).toHexString(),
             )
             val bundlePkg = InspectedPackage("com.example.bundle", "Bundle", 200L, "2.0", true, baseMeta, listOf(abiMeta, langMeta))
             val bundleSel = SplitSelection(
@@ -529,6 +532,58 @@ class AdbPackageInstallerTest {
         assertEquals(InstallError.CorruptArchive, result.installErrorOrNull())
         assertEquals(listOf("11"), abandoned)
         assertFalse("install-commit" in commands)
+    }
+
+    @Test
+    fun install_abandons_if_a_bundle_apk_changes_after_review() = runTest {
+        val spec = InstallTestFixtures.AxmlSpec(packageName = "com.example.bundle")
+        val bundle = InstallTestFixtures.buildZipBytes(
+            listOf(
+                "base.apk" to InstallTestFixtures.buildApkBytes(spec),
+                "split_fr.apk" to InstallTestFixtures.buildApkBytes(spec.copy(splitName = "config.fr")),
+            ),
+        )
+        InstallTestFixtures.TempZipInstallSource.fromBytes("bundle.apks", bundle).use { source ->
+            val pkg = ApkInspector.inspect(source).getOrThrow()
+            val selection = SplitSelector.select(pkg, DeviceProfile(emptyList(), 320, "fr-FR")).getOrThrow()
+            // Same size and metadata, but not the bytes that were reviewed.
+            val tampered = selection.copy(
+                splits = selection.splits.map { it.copy(entry = it.entry.copy(sha256 = "0".repeat(64))) },
+            )
+            val commands = mutableListOf<String>()
+            val session = FakeTvSession(packageCmdHandler = {
+                commands += it.first()
+                RecordingInstallStream(if (it.first() == "install-create") "Success: created install session [12]" else "Success")
+            })
+            val abandoned = mutableListOf<String>()
+
+            val result = AdbPackageInstaller().install(session, "SER-1", pkg, tampered, source, false, {}, { abandoned += it })
+
+            assertEquals(InstallError.CorruptArchive, result.installErrorOrNull())
+            assertEquals(listOf("12"), abandoned)
+            assertFalse("install-commit" in commands)
+        }
+    }
+
+    @Test
+    fun install_refuses_a_bundle_apk_without_a_reviewed_digest() = runTest {
+        val spec = InstallTestFixtures.AxmlSpec(packageName = "com.example.bundle")
+        val bundle = InstallTestFixtures.buildZipBytes(listOf("base.apk" to InstallTestFixtures.buildApkBytes(spec)))
+        InstallTestFixtures.TempZipInstallSource.fromBytes("bundle.apks", bundle).use { source ->
+            val pkg = ApkInspector.inspect(source).getOrThrow()
+            val selection = SplitSelector.select(pkg, DeviceProfile(emptyList(), 320, "en-US")).getOrThrow()
+            val unhashed = selection.copy(splits = selection.splits.map { it.copy(entry = it.entry.copy(sha256 = null)) })
+            val commands = mutableListOf<String>()
+            val session = FakeTvSession(packageCmdHandler = {
+                commands += it.first()
+                RecordingInstallStream("Success")
+            })
+
+            val result = AdbPackageInstaller().install(session, "SER-1", pkg, unhashed, source, false, {}, {})
+
+            assertEquals(InstallError.CorruptArchive, result.installErrorOrNull())
+            assertTrue(commands.isEmpty())
+        }
     }
 
     @Test

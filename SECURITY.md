@@ -78,14 +78,14 @@ It is kept small on purpose.
   and that the signing keys are exactly the same as the installed app's.
   Any mismatch stops the update.
 - Companion installs inspect the file on the Companion device before anything is sent
-  (`companion/.../install/ApkInspector.kt`): ZIP magic `PK\x03\x04`, outer bundle max 1,024 entries and 512 `.apk` entries, `AndroidManifest.xml` max 4 MiB, total selected splits max 2 GiB, reject `Android/obb/` bundles, ignore `standalones/` when `splits/` exists, and validate the package name with `PackageNames.isValid`. Each inner APK's binary manifest is parsed locally.
+  (`companion/.../install/ApkInspector.kt`): ZIP magic `PK\x03\x04`, outer bundle max 1,024 entries and 512 `.apk` entries, `AndroidManifest.xml` max 4 MiB, total selected splits max 2 GiB, reject `Android/obb/` bundles, ignore `standalones/` when `splits/` exists, and validate the package name with `PackageNames.isValid`. Each inner APK's binary manifest is parsed locally; a manifest string pool that decodes to more bytes than it holds is refused. Decompression is budgeted: a single APK may expand to at most 2 GiB while it is scanned, directory entries included, and one budget of 4 GiB covers everything read from all of a bundle's inner APKs together.
 - Companion picks only the splits that match the TV's ABI, density and locale (`SplitSelector.kt`), assigns synthetic names `base.apk`, `split_1.apk`, …, and never uses names from the file.
 - Companion streams the chosen splits over a dedicated verified ADB session (`TvSessions.openForInstall`) with a 120 s command timeout and a 30 minute transfer deadline.
   The same Trusted Network, identity proof and TLS gates apply.
   Companion uses fixed arguments for `package install-create -r -S <size> --pkg <package>`,
   `package install-write -S <size> <sessionId> <synthetic> -`, and `package install-commit <sessionId>`.
   The create command binds the session to the validated name from inspection, so the TV refuses a different package.
-  For single APKs, Companion compares the SHA-256 of the transmitted bytes with the digest computed from the inspected stream before committing.
+  Companion compares the SHA-256 of the transmitted bytes with the digest computed during inspection before committing: of the whole file for a single APK, and of each inner APK for a bundle. A mismatch abandons the install session.
   Companion re-checks the current Trusted Network before opening a new session to abandon an interrupted install.
   There is no `-d` downgrade flag, no `-t`, `-g` or `--user`. The TV package manager still refuses incompatible signatures or version downgrades.
 - If the app on the TV came from Google Play or Amazon Appstore, that store can still replace the version Companion installed later. Companion shows that before you confirm.

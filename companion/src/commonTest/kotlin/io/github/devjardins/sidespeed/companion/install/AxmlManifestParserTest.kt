@@ -2,6 +2,8 @@ package io.github.devjardins.sidespeed.companion.install
 
 import io.github.devjardins.sidespeed.companion.install.InstallTestFixtures.AxmlSpec
 import io.github.devjardins.sidespeed.companion.install.InstallTestFixtures.buildAxml
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -135,5 +137,73 @@ class AxmlManifestParserTest {
             val bytes = buildAxml(AxmlSpec(packageName = bad, versionCode = 1))
             assertNull(AxmlManifestParser.parse(bytes), "Should reject invalid package '$bad'")
         }
+    }
+
+    /**
+     * A manifest with "package" and versionCode plus [junkCount] unknown attributes whose names are
+     * pool indexes 4.. pointing into one blob of 0x7F bytes, so each decodes to a 32,639-char string.
+     * [overlapping] gives each index its own offset (distinct, overlapping strings); otherwise all
+     * point at the same offset.
+     */
+    private fun manifestWithJunkAttributeNames(junkCount: Int, overlapping: Boolean): ByteArray {
+        val fixed = listOf("manifest", "package", "com.example.bomb", "versionCode")
+        val data = java.io.ByteArrayOutputStream()
+        val offsets = ArrayList<Int>()
+        for (s in fixed) {
+            offsets += data.size()
+            data.write(s.length and 0xFF); data.write(0)
+            data.write(s.toByteArray(Charsets.UTF_16LE))
+            data.write(0); data.write(0)
+        }
+        val blobStart = data.size()
+        repeat(junkCount) { i -> offsets += blobStart + if (overlapping) i * 2 else 0 }
+        data.write(ByteArray(junkCount * 2 + 0x7F7F * 2 + 2) { 0x7F })
+        while (data.size() % 4 != 0) data.write(0)
+        val raw = data.toByteArray()
+        val poolHeader = 28
+        val poolSize = poolHeader + offsets.size * 4 + raw.size
+        val pool = ByteBuffer.allocate(poolSize).order(ByteOrder.LITTLE_ENDIAN)
+        pool.putShort(0x0001).putShort(poolHeader.toShort()).putInt(poolSize)
+        pool.putInt(offsets.size).putInt(0).putInt(0).putInt(poolHeader + offsets.size * 4).putInt(0)
+        offsets.forEach { pool.putInt(it) }
+        pool.put(raw)
+
+        val resMap = ByteBuffer.allocate(8 + 16).order(ByteOrder.LITTLE_ENDIAN)
+        resMap.putShort(0x0180).putShort(8).putInt(24)
+        resMap.putInt(0).putInt(0).putInt(0).putInt(0x0101021b)
+
+        val attrCount = 2 + junkCount
+        val startSize = 16 + 20 + attrCount * 20
+        val start = ByteBuffer.allocate(startSize).order(ByteOrder.LITTLE_ENDIAN)
+        start.putShort(0x0102).putShort(16).putInt(startSize).putInt(1).putInt(-1)
+        start.putInt(-1).putInt(0).putShort(20).putShort(20).putShort(attrCount.toShort())
+        start.putShort(0).putShort(0).putShort(0)
+        fun attr(ns: Int, name: Int, raw: Int, type: Int, value: Int) {
+            start.putInt(ns).putInt(name).putInt(raw).putShort(8).put(0).put(type.toByte()).putInt(value)
+        }
+        attr(-1, 1, 2, 0x03, 2)
+        attr(-1, 3, -1, 0x10, 7)
+        repeat(junkCount) { i -> attr(-1, 4 + i, -1, 0x10, 0) }
+
+        val end = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+        end.putShort(0x0103).putShort(16).putInt(24).putInt(1).putInt(-1).putInt(-1).putInt(0)
+
+        val bodySize = poolSize + 24 + startSize + 24
+        val out = ByteBuffer.allocate(8 + bodySize).order(ByteOrder.LITTLE_ENDIAN)
+        out.putShort(0x0003).putShort(8).putInt(8 + bodySize)
+        out.put(pool.array()).put(resMap.array()).put(start.array()).put(end.array())
+        return out.array()
+    }
+
+    @Test
+    fun many_indexes_sharing_one_string_decode_it_once_and_still_parse() {
+        val parsed = AxmlManifestParser.parse(manifestWithJunkAttributeNames(junkCount = 2_000, overlapping = false))
+        assertEquals("com.example.bomb", parsed?.packageName)
+        assertEquals(7L, parsed?.versionCode)
+    }
+
+    @Test
+    fun refuses_a_string_pool_that_decodes_to_more_than_its_own_size() {
+        assertNull(AxmlManifestParser.parse(manifestWithJunkAttributeNames(junkCount = 200, overlapping = true)))
     }
 }
