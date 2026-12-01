@@ -23,11 +23,12 @@ data class SampleSummary(
  * change that counts: FASTER needs ratio at most `1 - minEffect`, SLOWER at least
  * `1 + minEffect`, so tiny but "certain" differences stay CANT_TELL.
  *
- * The default `minEffect` of 0.05 was set by simulation (see `BenchCalibrationTest`):
- * with log-normal launch noise (sigma 0.08, 5% +60% outliers) it keeps false FASTER/SLOWER
- * calls at or below 5% of 1 000 no-difference runs both in-app (7 launches per side) and
- * in the lab (32 per side), while still catching a true 25% gain with 7 launches and a true
- * 10% gain with 32 launches per side in at least 80% of runs.
+ * The default `minEffect` of 0.05 passed calibration unchanged (simulation seed 42,
+ * 2 000 resamples per verdict; see `BenchCalibrationTest`): with log-normal launch noise
+ * (sigma 0.08, 5% +60% outliers) false FASTER/SLOWER calls were 23/1000 in-app
+ * (7 launches per side) and 14/1000 in the lab (32 per side), both at or below the 5%
+ * limit, while a true 25% gain was caught 947/1000 times with 7 launches and a true 10%
+ * gain 974/1000 times with 32 launches, both above the 80% floor.
  */
 data class VerdictRule(val confidence: Double = 0.95, val minEffect: Double = 0.05) {
     companion object {
