@@ -58,6 +58,7 @@ enum class JobMessage(@StringRes val res: Int) {
     ERROR(R.string.maint_job_error),
     SUCCESS_UNCHECKED(R.string.maint_job_success_unchecked),
     NOT_APPLIED(R.string.maint_job_not_applied),
+    LOW_STORAGE(R.string.maint_job_low_storage),
     ;
 
     fun text(detail: String?): UiText =
@@ -79,6 +80,7 @@ data class JobRecord(
             ?: UiText.Raw(message)
 }
 
+const val LOW_STORAGE_BYTES = 500_000_000L
 const val HISTORY_LIMIT = 20
 
 /** Newest first, capped at [HISTORY_LIMIT]. */

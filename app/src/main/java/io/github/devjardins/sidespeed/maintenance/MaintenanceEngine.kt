@@ -40,6 +40,7 @@ data class MaintenanceState(
     val helperDown: Boolean = false,
     val waitingForPlayback: Boolean = false,
     val gaveUp: Set<String> = emptySet(),
+    val lowStorage: Set<String> = emptySet(),
 ) {
     val queueLength: Int get() = phases.values.count { it == JobPhase.WAITING || it == JobPhase.RUNNING }
 }
@@ -71,6 +72,7 @@ class MaintenanceEngine(
     private val playing: () -> Boolean = { false },
     private val playbackPollMs: Long = 60_000L,
     private val readFilter: suspend (String) -> String? = { null },
+    private val freeBytes: () -> Long? = { null },
 ) {
     private class Failure(val updateTime: Long, val attempts: Int, val due: Boolean)
 
@@ -87,6 +89,7 @@ class MaintenanceEngine(
     private var helperDown = false
     private var waitingForPlayback = false
     private val failures = HashMap<String, Failure>()
+    private val lowStorageSkipped = HashSet<String>()
 
     /** `lastUpdateTime` of each completed install, including when Android kept its old compile state. */
     private val done = HashMap<String, Long>()
@@ -193,6 +196,11 @@ class MaintenanceEngine(
     }
 
     private suspend fun scanOnce(): Int {
+        synchronized(lock) {
+            if (lowStorageSkipped.isNotEmpty() && freeBytes()?.let { it >= LOW_STORAGE_BYTES } == true) {
+                lowStorageSkipped.clear()
+            }
+        }
         val ticked = store.maintained.first()
         val mode = store.mode.first()
         val tickedApps = ticked.mapNotNull { p -> source.find(p) ?: run { store.setMaintained(p, false); null } }
@@ -273,7 +281,7 @@ class MaintenanceEngine(
     }
 
     private fun enqueue(pkg: String): Boolean {
-        val added = synchronized(lock) { pkg != running && queue.add(pkg) }
+        val added = synchronized(lock) { pkg != running && pkg !in lowStorageSkipped && queue.add(pkg) }
         if (added) wake.trySend(Unit)
         return added
     }
@@ -344,6 +352,11 @@ class MaintenanceEngine(
         // A launch sequence may have started after this job was taken: never compile under it.
         if (pkg == measuring()) {
             dropOneShot(pkg, force = true)
+            return
+        }
+        if (mode == CompileMode.SPEED && freeBytes()?.let { it < LOW_STORAGE_BYTES } == true) {
+            synchronized(lock) { lowStorageSkipped.add(pkg) }
+            recordHistory(app, JobMessage.LOW_STORAGE, success = false)
             return
         }
         val start = clock()
@@ -480,7 +493,7 @@ class MaintenanceEngine(
             val gaveUp = mutableSetOf<String>()
             for ((pkg, failure) in failures) {
                 if (failure.attempts > maxRetries) gaveUp.add(pkg)
-                else if (pkg !in phases) phases[pkg] = JobPhase.RETRY
+                else if (pkg !in phases && pkg !in lowStorageSkipped) phases[pkg] = JobPhase.RETRY
             }
             queue.size to MaintenanceState(
                 maintained = maintainedNow,
@@ -488,6 +501,7 @@ class MaintenanceEngine(
                 helperDown = helperDown,
                 waitingForPlayback = waitingForPlayback && queue.isNotEmpty(),
                 gaveUp = gaveUp,
+                lowStorage = lowStorageSkipped.toSet(),
             )
         }
         status?.setQueueWaiting(queueSize)

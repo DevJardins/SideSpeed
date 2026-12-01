@@ -50,6 +50,8 @@
     <string name="maint_job_success_unchecked">Done, couldn\'t confirm</string>
     <!-- Android kept the old optimization status after the compile. This is not about the app version. -->
     <string name="maint_job_not_applied">Android kept the old version</string>
+    <!-- An automatic compile was skipped because the TV was low on storage. -->
+    <string name="maint_job_low_storage">Skipped: not enough free space</string>
     <!-- Header caption when automatic optimization is paused while media plays. -->
     <string name="home_maint_waiting_playback">Waiting until playback stops</string>
 

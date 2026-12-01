@@ -149,7 +149,7 @@ private fun HistoryList(history: Flow<List<JobRecord>>) {
                         Text(format.format(Date(r.epochMs)), style = SsType.Caption, color = SsColors.TextSecondary)
                     }
                     when {
-                        r.messageKey == JobMessage.SUCCESS_UNCHECKED.name ->
+                        r.messageKey == JobMessage.SUCCESS_UNCHECKED.name || r.messageKey == JobMessage.LOW_STORAGE.name ->
                             SsPill(r.display.resolve(), SsColors.Button, SsColors.TextSecondary)
                         r.messageKey == JobMessage.NOT_APPLIED.name ->
                             SsPill(r.display.resolve(), SsColors.WarnPillBg, SsColors.WarnPillText)

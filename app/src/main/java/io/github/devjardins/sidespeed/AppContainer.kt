@@ -352,6 +352,7 @@ class AppContainer(context: Context) {
             status = compileStatus,
             playing = playbackProbe::isPlaying,
             readFilter = { statusChecker.check(it).filter },
+            freeBytes = { runCatching { deviceInfo.storage().freeBytes }.getOrNull() },
         )
     }
 

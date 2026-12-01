@@ -90,6 +90,7 @@ private class Harness(
     fun failure(outcome: CompileOutcome = CompileOutcome.Failure): Flow<CompileEvent> =
         flow { emit(CompileEvent.Finished(false, true, outcome)) }
 
+    var free: Long? = null
     var filter: String? = "speed"
     var readBack: (String) -> String? = { filter }
     var playing = false
@@ -119,6 +120,7 @@ private class Harness(
         measuring = { measuring },
         playing = { playbackChecks++; playing },
         readFilter = { readBack(it) },
+        freeBytes = { free },
         onHelperUp = { helperUpCalls++ },
     )
     fun restartEngine() {
@@ -317,6 +319,158 @@ class MaintenanceEngineTest {
         assertEquals(0, h.engine.requestOptimizeNow())
         runCurrent()
         assertEquals(1, h.calls.size)
+    }
+
+    @Test fun speedJobSkippedBelowFloor() = runTest {
+        val h = Harness(this)
+        h.free = LOW_STORAGE_BYTES - 1
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        assertTrue(h.calls.isEmpty())
+        val record = h.store.historyFlow.value.single()
+        assertEquals(JobMessage.LOW_STORAGE.name, record.messageKey)
+        assertEquals("Skipped: not enough free space", record.display.english())
+        assertFalse(record.success)
+        assertEquals(setOf("a.a"), h.engine.state.value.lowStorage)
+        assertTrue(h.engine.state.value.gaveUp.isEmpty())
+        assertTrue(h.phases.isEmpty())
+    }
+
+    @Test fun speedProfileJobRunsBelowFloor() = runTest {
+        val h = Harness(this)
+        h.free = LOW_STORAGE_BYTES - 1
+        h.prefs.saved["a.a"] = LastCompile(1, CompileMode.SPEED_PROFILE)
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        assertEquals(listOf("a.a" to CompileMode.SPEED_PROFILE), h.calls)
+        assertTrue(h.engine.state.value.lowStorage.isEmpty())
+    }
+
+    @Test fun atFloorRuns() = runTest {
+        val h = Harness(this)
+        h.free = 500_000_000L
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        assertEquals(listOf("a.a" to CompileMode.SPEED), h.calls)
+        assertTrue(h.engine.state.value.lowStorage.isEmpty())
+    }
+
+    @Test fun oneRecordPerLowSpaceEpisode() = runTest {
+        val h = Harness(this)
+        h.free = LOW_STORAGE_BYTES - 1
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        repeat(3) {
+            h.engine.scan()
+            runCurrent()
+        }
+        assertEquals(listOf(JobMessage.LOW_STORAGE.name), h.store.historyFlow.value.map { it.messageKey })
+
+        h.free = LOW_STORAGE_BYTES
+        h.engine.scan()
+        runCurrent()
+        h.free = LOW_STORAGE_BYTES - 1
+        h.source.update("a.a", h.now + 1)
+        h.now += 2
+        h.engine.scan()
+        runCurrent()
+        assertEquals(2, h.store.historyFlow.value.count { it.messageKey == JobMessage.LOW_STORAGE.name })
+        assertEquals(1, h.calls.size)
+    }
+
+    @Test fun resumesWhenSpaceRecovers() = runTest {
+        val h = Harness(this)
+        h.free = LOW_STORAGE_BYTES - 1
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        assertTrue(h.calls.isEmpty())
+
+        h.free = 2_000_000_000L
+        h.engine.scan()
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED), h.calls)
+        assertTrue(h.engine.state.value.lowStorage.isEmpty())
+    }
+
+    @Test fun unknownFreeSpaceRuns() = runTest {
+        val h = Harness(this)
+        h.free = null
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        assertEquals(listOf("a.a" to CompileMode.SPEED), h.calls)
+        assertTrue(h.engine.state.value.lowStorage.isEmpty())
+    }
+
+    @Test fun unreadableStorageDoesNotResetAKnownLowSpaceEpisode() = runTest {
+        val h = Harness(this)
+        h.free = LOW_STORAGE_BYTES - 1
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        h.free = null
+        h.engine.scan()
+        runCurrent()
+        h.free = LOW_STORAGE_BYTES - 1
+        h.engine.scan()
+        runCurrent()
+        assertTrue(h.calls.isEmpty())
+        assertEquals(listOf(JobMessage.LOW_STORAGE.name), h.store.historyFlow.value.map { it.messageKey })
+    }
+
+    @Test fun priorityOneShotIsDeferredUntilSpaceRecovers() = runTest {
+        val h = Harness(this)
+        h.free = LOW_STORAGE_BYTES - 1
+        h.source.put("a.a")
+        runCurrent()
+
+        repeat(2) {
+            assertTrue(h.engine.requestCompile("a.a", keepOptimized = false))
+            runCurrent()
+        }
+        assertTrue(h.calls.isEmpty())
+        assertEquals(listOf(JobMessage.LOW_STORAGE.name), h.store.historyFlow.value.map { it.messageKey })
+        assertEquals(setOf("a.a"), h.engine.state.value.lowStorage)
+
+        h.free = LOW_STORAGE_BYTES
+        h.engine.scan()
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED), h.calls)
+        assertTrue(h.engine.state.value.lowStorage.isEmpty())
+    }
+
+    @Test fun lowStorageDefersARetryWithoutUsingItsAttempts() = runTest {
+        val h = Harness(this)
+        h.source.put("a.a")
+        h.script = { h.failure() }
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        assertEquals(JobPhase.RETRY, h.phases["a.a"])
+
+        h.free = LOW_STORAGE_BYTES - 1
+        advanceTimeBy(30 * MIN)
+        runCurrent()
+        assertEquals(1, h.calls.size)
+        assertNull(h.phases["a.a"])
+        assertEquals(setOf("a.a"), h.engine.state.value.lowStorage)
+
+        h.free = LOW_STORAGE_BYTES
+        h.engine.scan()
+        runCurrent()
+        advanceTimeBy(2 * 30 * MIN)
+        runCurrent()
+        assertEquals(4, h.calls.size)
+        assertEquals(setOf("a.a"), h.engine.state.value.gaveUp)
     }
 
     @Test fun tickedStaleAppCompilesInStoredModeAndRecordsLastCompile() = runTest {
