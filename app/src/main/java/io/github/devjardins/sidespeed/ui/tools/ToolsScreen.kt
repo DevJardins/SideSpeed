@@ -30,14 +30,16 @@ import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsType
 
 /**
- * The Tools screen shell: a scrollable column with a title and four card slots in fixed order —
- * [health] (Box health), [space] (Free up space), [animations] (Animations), [extras] (Turn off extras), [home] (Home screen).
+ * The Tools screen shell: a scrollable column with a title and card slots in fixed order —
+ * [checkup] (Check-up), [health] (Box health), [space] (Free up space),
+ * [animations] (Animations), [extras] (Turn off extras), [home] (Home screen).
  *
  * [initialFocus] is the control to focus when the screen opens, such as the button that opened
  * a screen you are coming back from; with none, the Back button takes focus.
  */
 @Composable
 fun ToolsScreen(
+    checkup: @Composable () -> Unit = {},
     health: @Composable () -> Unit,
     rebootRecovery: @Composable () -> Unit = {},
     space: @Composable () -> Unit,
@@ -46,11 +48,12 @@ fun ToolsScreen(
     home: @Composable () -> Unit,
     onBack: () -> Unit,
     initialFocus: FocusRequester? = null,
+    backFocus: FocusRequester? = null,
 ) {
     BackHandler(onBack = onBack)
     // Give the D-pad a starting point: the Back button, or [initialFocus] when coming back.
-    val backFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { (initialFocus ?: backFocus).requestFocus() } }
+    val back = backFocus ?: remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { (initialFocus ?: back).requestFocus() } }
     SsScreen {
         // The scroll clips to the column bounds, which would cut the first and last
         // focusables' 2dp focus ring and focus scale: bleed the column out
@@ -66,10 +69,11 @@ fun ToolsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SsButton(stringResource(R.string.common_back), onClick = onBack, modifier = Modifier.focusRequester(backFocus))
+                SsButton(stringResource(R.string.common_back), onClick = onBack, modifier = Modifier.focusRequester(back))
                 Spacer(Modifier.width(16.dp))
                 Text(stringResource(R.string.tools_title), style = SsType.Headline, color = SsColors.TextPrimary)
             }
+            checkup()
             health()
             rebootRecovery()
             space()

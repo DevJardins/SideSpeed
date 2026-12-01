@@ -625,6 +625,40 @@
     <string name="checkup_updates_evidence">Listed in My Apps.</string>
     <!-- What opening My Apps does. -->
     <string name="checkup_updates_effect">Opens My Apps.</string>
+    <!-- Check-up card title. Keep the hyphen. -->
+    <string name="checkup_title">Check-up</string>
+    <!-- Check-up card line when nothing needs attention. -->
+    <string name="checkup_all_good">Nothing needs attention.</string>
+    <!-- Check-up card line with the time of the last check. %1$s is the time (HH:mm). -->
+    <string name="checkup_checked_at">Checked at %1$s</string>
+    <!-- Check-up card caption when the compile state could not be read. -->
+    <string name="checkup_incomplete">Couldn\'t check whether apps are still optimized.</string>
+    <!-- Check-up progress line while compiles are queued. %1$d is the count. -->
+    <plurals name="checkup_progress_optimizing">
+        <item quantity="one">Optimizing %1$d app</item>
+        <item quantity="other">Optimizing %1$d apps</item>
+    </plurals>
+    <!-- Check-up button running every safe fix in order. -->
+    <string name="checkup_fix_all">Fix all</string>
+    <!-- Check-up fix button clearing app caches. -->
+    <string name="checkup_fix_clean">Clean up now</string>
+    <!-- Check-up fix button queueing compiles again. -->
+    <string name="checkup_fix_optimize">Optimize now</string>
+    <!-- Check-up fix button retrying failed optimizations. -->
+    <string name="checkup_fix_retry">Try again</string>
+    <!-- Check-up fix button restoring the interrupted app. -->
+    <string name="checkup_fix_restore">Restore</string>
+    <!-- Check-up fix button opening After a restart settings. -->
+    <string name="checkup_fix_open">Open</string>
+    <!-- Check-up fix button opening My Apps. -->
+    <string name="checkup_fix_open_my_apps">Open My Apps</string>
+    <!-- Check-up outcome after queueing compiles. %1$d is the count. -->
+    <plurals name="checkup_done_queued">
+        <item quantity="one">Queued %1$d app</item>
+        <item quantity="other">Queued %1$d apps</item>
+    </plurals>
+    <!-- Check-up outcome after restoring the interrupted app. -->
+    <string name="checkup_done_restored">Restored</string>
 
     <!-- Setup and connection -->
     <!-- Screen headline on Setup. Keep: SideSpeed -->
