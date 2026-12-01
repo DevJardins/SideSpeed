@@ -15,6 +15,13 @@ Commands:
       [--order ABBA] [--warmups 2] [--per-block 8]
       [--claim <id>] [--label <l>] [--out <dir>]
   control --device <n> --app <pkg> --state <filter> [same options as compare]
+  true-cold --device <n> --app <pkg> --a <filter> --b <filter>
+      [--order ABBA] [--per-block 3] [--claim <id>] [--label <l>] [--out <dir>]
+  smooth --device <n> --app <pkg>            scroll the app and read frame stats
+  memory --device <n> --app <pkg>            read memory totals after a launch
+  video --device <n> --app <pkg> --a <filter> --b <filter> [--out <dir>]
+  trace --device <n> --app <pkg> --state <filter> [--out <dir>]
+  recheck --device <n> --app <pkg> --baseline <run dir> [--per-block 8]
   restore                                    restore every pending app filter"""
 
 /** Everything the CLI touches, so tests can point it at temp dirs and a fake adb. */
@@ -84,6 +91,90 @@ fun parseControlOptions(opts: Map<String, String>): CompareOptions {
     return base.copy(stateA = state, stateB = state)
 }
 
+/** Parsed `video` options: two states to film, never during timed runs. */
+data class VideoOptions(
+    val device: String,
+    val app: String,
+    val a: String,
+    val b: String,
+    val out: String? = null,
+    val label: String? = null,
+)
+
+/** Parsed `trace` options: one state to trace. */
+data class TraceOptions(
+    val device: String,
+    val app: String,
+    val state: String,
+    val out: String? = null,
+    val label: String? = null,
+)
+
+/** Parsed `recheck` options: a stored run to re-time the current state against. */
+data class RecheckOptions(
+    val device: String,
+    val app: String,
+    val baseline: String,
+    val perBlock: Int = 8,
+)
+
+/** Parses `true-cold` flags: like compare, but every launch starts with a restart and there are no warm-ups. */
+fun parseTrueColdOptions(opts: Map<String, String>): CompareOptions {
+    val usage = "true-cold needs --device <name> --app <pkg> --a <filter> --b <filter>."
+    val order = opts["order"] ?: "ABBA"
+    require(order.isNotEmpty() && order.all { it == 'A' || it == 'B' }) {
+        "Bad --order $order; expected letters A and B, like ABBA."
+    }
+    return CompareOptions(
+        device = required(opts, "device", usage),
+        app = required(opts, "app", usage),
+        stateA = required(opts, "a", usage),
+        stateB = required(opts, "b", usage),
+        order = order,
+        warmups = 0,
+        perBlock = intOption(opts, "per-block", 3, 1),
+        claim = opts["claim"],
+        label = opts["label"],
+        out = opts["out"],
+    )
+}
+
+/** Parses `video` flags. */
+fun parseVideoOptions(opts: Map<String, String>): VideoOptions {
+    val usage = "video needs --device <name> --app <pkg> --a <filter> --b <filter>."
+    return VideoOptions(
+        device = required(opts, "device", usage),
+        app = required(opts, "app", usage),
+        a = required(opts, "a", usage),
+        b = required(opts, "b", usage),
+        out = opts["out"],
+        label = opts["label"],
+    )
+}
+
+/** Parses `trace` flags. */
+fun parseTraceOptions(opts: Map<String, String>): TraceOptions {
+    val usage = "trace needs --device <name> --app <pkg> --state <filter>."
+    return TraceOptions(
+        device = required(opts, "device", usage),
+        app = required(opts, "app", usage),
+        state = required(opts, "state", usage),
+        out = opts["out"],
+        label = opts["label"],
+    )
+}
+
+/** Parses `recheck` flags. */
+fun parseRecheckOptions(opts: Map<String, String>): RecheckOptions {
+    val usage = "recheck needs --device <name> --app <pkg> --baseline <run dir>."
+    return RecheckOptions(
+        device = required(opts, "device", usage),
+        app = required(opts, "app", usage),
+        baseline = required(opts, "baseline", usage),
+        perBlock = intOption(opts, "per-block", 8, 1),
+    )
+}
+
 /** Splits `argv` into a command and `--key value` options. */
 fun parseCliArgs(args: Array<String>): Pair<String, Map<String, String>> {
     if (args.isEmpty()) throw IllegalArgumentException(USAGE)
@@ -114,6 +205,12 @@ fun runCli(args: Array<String>, env: CliEnv = CliEnv()): Int {
             "preflight" -> preflightCmd(opts, env)
             "compare" -> compareCmd(parseCompareOptions(opts), "compare", env)
             "control" -> compareCmd(parseControlOptions(opts), "control", env)
+            "true-cold" -> trueColdCmd(parseTrueColdOptions(opts), env)
+            "smooth" -> smoothCmd(opts, env)
+            "memory" -> memoryCmd(opts, env)
+            "video" -> videoCmd(parseVideoOptions(opts), env)
+            "trace" -> traceCmd(parseTraceOptions(opts), env)
+            "recheck" -> recheckCmd(parseRecheckOptions(opts), env)
             "restore" -> restoreCmd(env)
             else -> {
                 env.err("Unknown command $command.\n$USAGE")
@@ -206,28 +303,260 @@ private fun compareCmd(o: CompareOptions, protocol: String, env: CliEnv): Int {
         env.err("Run failed: ${e.message}")
         return 1
     }
-    val label = o.label ?: "${app.pkg.substringAfterLast('.')}-${o.stateA}-vs-${o.stateB}"
+    return writeCompareRun(env, o, protocol, device, app, adb, ready, settings, run, claimBody)
+}
+
+private fun trueColdCmd(o: CompareOptions, env: CliEnv): Int {
+    val claimBody = o.claim?.let { Claims.load(env.claimsDir, it) }
+    val (device, app, adb) = resolveTarget(mapOf("device" to o.device, "app" to o.app), env)
+    val ready = when (val pre = preflight(adb, app)) {
+        is Preflight.Refused -> {
+            env.err(pre.reason)
+            return 1
+        }
+        is Preflight.Ready -> pre
+    }
+    val settings = CompareSettings(
+        stateA = o.stateA, stateB = o.stateB,
+        order = o.order, warmups = 0, perBlock = o.perBlock,
+    )
+    val run = try {
+        DeviceLock(env.lockDir, device.nickname).use {
+            TrueCold(adb, env.store).run(device, app, ready.filter, settings)
+        }
+    } catch (e: Exception) {
+        if (e is IllegalArgumentException) throw e
+        env.err("Run failed: ${e.message}")
+        return 1
+    }
+    return writeCompareRun(env, o, "true-cold", device, app, adb, ready, settings, run, claimBody, "-true-cold")
+}
+
+private fun smoothCmd(opts: Map<String, String>, env: CliEnv): Int {
+    val (_, app, adb) = resolveTarget(opts, env)
+    when (val pre = preflight(adb, app)) {
+        is Preflight.Refused -> {
+            env.err(pre.reason)
+            return 1
+        }
+        is Preflight.Ready -> {}
+    }
+    val stats = smooth(adb, app)
+    if (stats == null) {
+        env.out("No frame data for ${app.pkg}.")
+    } else {
+        env.out(
+            "Frames: ${stats.totalFrames} total, ${stats.jankyPct}% janky " +
+                "(p50 ${stats.p50Ms} ms, p90 ${stats.p90Ms} ms, p99 ${stats.p99Ms} ms).",
+        )
+    }
+    return 0
+}
+
+private fun memoryCmd(opts: Map<String, String>, env: CliEnv): Int {
+    val (_, app, adb) = resolveTarget(opts, env)
+    when (val pre = preflight(adb, app)) {
+        is Preflight.Refused -> {
+            env.err(pre.reason)
+            return 1
+        }
+        is Preflight.Ready -> {}
+    }
+    val stats = memory(adb, app)
+    if (stats == null) {
+        env.out("No memory data for ${app.pkg}.")
+    } else {
+        val rss = if (stats.rssKb == null) "" else ", RSS ${stats.rssKb} KB"
+        env.out("Memory: PSS ${stats.pssKb} KB$rss.")
+    }
+    return 0
+}
+
+private fun videoCmd(o: VideoOptions, env: CliEnv): Int {
+    val (device, app, adb) = resolveTarget(mapOf("device" to o.device, "app" to o.app), env)
+    val ready = when (val pre = preflight(adb, app)) {
+        is Preflight.Refused -> {
+            env.err(pre.reason)
+            return 1
+        }
+        is Preflight.Ready -> pre
+    }
+    requireAllowedFilter(o.a)
+    requireAllowedFilter(o.b)
+    check(env.store.pending().none { it.first == device.nickname && it.second == app.pkg }) {
+        "${app.pkg} on ${device.nickname} wasn't restored after an earlier run; run `bench-lab restore` first."
+    }
+    val label = o.label ?: "${app.pkg.substringAfterLast('.')}-${o.a}-vs-${o.b}-video"
     val dir = Output.runDir(if (o.out == null) env.outBase else File(o.out), env.clock(), label)
-    val manifest = Manifest(
-        date = env.clock(),
-        labGitSha = env.gitSha(),
-        device = device.nickname,
-        model = ready.info.model,
-        release = ready.info.release,
-        sdk = ready.info.sdk,
-        appPkg = app.pkg,
-        appVersionCode = appVersionCode(adb, app.pkg),
-        apkSha256 = apkSha256(adb, app.pkg),
-        protocol = protocol,
-        settings = mapOf(
-            "stateA" to o.stateA, "stateB" to o.stateB, "order" to o.order,
-            "warmups" to o.warmups, "perBlock" to o.perBlock, "settleMs" to settings.settleMs,
+    val videoDir = File(dir, "video").apply { mkdirs() }
+    val video = Video(adb)
+    val protocols = Protocols(adb, env.store)
+    var restored = false
+    val seconds = try {
+        DeviceLock(env.lockDir, device.nickname).use {
+            env.store.save(device.nickname, app.pkg, ready.filter)
+            try {
+                protocols.compile(app.pkg, o.a)
+                val aFile = video.record(app, o.a, videoDir)
+                protocols.compile(app.pkg, o.b)
+                val bFile = video.record(app, o.b, videoDir)
+                video.sideBySide(aFile, o.a, bFile, o.b, videoDir.resolve("side-by-side.mp4"))
+                video.visuallyCompleteSec(aFile) to video.visuallyCompleteSec(bFile)
+            } finally {
+                restored = protocols.restoreOriginal(device, app.pkg, ready.filter)
+            }
+        }
+    } catch (e: Exception) {
+        if (e is IllegalArgumentException) throw e
+        env.err("Run failed: ${e.message}")
+        return 1
+    }
+    val manifest = manifestFor(
+        env, "video", device, app, adb, ready,
+        mapOf("stateA" to o.a, "stateB" to o.b), null, null, restored,
+    )
+    Output.writeVideo(dir, manifest, o.a, o.b, seconds.first, seconds.second, restored)
+    env.out("Wrote ${dir.path}")
+    if (!restored) {
+        env.err("Restore failed; run `bench-lab restore`.")
+        return 1
+    }
+    return 0
+}
+
+private fun traceCmd(o: TraceOptions, env: CliEnv): Int {
+    val (device, app, adb) = resolveTarget(mapOf("device" to o.device, "app" to o.app), env)
+    val ready = when (val pre = preflight(adb, app)) {
+        is Preflight.Refused -> {
+            env.err(pre.reason)
+            return 1
+        }
+        is Preflight.Ready -> pre
+    }
+    requireAllowedFilter(o.state)
+    check(env.store.pending().none { it.first == device.nickname && it.second == app.pkg }) {
+        "${app.pkg} on ${device.nickname} wasn't restored after an earlier run; run `bench-lab restore` first."
+    }
+    val label = o.label ?: "${app.pkg.substringAfterLast('.')}-${o.state}-trace"
+    val dir = Output.runDir(if (o.out == null) env.outBase else File(o.out), env.clock(), label)
+    val protocols = Protocols(adb, env.store)
+    var restored = false
+    val file = try {
+        DeviceLock(env.lockDir, device.nickname).use {
+            env.store.save(device.nickname, app.pkg, ready.filter)
+            try {
+                protocols.compile(app.pkg, o.state)
+                trace(adb, app, dir)
+            } finally {
+                restored = protocols.restoreOriginal(device, app.pkg, ready.filter)
+            }
+        }
+    } catch (e: Exception) {
+        if (e is IllegalArgumentException) throw e
+        env.err("Run failed: ${e.message}")
+        return 1
+    }
+    val manifest = manifestFor(
+        env, "trace", device, app, adb, ready,
+        mapOf("state" to o.state), null, null, restored,
+    )
+    Output.writeTrace(dir, manifest, o.state, file.name, restored)
+    env.out("Wrote ${file.path}")
+    if (!restored) {
+        env.err("Restore failed; run `bench-lab restore`.")
+        return 1
+    }
+    return 0
+}
+
+private fun recheckCmd(o: RecheckOptions, env: CliEnv): Int {
+    val baseline = File(o.baseline)
+    val manifestJson = try {
+        org.json.JSONObject(baseline.resolve("manifest.json").readText())
+    } catch (_: Exception) {
+        throw IllegalArgumentException("No baseline run at ${baseline.path}; pass the run dir with manifest.json.")
+    }
+    val baseDevice = manifestJson.optString("device", "")
+    val basePkg = manifestJson.optString("appPkg", "")
+    if (baseDevice != o.device || basePkg != o.app) {
+        throw IllegalArgumentException("Baseline is $basePkg on $baseDevice, not ${o.app} on ${o.device}.")
+    }
+    val (_, _, adb) = resolveTarget(mapOf("device" to o.device, "app" to o.app), env)
+    val app = readApps(env).first { it.pkg == o.app }
+    when (val pre = preflight(adb, app)) {
+        is Preflight.Refused -> {
+            env.err(pre.reason)
+            return 1
+        }
+        is Preflight.Ready -> {}
+    }
+    val result = recheck(adb, baseline, o.perBlock)
+    env.out("Compile state then: ${result.filterThen}. Now: ${result.filterNow}.")
+    env.out(Report.verdictText(result.verdict))
+    env.out("Wrote ${File(baseline, "recheck-${java.time.LocalDate.now()}").path}/report.md")
+    return 0
+}
+
+private fun requireAllowedFilter(filter: String) {
+    if (filter !in ALLOWED_FILTERS) {
+        throw IllegalArgumentException(
+            "Unknown compile filter $filter; expected one of ${ALLOWED_FILTERS.sorted().joinToString(", ")}.",
+        )
+    }
+}
+
+private fun manifestFor(
+    env: CliEnv,
+    protocol: String,
+    device: LabDevice,
+    app: LabApp,
+    adb: Adb,
+    ready: Preflight.Ready,
+    settings: Map<String, Any>,
+    claimId: String?,
+    claimBody: String?,
+    restored: Boolean,
+): Manifest = Manifest(
+    date = env.clock(),
+    labGitSha = env.gitSha(),
+    device = device.nickname,
+    model = ready.info.model,
+    release = ready.info.release,
+    sdk = ready.info.sdk,
+    appPkg = app.pkg,
+    appVersionCode = appVersionCode(adb, app.pkg),
+    apkSha256 = apkSha256(adb, app.pkg),
+    protocol = protocol,
+    settings = settings,
+    filterBefore = ready.filter,
+    filterAfter = if (restored) ready.filter else null,
+    thermal = ready.thermal,
+    claimId = claimId,
+    claimSha256 = claimBody?.let { Claims.sha256(it) },
+)
+
+private fun writeCompareRun(
+    env: CliEnv,
+    o: CompareOptions,
+    protocol: String,
+    device: LabDevice,
+    app: LabApp,
+    adb: Adb,
+    ready: Preflight.Ready,
+    settings: CompareSettings,
+    run: CompareRun,
+    claimBody: String?,
+    labelSuffix: String = "",
+): Int {
+    val label = o.label ?: "${app.pkg.substringAfterLast('.')}-${o.stateA}-vs-${o.stateB}$labelSuffix"
+    val dir = Output.runDir(if (o.out == null) env.outBase else File(o.out), env.clock(), label)
+    val manifest = manifestFor(
+        env, protocol, device, app, adb, ready,
+        mapOf(
+            "stateA" to settings.stateA, "stateB" to settings.stateB, "order" to settings.order,
+            "warmups" to settings.warmups, "perBlock" to settings.perBlock, "settleMs" to settings.settleMs,
         ),
-        filterBefore = ready.filter,
-        filterAfter = if (run.restored) ready.filter else null,
-        thermal = ready.thermal,
-        claimId = o.claim,
-        claimSha256 = claimBody?.let { Claims.sha256(it) },
+        o.claim, claimBody, run.restored,
     )
     Output.write(dir, manifest, run)
     env.out(Report.verdictLine(manifest, run))

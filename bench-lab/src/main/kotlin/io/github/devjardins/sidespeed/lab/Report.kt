@@ -20,22 +20,25 @@ object Report {
     }
 
     /** The one-line verdict, also printed to the console and the PR: never a bare number. */
-    fun verdictLine(m: Manifest, run: CompareRun): String {
-        val v = run.verdict ?: return "Can't tell: too few timed launches for a verdict."
-        val beforeMs = v.before.medianMs.roundToLong()
-        val afterMs = v.after.medianMs.roundToLong()
-        return when (v.verdict) {
+    fun verdictLine(m: Manifest, run: CompareRun): String = verdictText(run.verdict)
+
+    /** The one-line verdict from the verdict alone, for runs without blocks (recheck). */
+    fun verdictText(v: BenchVerdict?): String {
+        val verdict = v ?: return "Can't tell: too few timed launches for a verdict."
+        val beforeMs = verdict.before.medianMs.roundToLong()
+        val afterMs = verdict.after.medianMs.roundToLong()
+        return when (verdict.verdict) {
             Verdict.FASTER ->
-                "Faster: ${v.gainLowPct.roundToInt()}–${v.gainHighPct.roundToInt()}% " +
+                "Faster: ${verdict.gainLowPct.roundToInt()}–${verdict.gainHighPct.roundToInt()}% " +
                     "(median $beforeMs ms → $afterMs ms)"
             Verdict.SLOWER -> {
-                val low = ((v.ratioLow - 1) * 100).roundToInt()
-                val high = ((v.ratioHigh - 1) * 100).roundToInt()
+                val low = ((verdict.ratioLow - 1) * 100).roundToInt()
+                val high = ((verdict.ratioHigh - 1) * 100).roundToInt()
                 "Slower: $low–$high% (median $beforeMs ms → $afterMs ms)"
             }
             Verdict.CANT_TELL ->
                 "Can't tell: the difference is inside normal variation " +
-                    "(${v.gainLowPct.roundToInt()}–${v.gainHighPct.roundToInt()}%)"
+                    "(${verdict.gainLowPct.roundToInt()}–${verdict.gainHighPct.roundToInt()}%)"
         }
     }
 
@@ -108,6 +111,61 @@ object Report {
         }
         val filter = m.filterAfter ?: m.filterBefore
         if (run.restored) {
+            out.appendLine("Restored to $filter: yes")
+        } else {
+            out.appendLine("Restored to $filter: NO, run `bench-lab restore`")
+        }
+        return out.toString()
+    }
+
+    /** Plain-English recheck report: what the compile state was, what it is now, and the fresh verdict. */
+    fun recheckMarkdown(m: Manifest, filterThen: String, filterNow: String, verdict: BenchVerdict?): String {
+        val out = StringBuilder()
+        out.appendLine("# Recheck of ${m.appPkg} on ${m.device}")
+        out.appendLine()
+        out.appendLine("Compile state then: $filterThen. Now: $filterNow.")
+        out.appendLine()
+        out.appendLine(verdictLine(m, CompareRun(emptyList(), emptyList(), verdict, true)))
+        return out.toString()
+    }
+
+    private fun videoLine(state: String, sec: Double?): String =
+        if (sec == null) "Visually complete for $state: unknown."
+        else "Visually complete for $state: ${"%.2f".format(sec)} s."
+
+    /** Plain-English video report: the visually-complete seconds per state, plus the restore line. */
+    fun videoMarkdown(
+        m: Manifest,
+        a: String,
+        b: String,
+        aSec: Double?,
+        bSec: Double?,
+        restored: Boolean,
+    ): String {
+        val out = StringBuilder()
+        out.appendLine("# ${m.appPkg} on ${m.device}: $a vs $b (video)")
+        out.appendLine()
+        out.appendLine(videoLine(a, aSec))
+        out.appendLine(videoLine(b, bSec))
+        out.appendLine()
+        val filter = m.filterAfter ?: m.filterBefore
+        if (restored) {
+            out.appendLine("Restored to $filter: yes")
+        } else {
+            out.appendLine("Restored to $filter: NO, run `bench-lab restore`")
+        }
+        return out.toString()
+    }
+
+    /** Plain-English trace report: where the trace file is, plus the restore line. */
+    fun traceMarkdown(m: Manifest, state: String, fileName: String, restored: Boolean): String {
+        val out = StringBuilder()
+        out.appendLine("# Trace of ${m.appPkg} on ${m.device} ($state)")
+        out.appendLine()
+        out.appendLine("Trace: $fileName")
+        out.appendLine()
+        val filter = m.filterAfter ?: m.filterBefore
+        if (restored) {
             out.appendLine("Restored to $filter: yes")
         } else {
             out.appendLine("Restored to $filter: NO, run `bench-lab restore`")

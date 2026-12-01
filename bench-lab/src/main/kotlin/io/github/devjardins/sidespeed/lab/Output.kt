@@ -54,6 +54,28 @@ object Output {
         dir.resolve("report.html").writeText(Report.html(manifest, run))
     }
 
+    /** Writes a filmed run: `manifest.json` and `report.md` next to the caller's `video/` files. */
+    fun writeVideo(
+        dir: File,
+        manifest: Manifest,
+        a: String,
+        b: String,
+        aSec: Double?,
+        bSec: Double?,
+        restored: Boolean,
+    ) {
+        dir.mkdirs()
+        dir.resolve("manifest.json").writeText(manifestJson(manifest).toString(2))
+        dir.resolve("report.md").writeText(Report.videoMarkdown(manifest, a, b, aSec, bSec, restored))
+    }
+
+    /** Writes a traced run: `manifest.json` and `report.md` next to the `.pftrace` already in [dir]. */
+    fun writeTrace(dir: File, manifest: Manifest, state: String, fileName: String, restored: Boolean) {
+        dir.mkdirs()
+        dir.resolve("manifest.json").writeText(manifestJson(manifest).toString(2))
+        dir.resolve("report.md").writeText(Report.traceMarkdown(manifest, state, fileName, restored))
+    }
+
     private fun manifestJson(m: Manifest): JSONObject = JSONObject()
         .put("date", m.date)
         .put("labGitSha", m.labGitSha ?: JSONObject.NULL)
