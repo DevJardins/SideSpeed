@@ -20,22 +20,25 @@ object Report {
     }
 
     /** The one-line verdict, also printed to the console and the PR: never a bare number. */
-    fun verdictLine(m: Manifest, run: CompareRun): String {
-        val v = run.verdict ?: return "Can't tell: too few timed launches for a verdict."
-        val beforeMs = v.before.medianMs.roundToLong()
-        val afterMs = v.after.medianMs.roundToLong()
-        return when (v.verdict) {
+    fun verdictLine(m: Manifest, run: CompareRun): String = verdictText(run.verdict)
+
+    /** The one-line verdict from the verdict alone, for runs without blocks (recheck). */
+    fun verdictText(v: BenchVerdict?): String {
+        val verdict = v ?: return "Can't tell: too few timed launches for a verdict."
+        val beforeMs = verdict.before.medianMs.roundToLong()
+        val afterMs = verdict.after.medianMs.roundToLong()
+        return when (verdict.verdict) {
             Verdict.FASTER ->
-                "Faster: ${v.gainLowPct.roundToInt()}–${v.gainHighPct.roundToInt()}% " +
+                "Faster: ${verdict.gainLowPct.roundToInt()}–${verdict.gainHighPct.roundToInt()}% " +
                     "(median $beforeMs ms → $afterMs ms)"
             Verdict.SLOWER -> {
-                val low = ((v.ratioLow - 1) * 100).roundToInt()
-                val high = ((v.ratioHigh - 1) * 100).roundToInt()
+                val low = ((verdict.ratioLow - 1) * 100).roundToInt()
+                val high = ((verdict.ratioHigh - 1) * 100).roundToInt()
                 "Slower: $low–$high% (median $beforeMs ms → $afterMs ms)"
             }
             Verdict.CANT_TELL ->
                 "Can't tell: the difference is inside normal variation " +
-                    "(${v.gainLowPct.roundToInt()}–${v.gainHighPct.roundToInt()}%)"
+                    "(${verdict.gainLowPct.roundToInt()}–${verdict.gainHighPct.roundToInt()}%)"
         }
     }
 
