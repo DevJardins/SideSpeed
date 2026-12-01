@@ -1,0 +1,64 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 4944016 Realtime: 4944016
+
+** MEMINFO in pid 23921 [org.fdroid.fdroid] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    50225    50172       20       65    51424    62920    56068     3422
+  Dalvik Heap    39501    39412       40      392    40452    41801    20901    20900
+ Dalvik Other     4506     4500        0       13     4784                           
+        Stack      964      964        0        0      972                           
+       Ashmem       20        0        0        0      532                           
+    Other dev      136        0      136        0      372                           
+     .so mmap     2528      260       60       24    34796                           
+    .jar mmap     1269        0       28        0    27244                           
+    .apk mmap      810        0      132        0     2932                           
+    .ttf mmap      134        0        0        0      504                           
+    .dex mmap    53709       28    53664        0    54436                           
+    .oat mmap      649        0        0        0    12844                           
+    .art mmap     1485      608      180      206    20668                           
+   Other mmap      278       64       76        0     2064                           
+      Unknown     1020      812      200        1     1396                           
+        TOTAL   157935    96820    54536      701   255420   104721    76969    24322
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    40200                          61120
+         Native Heap:    50172                          51424
+                Code:    54188                         132772
+               Stack:      964                            972
+            Graphics:        0                              0
+       Private Other:     5832
+              System:     6579
+             Unknown:                                    9132
+ 
+           TOTAL PSS:   157935            TOTAL RSS:   255420       TOTAL SWAP PSS:      701
+ 
+ Objects
+               Views:       12         ViewRootImpl:        2
+         AppContexts:        7           Activities:        1
+              Assets:       17        AssetManagers:        0
+       Local Binders:       23        Proxy Binders:       39
+       Parcel memory:        7         Parcel count:       28
+    Death Recipients:        0             WebViews:        0
+ 
+ SQL
+         MEMORY_USED:     6767
+  PAGECACHE_OVERFLOW:     5958          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b) cache hits cache misses cache size  Dbname
+PER CONNECTION STATS
+         4      104            123    97    86    22  /data/user/0/org.fdroid.fdroid/no_backup/androidx.work.workdb
+         4        8                    0     0     0    (attached) temp
+         4      104            102    17    26     8  /data/user/0/org.fdroid.fdroid/no_backup/androidx.work.workdb (1)
+         4   207264             71    11    94    12  /data/user/0/org.fdroid.fdroid/databases/fdroid_db
+         4       16                    0     0     0    (attached) temp
+         4   207264            123    13    32    12  /data/user/0/org.fdroid.fdroid/databases/fdroid_db (1)
+         4   207264            123    20    33    13  /data/user/0/org.fdroid.fdroid/databases/fdroid_db (2)
+POOL STATS
+     cache hits  cache misses    cache size  Dbname
+            114           116           230  /data/user/0/org.fdroid.fdroid/no_backup/androidx.work.workdb
+             44           164           208  /data/user/0/org.fdroid.fdroid/databases/fdroid_db

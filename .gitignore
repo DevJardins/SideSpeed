@@ -45,6 +45,9 @@ signing.properties
 .DS_Store
 Thumbs.db
 
+# Lab device list (real TV addresses, never committed)
+bench-lab/lab-devices.json
+
 # Planning notes, kept local only
 MUSE_TASK.md
 HANDOFF.md

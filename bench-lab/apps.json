@@ -1,0 +1,32 @@
+[
+  {
+    "pkg": "org.fdroid.fdroid",
+    "activity": "org.fdroid.MainActivity",
+    "category": "sideloaded-no-profile",
+    "scroll": [
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN"
+    ]
+  },
+  {
+    "pkg": "com.google.android.youtube.tv",
+    "activity": null,
+    "category": "store-cloud-profile",
+    "scroll": [
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN",
+      "DPAD_DOWN"
+    ]
+  }
+]

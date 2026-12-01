@@ -17,6 +17,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SideSpeed"
+include(":bench-lab")
 include(":app")
 include(":baselineprofile")
 include(":shared")

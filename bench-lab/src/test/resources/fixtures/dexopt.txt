@@ -1,0 +1,507 @@
+Dexopt state:
+  [android]
+  [android.auto_generated_rro_product__]
+    path: /product/overlay/framework-res__auto_generated_rro_product.apk
+      arm64: [status=unknown] [reason=unknown] [primary-abi]
+        [location is none]
+  [android.auto_generated_rro_vendor__]
+    path: /vendor/overlay/framework-res__auto_generated_rro_vendor.apk
+      arm64: [status=unknown] [reason=unknown] [primary-abi]
+        [location is none]
+  [com.android.backupconfirm]
+    path: /system/priv-app/BackupRestoreConfirmation/BackupRestoreConfirmation.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/BackupRestoreConfirmation/oat/arm64/BackupRestoreConfirmation.odex]
+  [com.android.cameraextensions]
+    path: /system/app/CameraExtensionsProxy/CameraExtensionsProxy.apk
+      arm64: [status=verify] [reason=vdex] [primary-abi]
+        [location is /system/app/CameraExtensionsProxy/oat/arm64/CameraExtensionsProxy.vdex]
+  [com.android.certinstaller]
+    path: /system/app/CertInstaller/CertInstaller.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/app/CertInstaller/oat/arm64/CertInstaller.odex]
+  [com.android.companiondevicemanager]
+    path: /system/app/CompanionDeviceManager/CompanionDeviceManager.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/app/CompanionDeviceManager/oat/arm64/CompanionDeviceManager.odex]
+  [com.android.connectivity.resources.goldfish.overlay]
+  [com.android.cts.ctsshim]
+  [com.android.cts.priv.ctsshim]
+  [com.android.dreams.basic]
+    path: /system/app/BasicDreams/BasicDreams.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/app/BasicDreams/oat/arm64/BasicDreams.odex]
+  [com.android.dynsystem]
+    path: /system/priv-app/DynamicSystemInstallationService/DynamicSystemInstallationService.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/DynamicSystemInstallationService/oat/arm64/DynamicSystemInstallationService.odex]
+  [com.android.emulator.multidisplay]
+    path: /system_ext/priv-app/MultiDisplayProvider/MultiDisplayProvider.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system_ext/priv-app/MultiDisplayProvider/oat/arm64/MultiDisplayProvider.odex]
+  [com.android.emulator.radio.config]
+    path: /system_ext/priv-app/EmulatorRadioConfig/EmulatorRadioConfig.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system_ext/priv-app/EmulatorRadioConfig/oat/arm64/EmulatorRadioConfig.odex]
+  [com.android.externalstorage]
+    path: /system/priv-app/ExternalStorageProvider/ExternalStorageProvider.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/ExternalStorageProvider/oat/arm64/ExternalStorageProvider.odex]
+  [com.android.htmlviewer]
+    path: /system/app/HTMLViewer/HTMLViewer.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/app/HTMLViewer/oat/arm64/HTMLViewer.odex]
+  [com.android.inputdevices]
+    path: /system/priv-app/InputDevices/InputDevices.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/InputDevices/oat/arm64/InputDevices.odex]
+  [com.android.intentresolver]
+    path: /system/priv-app/IntentResolver/IntentResolver.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/IntentResolver/oat/arm64/IntentResolver.odex]
+  [com.android.internal.display.cutout.emulation.emu01]
+  [com.android.internal.emulation.pixel_2_xl]
+  [com.android.internal.emulation.pixel_3]
+  [com.android.internal.emulation.pixel_3_xl]
+  [com.android.internal.emulation.pixel_3a]
+  [com.android.internal.emulation.pixel_3a_xl]
+  [com.android.internal.emulation.pixel_4]
+  [com.android.internal.emulation.pixel_4_xl]
+  [com.android.internal.emulation.pixel_4a]
+  [com.android.internal.emulation.pixel_5]
+  [com.android.internal.emulation.pixel_6]
+  [com.android.internal.emulation.pixel_6_pro]
+  [com.android.internal.emulation.pixel_6a]
+  [com.android.internal.emulation.pixel_7]
+  [com.android.internal.emulation.pixel_7_pro]
+  [com.android.internal.emulation.pixel_7a]
+  [com.android.internal.emulation.pixel_8]
+  [com.android.internal.emulation.pixel_8_pro]
+  [com.android.internal.emulation.pixel_fold]
+  [com.android.internal.systemui.navbar.twobutton]
+  [com.android.keychain]
+    path: /system/app/KeyChain/KeyChain.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/app/KeyChain/oat/arm64/KeyChain.odex]
+  [com.android.localtransport]
+    path: /system/priv-app/LocalTransport/LocalTransport.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/LocalTransport/oat/arm64/LocalTransport.odex]
+  [com.android.location.fused]
+    path: /system/priv-app/FusedLocation/FusedLocation.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/FusedLocation/oat/arm64/FusedLocation.odex]
+  [com.android.managedprovisioning]
+    path: /system_ext/priv-app/TvManagedProvisioning/TvManagedProvisioning.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system_ext/priv-app/TvManagedProvisioning/oat/arm64/TvManagedProvisioning.odex]
+  [com.android.networkstack.tethering.emulator]
+  [com.android.pacprocessor]
+    path: /system/app/PacProcessor/PacProcessor.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/app/PacProcessor/oat/arm64/PacProcessor.odex]
+  [com.android.printspooler]
+    path: /system/app/PrintSpooler/PrintSpooler.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/app/PrintSpooler/oat/arm64/PrintSpooler.odex]
+  [com.android.providers.calendar]
+    path: /system/priv-app/CalendarProvider/CalendarProvider.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/CalendarProvider/oat/arm64/CalendarProvider.odex]
+  [com.android.providers.contacts]
+    path: /system/priv-app/ContactsProvider/ContactsProvider.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/ContactsProvider/oat/arm64/ContactsProvider.odex]
+      used by other apps: [com.android.providers.userdictionary (isa=arm64)]
+  [com.android.providers.downloads]
+    path: /system/priv-app/DownloadProvider/DownloadProvider.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/DownloadProvider/oat/arm64/DownloadProvider.odex]
+      used by other apps: [com.android.providers.media (isa=arm64)]
+  [com.android.providers.media]
+    path: /system/priv-app/MediaProviderLegacy/MediaProviderLegacy.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/MediaProviderLegacy/oat/arm64/MediaProviderLegacy.odex]
+      used by other apps: [com.android.providers.downloads (isa=arm64)]
+  [com.android.providers.settings]
+    path: /system/priv-app/SettingsProvider/SettingsProvider.apk
+      arm64: [status=speed] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/SettingsProvider/oat/arm64/SettingsProvider.odex]
+  [com.android.providers.settings.auto_generated_rro_product__]
+    path: /product/overlay/SettingsProvider__auto_generated_rro_product.apk
+      arm64: [status=unknown] [reason=unknown] [primary-abi]
+        [location is none]
+  [com.android.providers.settings.auto_generated_rro_vendor__]
+    path: /vendor/overlay/SettingsProvider__auto_generated_rro_vendor.apk
+      arm64: [status=unknown] [reason=unknown] [primary-abi]
+        [location is none]
+  [com.android.providers.tv]
+    path: /system/priv-app/TvProvider/TvProvider.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/TvProvider/oat/arm64/TvProvider.odex]
+  [com.android.providers.userdictionary]
+    path: /system/priv-app/UserDictionaryProvider/UserDictionaryProvider.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/UserDictionaryProvider/oat/arm64/UserDictionaryProvider.odex]
+      used by other apps: [com.android.providers.contacts (isa=arm64)]
+  [com.android.proxyhandler]
+    path: /system/priv-app/ProxyHandler/ProxyHandler.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/ProxyHandler/oat/arm64/ProxyHandler.odex]
+  [com.android.se]
+    path: /system/app/SecureElement/SecureElement.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/app/SecureElement/oat/arm64/SecureElement.odex]
+  [com.android.settings.intelligence]
+    path: /product/priv-app/SettingsIntelligence/SettingsIntelligence.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /product/priv-app/SettingsIntelligence/oat/arm64/SettingsIntelligence.odex]
+  [com.android.sharedstoragebackup]
+    path: /system/priv-app/SharedStorageBackup/SharedStorageBackup.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/SharedStorageBackup/oat/arm64/SharedStorageBackup.odex]
+  [com.android.shell]
+    path: /system/priv-app/Shell/Shell.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/Shell/oat/arm64/Shell.odex]
+  [com.android.soundpicker]
+    path: /system/priv-app/SoundPicker/SoundPicker.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/SoundPicker/oat/arm64/SoundPicker.odex]
+  [com.android.systemui]
+    path: /system_ext/priv-app/SystemUI/SystemUI.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system_ext/priv-app/SystemUI/oat/arm64/SystemUI.odex]
+  [com.android.systemui.auto_generated_rro_vendor__]
+    path: /vendor/overlay/SystemUI__auto_generated_rro_vendor.apk
+      arm64: [status=unknown] [reason=unknown] [primary-abi]
+        [location is none]
+  [com.android.systemui.emulation.pixel_3]
+  [com.android.systemui.emulation.pixel_3_xl]
+  [com.android.systemui.emulation.pixel_3a]
+  [com.android.systemui.emulation.pixel_3a_xl]
+  [com.android.systemui.emulation.pixel_4]
+  [com.android.systemui.emulation.pixel_4_xl]
+  [com.android.systemui.emulation.pixel_4a]
+  [com.android.systemui.emulation.pixel_5]
+  [com.android.systemui.emulation.pixel_6]
+  [com.android.systemui.emulation.pixel_6_pro]
+  [com.android.systemui.emulation.pixel_6a]
+  [com.android.systemui.emulation.pixel_7]
+  [com.android.systemui.emulation.pixel_7_pro]
+  [com.android.systemui.emulation.pixel_7a]
+  [com.android.systemui.emulation.pixel_8]
+  [com.android.systemui.emulation.pixel_8_pro]
+  [com.android.systemui.emulation.pixel_fold]
+  [com.android.tv.frameworkpackagestubs]
+    path: /system_ext/app/TvFrameworkPackageStubs/TvFrameworkPackageStubs.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system_ext/app/TvFrameworkPackageStubs/oat/arm64/TvFrameworkPackageStubs.odex]
+  [com.android.tv.overlay.framework]
+  [com.android.tv.overlay.lps.disabled]
+  [com.android.tv.overlay.settingsprovider]
+  [com.android.tv.provision]
+    path: /product/priv-app/TvProvision/TvProvision.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /product/priv-app/TvProvision/oat/arm64/TvProvision.odex]
+  [com.android.tv.settings]
+    path: /system_ext/priv-app/TvSettings/TvSettings.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system_ext/priv-app/TvSettings/oat/arm64/TvSettings.odex]
+  [com.android.tv.settings.gms.resoverlay]
+  [com.android.vending]
+    path: /data/app/~~rf_cEjlcIgt-Bdjqe5FbpQ==/com.android.vending-rxk8TnzQ9hgYtyic2CM6Bg==/base.apk
+      arm64: [status=verify] [reason=install] [primary-abi]
+        [location is /data/app/~~rf_cEjlcIgt-Bdjqe5FbpQ==/com.android.vending-rxk8TnzQ9hgYtyic2CM6Bg==/oat/arm64/base.odex]
+    known secondary dex files:
+      /data/user/0/com.android.vending/app_dg_cache/6A92237061178548AFBE58EEE2E20B8F52A34F6A/the.apk
+        arm64: [status=verify] [reason=vdex] [primary-abi]
+          [location is /data/user/0/com.android.vending/app_dg_cache/6A92237061178548AFBE58EEE2E20B8F52A34F6A/oat/arm64/the.vdex]
+        class loader context: PCL[];PCL[/data/app/~~rf_cEjlcIgt-Bdjqe5FbpQ==/com.android.vending-rxk8TnzQ9hgYtyic2CM6Bg==/base.apk]{PCL[/system/framework/org.apache.http.legacy.jar]#PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]}
+      /data/user/0/com.android.vending/app_dg_cache/763B59D9BDD447A1E29136625BF0801A0F969BD4/the.apk
+        arm64: [status=verify] [reason=vdex] [primary-abi]
+          [location is /data/user/0/com.android.vending/app_dg_cache/763B59D9BDD447A1E29136625BF0801A0F969BD4/oat/arm64/the.vdex]
+        class loader context: PCL[];PCL[/data/app/~~rf_cEjlcIgt-Bdjqe5FbpQ==/com.android.vending-rxk8TnzQ9hgYtyic2CM6Bg==/base.apk]{PCL[/system/framework/org.apache.http.legacy.jar]#PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]}
+  [com.android.virtualmachine.res]
+  [com.android.vpndialogs]
+    path: /system/priv-app/VpnDialogs/VpnDialogs.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/VpnDialogs/oat/arm64/VpnDialogs.odex]
+  [com.android.wallpaperbackup]
+    path: /system/app/WallpaperBackup/WallpaperBackup.apk
+      arm64: [status=speed] [reason=prebuilt] [primary-abi]
+        [location is /system/app/WallpaperBackup/oat/arm64/WallpaperBackup.odex]
+  [com.callstack.agentdevice.imehelper]
+    path: /data/app/~~D-sJb8sbmgi7qaYQ6GysGg==/com.callstack.agentdevice.imehelper-RlBP6uFEJMl0yieg88TaVA==/base.apk
+      arm64: [status=verify] [reason=install] [primary-abi]
+        [location is /data/app/~~D-sJb8sbmgi7qaYQ6GysGg==/com.callstack.agentdevice.imehelper-RlBP6uFEJMl0yieg88TaVA==/oat/arm64/base.odex]
+  [com.callstack.agentdevice.snapshothelper]
+    path: /data/app/~~93gfSEjV5Mwlvu8GjDlQ6A==/com.callstack.agentdevice.snapshothelper-3g9EzhJj8uN52GtiQtlF4Q==/base.apk
+      arm64: [status=verify] [reason=install] [primary-abi]
+        [location is /data/app/~~93gfSEjV5Mwlvu8GjDlQ6A==/com.callstack.agentdevice.snapshothelper-3g9EzhJj8uN52GtiQtlF4Q==/oat/arm64/base.odex]
+  [com.example.testhome]
+    path: /data/app/~~u55rqJ2DM6b4sPF9_XNF8g==/com.example.testhome-kGcOBCvv3Ngzce8ws1cGUw==/base.apk
+      arm64: [status=verify] [reason=install] [primary-abi]
+        [location is /data/app/~~u55rqJ2DM6b4sPF9_XNF8g==/com.example.testhome-kGcOBCvv3Ngzce8ws1cGUw==/oat/arm64/base.odex]
+  [com.google.android.adservices.api]
+    path: /apex/com.android.adservices/priv-app/AdServicesApkGoogle@UTT1.240131.001.F1/AdServicesApkGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.adservices@priv-app@AdServicesApkGoogle@UTT1.240131.001.F1@AdServicesApkGoogle.apk@classes.dex]
+  [com.google.android.apps.education.cast2class]
+    path: /product/app/Cast2Class/Cast2Class.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /product/app/Cast2Class/oat/arm64/Cast2Class.odex]
+  [com.google.android.apps.mediashell]
+    path: /data/app/~~eXxlHu889IG23kKiMarVcw==/com.google.android.apps.mediashell-FSRbeumaHwzFP_QiVW4c8Q==/base.apk
+      arm64: [status=speed-profile] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~eXxlHu889IG23kKiMarVcw==/com.google.android.apps.mediashell-FSRbeumaHwzFP_QiVW4c8Q==/oat/arm64/base.odex]
+    path: /data/app/~~eXxlHu889IG23kKiMarVcw==/com.google.android.apps.mediashell-FSRbeumaHwzFP_QiVW4c8Q==/split_cast_browser.apk
+      arm64: [status=verify] [reason=vdex] [primary-abi]
+        [location is primary.vdex mapped directly in memory from /data/app/~~eXxlHu889IG23kKiMarVcw==/com.google.android.apps.mediashell-FSRbeumaHwzFP_QiVW4c8Q==/split_cast_browser.dm]
+  [com.google.android.backdrop]
+    path: /product/priv-app/Backdrop/Backdrop.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /product/priv-app/Backdrop/oat/arm64/Backdrop.odex]
+  [com.google.android.bluetooth]
+    path: /apex/com.android.btservices/app/BluetoothGoogle@UTT1.240131.001.F1/BluetoothGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.btservices@app@BluetoothGoogle@UTT1.240131.001.F1@BluetoothGoogle.apk@classes.dex]
+  [com.google.android.captiveportallogin]
+    path: /system/app/CaptivePortalLoginGoogle/CaptivePortalLoginGoogle.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/app/CaptivePortalLoginGoogle/oat/arm64/CaptivePortalLoginGoogle.odex]
+  [com.google.android.configupdater]
+    path: /product/priv-app/ConfigUpdater/ConfigUpdater.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /product/priv-app/ConfigUpdater/oat/arm64/ConfigUpdater.odex]
+  [com.google.android.connectivity.resources]
+  [com.google.android.devicelockcontroller]
+    path: /apex/com.android.devicelock/priv-app/DeviceLockControllerGoogle@UTT1.240131.001.F1/DeviceLockControllerGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.devicelock@priv-app@DeviceLockControllerGoogle@UTT1.240131.001.F1@DeviceLockControllerGoogle.apk@classes.dex]
+  [com.google.android.ext.adservices.api]
+    path: /apex/com.android.extservices/priv-app/AdExtServicesApkGoogle@UTT1.240131.001.F1/AdExtServicesApkGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.extservices@priv-app@AdExtServicesApkGoogle@UTT1.240131.001.F1@AdExtServicesApkGoogle.apk@classes.dex]
+  [com.google.android.ext.services]
+    path: /apex/com.android.extservices/priv-app/GoogleExtServices@UTT1.240131.001.F1/GoogleExtServices.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.extservices@priv-app@GoogleExtServices@UTT1.240131.001.F1@GoogleExtServices.apk@classes.dex]
+  [com.google.android.ext.shared]
+    path: /system/app/GoogleExtShared/GoogleExtShared.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/app/GoogleExtShared/oat/arm64/GoogleExtShared.odex]
+  [com.google.android.federatedcompute]
+    path: /apex/com.android.ondevicepersonalization/app/FederatedComputeGoogle@UTT1.240131.001.F1/FederatedComputeGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.ondevicepersonalization@app@FederatedComputeGoogle@UTT1.240131.001.F1@FederatedComputeGoogle.apk@classes.dex]
+  [com.google.android.feedback]
+    path: /system_ext/priv-app/GoogleFeedback/GoogleFeedback.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system_ext/priv-app/GoogleFeedback/oat/arm64/GoogleFeedback.odex]
+  [com.google.android.gms]
+    path: /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/base.apk
+      arm64: [status=speed-profile] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/oat/arm64/base.odex]
+      used by other apps: [com.google.android.tts (isa=arm64), com.google.android.tvlauncher (isa=arm64)]
+    path: /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/split_AdsDynamite_installtime.apk
+      arm64: [status=speed] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/oat/arm64/split_AdsDynamite_installtime.odex]
+    path: /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/split_CronetDynamite_installtime.apk
+      arm64: [status=speed-profile] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/oat/arm64/split_CronetDynamite_installtime.odex]
+      used by other apps: [com.google.android.inputmethod.latin (isa=arm64), com.google.android.tts (isa=arm64), com.google.android.tvrecommendations (isa=arm64)]
+    path: /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/split_DynamiteLoader_installtime.apk
+      arm64: [status=speed] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/oat/arm64/split_DynamiteLoader_installtime.odex]
+      used by other apps: [com.android.vending (isa=arm64), com.google.android.inputmethod.latin (isa=arm64), com.google.android.tts (isa=arm64), com.google.android.tvrecommendations (isa=arm64)]
+    path: /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/split_DynamiteModulesA_installtime.apk
+      arm64: [status=speed] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/oat/arm64/split_DynamiteModulesA_installtime.odex]
+    path: /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/split_DynamiteModulesC_installtime.apk
+      arm64: [status=speed] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/oat/arm64/split_DynamiteModulesC_installtime.odex]
+    path: /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/split_GoogleCertificates_installtime.apk
+      arm64: [status=speed] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/oat/arm64/split_GoogleCertificates_installtime.odex]
+      used by other apps: [com.android.vending (isa=arm64)]
+    path: /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/split_MapsDynamite_installtime.apk
+      arm64: [status=speed] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/oat/arm64/split_MapsDynamite_installtime.odex]
+    path: /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/split_MeasurementDynamite_installtime.apk
+      arm64: [status=speed] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/oat/arm64/split_MeasurementDynamite_installtime.odex]
+    known secondary dex files:
+      /data/user/0/com.google.android.gms/app_dg_cache/6A92237061178548AFBE58EEE2E20B8F52A34F6A/the.apk (public)
+        arm64: [status=verify] [reason=vdex] [primary-abi]
+          [location is /data/user/0/com.google.android.gms/app_dg_cache/6A92237061178548AFBE58EEE2E20B8F52A34F6A/oat/arm64/the.vdex]
+        class loader context: PCL[];PCL[/data/app/~~znLn4pGD35I4fDfmEAjs3A==/com.google.android.gms-l8ORlr5g05WGlliMTfyEVg==/base.apk]{PCL[/system/framework/org.apache.http.legacy.jar]#PCL[/system/framework/com.android.location.provider.jar]#PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]#PCL[/apex/com.android.extservices/javalib/android.ext.adservices.jar]}
+      /data/user/0/com.google.android.gms/app_dg_cache/763B59D9BDD447A1E29136625BF0801A0F969BD4/the.apk (public)
+        arm64: [status=verify] [reason=vdex] [primary-abi]
+          [location is /data/user/0/com.google.android.gms/app_dg_cache/763B59D9BDD447A1E29136625BF0801A0F969BD4/oat/arm64/the.vdex]
+        class loader context: PCL[];PCL[/product/priv-app/PrebuiltGmsCore/PrebuiltGmsCorePano.apk]{PCL[/system/framework/org.apache.http.legacy.jar]#PCL[/system/framework/com.android.location.provider.jar]#PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]}
+      /data/user_de/0/com.google.android.gms/app_chimera/m/00000001/CronetDynamite.apk (removed)
+        arm64: [status=unknown] [reason=unknown] [primary-abi]
+          [location is error]
+        class loader context: =VaryingClassLoaderContexts=
+          com.google.android.gms: DLC[];PCL[/product/priv-app/PrebuiltGmsCore/PrebuiltGmsCorePano.apk]{PCL[/system/framework/org.apache.http.legacy.jar]#PCL[/system/framework/com.android.location.provider.jar]#PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]}
+          com.google.android.tvrecommendations: DLC[];PCL[/product/priv-app/TVRecommendations/TVRecommendations.apk]{PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]}
+        used by other apps: [com.google.android.tvrecommendations (isa=arm64)]
+      /data/user_de/0/com.google.android.gms/app_chimera/m/00000002/DynamiteLoader.apk (removed)
+        arm64: [status=unknown] [reason=unknown] [primary-abi]
+          [location is error]
+        class loader context: DLC[];PCL[]
+        used by other apps: [com.android.vending (isa=arm64), com.google.android.tvrecommendations (isa=arm64)]
+      /data/user_de/0/com.google.android.gms/app_chimera/m/00000005/GoogleCertificates.apk (removed)
+        arm64: [status=unknown] [reason=unknown] [primary-abi]
+          [location is error]
+        class loader context: DLC[];PCL[/data/app/~~rf_cEjlcIgt-Bdjqe5FbpQ==/com.android.vending-rxk8TnzQ9hgYtyic2CM6Bg==/base.apk]{PCL[/system/framework/org.apache.http.legacy.jar]#PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]}
+        used by other apps: [com.android.vending (isa=arm64)]
+      /data/user_de/0/com.google.android.gms/app_chimera/m/00000007/MeasurementDynamite.apk (removed)
+        arm64: [status=unknown] [reason=unknown] [primary-abi]
+          [location is error]
+        class loader context: DLC[];PCL[/data/app/~~rf_cEjlcIgt-Bdjqe5FbpQ==/com.android.vending-rxk8TnzQ9hgYtyic2CM6Bg==/base.apk]{PCL[/system/framework/org.apache.http.legacy.jar]#PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]}
+        used by other apps: [com.android.vending (isa=arm64)]
+  [com.google.android.gsf]
+    path: /system_ext/priv-app/GoogleServicesFramework/GoogleServicesFramework.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system_ext/priv-app/GoogleServicesFramework/oat/arm64/GoogleServicesFramework.odex]
+  [com.google.android.health.connect.backuprestore]
+    path: /apex/com.android.healthfitness/app/HealthConnectBackupRestoreGoogle@UTT1.240131.001.F1/HealthConnectBackupRestoreGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.healthfitness@app@HealthConnectBackupRestoreGoogle@UTT1.240131.001.F1@HealthConnectBackupRestoreGoogle.apk@classes.dex]
+  [com.google.android.healthconnect.controller]
+    path: /apex/com.android.healthfitness/priv-app/HealthConnectControllerGoogle@UTT1.240131.001.F1/HealthConnectControllerGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.healthfitness@priv-app@HealthConnectControllerGoogle@UTT1.240131.001.F1@HealthConnectControllerGoogle.apk@classes.dex]
+  [com.google.android.hotspot2.osulogin]
+    path: /apex/com.android.wifi/app/OsuLoginGoogle@UTT1.240131.001.F1/OsuLoginGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.wifi@app@OsuLoginGoogle@UTT1.240131.001.F1@OsuLoginGoogle.apk@classes.dex]
+  [com.google.android.inputmethod.latin]
+    path: /data/app/~~k17NoVieVxIg3VPY0ANRLA==/com.google.android.inputmethod.latin-sOwujfX-V5wJ3POZCwz67Q==/base.apk
+      arm64: [status=speed-profile] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~k17NoVieVxIg3VPY0ANRLA==/com.google.android.inputmethod.latin-sOwujfX-V5wJ3POZCwz67Q==/oat/arm64/base.odex]
+  [com.google.android.marvin.talkback]
+    path: /data/app/~~qEawJk_CJb_37Bmk-Yag2g==/com.google.android.marvin.talkback-KQte9Phlem7pkZJZLZWZ0A==/base.apk
+      arm64: [status=speed-profile] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~qEawJk_CJb_37Bmk-Yag2g==/com.google.android.marvin.talkback-KQte9Phlem7pkZJZLZWZ0A==/oat/arm64/base.odex]
+  [com.google.android.modulemetadata]
+  [com.google.android.nearby.halfsheet]
+    path: /apex/com.android.tethering/app/HalfSheetUXGoogle@UTT1.240131.001.F1/HalfSheetUXGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.tethering@app@HalfSheetUXGoogle@UTT1.240131.001.F1@HalfSheetUXGoogle.apk@classes.dex]
+  [com.google.android.networkstack]
+    path: /system/priv-app/NetworkStackGoogle/NetworkStackGoogle.apk
+      arm64: [status=verify] [reason=vdex] [primary-abi]
+        [location is /system/priv-app/NetworkStackGoogle/oat/arm64/NetworkStackGoogle.vdex]
+  [com.google.android.networkstack.tethering]
+    path: /apex/com.android.tethering/priv-app/TetheringGoogle@UTT1.240131.001.F1/TetheringGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.tethering@priv-app@TetheringGoogle@UTT1.240131.001.F1@TetheringGoogle.apk@classes.dex]
+      used by other apps: [com.google.android.networkstack (isa=arm64)]
+  [com.google.android.ondevicepersonalization.services]
+    path: /apex/com.android.ondevicepersonalization/app/OnDevicePersonalizationGoogle@UTT1.240131.001.F1/OnDevicePersonalizationGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.ondevicepersonalization@app@OnDevicePersonalizationGoogle@UTT1.240131.001.F1@OnDevicePersonalizationGoogle.apk@classes.dex]
+  [com.google.android.onetimeinitializer]
+    path: /product/priv-app/GoogleOneTimeInitializer/GoogleOneTimeInitializer.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /product/priv-app/GoogleOneTimeInitializer/oat/arm64/GoogleOneTimeInitializer.odex]
+  [com.google.android.overlay.googlewebview]
+  [com.google.android.overlay.tvconfig]
+  [com.google.android.packageinstaller]
+    path: /system/priv-app/GooglePackageInstaller_tv/GooglePackageInstaller_tv.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system/priv-app/GooglePackageInstaller_tv/oat/arm64/GooglePackageInstaller_tv.odex]
+  [com.google.android.partnersetup]
+    path: /product/priv-app/PartnerSetupPrebuilt/PartnerSetupPrebuilt.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /product/priv-app/PartnerSetupPrebuilt/oat/arm64/PartnerSetupPrebuilt.odex]
+  [com.google.android.permissioncontroller]
+    path: /apex/com.android.permission/priv-app/GooglePermissionController@UTT1.240131.001.F1/GooglePermissionController.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.permission@priv-app@GooglePermissionController@UTT1.240131.001.F1@GooglePermissionController.apk@classes.dex]
+  [com.google.android.providers.media.module]
+    path: /apex/com.android.mediaprovider/priv-app/MediaProviderGoogle@UTT1.240131.001.F1/MediaProviderGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.mediaprovider@priv-app@MediaProviderGoogle@UTT1.240131.001.F1@MediaProviderGoogle.apk@classes.dex]
+  [com.google.android.rkpdapp]
+    path: /apex/com.android.rkpd/priv-app/rkpdapp.google@UTT1.240131.001.F1/rkpdapp.google.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.rkpd@priv-app@rkpdapp.google@UTT1.240131.001.F1@rkpdapp.google.apk@classes.dex]
+  [com.google.android.safetycenter.resources]
+    path: /apex/com.android.permission/priv-app/GoogleSafetyCenterResources@UTT1.240131.001.F1/GoogleSafetyCenterResources.apk
+      arm64: [status=unknown] [reason=unknown] [primary-abi]
+        [location is none]
+  [com.google.android.sdksandbox]
+    path: /apex/com.android.adservices/app/SdkSandboxGoogle@UTT1.240131.001.F1/SdkSandboxGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.adservices@app@SdkSandboxGoogle@UTT1.240131.001.F1@SdkSandboxGoogle.apk@classes.dex]
+  [com.google.android.syncadapters.calendar]
+    path: /product/app/GoogleCalendarSyncAdapter/GoogleCalendarSyncAdapter.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /product/app/GoogleCalendarSyncAdapter/oat/arm64/GoogleCalendarSyncAdapter.odex]
+  [com.google.android.systemui.atvoverlay]
+  [com.google.android.trichromelibrary_567263634]
+  [com.google.android.tts]
+    path: /data/app/~~v-W8Ik_hXAgpbIO_YFNr5Q==/com.google.android.tts-tPEVXHppheC676pTZvscXw==/base.apk
+      arm64: [status=speed-profile] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~v-W8Ik_hXAgpbIO_YFNr5Q==/com.google.android.tts-tPEVXHppheC676pTZvscXw==/oat/arm64/base.odex]
+  [com.google.android.tv.bugreportsender]
+    path: /system_ext/app/BugReportSender/BugReportSender.apk
+      arm64: [status=verify] [reason=prebuilt] [primary-abi]
+        [location is /system_ext/app/BugReportSender/oat/arm64/BugReportSender.odex]
+  [com.google.android.tv.dfuservice]
+    path: /data/app/~~xtOZWkOWX0iIBRdFmb_0OA==/com.google.android.tv.dfuservice-KVAYVCmIubpDttwE_ox2Eg==/base.apk
+      arm64: [status=speed-profile] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~xtOZWkOWX0iIBRdFmb_0OA==/com.google.android.tv.dfuservice-KVAYVCmIubpDttwE_ox2Eg==/oat/arm64/base.odex]
+  [com.google.android.tv.overlay.networkstack]
+  [com.google.android.tv.overlay.wifi.resources]
+  [com.google.android.tvlauncher]
+    path: /data/app/~~BV3Kxko4SbfOQF5CsExAEQ==/com.google.android.tvlauncher-I3bJbCthZYPaTVUzed-a0g==/base.apk
+      arm64: [status=speed-profile] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~BV3Kxko4SbfOQF5CsExAEQ==/com.google.android.tvlauncher-I3bJbCthZYPaTVUzed-a0g==/oat/arm64/base.odex]
+    known secondary dex files:
+      /data/user/0/com.google.android.tvlauncher/cache/1689111357674.jar (removed)
+        arm64: [status=unknown] [reason=unknown] [primary-abi]
+          [location is error]
+        class loader context: PCL[];PCL[/product/priv-app/TVLauncher/TVLauncher.apk]{PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]}
+      /data/user/0/com.google.android.tvlauncher/cache/1782164920746.jar (removed)
+        arm64: [status=unknown] [reason=unknown] [primary-abi]
+          [location is error]
+        class loader context: PCL[];PCL[/data/app/~~BV3Kxko4SbfOQF5CsExAEQ==/com.google.android.tvlauncher-I3bJbCthZYPaTVUzed-a0g==/base.apk]{PCL[/system_ext/framework/androidx.window.extensions.jar]#PCL[/system_ext/framework/androidx.window.sidecar.jar]}
+  [com.google.android.tvrecommendations]
+    path: /data/app/~~O7cdxfnwXKc_Zjrncmd4vA==/com.google.android.tvrecommendations-Xv5NPmU97zzHZX062ksgqA==/base.apk
+      arm64: [status=speed-profile] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~O7cdxfnwXKc_Zjrncmd4vA==/com.google.android.tvrecommendations-Xv5NPmU97zzHZX062ksgqA==/oat/arm64/base.odex]
+  [com.google.android.uwb.resources]
+  [com.google.android.webview]
+    path: /data/app/~~qspxhdCDkyJ9FXPrFiKHZg==/com.google.android.webview-noAR0mglOPkoc5QaMYMTIw==/base.apk
+      arm64: [status=speed-profile] [reason=install-dm] [primary-abi]
+        [location is /data/app/~~qspxhdCDkyJ9FXPrFiKHZg==/com.google.android.webview-noAR0mglOPkoc5QaMYMTIw==/oat/arm64/base.odex]
+  [com.google.android.wifi.dialog]
+    path: /apex/com.android.wifi/app/WifiDialogGoogle@UTT1.240131.001.F1/WifiDialogGoogle.apk
+      arm64: [status=verify] [reason=first-boot] [primary-abi]
+        [location is /data/dalvik-cache/arm64/apex@com.android.wifi@app@WifiDialogGoogle@UTT1.240131.001.F1@WifiDialogGoogle.apk@classes.dex]
+  [com.google.android.wifi.resources]
+  [com.google.android.youtube.tv]
+    path: /data/app/~~aS9KxoL_YzpOTTwUaKPnMA==/com.google.android.youtube.tv-dUgrGhDymgz0_gu0Bq8dmA==/base.apk
+      arm64: [status=speed-profile] [reason=cmdline] [primary-abi]
+        [location is /data/app/~~aS9KxoL_YzpOTTwUaKPnMA==/com.google.android.youtube.tv-dUgrGhDymgz0_gu0Bq8dmA==/oat/arm64/base.odex]
+  [io.github.devjardins.sidespeed]
+    path: /data/app/~~xL6jPg_c1FwXZqqCkXvOEw==/io.github.devjardins.sidespeed-KrocrFStbGuzMBw3TEHxJg==/base.apk
+      arm64: [status=run-from-apk] [reason=unknown] [primary-abi]
+        [location is error]
+  [io.github.devjardins.sidespeed.companion]
+    path: /data/app/~~hzJFLD30cxaIjaK55ZMJxQ==/io.github.devjardins.sidespeed.companion-mvpXuh2Y4LJ9MLE2PIxwiw==/base.apk
+      arm64: [status=verify] [reason=cmdline] [primary-abi]
+        [location is /data/app/~~hzJFLD30cxaIjaK55ZMJxQ==/io.github.devjardins.sidespeed.companion-mvpXuh2Y4LJ9MLE2PIxwiw==/oat/arm64/base.odex]
+  [io.github.devjardins.sidespeed.debug]
+    path: /data/app/~~E8BYhdX9nOONFue3O5fwuw==/io.github.devjardins.sidespeed.debug-qrJE_G2aJcIeEz8FDqrxtQ==/base.apk
+      arm64: [status=run-from-apk] [reason=unknown] [primary-abi]
+        [location is error]
+  [org.fdroid.fdroid]
+    path: /data/app/~~CIuDqnDOIggx5Q1R1jOe1Q==/org.fdroid.fdroid-byu_ko2y2brEBltx1LYXvg==/base.apk
+      arm64: [status=speed] [reason=cmdline] [primary-abi]
+        [location is /data/app/~~CIuDqnDOIggx5Q1R1jOe1Q==/org.fdroid.fdroid-byu_ko2y2brEBltx1LYXvg==/oat/arm64/base.odex]
