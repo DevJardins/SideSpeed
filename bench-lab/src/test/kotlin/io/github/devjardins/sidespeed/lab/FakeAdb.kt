@@ -5,6 +5,15 @@ class FakeAdb : Adb {
     /** Every call as `listOf("shell"|"host") + args`. */
     val calls = mutableListOf<List<String>>()
     private val stubs = mutableMapOf<List<String>, AdbResult>()
+    private val queues = mutableMapOf<List<String>, ArrayDeque<AdbResult>>()
+
+    /** Runs before stubs and may throw, to simulate a dropped connection mid-run. */
+    var intercept: ((List<String>) -> AdbResult?) = { null }
+
+    /** Answers to hand out in call order, falling back to the [onShell] stub when exhausted. */
+    fun onShellSequence(vararg args: String, results: List<AdbResult>) {
+        queues[listOf("shell") + args.toList()] = ArrayDeque(results)
+    }
 
     fun onShell(vararg args: String, out: String = "", exit: Int = 0, err: String = ""): FakeAdb {
         stubs[listOf("shell") + args.toList()] = AdbResult(exit, out, err)
@@ -19,6 +28,8 @@ class FakeAdb : Adb {
     override fun shell(vararg args: String, timeoutMs: Long): AdbResult {
         val key = listOf("shell") + args.toList()
         calls += key
+        intercept(key)?.let { return it }
+        queues[key]?.removeFirstOrNull()?.let { return it }
         return stubs[key] ?: AdbResult(1, "", "FakeAdb: no stub for ${key.joinToString(" ")}")
     }
 
