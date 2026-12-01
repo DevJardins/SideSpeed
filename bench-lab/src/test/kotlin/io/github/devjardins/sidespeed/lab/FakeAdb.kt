@@ -10,6 +10,9 @@ class FakeAdb : Adb {
     /** Runs before stubs and may throw, to simulate a dropped connection mid-run. */
     var intercept: ((List<String>) -> AdbResult?) = { null }
 
+    /** Runs before host stubs; returning null falls through to them. */
+    var hostHandler: ((List<String>) -> AdbResult?)? = null
+
     /** Answers to hand out in call order, falling back to the [onShell] stub when exhausted. */
     fun onShellSequence(vararg args: String, results: List<AdbResult>) {
         queues[listOf("shell") + args.toList()] = ArrayDeque(results)
@@ -36,6 +39,7 @@ class FakeAdb : Adb {
     override fun host(vararg args: String, timeoutMs: Long): AdbResult {
         val key = listOf("host") + args.toList()
         calls += key
+        hostHandler?.invoke(key)?.let { return it }
         return stubs[key] ?: AdbResult(1, "", "FakeAdb: no stub for ${key.joinToString(" ")}")
     }
 

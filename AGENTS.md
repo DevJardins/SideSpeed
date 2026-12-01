@@ -69,6 +69,7 @@ tag, check the draft, publish, update the site.
   `Navigation.kt` routes, `CompanionViewModel.kt` state, `Components.kt` widgets.
 - `companion-android/` is the thin Android wrapper (same version as the TV app).
   `companion-desktop/` is the desktop app (`MainKt`, jpackage installers).
+- `bench-lab/` is the Mac-side benchmark lab (not shipped): drives TVs over `adb` with fixed, validated commands; spec `2026-11-30-benchmark-lab-design.md`.
 - The helper is a shell-uid (`uid 2000`) process started from ADB via `app_process`
   (`app/.../helper/HelperMain.kt`).
   It listens on 127.0.0.1 only, first free port of
@@ -244,6 +245,7 @@ Keep it true when you change anything below.
   that address; without one,
   exactly the same IPv4 DNS servers, ignoring IPv6 and Tailscale's
   100.64.0.0/10. A recorded hardware address is never changed.
+- `bench-lab` validates every value it passes to `adb shell` (`requireSafe`) and refuses devices not in its git-ignored `lab-devices.json`.
 - `CompileStatusProvider.call()` exposes only `compile_package` and `optimize_now` and throws `SecurityException` unless `Binder.getCallingUid() == 2000` (shell). The check is the first statement of both `call()` and `dispatchCall()` (`app/.../status/CompileStatusProvider.kt`), before any argument or state is read. Non-shell callers, including apps and root (uid 0), are refused. The shell command is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method <method> --arg <pkg> --extra keep:b:<true|false>` built by `TvCommands.kt`; `compile_package` runs in the verified install session from `TvSessions.openForInstall` (120 s install timeout); `optimize_now` runs in a normal verified session from `TvSessions.open`.
 
 ## 6. Versions and releases
@@ -291,7 +293,7 @@ Keep it true when you change anything below.
   `export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`
   (it may be unset in a fresh shell).
 - Test tasks (also what CI runs):
-  `./gradlew :shared:allTests :companion:allTests :app:testDebugUnitTest :companion-desktop:test && ./gradlew -p build-logic test && ./gradlew checkTranslations`
+  `./gradlew :shared:allTests :companion:allTests :app:testDebugUnitTest :companion-desktop:test :bench-lab:test && ./gradlew -p build-logic test && ./gradlew checkTranslations`
 - CI runs `checkTranslations` with `-Pl10nBase` on pull requests
   (`.github/workflows/build.yml`); pass the same flag locally to compare with a base.
 - Release builds per module (see "Building" in `README.md`):
