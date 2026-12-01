@@ -194,7 +194,7 @@ fun AppsScreen(
                                 lastCompiles[app.packageName],
                                 // An available update wins: a kept app always has a maintenance pill.
                                 available?.let { Pill(updatePillLabel(it.versionName), PillTone.WARN) }
-                                    ?: maintenancePill(app.packageName, maintenanceState)
+                                    ?: maintenancePill(app.packageName, maintenanceState, state.statuses[app.packageName], lastCompiles[app.packageName]?.mode ?: CompileMode.SPEED)
                                     ?: pillFor(state.statusLoading, state.statuses[app.packageName])?.let { Pill(UiText.Res(it.label), it.tone) },
                                 icon,
                                 Modifier.weight(1f)

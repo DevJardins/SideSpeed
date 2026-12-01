@@ -24,9 +24,27 @@ fun successTitle(mode: CompileMode): UiText =
     uiText(R.string.compile_success_title, UiText.Ltr(mode.arg))
 
 /** The badge that matches a successful compile in [mode]. */
-private fun expectedBadge(mode: CompileMode): StatusBadge = when (mode) {
+internal fun expectedBadge(mode: CompileMode): StatusBadge = when (mode) {
     CompileMode.SPEED -> StatusBadge.SPEED_OK
     CompileMode.SPEED_PROFILE -> StatusBadge.SPEED_PROFILE
+}
+
+/** True when a usable post-compile badge exists and it differs from the badge [mode] should produce. */
+fun androidChangedFilter(mode: CompileMode, badge: StatusBadge?): Boolean =
+    pillFor(false, badge) != null && badge != expectedBadge(mode)
+
+/**
+ * The result card headline. "✓ Compiled to speed" when the status matches or is unknown;
+ * "Android used speed-profile instead" when Android kept another filter;
+ * "Android didn't apply this compile" when the status shows the app is not compiled.
+ */
+fun successHeadline(mode: CompileMode, badge: StatusBadge?): UiText = when {
+    !androidChangedFilter(mode, badge) -> uiText(R.string.compile_success_title_checked, successTitle(mode))
+    badge == StatusBadge.NEEDS_RECOMPILE -> uiText(R.string.compile_result_not_applied)
+    else -> uiText(
+        R.string.compile_result_android_used,
+        UiText.Ltr(if (badge == StatusBadge.SPEED_OK) CompileMode.SPEED.arg else CompileMode.SPEED_PROFILE.arg),
+    )
 }
 
 /**

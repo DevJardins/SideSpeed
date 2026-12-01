@@ -19,7 +19,9 @@ import io.github.devjardins.sidespeed.ui.compile.CompileUiState
 import io.github.devjardins.sidespeed.ui.compile.CompileViewModel
 import io.github.devjardins.sidespeed.ui.compile.formatDuration
 import io.github.devjardins.sidespeed.ui.compile.resultBanner
+import io.github.devjardins.sidespeed.ui.compile.androidChangedFilter
 import io.github.devjardins.sidespeed.ui.compile.successDetail
+import io.github.devjardins.sidespeed.ui.compile.successHeadline
 import io.github.devjardins.sidespeed.ui.compile.successTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -362,5 +364,51 @@ class ResultTextTest {
             "Took 51 s · status shows Not compiled",
             successDetail(51, CompileMode.SPEED, StatusBadge.NEEDS_RECOMPILE).english(),
         )
+    }
+
+    @Test fun successHeadlineConfirmed() {
+        assertEquals("✓ Compiled to speed", successHeadline(CompileMode.SPEED, StatusBadge.SPEED_OK).english())
+    }
+
+    @Test fun successHeadlineUnknownBadge() {
+        assertEquals("✓ Compiled to speed", successHeadline(CompileMode.SPEED, null).english())
+        assertEquals("✓ Compiled to speed", successHeadline(CompileMode.SPEED, StatusBadge.UNKNOWN).english())
+    }
+
+    @Test fun successHeadlineAndroidUsedProfile() {
+        assertEquals(
+            "Android used speed-profile instead",
+            successHeadline(CompileMode.SPEED, StatusBadge.SPEED_PROFILE).english(),
+        )
+    }
+
+    @Test fun successHeadlineNotApplied() {
+        assertEquals(
+            "Android didn't apply this compile",
+            successHeadline(CompileMode.SPEED, StatusBadge.NEEDS_RECOMPILE).english(),
+        )
+    }
+
+    @Test fun successHeadlineProfileMatches() {
+        assertEquals(
+            "✓ Compiled to speed-profile",
+            successHeadline(CompileMode.SPEED_PROFILE, StatusBadge.SPEED_PROFILE).english(),
+        )
+    }
+
+    @Test fun successHeadlineAndroidUsedSpeed() {
+        assertEquals(
+            "Android used speed instead",
+            successHeadline(CompileMode.SPEED_PROFILE, StatusBadge.SPEED_OK).english(),
+        )
+    }
+
+    @Test fun androidChangedFilterCases() {
+        assertEquals(false, androidChangedFilter(CompileMode.SPEED, StatusBadge.SPEED_OK))
+        assertEquals(false, androidChangedFilter(CompileMode.SPEED, null))
+        assertEquals(false, androidChangedFilter(CompileMode.SPEED, StatusBadge.UNKNOWN))
+        assertEquals(true, androidChangedFilter(CompileMode.SPEED, StatusBadge.SPEED_PROFILE))
+        assertEquals(true, androidChangedFilter(CompileMode.SPEED, StatusBadge.NEEDS_RECOMPILE))
+        assertEquals(true, androidChangedFilter(CompileMode.SPEED_PROFILE, StatusBadge.SPEED_OK))
     }
 }

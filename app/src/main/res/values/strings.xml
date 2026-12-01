@@ -98,6 +98,10 @@
     <string name="compile_success_title">Compiled to %1$s</string>
     <!-- Result card headline with checkmark. %1$s is the success title. -->
     <string name="compile_success_title_checked">✓ %1$s</string>
+    <!-- Result card headline when the compile ran but Android kept a different compiler filter. %1$s is the compiler filter Android used: speed or speed-profile. -->
+    <string name="compile_result_android_used">Android used %1$s instead</string>
+    <!-- Result card headline when the compile ran but the status afterwards shows the app is not compiled. -->
+    <string name="compile_result_not_applied">Android didn\'t apply this compile</string>
     <!-- Short duration in seconds under one minute, e.g. "51 s". %1$d is seconds. -->
     <plurals name="compile_duration_seconds">
         <item quantity="one">%1$d s</item>

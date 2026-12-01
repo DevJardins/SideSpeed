@@ -1,8 +1,10 @@
 package io.github.devjardins.sidespeed.ui
 
+import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.JobPhase
 import io.github.devjardins.sidespeed.maintenance.MaintenanceState
+import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.testing.english
 import io.github.devjardins.sidespeed.ui.apps.Pill
 import io.github.devjardins.sidespeed.ui.apps.PillTone
@@ -28,6 +30,30 @@ class MaintenanceUiTest {
     @Test fun retryPill() = assertPill("Retry", PillTone.WARN, maintenancePill("a.a", st(mapOf("a.a" to JobPhase.RETRY))))
     @Test fun optimizedPill() = assertPill("Optimized", PillTone.OK, maintenancePill("a.a", st()))
     @Test fun unmaintainedHasNoPill() = assertNull(maintenancePill("b.b", st()))
+
+    @Test fun optimizedPillWhenStatusMatches() =
+        assertPill("Optimized", PillTone.OK, maintenancePill("a.a", st(), StatusBadge.SPEED_OK, CompileMode.SPEED))
+
+    @Test fun optimizedPillWhenStatusUnknown() {
+        assertPill("Optimized", PillTone.OK, maintenancePill("a.a", st(), null, CompileMode.SPEED))
+        assertPill("Optimized", PillTone.OK, maintenancePill("a.a", st(), StatusBadge.UNKNOWN, CompileMode.SPEED))
+    }
+
+    @Test fun noOptimizedPillWhenAndroidKeptProfile() =
+        assertNull(maintenancePill("a.a", st(), StatusBadge.SPEED_PROFILE, CompileMode.SPEED))
+
+    @Test fun noOptimizedPillWhenNotCompiled() =
+        assertNull(maintenancePill("a.a", st(), StatusBadge.NEEDS_RECOMPILE, CompileMode.SPEED))
+
+    @Test fun optimizedPillForProfileMode() =
+        assertPill("Optimized", PillTone.OK, maintenancePill("a.a", st(), StatusBadge.SPEED_PROFILE, CompileMode.SPEED_PROFILE))
+
+    @Test fun runningPillIgnoresBadge() =
+        assertPill(
+            "Optimizing…",
+            PillTone.NEUTRAL,
+            maintenancePill("a.a", st(mapOf("a.a" to JobPhase.RUNNING)), StatusBadge.SPEED_PROFILE, CompileMode.SPEED),
+        )
 
     @Test fun lineWaitingForHelper() = assertEquals("Waiting for the helper", maintenanceLine(st(mapOf("a.a" to JobPhase.WAITING), down = true))?.english())
     @Test fun lineWaitingForPlayback() {
