@@ -7,6 +7,7 @@ import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.apps.AppSource
 import io.github.devjardins.sidespeed.apps.sortForPicker
+import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.data.SelfCompile
 import io.github.devjardins.sidespeed.maintenance.JobPhase
@@ -14,6 +15,7 @@ import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.MaintenanceState
 import io.github.devjardins.sidespeed.status.BadgeSource
 import io.github.devjardins.sidespeed.status.StatusBadge
+import io.github.devjardins.sidespeed.ui.compile.androidChangedFilter
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
 import kotlinx.coroutines.CoroutineDispatcher
@@ -51,14 +53,23 @@ fun pillFor(statusLoading: Boolean, badge: StatusBadge?): BadgePill? = when (bad
     StatusBadge.UNKNOWN, null -> if (statusLoading) BadgePill(R.string.apps_pill_checking, PillTone.NEUTRAL) else null
 }
 
-/** The row pill for a maintained app, or null when the app is not maintained. */
-fun maintenancePill(pkg: String, state: MaintenanceState): Pill? = when {
+/**
+ * The row pill for a maintained app, or null when the app is not maintained.
+ * With no job pending, "Optimized" shows only when the status matches [mode] or is not known yet;
+ * otherwise null, so the row falls back to the real status pill.
+ */
+fun maintenancePill(
+    pkg: String,
+    state: MaintenanceState,
+    badge: StatusBadge? = null,
+    mode: CompileMode = CompileMode.SPEED,
+): Pill? = when {
     pkg !in state.maintained -> null
     else -> when (state.phases[pkg]) {
         JobPhase.RUNNING -> Pill(UiText.Res(R.string.apps_pill_optimizing), PillTone.NEUTRAL)
         JobPhase.WAITING -> Pill(UiText.Res(R.string.apps_pill_waiting), PillTone.NEUTRAL)
         JobPhase.RETRY -> Pill(UiText.Res(R.string.apps_pill_retry), PillTone.WARN)
-        null -> Pill(UiText.Res(R.string.apps_pill_optimized), PillTone.OK)
+        null -> if (androidChangedFilter(mode, badge)) null else Pill(UiText.Res(R.string.apps_pill_optimized), PillTone.OK)
     }
 }
 

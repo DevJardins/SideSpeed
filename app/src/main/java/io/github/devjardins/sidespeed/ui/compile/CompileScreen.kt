@@ -234,9 +234,9 @@ fun CompileScreen(
                 result.success -> SsCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            uiText(R.string.compile_success_title_checked, successTitle(mode)).resolve(),
+                            successHeadline(mode, state.badge).resolve(),
                             style = SsType.Title,
-                            color = SsColors.Accent,
+                            color = if (androidChangedFilter(mode, state.badge)) SsColors.TextPrimary else SsColors.Accent,
                         )
                         Text(
                             successDetail(state.durationSeconds, mode, state.badge).resolve(),
