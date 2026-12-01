@@ -58,6 +58,13 @@ import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.PlaybackProbe
 import io.github.devjardins.sidespeed.maintenance.RebootRecovery
 import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
+import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
+import io.github.devjardins.sidespeed.maintenance.maintainedApps
+import io.github.devjardins.sidespeed.maintenance.notAppliedPackages
+import io.github.devjardins.sidespeed.tools.CheckupSource
+import io.github.devjardins.sidespeed.tools.Snapshot
+import io.github.devjardins.sidespeed.tools.lostOptimization
+import io.github.devjardins.sidespeed.updates.myAppsUpdatesCount
 import io.github.devjardins.sidespeed.maintenance.SelfCompiler
 import io.github.devjardins.sidespeed.status.CompileStatus
 import io.github.devjardins.sidespeed.status.DataStoreCompileStatusStore
@@ -122,6 +129,60 @@ class AppContainer(context: Context) {
     /** Free-up-space actions; automatic cleanup runs from [MaintenanceService]. */
     val playbackProbe: PlaybackProbe by lazy { AndroidPlaybackProbe(appContext) }
     val cleanup: Cleanup by lazy { Cleanup(toolsCommands, deviceInfo, toolsStore, playing = playbackProbe::isPlaying) }
+
+    /** The device check-up: one snapshot gather plus one-press fixes over existing actions. */
+    val checkup: CheckupSource by lazy {
+        CheckupSource(
+            gather = { gatherCheckupSnapshot() },
+            clean = { cleanup.cleanNow() },
+            optimizeNow = { maintenance.requestOptimizeNow() },
+            retry = { maintenance.retry(it) },
+            gaveUpPackages = { maintenance.state.value.gaveUp },
+            restore = { launchRunner.restorePending() },
+            helperUp = { helper.ping() != null },
+        )
+    }
+
+    private suspend fun gatherCheckupSnapshot(): Snapshot {
+        val mode = maintenanceStore.mode.first()
+        val apps = installedApps.list()
+        val appsByPkg = apps.associateBy { it.packageName }
+        val tickedApps = maintenanceStore.maintained.first().mapNotNull { appsByPkg[it] }
+        val state = maintenance.state.value
+        val maintained = maintainedApps(mode, tickedApps, apps, ownPackage, launchRunner.measuring.value)
+        val notApplied = notAppliedPackages(maintenanceStore.history.first(), appsByPkg)
+        val excluded = state.phases.keys + state.gaveUp + state.lowStorage + notApplied
+        val badges = if (maintained.isEmpty()) {
+            emptyMap()
+        } else {
+            runCatching { statusChecker.badges(maintained.map { it.packageName }) }.getOrNull()
+        }
+        val lost = if (badges == null) {
+            emptyList()
+        } else {
+            maintained.filter { app ->
+                app.packageName !in excluded &&
+                    lostOptimization(app, prefs.lastCompile(app.packageName).first(), badges[app.packageName])
+            }.map { it.label }
+        }
+        val storage = runCatching { deviceInfo.storage() }.getOrNull()
+        val restoreLabel = toolsStore.restorePending.first()?.let { pending ->
+            installedApps.find(pending.pkg)?.label ?: pending.pkg
+        }
+        val recoveryFailed = rebootRecoveryStore.enabled.first() &&
+            (rebootRecoveryStore.lastRecovery.first() is RecoveryOutcome.Failed ||
+                rebootRecoveryStore.dailyRefreshFailed.first())
+        return Snapshot(
+            freeBytes = storage?.freeBytes,
+            totalBytes = storage?.totalBytes,
+            optimizationLost = lost,
+            badgesReadable = badges != null,
+            gaveUpApps = state.gaveUp.map { installedApps.find(it)?.label ?: it },
+            restorePendingLabel = restoreLabel,
+            updateCount = myAppsUpdatesCount(apps, appUpdateCatalog.first()),
+            recoveryFailed = recoveryFailed,
+        )
+    }
 
     /**
      * True while the TV is busy with something an update must not interrupt: a compile, a
