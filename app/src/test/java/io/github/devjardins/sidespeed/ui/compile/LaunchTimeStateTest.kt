@@ -3,6 +3,7 @@ package io.github.devjardins.sidespeed.ui.compile
 import io.github.devjardins.sidespeed.adb.CommandRunner
 import io.github.devjardins.sidespeed.adb.ShellEvent
 import io.github.devjardins.sidespeed.apps.PkgVersion
+import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileEvent
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.CompileRunner
@@ -151,7 +152,7 @@ class LaunchTimeStateTest {
 
     private fun fullSequenceRunner(): ScriptRunner = ScriptRunner { command, n ->
         when {
-            command == launchCmd && n < 3 -> totalTime(1900) to 0
+            command == launchCmd && n < 8 -> totalTime(1900) to 0
             command == launchCmd -> totalTime(1100) to 0
             command == resetCmd -> listOf("Success") to 0
             command == speedCmd -> listOf("Success") to 0
@@ -222,6 +223,10 @@ class LaunchTimeStateTest {
         assertEquals(1, store.saved.size)
         assertEquals(1900L, store.saved.single().beforeMs)
         assertEquals(1100L, store.saved.single().afterMs)
+        assertEquals(Verdict.FASTER, store.saved.single().verdict)
+        assertEquals(42, store.saved.single().gainLowPct)
+        assertEquals(42, store.saved.single().gainHighPct)
+        assertEquals(7, store.saved.single().launchesEach)
         assertEquals(store.saved.single(), v.launch.value.stored)
         assertTrue(!v.launch.value.needsBefore)
         assertNull(v.launch.value.busy)
@@ -356,6 +361,8 @@ class LaunchTimeStateTest {
         assertEquals(1, store.saved.size)
         assertEquals(1900L, store.saved.single().beforeMs)
         assertEquals(1100L, store.saved.single().afterMs)
+        assertEquals(Verdict.FASTER, store.saved.single().verdict)
+        assertEquals(7, store.saved.single().launchesEach)
         assertTrue(v.state.value.result?.success == true)
     }
 
@@ -502,6 +509,38 @@ class LaunchTimeStateTest {
 
     @Test fun formatLaunchResultBoundaryStillFaster() {
         assertEquals("Launch: 2.0 s → 1.9 s (5% faster)", formatLaunchResult(2000, 1900, false).english())
+    }
+
+    @Test fun formatsFasterRange() {
+        assertEquals(
+            "Launch: 1.0 s → 0.7 s (25–34% faster)",
+            formatLaunchResult(1000, 700, false, Verdict.FASTER, 25, 34).english(),
+        )
+    }
+
+    @Test fun formatsSlowerRange() {
+        assertEquals(
+            "Launch: 0.7 s → 1.0 s (25–34% slower)",
+            formatLaunchResult(700, 1000, false, Verdict.SLOWER, 25, 34).english(),
+        )
+    }
+
+    @Test fun formatsUnclear() {
+        assertEquals(
+            "Launch: 1.0 s → 1.0 s (no clear difference)",
+            formatLaunchResult(1000, 1000, false, Verdict.CANT_TELL, -3, 4).english(),
+        )
+    }
+
+    @Test fun legacyResultKeepsOldWording() {
+        assertEquals(
+            "Launch: 1.9 s → 1.1 s (42% faster)",
+            formatLaunchResult(1900, 1100, false, null, null, null).english(),
+        )
+        assertEquals(
+            "Launch: 1.1 s",
+            formatLaunchResult(null, 1100, false, null, null, null).english(),
+        )
     }
 
     @Test fun formatLaunchMsOneDecimal() {

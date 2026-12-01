@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.ui.text.UiText
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +46,13 @@ data class LaunchResult(
     val afterMs: Long,
     val atMs: Long,
     val benchmarkMode: CompileMode? = null,
+    /** Engine verdict over the timed launches, or null for results measured before the engine. */
+    val verdict: Verdict? = null,
+    /** Shown range ends in percent (FASTER/SLOWER) or the raw rounded range (CANT_TELL). */
+    val gainLowPct: Int? = null,
+    val gainHighPct: Int? = null,
+    /** Timed launches per side behind the verdict, or null for results measured before the engine. */
+    val launchesEach: Int? = null,
 )
 
 data class AnimationOriginals(val window: String?, val transition: String?, val animator: String?)
@@ -114,13 +122,24 @@ internal fun parseCleanupRecord(raw: String?): CleanupRecord? {
     return CleanupRecord(atMs = atMs, freedBytes = freed, skipped = parts[2].ifEmpty { null })
 }
 
-/** The optional final field identifies results measured after a compilation reset. */
+/**
+ * 5 fields, 6 with a mode arg, or 10 with the engine verdict appended as
+ * `|<mode arg or empty>|<verdict name>|<low>|<high>|<launches each>|`. Old 5-
+ * and 6-field records still parse; unknown verdict names decode as null.
+ */
 internal fun encodeLaunchResult(r: LaunchResult): String =
     "${r.versionCode}|${r.lastUpdateTime}|${r.beforeMs?.toString().orEmpty()}|${r.afterMs}|${r.atMs}" +
-        (r.benchmarkMode?.let { "|${it.arg}" } ?: "")
+        if (r.verdict != null) {
+            "|${r.benchmarkMode?.arg.orEmpty()}|${r.verdict.name}" +
+                "|${r.gainLowPct?.toString().orEmpty()}|${r.gainHighPct?.toString().orEmpty()}" +
+                "|${r.launchesEach?.toString().orEmpty()}"
+        } else {
+            (r.benchmarkMode?.let { "|${it.arg}" } ?: "")
+        }
 
 internal fun parseLaunchResult(pkg: String, raw: String?): LaunchResult? {
-    val parts = raw?.split("|", limit = 7)?.takeIf { it.size in 5..6 } ?: return null
+    val parts = raw?.split("|", limit = 11)
+        ?.takeIf { it.size == 5 || it.size == 6 || it.size == 10 } ?: return null
     return LaunchResult(
         pkg = pkg,
         versionCode = parts[0].toLongOrNull() ?: return null,
@@ -128,7 +147,16 @@ internal fun parseLaunchResult(pkg: String, raw: String?): LaunchResult? {
         beforeMs = parts[2].ifEmpty { null }?.let { it.toLongOrNull() ?: return null },
         afterMs = parts[3].toLongOrNull() ?: return null,
         atMs = parts[4].toLongOrNull() ?: return null,
-        benchmarkMode = CompileMode.entries.firstOrNull { it.arg == parts.getOrNull(5) },
+        benchmarkMode = if (parts.size == 10) {
+            parts[5].ifEmpty { null }
+                ?.let { arg -> CompileMode.entries.firstOrNull { it.arg == arg } }
+        } else {
+            CompileMode.entries.firstOrNull { it.arg == parts.getOrNull(5) }
+        },
+        verdict = parts.getOrNull(6)?.let { name -> Verdict.entries.firstOrNull { it.name == name } },
+        gainLowPct = parts.getOrNull(7)?.ifEmpty { null }?.toIntOrNull(),
+        gainHighPct = parts.getOrNull(8)?.ifEmpty { null }?.toIntOrNull(),
+        launchesEach = parts.getOrNull(9)?.ifEmpty { null }?.toIntOrNull(),
     )
 }
 

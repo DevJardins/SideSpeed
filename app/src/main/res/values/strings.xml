@@ -168,7 +168,22 @@
     <string name="compile_launch_time_before_after">Time the launch before and after</string>
     <string name="compile_launch_time_before_after_hint">Opens the app on screen while timing.</string>
     <string name="compile_launch_measure_now">Measure now</string>
-    <string name="compile_launch_measure_hint">Opens the app on screen twice. Takes a few minutes for large apps.</string>
+    <!-- Launch verdict when SideSpeed is confident the app opens faster. %1$d–%2$d is the likely range of the improvement. -->
+    <string name="compile_launch_verdict_faster_range">%1$d–%2$d%% faster</string>
+    <!-- Launch verdict when SideSpeed is confident the app opens slower. %1$d–%2$d is the likely range. -->
+    <string name="compile_launch_verdict_slower_range">%1$d–%2$d%% slower</string>
+    <!-- Launch verdict when the difference is within the normal variation between launches. -->
+    <string name="compile_launch_verdict_unclear">no clear difference</string>
+    <!-- Caption under the launch result. %1$d is how many timed launches were made before and after. -->
+    <plurals name="compile_launch_basis">
+        <item quantity="one">Middle of %1$d launch each way, after a warm-up.</item>
+        <item quantity="other">Middle of %1$d launches each way, after a warm-up.</item>
+    </plurals>
+    <!-- Hint under Measure now. %1$d is how many times the app opens. -->
+    <plurals name="compile_launch_measure_hint_times">
+        <item quantity="one">Opens the app on screen %1$d time. Takes a few minutes, longer for large apps.</item>
+        <item quantity="other">Opens the app on screen %1$d times. Takes a few minutes, longer for large apps.</item>
+    </plurals>
     <!-- Button that opens the sharing confirm view for one launch measurement. -->
     <string name="compile_share_button">Share this result</string>
     <!-- Confirm view title: every field below is sent exactly as shown. -->

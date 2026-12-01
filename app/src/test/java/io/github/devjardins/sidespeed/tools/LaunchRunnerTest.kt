@@ -9,6 +9,7 @@ import io.github.devjardins.sidespeed.compile.CompileRunner
 import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
+import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.data.SelfCompile
 import io.github.devjardins.sidespeed.testing.english
 import kotlinx.coroutines.CompletableDeferred
@@ -131,7 +132,7 @@ class LaunchRunnerTest {
 
     private fun fullScript(): ScriptRunner = ScriptRunner(handler = { command, n ->
         when {
-            command == launchCmd && n < 3 -> totalTime(1900) to 0
+            command == launchCmd && n < 8 -> totalTime(1900) to 0
             command == launchCmd -> totalTime(1100) to 0
             command == resetCmd -> listOf("Success") to 0
             command == speedCmd -> listOf("Success") to 0
@@ -176,8 +177,77 @@ class LaunchRunnerTest {
         assertEquals(1100L, saved.afterMs)
         assertEquals(7L, saved.versionCode)
         assertEquals(CompileMode.SPEED, saved.benchmarkMode)
+        assertEquals(Verdict.FASTER, saved.verdict)
+        assertEquals(42, saved.gainLowPct)
+        assertEquals(42, saved.gainHighPct)
+        assertEquals(7, saved.launchesEach)
         assertNull(store.pending.value)
         assertTrue(r.progress.value.isEmpty())
+    }
+
+    /** One warm-up launch per side is discarded; the verdict covers the 7 timed launches. */
+    private fun verdictScript(befores: List<Long>, afters: List<Long>): ScriptRunner =
+        ScriptRunner(handler = { command, n ->
+            when {
+                command == launchCmd && n == 0 -> totalTime(1005) to 0
+                command == launchCmd && n in 1..7 -> totalTime(befores[n - 1]) to 0
+                command == launchCmd && n == 8 -> totalTime(705) to 0
+                command == launchCmd -> totalTime(afters[n - 9]) to 0
+                command == resetCmd -> listOf("Success") to 0
+                command == speedCmd -> listOf("Success") to 0
+                else -> emptyList<String>() to 0
+            }
+        })
+
+    @Test fun measureStoresVerdict() = runTest(timeout = 10.seconds) {
+        val script = verdictScript(
+            befores = listOf(971, 1011, 1064, 1064, 1126, 1146, 1208),
+            afters = listOf(674, 714, 716, 729, 733, 758, 948),
+        )
+        val store = FakeToolsStore()
+        val r = runner(script, store, scope = backgroundScope)
+        r.measure(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertEquals(1, store.saved.size)
+        val saved = store.saved.single()
+        assertEquals(1064L, saved.beforeMs)
+        assertEquals(729L, saved.afterMs)
+        assertEquals(Verdict.FASTER, saved.verdict)
+        assertTrue((saved.gainLowPct ?: 0) >= 1)
+        assertEquals(7, saved.launchesEach)
+        assertTrue(r.progress.value.isEmpty())
+    }
+
+    @Test fun noisyMeasureStoresUnclear() = runTest(timeout = 10.seconds) {
+        val script = verdictScript(
+            befores = listOf(630, 648, 657, 660, 711, 835, 854),
+            afters = listOf(639, 649, 650, 652, 739, 758, 907),
+        )
+        val store = FakeToolsStore()
+        val r = runner(script, store, scope = backgroundScope)
+        r.measure(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertEquals(1, store.saved.size)
+        val saved = store.saved.single()
+        assertEquals(660L, saved.beforeMs)
+        assertEquals(652L, saved.afterMs)
+        assertEquals(Verdict.CANT_TELL, saved.verdict)
+        assertEquals(7, saved.launchesEach)
+        assertTrue(r.progress.value.isEmpty())
+    }
+
+    @Test fun engineErrorShowsMeasureError() = runTest(timeout = 10.seconds) {
+        val script = ScriptRunner(handler = { command, _ ->
+            when (command) {
+                launchCmd -> totalTime(0) to 0
+                resetCmd -> listOf("Success") to 0
+                speedCmd -> listOf("Success") to 0
+                else -> emptyList<String>() to 0
+            }
+        })
+        val store = FakeToolsStore()
+        val r = runner(script, store, scope = backgroundScope)
+        r.measure(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertTrue(store.saved.isEmpty())
+        assertEquals("Couldn't measure this app", r.progress.value["com.nuvio.tv"]?.error?.english())
     }
 
     @Test fun cancelMidTimingStillRecompiles() = runTest(timeout = 10.seconds) {
@@ -197,7 +267,7 @@ class LaunchRunnerTest {
     @Test fun failedRestoreKeepsPendingRecord() = runTest(timeout = 10.seconds) {
         val script = ScriptRunner(handler = { command, n ->
             when {
-                command == launchCmd && n < 3 -> totalTime(1900) to 0
+                command == launchCmd && n < 8 -> totalTime(1900) to 0
                 command == launchCmd -> totalTime(1100) to 0
                 command == resetCmd -> listOf("Success") to 0
                 command == speedCmd -> listOf("Failure") to 1
@@ -334,7 +404,7 @@ class LaunchRunnerTest {
         val events = mutableListOf<String>()
         val script = ScriptRunner({ command, n ->
             when {
-                command == launchCmd && n < 3 -> totalTime(1900) to 0
+                command == launchCmd && n < 8 -> totalTime(1900) to 0
                 command == launchCmd -> totalTime(1100) to 0
                 command == resetCmd -> listOf("Success") to 0
                 command == speedCmd -> listOf("Success") to 0

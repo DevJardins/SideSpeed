@@ -104,7 +104,6 @@
     <string name="compile_launch_time_before_after">قياس وقت الفتح قبل التحسين وبعده</string>
     <string name="compile_launch_time_before_after_hint">سيُفتح التطبيق على الشاشة أثناء القياس.</string>
     <string name="compile_launch_measure_now">قياس الآن</string>
-    <string name="compile_launch_measure_hint">سيُفتح التطبيق على الشاشة مرتين. وقد يستغرق ذلك بضع دقائق مع التطبيقات الكبيرة.</string>
     <string name="compile_launch_busy_waiting_self">بانتظار انتهاء SideSpeed من تحسين نفسه…</string>
     <string name="compile_launch_busy_waiting_app">بانتظار انتهاء SideSpeed من تحسين هذا التطبيق…</string>
     <string name="compile_launch_busy_timing_before">جارٍ قياس وقت الفتح قبل التحسين…</string>

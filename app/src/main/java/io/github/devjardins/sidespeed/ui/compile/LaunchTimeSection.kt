@@ -23,6 +23,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.bench.Verdict
+import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.text.uiText
@@ -46,22 +48,41 @@ fun formatLaunchMs(ms: Long, digits: Int = 1): UiText =
  * "Launch: 1.9 s → 1.1 s (42% faster)", "Launch: 1.1 s" when there is no
  * before measurement, "(about the same)" when the difference is under 5%,
  * "(no faster)" when the app got 5%+ slower, and a "from an older version"
- * suffix when the app updated since the timing.
+ * suffix when the app updated since the timing. Results without an engine
+ * verdict keep that old wording; with a verdict the shown range is
+ * "x–y% faster", "x–y% slower" or "no clear difference".
  */
-fun formatLaunchResult(beforeMs: Long?, afterMs: Long, stale: Boolean): UiText {
+fun formatLaunchResult(
+    beforeMs: Long?,
+    afterMs: Long,
+    stale: Boolean,
+    verdict: Verdict? = null,
+    lowPct: Int? = null,
+    highPct: Int? = null,
+): UiText {
     val after = formatLaunchMs(afterMs)
     val base = if (beforeMs == null) {
         uiText(R.string.compile_launch_result_single, after)
     } else {
-        val pct = if (beforeMs > 0) (beforeMs - afterMs) * 100.0 / beforeMs else 0.0
-        val verdict = when {
-            formatLaunchSecondsNumber(beforeMs) == formatLaunchSecondsNumber(afterMs) ->
-                UiText.Res(R.string.compile_launch_verdict_same)
-            pct >= 5.0 -> uiText(R.string.compile_launch_verdict_faster, pct.roundToInt())
-            pct <= -5.0 -> UiText.Res(R.string.compile_launch_verdict_slower)
-            else -> UiText.Res(R.string.compile_launch_verdict_same)
+        val verdictText = if (verdict == null) {
+            val pct = if (beforeMs > 0) (beforeMs - afterMs) * 100.0 / beforeMs else 0.0
+            when {
+                formatLaunchSecondsNumber(beforeMs) == formatLaunchSecondsNumber(afterMs) ->
+                    UiText.Res(R.string.compile_launch_verdict_same)
+                pct >= 5.0 -> uiText(R.string.compile_launch_verdict_faster, pct.roundToInt())
+                pct <= -5.0 -> UiText.Res(R.string.compile_launch_verdict_slower)
+                else -> UiText.Res(R.string.compile_launch_verdict_same)
+            }
+        } else {
+            when (verdict) {
+                Verdict.FASTER ->
+                    uiText(R.string.compile_launch_verdict_faster_range, lowPct ?: 0, highPct ?: 0)
+                Verdict.SLOWER ->
+                    uiText(R.string.compile_launch_verdict_slower_range, lowPct ?: 0, highPct ?: 0)
+                Verdict.CANT_TELL -> UiText.Res(R.string.compile_launch_verdict_unclear)
+            }
         }
-        uiText(R.string.compile_launch_result_pair, formatLaunchMs(beforeMs), after, verdict)
+        uiText(R.string.compile_launch_result_pair, formatLaunchMs(beforeMs), after, verdictText)
     }
     return if (stale) uiText(R.string.compile_launch_result_stale, base) else base
 }
@@ -82,6 +103,8 @@ fun LaunchTimeSection(
     onShare: () -> Unit = {},
     onSendShare: () -> Unit = {},
     onCancelShare: () -> Unit = {},
+    /** App opens behind Measure now: both sides' warm-ups plus timed launches. */
+    measureOpens: Int = 2 * (LaunchRunner.DEFAULT_RUNS + LaunchRunner.DEFAULT_WARMUPS),
 ) {
     val busyFocus = remember { FocusRequester() }
     val measureFocus = remember { FocusRequester() }
@@ -104,10 +127,24 @@ fun LaunchTimeSection(
             val stored = launch.stored
             if (stored != null) {
                 Text(
-                    formatLaunchResult(stored.beforeMs, stored.afterMs, launch.stale).resolve(),
+                    formatLaunchResult(
+                        stored.beforeMs,
+                        stored.afterMs,
+                        launch.stale,
+                        stored.verdict,
+                        stored.gainLowPct,
+                        stored.gainHighPct,
+                    ).resolve(),
                     style = SsType.Body,
                     color = SsColors.TextBody,
                 )
+                stored.launchesEach?.let { n ->
+                    Text(
+                        UiText.Plural(R.plurals.compile_launch_basis, n, listOf(n)).resolve(),
+                        style = SsType.Caption,
+                        color = SsColors.TextSecondary,
+                    )
+                }
             }
             if (!launch.launchable && stored == null) {
                 Text(
@@ -138,7 +175,11 @@ fun LaunchTimeSection(
                     modifier = Modifier.focusRequester(measureFocus),
                 )
                 Text(
-                    stringResource(R.string.compile_launch_measure_hint),
+                    UiText.Plural(
+                        R.plurals.compile_launch_measure_hint_times,
+                        measureOpens,
+                        listOf(measureOpens),
+                    ).resolve(),
                     style = SsType.Caption,
                     color = SsColors.TextSecondary,
                 )

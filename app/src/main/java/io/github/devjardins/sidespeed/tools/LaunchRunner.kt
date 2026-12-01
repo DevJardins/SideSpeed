@@ -2,6 +2,9 @@ package io.github.devjardins.sidespeed.tools
 
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.PkgVersion
+import io.github.devjardins.sidespeed.bench.BenchStats
+import io.github.devjardins.sidespeed.bench.BenchVerdict
+import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileEvent
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.CompileRunner
@@ -23,6 +26,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** Runs the device compile with screen updates; provided by the Compile screen. */
 typealias UiCompile = suspend (PackageName, CompileMode) -> CompileEvent.Finished
@@ -64,12 +70,20 @@ class LaunchRunner(
     private val versionOf: (String) -> PkgVersion? = { null },
     private val keepAlive: () -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
-    private val runs: Int = 3,
+    private val runs: Int = DEFAULT_RUNS,
+    private val warmups: Int = DEFAULT_WARMUPS,
     /** Live compile status; the timed/measure recompiles report through the caller's UiCompile. */
     private val status: CompileStatus? = null,
     private val helperUp: suspend () -> Boolean = { true },
     private val labelOf: (String) -> String? = { null },
 ) {
+    companion object {
+        /** Timed launches per side of a measurement. */
+        const val DEFAULT_RUNS = 7
+        /** Discarded warm-up launches per side of a measurement. */
+        const val DEFAULT_WARMUPS = 1
+    }
+
     private val _measuring = MutableStateFlow<String?>(null)
 
     /** Package with an in-flight launch sequence, or null. Drives the service hold and the engine skip. */
@@ -190,7 +204,7 @@ class LaunchRunner(
                 return UiText.Res(R.string.compile_launch_error_start)
             }
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_timing_before))
-            val before = when (val r = timer.medianMs(pkg.value, cls)) {
+            val beforeSamples = when (val r = timer.samplesMs(pkg.value, cls, warmups)) {
                 is ToolResult.Ok -> r.value
                 else -> return timingMessage(r)
             }
@@ -199,12 +213,17 @@ class LaunchRunner(
             // The screen shows the compile failure; no reset ran, so nothing to restore.
             if (!result.success) return null
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_timing_after))
-            val after = when (val r = timer.medianMs(pkg.value, cls)) {
+            val afterSamples = when (val r = timer.samplesMs(pkg.value, cls, warmups)) {
                 is ToolResult.Ok -> r.value
                 else -> return timingMessage(r)
             }
+            val stored = try {
+                verdictResult(pkg.value, ver, beforeSamples, afterSamples, mode = null)
+            } catch (_: IllegalArgumentException) {
+                return UiText.Res(R.string.compile_launch_error_measure)
+            }
             return try {
-                store.setLaunchResult(LaunchResult(pkg.value, ver.versionCode, ver.lastUpdateTime, before, after, clock()))
+                store.setLaunchResult(stored)
                 null
             } catch (e: CancellationException) {
                 throw e
@@ -263,7 +282,7 @@ class LaunchRunner(
                 else -> return timingMessage(reset)
             }
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_timing))
-            val before = when (val r = timer.medianMs(pkg.value, cls)) {
+            val beforeSamples = when (val r = timer.samplesMs(pkg.value, cls, warmups)) {
                 is ToolResult.Ok -> r.value
                 else -> return timingMessage(r)
             }
@@ -277,14 +296,17 @@ class LaunchRunner(
             clearPendingQuietly()
             inFlightRecompiled = true
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_timing_again))
-            val after = when (val r = timer.medianMs(pkg.value, cls)) {
+            val afterSamples = when (val r = timer.samplesMs(pkg.value, cls, warmups)) {
                 is ToolResult.Ok -> r.value
                 else -> return timingMessage(r)
             }
+            val stored = try {
+                verdictResult(pkg.value, ver, beforeSamples, afterSamples, mode = mode)
+            } catch (_: IllegalArgumentException) {
+                return UiText.Res(R.string.compile_launch_error_measure)
+            }
             return try {
-                store.setLaunchResult(
-                    LaunchResult(pkg.value, ver.versionCode, ver.lastUpdateTime, before, after, clock(), benchmarkMode = mode),
-                )
+                store.setLaunchResult(stored)
                 null
             } catch (e: CancellationException) {
                 throw e
@@ -410,6 +432,36 @@ class LaunchRunner(
 
     private fun setBusy(pkg: String, label: UiText) = setProgress(pkg, LaunchProgress(busy = label))
 
+    /**
+     * Stored result for both timed sides: rounded medians plus the engine verdict
+     * and its shown range. Throws [IllegalArgumentException] when the samples
+     * cannot reach the engine (too few, zero or negative); callers map that to
+     * the measure error instead of crashing.
+     */
+    private fun verdictResult(
+        pkg: String,
+        ver: PkgVersion,
+        beforeSamples: List<Long>,
+        afterSamples: List<Long>,
+        mode: CompileMode?,
+    ): LaunchResult {
+        val v = BenchStats.compare(beforeSamples, afterSamples)
+        val (low, high) = rangeForVerdict(v)
+        return LaunchResult(
+            pkg = pkg,
+            versionCode = ver.versionCode,
+            lastUpdateTime = ver.lastUpdateTime,
+            beforeMs = v.before.medianMs.roundToLong(),
+            afterMs = v.after.medianMs.roundToLong(),
+            atMs = clock(),
+            benchmarkMode = mode,
+            verdict = v.verdict,
+            gainLowPct = low,
+            gainHighPct = high,
+            launchesEach = runs,
+        )
+    }
+
     private fun timingMessage(r: ToolResult<*>): UiText = UiText.Res(
         when (r) {
             is ToolResult.Ok -> R.string.compile_launch_error_time
@@ -419,4 +471,15 @@ class LaunchRunner(
             is ToolResult.Failed -> R.string.compile_launch_error_time
         },
     )
+}
+
+/**
+ * Shown range ends for a verdict, in percent. FASTER floors both ends (at least
+ * 1%); SLOWER floors the negated ends so the range stays positive; CANT_TELL
+ * keeps the raw rounded range. Flooring never overstates the gain.
+ */
+internal fun rangeForVerdict(v: BenchVerdict): Pair<Int, Int> = when (v.verdict) {
+    Verdict.FASTER -> maxOf(1, floor(v.gainLowPct).toInt()) to floor(v.gainHighPct).toInt()
+    Verdict.SLOWER -> floor(-v.gainHighPct).toInt() to floor(-v.gainLowPct).toInt()
+    Verdict.CANT_TELL -> v.gainLowPct.roundToInt() to v.gainHighPct.roundToInt()
 }

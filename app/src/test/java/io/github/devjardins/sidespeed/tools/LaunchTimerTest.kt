@@ -1,7 +1,10 @@
 package io.github.devjardins.sidespeed.tools
 
+import io.github.devjardins.sidespeed.adb.CommandRunner
 import io.github.devjardins.sidespeed.adb.FakeAdbBackend
+import io.github.devjardins.sidespeed.adb.ShellEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -153,6 +156,54 @@ class LaunchTimerTest {
         val (fake, timer) = timer(helperUp = false)
         assertEquals(ToolResult.HelperDown, timer.medianMs("com.x.y", "com.x.y.Main"))
         assertTrue(fake.commands.isEmpty())
+    }
+
+    /** A scripted runner serving [values] in launch order, like medianPicksMiddleValue. */
+    private fun scriptedTimer(values: List<Long>, runs: Int): Triple<CommandRunner, LaunchTimer, MutableList<String>> {
+        var launchCount = 0
+        val commands = mutableListOf<String>()
+        val fake = object : CommandRunner {
+            override fun shell(command: String) = flow {
+                commands += command
+                if (command.startsWith("launch-time")) {
+                    val ms = values[launchCount++]
+                    totalTime(ms).forEach { emit(ShellEvent.Line(it)) }
+                    emit(ShellEvent.Exit(0))
+                } else {
+                    emit(ShellEvent.Exit(0))
+                }
+            }
+        }
+        return Triple(fake, LaunchTimer(ToolsCommands(fake) { true }, runs = runs), commands)
+    }
+
+    @Test fun samplesIncludeOnlyTimedRuns() = runTest {
+        val values = listOf(100L, 200L, 300L, 400L, 500L, 600L, 700L, 800L)
+        val (_, timer, commands) = scriptedTimer(values, runs = 7)
+        val result = timer.samplesMs("com.x.y", "com.x.y.Main", warmups = 1)
+        // The 100 ms warm-up launch ran (same force-stop / bring-back handling)
+        // but only the 7 timed samples are returned.
+        assertEquals(ToolResult.Ok(values.drop(1)), result)
+        assertEquals(8, commands.count { it.startsWith("launch-time") })
+    }
+
+    @Test fun warmupFailureStopsTheRun() = runTest {
+        val (fake, _) = timer()
+        fake.on("launch-time com.x.y com.x.y.Main") { listOf("Error: Activity not started") to 0 }
+        val t = LaunchTimer(ToolsCommands(fake) { true }, runs = 7)
+        assertTrue(t.samplesMs("com.x.y", "com.x.y.Main", warmups = 1) is ToolResult.Failed)
+        assertEquals(
+            listOf("launch-time com.x.y com.x.y.Main", "force-stop com.x.y", "bring-back"),
+            fake.commands,
+        )
+    }
+
+    @Test fun medianUnchanged() = runTest {
+        val values = listOf(1200L, 900L, 1500L)
+        val (_, timed, _) = scriptedTimer(values, runs = 3)
+        assertEquals(ToolResult.Ok(values), timed.samplesMs("com.x.y", "com.x.y.Main"))
+        val (_, median, _) = scriptedTimer(values, runs = 3)
+        assertEquals(ToolResult.Ok(1200L), median.medianMs("com.x.y", "com.x.y.Main"))
     }
 
     @Test fun needsBeforeMeasureCases() = runTest {

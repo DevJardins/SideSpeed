@@ -99,6 +99,8 @@ compile_failure_see_log	See the log below for details.
 compile_hide_log	Hide log
 compile_keep_optimized	Keep this app optimized
 compile_kept_optimized	✓ Kept optimized (tap to stop)
+compile_launch_basis#one	Middle of %1$d launch each way, after a warm-up.
+compile_launch_basis#other	Middle of %1$d launches each way, after a warm-up.
 compile_launch_busy_compiling	Compiling…
 compile_launch_busy_resetting	Resetting…
 compile_launch_busy_timing	Timing launch…
@@ -116,7 +118,8 @@ compile_launch_error_start	Couldn\\'t start the measurement
 compile_launch_error_time	Couldn\\'t time this app
 compile_launch_error_version	Couldn\\'t read this app\\'s version
 compile_launch_error_with_restore	%1$s %2$s
-compile_launch_measure_hint	Opens the app on screen twice. Takes a few minutes for large apps.
+compile_launch_measure_hint_times#one	Opens the app on screen %1$d time. Takes a few minutes, longer for large apps.
+compile_launch_measure_hint_times#other	Opens the app on screen %1$d times. Takes a few minutes, longer for large apps.
 compile_launch_measure_now	Measure now
 compile_launch_not_launchable	This app can\\'t be opened from SideSpeed
 compile_launch_restore_error	The app was left reset; SideSpeed will recompile it.
@@ -128,8 +131,11 @@ compile_launch_time_before_after	Time the launch before and after
 compile_launch_time_before_after_hint	Opens the app on screen while timing.
 compile_launch_title	Launch time
 compile_launch_verdict_faster	%1$d%% faster
+compile_launch_verdict_faster_range	%1$d–%2$d%% faster
 compile_launch_verdict_same	about the same
 compile_launch_verdict_slower	no faster
+compile_launch_verdict_slower_range	%1$d–%2$d%% slower
+compile_launch_verdict_unclear	no clear difference
 compile_mode_label	Mode
 compile_note	This can take several minutes for large apps (about 3 min on a Fire TV Cube)
 compile_result_failure	Failure
