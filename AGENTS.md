@@ -2,80 +2,59 @@
 
 Read this before any change. Every rule below is true of the current code;
 each cites the file or class that proves it. If a rule and the code disagree,
-stop and tell the owner which one is wrong before changing either;
-the code may have a bug.
-
-## Memory & Superpowers Integration (claude-mem)
-- **3-Layer Recall First:** Before modifying core architecture, database schemas, or non-obvious workarounds, query `claude-mem` (`search` -> `timeline` -> `get_observations`) to verify why the current implementation exists. Only fetch full details for the specific observation IDs needed.
-- **Brainstorming & Planning (`brainstorming`, `writing-plans`):** Before proposing a new design or writing an implementation plan in `docs/superpowers/plans/`, search `claude-mem` for past architectural decisions and rejected approaches in the affected modules.
-- **Subagent Context Handoff (`subagent-driven-development`):** When dispatching a subagent to implement a task, include relevant observation IDs or historical constraints from `claude-mem` in the subagent's prompt so it does not repeat previously failed approaches.
-- **Systematic Debugging (`systematic-debugging`):** Before forming a root-cause hypothesis, search `claude-mem` for the error message, stack trace, or failing file path to check if a similar issue was already resolved.
-- **Keep Markdown Static:** Do not write session progress, changelogs, or task checklists into `CLAUDE.md`; rely on `claude-mem` session summaries for continuity.
-- **Protect Secrets:** Never print raw API keys, `.env` values, or tokens into stdout/Bash output, and wrap sensitive prompt snippets in `<private>...</private>`.
+say which in your PR description and keep going; don't silently change either.
 
 ## Delegation and routing
 
 The orchestrator is the Claude session the owner is talking to.
-It scores, routes, reviews and merges. Workers build.
+It plans, writes briefs, reviews and merges. Workers build.
+Route for the lowest cost that gets the same result.
 
-### Routing line
+### Who builds
 
-Before starting a task, write one line so the owner can redirect it:
-`Routing: 4/10 · Sensitive: no · Muse · <one short reason>`
+| Work | Who |
+| --- | --- |
+| A few lines, a typo, a config value | The orchestrator. A brief costs more than the fix. |
+| Everything else, by default | Muse, from a spelled-out brief (below). Split independent parts across several Muse workers. |
+| Muse failed it twice, or it needs open-ended investigation (a race, a root cause nobody has found, a design with no settled answer yet) | Codex or Antigravity. |
+| Muse is out of quota | Copilot, from the same brief. |
 
-### Who does what
+Sensitive code (the helper, `CommandAllowlist`, installs and updates,
+`TvIdentity`/`TvSessions`/`TrustedNetworks`, signing, CI) follows the same
+routing. The orchestrator does a security review of every such diff against §5
+before merging.
 
-| Score | Work | Who |
-| --- | --- | --- |
-| 1–2 | Trivial: a typo, a few lines, a config value, a single check. | The orchestrator. A brief and a review cost more than the fix. |
-| 3–6 | Scoped: one feature or area, tests, a refactor that isn't sensitive. | Muse for the app; Muse or Antigravity for sidespeed-site. Split independent parts across several workers. |
-| 7–8 | Hard: crosses modules, holds state, or a tricky TV focus flow. | Codex (Antigravity when Codex is unavailable). |
-| 9–10 | Expert: new architecture, races, a root cause nobody has found. | The orchestrator plans and decides; Codex builds, and may run the root-cause hunt. |
-| Review | Every worker PR. | The orchestrator. Codex, Antigravity or Copilot may add a read-only second review. |
+### A brief Muse can build from
 
-### Sensitive work
+Muse builds what the brief says and guesses at whatever it leaves open,
+so leave nothing open. Every brief has:
 
-Sensitive means anything touching:
+- The goal in two sentences, and what is out of scope.
+- Every file to create or change, with the types, function signatures and
+  data shapes to add.
+- Exact string keys and English copy, in the right `strings.xml`.
+- The tests to write first, with their names and what each asserts.
+- The AGENTS.md rules that apply, quoted.
+- The test command (§7), "no `Co-authored-by` line", and "stop at opening the PR".
 
-- The helper and its security (§5): `HelperServer`, `HelperMain`, `CommandAllowlist`, anything the helper runs.
-- Installs and updates: `install-self`, `install-update`, `UpdateVerify`, `SelfUpdater`, `AppUpdater`, the update feed.
-- Companion trust: `TvIdentity`, `TvSessions`, `TrustedNetworks`, pairing, ADB keys.
-- Secrets and signing: keystores, tokens, CI secrets.
-- Releases: version bumps, tags, publishing, CI workflows, site redirects.
-
-Rules for sensitive work:
-
-- Never hand it to Muse or Copilot to build.
-- Score 1–2: the orchestrator does it.
-- Score 3–8: Codex builds it (Antigravity when Codex is unavailable);
-  the orchestrator does a security review before merging.
-- Score 9–10: the orchestrator.
-- A release the owner approved in this session is run by the orchestrator:
-  tag, check the draft, publish, update the site. No delegation.
+If you can't write it at that level yet, the design isn't done: finish it
+(or give the open part to Codex or Antigravity) before Muse starts.
 
 ### Workers
 
-Delegate with T3's `delegate_task`.
+Delegate with T3's `delegate_task`, each in its own worktree
+(`isolation: "worktree"`; for site work, a worktree of `/Users/mdez/Developer/sidespeed-site`).
 
-| Worker | Provider and model | Use for | Notes |
-| --- | --- | --- | --- |
-| Muse | `muse`, `muse-spark-1.3`, `reasoningEffort` high | App and sidespeed-site builds | Not Wonder: it drains the quota. Give it the emulator path (§7). |
-| Codex | `codex`, `gpt-6.2-sol`, `reasoningEffort` xhigh | Sensitive builds, hard and expert builds, root-cause hunts, second reviews | The first pick at the high end of difficulty. The orchestrator may also give it a 5–6 task that needs more depth than Muse. Use `high` for routine work. |
-| Antigravity | `antigravity`, `gemini-4-neon`, `thought_level` high | Fallback for Codex work when Codex is unavailable; sidespeed-site builds; second reviews | The orchestrator may pick another model for the task. |
-| Copilot | `acpRegistry_github_copilot` | Fallback when Muse is out of quota | Set `allow_all` to on for unattended work. |
+| Worker | Provider and model | Notes |
+| --- | --- | --- |
+| Muse | `muse`, `muse-spark-1.3`, `reasoningEffort` high | Default builder for app and site. Not Wonder: it drains the quota. Give it the emulator path (§7). |
+| Codex | `codex`, `gpt-6.2-sol` | Hard work and second reviews. `high` for most tasks; `xhigh` only when needed. |
+| Antigravity | `antigravity`, `gemini-4-neon`, `thought_level` high | Hard work, site builds, second reviews. |
+| Copilot | `acpRegistry_github_copilot` | When Muse is out of quota. Set `allow_all` to on. |
 
-### How a delegated task runs
-
-1. Score 4+: search claude-mem first. Put the constraints and observation IDs that matter in the brief.
-2. Score 5+: plan first with Superpowers `brainstorming` and `writing-plans`,
-   unless the owner says otherwise. Give each worker one file-scoped part.
-3. Each worker gets its own worktree (`isolation: "worktree"`). For site work,
-   tell the worker to make a worktree of `/Users/mdez/Developer/sidespeed-site`.
-4. Every brief includes the AGENTS.md rules that apply, the test command,
-   "no `Co-authored-by` line", and "stop at opening the PR".
-5. The orchestrator reviews the diff and runs the tests
-   (`verification-before-completion`), then merges as §7 allows.
-6. Save only verified decisions to claude-mem, never a worker's unreviewed draft.
+The orchestrator reviews every worker PR and runs the tests before merging (§7).
+A release the owner approved in this session is run by the orchestrator:
+tag, check the draft, publish, update the site.
 
 ## 1. Project map
 
