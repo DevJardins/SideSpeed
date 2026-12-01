@@ -89,4 +89,23 @@ class VideoTest {
         assertTrue(args.contains("verify") || args.any { it.contains("verify") }, "the state label is drawn on")
         assertTrue(args.any { it.contains("hstack") })
     }
+
+    @Test
+    fun stillTailAfterTheLastFrameCounts() {
+        // screenrecord writes frames only when the screen changes, so a clip ends at
+        // its last change even though recording ran the full time limit.
+        assertEquals(12.0, recordingEndSec(3.2))
+        assertEquals(1.8, visuallyCompleteFromTimestamps(listOf(1.2, 3.0), videoEndSec = recordingEndSec(3.2))!!, 1e-9)
+    }
+
+    @Test
+    fun sideBySideHoldsTheShorterClipsLastFrame() {
+        assertEquals(4.5, sideBySideDurationSec(2.0, 3.5), 1e-9)
+        val args = Video(FakeAdb()).sideBySideArgs(
+            java.io.File("verify.mp4"), "verify", java.io.File("speed.mp4"), "speed",
+            java.io.File("out.mp4"), durationSec = 4.5,
+        )
+        val filter = args[args.indexOf("-filter_complex") + 1]
+        assertEquals(2, Regex("tpad=stop_mode=clone").findAll(filter).count(), "both clips hold their last frame, was $filter")
+    }
 }

@@ -50,7 +50,7 @@ class RecheckTest {
     @Test
     fun recheckDoesNotCompile() {
         val baseline = baselineDir()
-        val adb = recheckAdb(listOf(1000L, 1010L, 990L), "speed")
+        val adb = recheckAdb(listOf(1200L, 1100L, 1000L, 1010L, 990L), "speed")
         recheck(adb, baseline, perBlock = 3)
         assertTrue(
             adb.shells().none { it.contains("compile") },
@@ -61,7 +61,7 @@ class RecheckTest {
     @Test
     fun recheckReportsFilterChange() {
         val baseline = baselineDir()
-        val adb = recheckAdb(listOf(700L, 710L, 690L), "verify")
+        val adb = recheckAdb(listOf(900L, 800L, 700L, 710L, 690L), "verify")
         val result = recheck(adb, baseline, perBlock = 3)
         assertEquals("speed", result.filterThen)
         assertEquals("verify", result.filterNow)
@@ -72,5 +72,14 @@ class RecheckTest {
             report.contains("Compile state then: speed. Now: verify."),
             "report says what changed, was:\n$report",
         )
+    }
+
+    @Test
+    fun recheckWarmsUpLikeTheBaseline() {
+        val baseline = baselineDir()
+        val adb = recheckAdb(listOf(9000L, 9000L, 700L, 710L, 690L), "speed")
+        val result = recheck(adb, baseline, perBlock = 3)
+        assertEquals(5, adb.countShell("am", "start", "-W", "-S", "-n", component), "2 warm-ups, then 3 timed")
+        assertTrue((result.verdict?.after?.medianMs ?: 0.0) < 1000.0, "warm-up times are discarded")
     }
 }

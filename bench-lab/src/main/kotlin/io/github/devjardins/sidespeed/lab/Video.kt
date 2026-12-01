@@ -78,7 +78,7 @@ class Video(private val adb: Adb, private val ffmpeg: String = "/opt/homebrew/bi
         val duration = Regex("Duration: (\\d+):(\\d+):([0-9.]+)").find(out)?.let {
             it.groupValues[1].toLong() * 3_600 + it.groupValues[2].toLong() * 60 + it.groupValues[3].toDouble()
         } ?: return null
-        return visuallyCompleteFromTimestamps(changes, videoEndSec = duration)
+        return visuallyCompleteFromTimestamps(changes, videoEndSec = recordingEndSec(duration))
     }
 
     /**
@@ -98,7 +98,10 @@ class Video(private val adb: Adb, private val ffmpeg: String = "/opt/homebrew/bi
         requireSafe(labelA)
         requireSafe(labelB)
         val title = titleBar(labelA, labelB)
-        val filter = "[1:v]scale=$VIDEO_W:$VIDEO_H[a];[2:v]scale=$VIDEO_W:$VIDEO_H[b];" +
+        // Each clip ends at its own last change; hold its last frame so the slower app's
+        // finish is never cut off.
+        val hold = "tpad=stop_mode=clone:stop_duration=%.3f".format(durationSec)
+        val filter = "[1:v]scale=$VIDEO_W:$VIDEO_H,$hold[a];[2:v]scale=$VIDEO_W:$VIDEO_H,$hold[b];" +
             "[a][b]hstack=inputs=2[stack];[0:v][stack]vstack"
         return listOf(
             ffmpeg, "-y",
@@ -110,7 +113,7 @@ class Video(private val adb: Adb, private val ffmpeg: String = "/opt/homebrew/bi
 
     /** Stacks [a] and [b] side by side under a title bar naming each state. */
     fun sideBySide(a: java.io.File, labelA: String, b: java.io.File, labelB: String, out: java.io.File) {
-        val durationSec = minOf(probeDurationSec(a), probeDurationSec(b))
+        val durationSec = sideBySideDurationSec(probeDurationSec(a), probeDurationSec(b))
         val process = ProcessBuilder(sideBySideArgs(a, labelA, b, labelB, out, durationSec)).start()
         if (!process.waitFor(300, TimeUnit.SECONDS) || process.exitValue() != 0) {
             throw IllegalStateException("ffmpeg could not stack ${a.name} and ${b.name}.")
@@ -150,6 +153,17 @@ internal fun titleBar(labelA: String, labelB: String): java.io.File {
     javax.imageio.ImageIO.write(image, "png", file)
     return file
 }
+
+/**
+ * Where the recording really ended. `screenrecord` writes frames only when the screen
+ * changes, so a file stops at its last change; the recording itself always ran the
+ * full time limit ([Video.record] waits for it), with the screen still after that.
+ */
+internal fun recordingEndSec(fileDurationSec: Double): Double =
+    maxOf(fileDurationSec, RECORD_TIME_LIMIT.toDouble())
+
+/** The side-by-side runs until the longer clip ends, plus a second of the settled screens. */
+internal fun sideBySideDurationSec(aSec: Double, bSec: Double): Double = maxOf(aSec, bSec) + 1.0
 
 /**
  * Seconds from the first change to the start of the last stretch of at least

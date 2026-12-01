@@ -60,10 +60,8 @@ class TrueCold(
 
     private fun coldLaunch(device: LabDevice, app: LabApp, component: String, settleMs: Long): LaunchSample? {
         adb.host("reboot")
-        adb.host("wait-for-device")
         waitForBoot(device)
         sleep(SETTLE_AFTER_BOOT_MS)
-        if (':' in device.address) adb.host("connect", device.address)
         adb.shell("am", "force-stop", app.pkg)
         val result = adb.shell("am", "start", "-W", "-S", "-n", component)
         sleep(settleMs)
@@ -73,7 +71,15 @@ class TrueCold(
     private fun waitForBoot(device: LabDevice) {
         val start = nowMs()
         while (true) {
-            if (Probes.parseBootCompleted(adb.shell("getprop", "sys.boot_completed").out)) return
+            // A wireless TV drops off adb when it restarts: reconnect on every poll, and
+            // treat a failed or timed-out poll as "not up yet" until the timeout.
+            val booted = try {
+                if (':' in device.address) adb.host("connect", device.address, timeoutMs = BOOT_POLL_MS * 2)
+                Probes.parseBootCompleted(adb.shell("getprop", "sys.boot_completed", timeoutMs = BOOT_POLL_MS * 2).out)
+            } catch (_: IllegalStateException) {
+                false
+            }
+            if (booted) return
             if (nowMs() - start >= BOOT_TIMEOUT_MS) {
                 throw IllegalStateException("Timed out waiting for ${device.nickname} to finish restarting.")
             }

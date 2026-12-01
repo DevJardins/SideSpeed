@@ -26,6 +26,19 @@ class AdbTest {
     }
 
     @Test
+    fun hostCommandsNameTheDevice() {
+        val dir = java.nio.file.Files.createTempDirectory("fakeadb").toFile()
+        val script = java.io.File(dir, "adb").apply {
+            writeText("#!/bin/sh\necho \"$@\"\n")
+            setExecutable(true)
+        }
+        val adb = ProcessAdb(script.absolutePath, "emulator-5554")
+        assertEquals("-s emulator-5554 reboot", adb.host("reboot").out.trim())
+        assertEquals("-s emulator-5554 pull /sdcard/x.mp4 /tmp/x.mp4", adb.host("pull", "/sdcard/x.mp4", "/tmp/x.mp4").out.trim())
+        assertEquals("connect 10.0.0.5:5555", adb.host("connect", "10.0.0.5:5555").out.trim())
+    }
+
+    @Test
     fun findAdbPrefersAndroidHome() {
         assertEquals("/sdk/platform-tools/adb", findAdb(mapOf("ANDROID_HOME" to "/sdk")))
         assertEquals("adb", findAdb(emptyMap()))

@@ -32,6 +32,12 @@ fun recheck(adb: Adb, baselineDir: java.io.File, perBlock: Int = 8): RecheckResu
     val activity = resolveActivity(adb, app)
         ?: throw IllegalStateException("Couldn't resolve a launch activity for $pkg.")
     val component = if ('/' in activity) activity else "$pkg/$activity"
+    // Same warm-up as the baseline's blocks, so the first launch after a long idle isn't timed.
+    repeat(settings.optInt("warmups", 2)) {
+        adb.shell("am", "force-stop", pkg)
+        adb.shell("am", "start", "-W", "-S", "-n", component)
+        Thread.sleep(settleMs)
+    }
     val now = (1..perBlock).map {
         adb.shell("am", "force-stop", pkg)
         val result = adb.shell("am", "start", "-W", "-S", "-n", component)

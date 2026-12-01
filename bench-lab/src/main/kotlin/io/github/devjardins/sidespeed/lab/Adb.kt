@@ -35,6 +35,8 @@ interface Adb {
     fun startShell(vararg args: String): Process
 }
 
+private val UNTARGETED_HOST_COMMANDS = setOf("connect", "disconnect")
+
 /** [Adb] backed by the real `adb` binary. */
 class ProcessAdb(private val adbPath: String, private val serial: String) : Adb {
 
@@ -46,7 +48,11 @@ class ProcessAdb(private val adbPath: String, private val serial: String) : Adb 
 
     override fun host(vararg args: String, timeoutMs: Long): AdbResult {
         args.forEach(::requireSafe)
-        return runCommand(listOf(adbPath) + args, timeoutMs)
+        // connect/disconnect take the address as their argument; every other host
+        // command (reboot, pull, wait-for-device) must name the device, or adb picks
+        // whichever one is attached, or refuses when several are.
+        val target = if (args.firstOrNull() in UNTARGETED_HOST_COMMANDS) emptyList() else listOf("-s", requireSafe(serial))
+        return runCommand(listOf(adbPath) + target + args, timeoutMs)
     }
 
     override fun startShell(vararg args: String): Process {

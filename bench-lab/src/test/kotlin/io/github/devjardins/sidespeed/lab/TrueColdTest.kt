@@ -98,7 +98,6 @@ class TrueColdTest {
             .run(device, app, "verify", settings(perBlock = 2))
         val hosts = adb.calls.filter { it.firstOrNull() == "host" }.map { it.drop(1) }
         assertEquals(8, hosts.count { it == listOf("reboot") })
-        assertEquals(8, hosts.count { it == listOf("wait-for-device") })
         assertEquals(8, adb.countShell("getprop", "sys.boot_completed"))
         val compiles = adb.shells()
             .filter { it.take(3) == listOf("cmd", "package", "compile") }
@@ -143,5 +142,38 @@ class TrueColdTest {
             .run(device, app, "verify", settings(perBlock = 1, order = "A"))
         val usbHosts = usbAdb.calls.filter { it.firstOrNull() == "host" }.map { it.drop(1) }
         assertTrue(usbHosts.none { it.firstOrNull() == "connect" }, "emulator-5554 needs no reconnect")
+    }
+
+    @Test
+    fun trueColdReconnectsBeforePollingBoot() {
+        val wifi = LabDevice("10.0.0.5:5555", "tv", true)
+        val adb = trueColdAdb(listOf(800L))
+            .onHost("connect", "10.0.0.5:5555", out = "connected\n")
+        val clock = Clock()
+        TrueCold(adb, tempStore(), clock::sleep, clock::nowMs)
+            .run(wifi, app, "verify", settings(perBlock = 1, order = "A"))
+        val names = adb.calls.map { it.drop(1).joinToString(" ") }
+        val reboot = names.indexOf("reboot")
+        val connect = names.indexOf("connect 10.0.0.5:5555")
+        val poll = names.indexOf("getprop sys.boot_completed")
+        assertTrue(reboot in 0 until connect && connect < poll, "reconnect before polling boot, was $names")
+        assertTrue("wait-for-device" !in names, "a wireless TV drops off after a restart; never block on wait-for-device")
+    }
+
+    @Test
+    fun trueColdKeepsPollingWhileTheTvIsOffline() {
+        val adb = trueColdAdb(listOf(800L))
+        var polls = 0
+        adb.intercept = { call ->
+            if (call.drop(1) == listOf("getprop", "sys.boot_completed")) {
+                polls++
+                if (polls < 3) throw IllegalStateException("adb timed out") else AdbResult(0, "1\n", "")
+            } else null
+        }
+        val clock = Clock()
+        val run = TrueCold(adb, tempStore(), clock::sleep, clock::nowMs)
+            .run(device, app, "verify", settings(perBlock = 1, order = "A"))
+        assertEquals(3, polls)
+        assertEquals(1, run.samples.size)
     }
 }
