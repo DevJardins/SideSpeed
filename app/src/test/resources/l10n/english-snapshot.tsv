@@ -47,6 +47,29 @@ apps_pill_update	Update: %1$s
 apps_pill_waiting	Waiting
 apps_row_compiled	compiled %1$s
 apps_title	My Apps
+checkup_apps_more	%1$s and %2$s more
+checkup_failed_caveat	SideSpeed already tried 3 times.
+checkup_failed_effect	Tries again now.
+checkup_failed_title#one	Couldn\\'t optimize %1$d app
+checkup_failed_title#other	Couldn\\'t optimize %1$d apps
+checkup_lost_effect	Compiles them again. This can take a few minutes.
+checkup_lost_title#one	%1$d app lost its optimization
+checkup_lost_title#other	%1$d apps lost their optimization
+checkup_recovery_effect	Opens its settings so you can see why.
+checkup_recovery_evidence	The last attempt didn\\'t start the helper.
+checkup_recovery_title	After a restart isn\\'t working
+checkup_restore_effect	Compiles it again the way it was.
+checkup_restore_evidence	A launch time measurement of %1$s was interrupted.
+checkup_restore_title	An app was left unoptimized
+checkup_storage_caveat	Apps rebuild their caches, so some may open a little slower the first time.
+checkup_storage_effect	Frees space by clearing app caches.
+checkup_storage_evidence	%1$s free of %2$s.
+checkup_storage_evidence_free	%1$s free.
+checkup_storage_title	Storage is low
+checkup_updates_effect	Opens My Apps.
+checkup_updates_evidence	Listed in My Apps.
+checkup_updates_title#one	%1$d app update available
+checkup_updates_title#other	%1$d app updates available
 common_back	‹ Back
 compile_again	Compile again
 compile_back_to_apps	Back to apps
@@ -194,6 +217,11 @@ home_status_about	Version %1$s
 home_status_auto_optimize	%1$s · %2$s
 home_status_my_apps	%1$s · %2$s
 home_status_tools	Space, animations, extras, home screen
+home_status_tools_incomplete	Some checks didn\\'t run
+home_status_tools_needs_action	Needs attention
+home_status_tools_ok	All good
+home_status_tools_review#one	%1$d thing to review
+home_status_tools_review#other	%1$d things to review
 home_tile_about	About
 home_tile_auto_optimize	Auto-optimize
 home_tile_my_apps	My Apps

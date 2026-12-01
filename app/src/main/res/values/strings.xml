@@ -556,6 +556,68 @@
     <!-- Combines an extras action count (%1$s) with its failure count (%2$s). -->
     <string name="extras_outcome_with_failed">%1$s %2$s</string>
 
+    <!-- Check-up -->
+    <!-- Status line on the Home Tools tile when the check-up found nothing to review. -->
+    <string name="home_status_tools_ok">All good</string>
+    <!-- Status line on the Home Tools tile when a check-up finding needs attention. -->
+    <string name="home_status_tools_needs_action">Needs attention</string>
+    <!-- Status line on the Home Tools tile counting check-up findings to review. %1$d is the count. -->
+    <plurals name="home_status_tools_review">
+        <item quantity="one">%1$d thing to review</item>
+        <item quantity="other">%1$d things to review</item>
+    </plurals>
+    <!-- Status line on the Home Tools tile when some checks couldn't run. -->
+    <string name="home_status_tools_incomplete">Some checks didn\'t run</string>
+    <!-- App list suffix when more than three apps share a check-up finding. %1$s is the first three app names, %2$s is the remaining count. -->
+    <string name="checkup_apps_more">%1$s and %2$s more</string>
+    <!-- Check-up finding title when free storage is low. -->
+    <string name="checkup_storage_title">Storage is low</string>
+    <!-- Check-up storage evidence with totals. %1$s is free space, %2$s is total space. -->
+    <string name="checkup_storage_evidence">%1$s free of %2$s.</string>
+    <!-- Check-up storage evidence when the total size is unknown. %1$s is free space. -->
+    <string name="checkup_storage_evidence_free">%1$s free.</string>
+    <!-- What clearing app caches does. -->
+    <string name="checkup_storage_effect">Frees space by clearing app caches.</string>
+    <!-- Caveat next to the storage fix. -->
+    <string name="checkup_storage_caveat">Apps rebuild their caches, so some may open a little slower the first time.</string>
+    <!-- Check-up finding title counting apps that lost their optimization. %1$d is the count. -->
+    <plurals name="checkup_lost_title">
+        <item quantity="one">%1$d app lost its optimization</item>
+        <item quantity="other">%1$d apps lost their optimization</item>
+    </plurals>
+    <!-- What recompiling optimized-away apps does. -->
+    <string name="checkup_lost_effect">Compiles them again. This can take a few minutes.</string>
+    <!-- Check-up finding title counting apps that couldn\'t be optimized. %1$d is the count. -->
+    <plurals name="checkup_failed_title">
+        <item quantity="one">Couldn\'t optimize %1$d app</item>
+        <item quantity="other">Couldn\'t optimize %1$d apps</item>
+    </plurals>
+    <!-- What retrying failed optimizations does. -->
+    <string name="checkup_failed_effect">Tries again now.</string>
+    <!-- Caveat next to the retry fix. Keep: SideSpeed -->
+    <string name="checkup_failed_caveat">SideSpeed already tried 3 times.</string>
+    <!-- Check-up finding title when a launch time measurement left an app unoptimized. -->
+    <string name="checkup_restore_title">An app was left unoptimized</string>
+    <!-- Check-up evidence naming the interrupted app. %1$s is the app name. -->
+    <string name="checkup_restore_evidence">A launch time measurement of %1$s was interrupted.</string>
+    <!-- What restoring the interrupted app does. -->
+    <string name="checkup_restore_effect">Compiles it again the way it was.</string>
+    <!-- "After a restart" is the feature name (tools_reboot_title); keep it identical. -->
+    <string name="checkup_recovery_title">After a restart isn\'t working</string>
+    <!-- Check-up evidence when starting the helper after a restart failed. -->
+    <string name="checkup_recovery_evidence">The last attempt didn\'t start the helper.</string>
+    <!-- What opening the After a restart settings does. -->
+    <string name="checkup_recovery_effect">Opens its settings so you can see why.</string>
+    <!-- Check-up finding title counting available app updates. %1$d is the count. -->
+    <plurals name="checkup_updates_title">
+        <item quantity="one">%1$d app update available</item>
+        <item quantity="other">%1$d app updates available</item>
+    </plurals>
+    <!-- Check-up evidence pointing at the My Apps list. -->
+    <string name="checkup_updates_evidence">Listed in My Apps.</string>
+    <!-- What opening My Apps does. -->
+    <string name="checkup_updates_effect">Opens My Apps.</string>
+
     <!-- Setup and connection -->
     <!-- Screen headline on Setup. Keep: SideSpeed -->
     <string name="setup_headline">Allow SideSpeed on this TV</string>
