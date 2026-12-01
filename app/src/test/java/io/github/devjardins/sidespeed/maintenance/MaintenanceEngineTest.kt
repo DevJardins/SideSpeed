@@ -83,6 +83,8 @@ private class Harness(testScope: TestScope, failingHistory: Boolean = false, sta
     fun failure(outcome: CompileOutcome = CompileOutcome.Failure): Flow<CompileEvent> =
         flow { emit(CompileEvent.Finished(false, true, outcome)) }
 
+    var playing = false
+    var playbackChecks = 0
     var measuring: String? = null
     var helperUpCalls = 0
     var helperUpGate: CompletableDeferred<Unit>? = null
@@ -102,6 +104,7 @@ private class Harness(testScope: TestScope, failingHistory: Boolean = false, sta
         status = status,
         clock = { now },
         measuring = { measuring },
+        playing = { playbackChecks++; playing },
         onHelperUp = { helperUpCalls++ },
     )
     val phases get() = engine.state.value.phases
@@ -109,6 +112,56 @@ private class Harness(testScope: TestScope, failingHistory: Boolean = false, sta
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MaintenanceEngineTest {
+    @Test fun playbackHoldsQueuedJobUntilItStops() = runTest {
+        val h = Harness(this)
+        h.playing = true
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        assertTrue(h.calls.isEmpty())
+        assertTrue(h.engine.state.value.waitingForPlayback)
+        assertEquals(JobPhase.WAITING, h.phases["a.a"])
+
+        h.playing = false
+        advanceTimeBy(MIN)
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED), h.calls)
+        assertFalse(h.engine.state.value.waitingForPlayback)
+    }
+
+    @Test fun playbackHoldsPriorityOneShotToo() = runTest {
+        val h = Harness(this)
+        h.playing = true
+        h.source.put("a.a")
+        h.source.put("b.b")
+        h.store.setMaintained("b.b", true)
+        runCurrent()
+
+        assertTrue(h.engine.requestCompile("a.a", keepOptimized = false))
+        runCurrent()
+        assertTrue(h.calls.isEmpty())
+        assertEquals(JobPhase.WAITING, h.phases["a.a"])
+
+        h.playing = false
+        advanceTimeBy(MIN)
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED, "b.b" to CompileMode.SPEED), h.calls)
+    }
+
+    @Test fun longPlaybackPollsOncePerMinute() = runTest {
+        val h = Harness(this)
+        h.playing = true
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        advanceTimeBy(10 * MIN)
+        runCurrent()
+
+        assertEquals(11, h.playbackChecks)
+        assertTrue(h.calls.isEmpty())
+    }
+
     @Test fun tickedStaleAppCompilesInStoredModeAndRecordsLastCompile() = runTest {
         val h = Harness(this)
         h.source.put("a.a", updated = 500)

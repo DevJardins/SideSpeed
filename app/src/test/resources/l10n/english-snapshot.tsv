@@ -186,6 +186,7 @@ home_benchmark_pointer_dismiss	Not now
 home_benchmark_pointer_open	Open My apps
 home_header_caption	%1$s · %2$s
 home_helper_running	● Helper running
+home_maint_waiting_playback	Waiting until playback stops
 home_self_optimized	SideSpeed optimized
 home_self_optimizes_on_leave	SideSpeed optimizes itself when you leave
 home_sideloaded_count#one	%1$d sideloaded

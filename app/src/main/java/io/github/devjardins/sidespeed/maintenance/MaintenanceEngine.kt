@@ -37,6 +37,7 @@ data class MaintenanceState(
     /** Only apps with work queued, running, or a failure awaiting retry. */
     val phases: Map<String, JobPhase> = emptyMap(),
     val helperDown: Boolean = false,
+    val waitingForPlayback: Boolean = false,
 ) {
     val queueLength: Int get() = phases.values.count { it == JobPhase.WAITING || it == JobPhase.RUNNING }
 }
@@ -65,6 +66,8 @@ class MaintenanceEngine(
     private val retryDelayMs: Long = 30 * 60_000L,
     private val maxRetries: Int = 3,
     private val helperPollMs: Long = 30_000L,
+    private val playing: () -> Boolean = { false },
+    private val playbackPollMs: Long = 60_000L,
 ) {
     private class Failure(val updateTime: Long, val attempts: Int, val due: Boolean)
 
@@ -79,6 +82,7 @@ class MaintenanceEngine(
     private var running: String? = null
     private var maintainedNow: Set<String> = emptySet()
     private var helperDown = false
+    private var waitingForPlayback = false
     private val failures = HashMap<String, Failure>()
 
     /** `lastUpdateTime` each app had when it last compiled successfully; stops a skewed clock looping a recompile. */
@@ -267,7 +271,10 @@ class MaintenanceEngine(
         while (true) {
             val pkg = synchronized(lock) {
                 priorityOneShot.firstOrNull { it in queue } ?: queue.firstOrNull()
-            } ?: return
+            } ?: run {
+                setWaitingForPlayback(false)
+                return
+            }
             // A launch sequence owns this package right now: drop it (its own
             // recompile is the maintenance), a later scan re-adds it if stale.
             if (pkg == measuring()) {
@@ -286,6 +293,12 @@ class MaintenanceEngine(
                 continue
             }
             setHelperDown(false)
+            val playbackActive = playing()
+            setWaitingForPlayback(playbackActive)
+            if (playbackActive) {
+                delay(playbackPollMs)
+                continue
+            }
             val taken = synchronized(lock) { (queue.remove(pkg)).also { if (it) running = pkg } }
             if (!taken) continue
             publish()
@@ -403,11 +416,20 @@ class MaintenanceEngine(
         val wasDown = synchronized(lock) {
             val was = helperDown
             helperDown = down
+            if (down) waitingForPlayback = false
             was
         }
         // The drain loop calls with false on every pass while up; fire only on the transition.
         if (wasDown && !down) runCatching { onHelperUp() }
         status?.setHelperDown(down)
+        publish()
+    }
+
+    private fun setWaitingForPlayback(waiting: Boolean) {
+        synchronized(lock) {
+            if (waitingForPlayback == waiting) return
+            waitingForPlayback = waiting
+        }
         publish()
     }
 
@@ -417,7 +439,7 @@ class MaintenanceEngine(
             queue.forEach { phases[it] = JobPhase.WAITING }
             running?.let { phases[it] = JobPhase.RUNNING }
             failures.keys.forEach { if (it !in phases) phases[it] = JobPhase.RETRY }
-            queue.size to MaintenanceState(maintainedNow, phases, helperDown)
+            queue.size to MaintenanceState(maintainedNow, phases, helperDown, waitingForPlayback && queue.isNotEmpty())
         }
         status?.setQueueWaiting(queueSize)
         status?.setRetrying(nextState.phases.values.count { it == JobPhase.RETRY })

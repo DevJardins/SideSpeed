@@ -30,6 +30,13 @@ class MaintenanceUiTest {
     @Test fun unmaintainedHasNoPill() = assertNull(maintenancePill("b.b", st()))
 
     @Test fun lineWaitingForHelper() = assertEquals("Waiting for the helper", maintenanceLine(st(mapOf("a.a" to JobPhase.WAITING), down = true))?.english())
+    @Test fun lineWaitingForPlayback() {
+        val waiting = st(mapOf("a.a" to JobPhase.WAITING)).copy(waitingForPlayback = true)
+        assertEquals("Waiting until playback stops", maintenanceLine(waiting)?.english())
+        assertEquals("Waiting for the helper", maintenanceLine(waiting.copy(helperDown = true))?.english())
+        assertNull(maintenanceLine(MaintenanceState(waitingForPlayback = true)))
+    }
+
     @Test fun lineCountsQueue() {
         assertEquals(
             "Maintenance: 1 waiting",

@@ -74,6 +74,7 @@ fun selfOptimizedPill(record: SelfCompile?, versionCode: Long, lastUpdateTime: L
 /** The "Maintenance" line under the Apps header, or null when there is nothing to say. */
 fun maintenanceLine(state: MaintenanceState): UiText? = when {
     state.helperDown && state.queueLength > 0 -> UiText.Res(R.string.apps_maintenance_waiting_helper)
+    state.waitingForPlayback && state.queueLength > 0 -> UiText.Res(R.string.home_maint_waiting_playback)
     state.maintained.isEmpty() && state.queueLength == 0 -> null
     state.queueLength > 0 -> UiText.Plural(R.plurals.apps_maintenance_waiting, state.queueLength, listOf(state.queueLength))
     else -> UiText.Res(R.string.apps_maintenance_up_to_date)
