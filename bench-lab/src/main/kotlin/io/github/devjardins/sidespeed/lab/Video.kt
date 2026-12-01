@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.lab
 
+import io.github.devjardins.sidespeed.theme.SsTokens
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -7,7 +8,9 @@ private const val RECORD_WIDTH = "1280x720"
 private const val RECORD_BIT_RATE = "6000000"
 private const val RECORD_TIME_LIMIT = "12"
 private const val SCENE_THRESHOLD = "0.003"
-private const val MAC_ARIAL = "/System/Library/Fonts/Supplemental/Arial.ttf"
+private const val VIDEO_W = 1280
+private const val VIDEO_H = 720
+private const val TITLE_H = 96
 
 /**
  * The `video` protocol, kept separate from every timed run: `screenrecord` adds
@@ -78,24 +81,74 @@ class Video(private val adb: Adb, private val ffmpeg: String = "/opt/homebrew/bi
         return visuallyCompleteFromTimestamps(changes, videoEndSec = duration)
     }
 
-    /** The ffmpeg command for [sideBySide], as a list: never a shell string. */
-    fun sideBySideArgs(a: java.io.File, labelA: String, b: java.io.File, labelB: String, out: java.io.File): List<String> {
+    /**
+     * The ffmpeg command for [sideBySide], as a list: never a shell string. The pinned
+     * ffmpeg has no text filter (`drawtext`, `subtitles`), so the state labels ride in
+     * above the videos on a rendered title bar instead of burned-in text. [durationSec]
+     * caps the looped title stream (`-shortest` does not end it reliably).
+     */
+    fun sideBySideArgs(
+        a: java.io.File,
+        labelA: String,
+        b: java.io.File,
+        labelB: String,
+        out: java.io.File,
+        durationSec: Double,
+    ): List<String> {
         requireSafe(labelA)
         requireSafe(labelB)
-        val filter = "[0:v][1:v]hstack=inputs=2," +
-            "drawtext=text='$labelA':fontfile=$MAC_ARIAL:fontsize=28:fontcolor=white:x=10:y=10," +
-            "drawtext=text='$labelB':fontfile=$MAC_ARIAL:fontsize=28:fontcolor=white:x=w/2+10:y=10," +
-            "drawtext=text='%{pts\\:hms}':fontfile=$MAC_ARIAL:fontsize=24:fontcolor=white:x=w-tw-10:y=10"
-        return listOf(ffmpeg, "-y", "-i", a.absolutePath, "-i", b.absolutePath, "-filter_complex", filter, out.absolutePath)
+        val title = titleBar(labelA, labelB)
+        val filter = "[1:v]scale=$VIDEO_W:$VIDEO_H[a];[2:v]scale=$VIDEO_W:$VIDEO_H[b];" +
+            "[a][b]hstack=inputs=2[stack];[0:v][stack]vstack"
+        return listOf(
+            ffmpeg, "-y",
+            "-loop", "1", "-i", title.absolutePath,
+            "-i", a.absolutePath, "-i", b.absolutePath,
+            "-filter_complex", filter, "-t", "%.3f".format(durationSec), out.absolutePath,
+        )
     }
 
-    /** Stacks [a] and [b] side by side with state labels and a running timer. */
+    /** Stacks [a] and [b] side by side under a title bar naming each state. */
     fun sideBySide(a: java.io.File, labelA: String, b: java.io.File, labelB: String, out: java.io.File) {
-        val process = ProcessBuilder(sideBySideArgs(a, labelA, b, labelB, out)).start()
+        val durationSec = minOf(probeDurationSec(a), probeDurationSec(b))
+        val process = ProcessBuilder(sideBySideArgs(a, labelA, b, labelB, out, durationSec)).start()
         if (!process.waitFor(300, TimeUnit.SECONDS) || process.exitValue() != 0) {
             throw IllegalStateException("ffmpeg could not stack ${a.name} and ${b.name}.")
         }
     }
+
+    private fun probeDurationSec(video: java.io.File): Double {
+        val ffprobe = File(ffmpeg).parent?.let { "$it/ffprobe" } ?: "ffprobe"
+        val process = ProcessBuilder(ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video.absolutePath).start()
+        val out = process.inputStream.bufferedReader().readText().trim()
+        process.waitFor(60, TimeUnit.SECONDS)
+        return out.toDoubleOrNull()?.takeIf { it > 0 }
+            ?: throw IllegalStateException("ffprobe could not read a duration from ${video.name}.")
+    }
+}
+
+/**
+ * Renders the two state labels into a title bar PNG the width of the stacked videos,
+ * in SsTokens colours. The file name carries the labels, which are already [requireSafe]-checked.
+ */
+internal fun titleBar(labelA: String, labelB: String): java.io.File {
+    val width = VIDEO_W * 2
+    val image = java.awt.image.BufferedImage(width, TITLE_H, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+    val g = image.createGraphics()
+    g.color = java.awt.Color(SsTokens.SURFACE.toInt(), true)
+    g.fillRect(0, 0, width, TITLE_H)
+    g.color = java.awt.Color(SsTokens.ACCENT.toInt(), true)
+    g.fillRect(0, TITLE_H - 4, width, 4)
+    g.color = java.awt.Color(SsTokens.TEXT_PRIMARY.toInt(), true)
+    g.font = java.awt.Font("SansSerif", java.awt.Font.PLAIN, 44)
+    val metrics = g.fontMetrics
+    val y = (TITLE_H - 4 - metrics.height) / 2 + metrics.ascent
+    g.drawString(labelA, 32, y)
+    g.drawString(labelB, width - 32 - metrics.stringWidth(labelB), y)
+    g.dispose()
+    val file = java.io.File.createTempFile("sslab-title-$labelA-vs-$labelB-", ".png")
+    javax.imageio.ImageIO.write(image, "png", file)
+    return file
 }
 
 /**

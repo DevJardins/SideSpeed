@@ -82,6 +82,7 @@ class VideoTest {
             File(dir, "verify.mp4"), "verify",
             File(dir, "speed.mp4"), "speed",
             File(dir, "side-by-side.mp4"),
+            durationSec = 12.0,
         )
         assertTrue(args.none { it == "sh" || it == "-c" }, "ffmpeg runs from a list, never a shell string")
         assertTrue(args.first().endsWith("ffmpeg"))
