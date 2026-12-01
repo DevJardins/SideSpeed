@@ -29,7 +29,6 @@ import io.github.devjardins.sidespeed.data.SelfCompile
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.MaintenanceState
 import io.github.devjardins.sidespeed.ui.apps.AppsViewModel
-import io.github.devjardins.sidespeed.ui.apps.TOOLS_STATUS
 import io.github.devjardins.sidespeed.ui.apps.StatusPill
 import io.github.devjardins.sidespeed.ui.apps.aboutStatus
 import io.github.devjardins.sidespeed.ui.apps.autoOptimizeStatus
@@ -82,6 +81,7 @@ fun HomeScreen(
     versionName: String,
     focusedTile: HomeTile = HomeTile.MY_APPS,
     appUpdates: Flow<Map<String, UpdateEntry>> = emptyFlow(),
+    toolsStatus: UiText,
     onVisible: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
@@ -154,7 +154,7 @@ fun HomeScreen(
                 )
                 HomeTile(
                     stringResource(R.string.home_tile_tools),
-                    TOOLS_STATUS.resolve(),
+                    toolsStatus.resolve(),
                     onClick = onOpenTools,
                     modifier = Modifier.weight(1f).focusRequester(toolsFocus),
                 )

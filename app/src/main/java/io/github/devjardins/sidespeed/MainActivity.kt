@@ -55,6 +55,8 @@ import io.github.devjardins.sidespeed.ui.home.HomeScreen
 import io.github.devjardins.sidespeed.ui.home.exitToSystemHome
 import io.github.devjardins.sidespeed.ui.home.homeExitIntent
 import io.github.devjardins.sidespeed.ui.tools.AnimationsCard
+import io.github.devjardins.sidespeed.tools.toolsTileStatus
+import io.github.devjardins.sidespeed.ui.tools.CheckupCard
 import io.github.devjardins.sidespeed.ui.tools.HealthCardSlot
 import io.github.devjardins.sidespeed.BuildConfig
 import io.github.devjardins.sidespeed.ui.tools.ExtrasCard
@@ -77,7 +79,7 @@ import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.theme.SideSpeedTheme
 
 class MainActivity : ComponentActivity() {
-    private enum class ToolsFocusTarget { NONE, EXTRAS, REBOOT_RECOVERY }
+    private enum class ToolsFocusTarget { NONE, EXTRAS, REBOOT_RECOVERY, CHECKUP }
     private val setupVm: SetupViewModel by lazy {
         val c = (application as SideSpeedApp).container
         ViewModelProvider(this, object : ViewModelProvider.Factory {
@@ -199,6 +201,8 @@ class MainActivity : ComponentActivity() {
                 var toolsFocusTargetName by rememberSaveable { mutableStateOf(ToolsFocusTarget.NONE.name) }
                 val extrasOpenFocus = remember { FocusRequester() }
                 val rebootRecoveryFocus = remember { FocusRequester() }
+                val checkupOpenFocus = remember { FocusRequester() }
+                val toolsBackFocus = remember { FocusRequester() }
                 val forcedExtrasListId = remember {
                     if (BuildConfig.DEBUG) intent.getStringExtra("extras_list_id") else null
                 }
@@ -304,7 +308,35 @@ class MainActivity : ComponentActivity() {
                             onBack = { showExtras = false },
                         )
                     }
-                    showTools && app == null -> ToolsScreen(
+                    showTools && !showMyApps && app == null -> ToolsScreen(
+                        checkup = {
+                            val c = (application as SideSpeedApp).container
+                            LaunchedEffect(Unit) {
+                                runCatching { c.checkup.refresh() }
+                            }
+                            val result by c.checkup.result.collectAsState()
+                            val checkedAt by c.checkup.checkedAtMs.collectAsState()
+                            val maintenanceState by c.maintenance.state.collectAsState()
+                            val cleaning by c.cleanup.running.collectAsState()
+                            CheckupCard(
+                                result = result,
+                                checkedAtMs = checkedAt,
+                                queueLength = maintenanceState.queueLength,
+                                waitingForPlayback = maintenanceState.waitingForPlayback,
+                                cleaning = cleaning,
+                                fix = { action -> c.checkup.fix(action) },
+                                fixAll = { c.checkup.fixAll() },
+                                onOpenMyApps = {
+                                    toolsFocusTargetName = ToolsFocusTarget.CHECKUP.name
+                                    showMyApps = true
+                                },
+                                onOpenRebootRecovery = {
+                                    runCatching { rebootRecoveryFocus.requestFocus() }
+                                },
+                                myAppsButtonFocus = checkupOpenFocus,
+                                backFocus = toolsBackFocus,
+                            )
+                        },
                         // Worker A owns space; worker C owns health + animations.
                         health = {
                             val c = (application as SideSpeedApp).container
@@ -372,8 +404,10 @@ class MainActivity : ComponentActivity() {
                         initialFocus = when (ToolsFocusTarget.entries.firstOrNull { it.name == toolsFocusTargetName }) {
                             ToolsFocusTarget.EXTRAS -> extrasOpenFocus
                             ToolsFocusTarget.REBOOT_RECOVERY -> rebootRecoveryFocus
+                            ToolsFocusTarget.CHECKUP -> checkupOpenFocus
                             else -> null
                         },
+                        backFocus = toolsBackFocus,
                     )
                     showLanguage && app == null -> {
                         val shipped = remember { AppLanguage.shipped }
@@ -449,14 +483,17 @@ class MainActivity : ComponentActivity() {
                     )
                     app == null -> {
                         val c = (application as SideSpeedApp).container
+                        val checkupResult by c.checkup.result.collectAsState()
                         HomeScreen(
                             appsVm,
                             maintenance = c.maintenance.state,
                             autoOptimizeMode = c.maintenanceStore.mode,
                             appUpdates = c.appUpdateCatalog,
+                            toolsStatus = toolsTileStatus(checkupResult),
                             onVisible = {
                                 lifecycleScope.launch(Dispatchers.IO) {
                                     runCatching { c.appUpdateCheck.checkIfDue() }
+                                    runCatching { c.checkup.refresh() }
                                 }
                             },
                         onOpenMyApps = {
