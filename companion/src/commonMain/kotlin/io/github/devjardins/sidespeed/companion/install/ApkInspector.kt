@@ -27,11 +27,32 @@ object ApkInspector {
     private const val ARSC_ENTRY = "resources.arsc"
     private const val MAX_LABEL_CHARS = 100
     private const val STREAM_BUFFER_BYTES = 64 * 1024
+    /**
+     * Bytes a bundle inspection may read in all: every inner APK in full (for its digest) plus
+     * what scanning their entries decompresses. Shared across the bundle, so many small inner
+     * APKs cannot each spend a full budget.
+     */
+    const val MAX_BUNDLE_SCAN_BYTES = 2 * MAX_INSTALL_BYTES
     private val VARIANT_SUFFIX_PATTERN = Regex("""_(\d+)$""")
 
     private class SizeLimitExceededException : IOException()
 
-    fun inspect(source: InstallSource): Result<InspectedPackage> {
+    /** Decompressed bytes left for one inspection; going past it fails as [InstallError.TooLarge]. */
+    private class ScanBudget(private var remaining: Long) {
+        fun spend(bytes: Long) {
+            remaining -= bytes
+            if (remaining < 0L) throw SizeLimitExceededException()
+        }
+    }
+
+    fun inspect(source: InstallSource): Result<InspectedPackage> = inspect(source, scanBudgetBytes = null)
+
+    /**
+     * [scanBudgetBytes] overrides the decompression budget (tests use small ones): for a single
+     * APK it caps scanned entry bytes (default [MAX_INSTALL_BYTES]), for a bundle everything
+     * read from its inner APKs (default [MAX_BUNDLE_SCAN_BYTES]).
+     */
+    internal fun inspect(source: InstallSource, scanBudgetBytes: Long?): Result<InspectedPackage> {
         val reportedSize = source.sizeBytes
         if (reportedSize != null) {
             if (reportedSize < 0L) return InstallError.CorruptArchive.asFailure()
@@ -47,9 +68,9 @@ object ApkInspector {
 
         val zipFile = source.asZipFile()
         return if (zipFile != null) {
-            inspectZipFile(source, zipFile, reportedSize)
+            inspectZipFile(source, zipFile, reportedSize, scanBudgetBytes)
         } else {
-            inspectStreamedApk(source, reportedSize)
+            inspectStreamedApk(source, reportedSize, scanBudgetBytes)
         }
     }
 
@@ -57,10 +78,11 @@ object ApkInspector {
         source: InstallSource,
         zipFile: ZipFile,
         reportedSize: Long?,
+        scanBudgetBytes: Long?,
     ): Result<InspectedPackage> {
         val rootManifest = zipFile.getEntry(MANIFEST_ENTRY)
         if (rootManifest != null && !rootManifest.isDirectory) {
-            return inspectStreamedApk(source, reportedSize)
+            return inspectStreamedApk(source, reportedSize, scanBudgetBytes)
         }
 
         val rawApks = ArrayList<Pair<ZipEntry, String>>()
@@ -104,10 +126,11 @@ object ApkInspector {
         }
         if (apkEntries.isEmpty()) return InstallError.NotAnApk.asFailure()
 
+        val budget = ScanBudget(scanBudgetBytes ?: MAX_BUNDLE_SCAN_BYTES)
         val inspectedEntries = ArrayList<ApkEntryMeta>(apkEntries.size)
         for ((entry, _) in apkEntries) {
             if (entry.size > MAX_INSTALL_BYTES) return InstallError.TooLarge.asFailure()
-            val entryResult = inspectInnerApkEntry(zipFile, entry)
+            val entryResult = inspectInnerApkEntry(zipFile, entry, budget)
             val meta = entryResult.getOrElse { return Result.failure(it) }
             inspectedEntries += meta
         }
@@ -274,11 +297,17 @@ object ApkInspector {
         return InspectedVariant(minSdk = minSdk, base = base, splits = group.filter { it !== base })
     }
 
-    private fun inspectInnerApkEntry(zipFile: ZipFile, entry: ZipEntry): Result<ApkEntryMeta> {
+    /**
+     * Reads one inner APK in full: its manifest and arsc for review, and its SHA-256 so the
+     * transfer can prove it sends the same bytes. Everything read, and everything its entries
+     * decompress to, is charged to the bundle's shared [budget].
+     */
+    private fun inspectInnerApkEntry(zipFile: ZipFile, entry: ZipEntry, budget: ScanBudget): Result<ApkEntryMeta> {
         if (entry.size > MAX_INSTALL_BYTES) return InstallError.TooLarge.asFailure()
         return try {
             zipFile.getInputStream(entry).use { rawStream ->
-                val bounded = CountingBoundedInputStream(rawStream, MAX_INSTALL_BYTES)
+                val digest = MessageDigest.getInstance("SHA-256")
+                val bounded = CountingBoundedInputStream(DigestInputStream(rawStream, digest), MAX_INSTALL_BYTES, budget)
                 val pushback = PushbackInputStream(bounded, 4)
                 val magic = ByteArray(4)
                 val magicRead = readFullyUpTo(pushback, magic, 4)
@@ -287,24 +316,23 @@ object ApkInspector {
                 }
                 pushback.unread(magic, 0, magicRead)
 
-                val blobs = readManifestAndArscFromZipStream(pushback)
+                val blobs = readManifestAndArscFromZipStream(pushback, budget)
                 val manifestBytes = blobs.manifest
                     ?: return InstallError.CorruptArchive.asFailure()
                 val manifest = AxmlManifestParser.parse(manifestBytes)
                     ?: return InstallError.CorruptArchive.asFailure()
                 val resourceLabel = resolveResourceLabel(manifest.labelResId, blobs.arsc)
-                val entrySize = if (entry.size >= 0L) {
-                    entry.size
-                } else {
-                    drainBounded(bounded)
-                    bounded.bytesRead
-                }
+                // The inner ZIP reader stops early; read the rest so the digest covers every byte.
+                drainBounded(bounded)
+                val entrySize = bounded.bytesRead
+                if (entry.size >= 0L && entrySize != entry.size) return InstallError.CorruptArchive.asFailure()
                 Result.success(
                     ApkEntryMeta(
                         zipEntryName = entry.name,
                         sizeBytes = entrySize,
                         manifest = manifest,
                         resourceLabel = resourceLabel,
+                        sha256 = digest.digest().toHexString(),
                     ),
                 )
             }
@@ -317,7 +345,11 @@ object ApkInspector {
         }
     }
 
-    private fun inspectStreamedApk(source: InstallSource, reportedSize: Long?): Result<InspectedPackage> {
+    private fun inspectStreamedApk(
+        source: InstallSource,
+        reportedSize: Long?,
+        scanBudgetBytes: Long?,
+    ): Result<InspectedPackage> {
         return try {
             source.openStream().use { rawStream ->
                 val digest = MessageDigest.getInstance("SHA-256")
@@ -334,7 +366,7 @@ object ApkInspector {
                     var arscDone = false
                     var sawObb = false
                     var sawApkEntry = false
-                    var scannedUncompressed = 0L
+                    val budget = ScanBudget(scanBudgetBytes ?: MAX_INSTALL_BYTES)
 
                     // Entries arrive in order and resources.arsc may sit on either side of the
                     // manifest, so keep scanning until both are found. Only the manifest and the
@@ -354,19 +386,17 @@ object ApkInspector {
                             }
                             manifestBytes = readBoundedBytes(zis, MAX_MANIFEST_BYTES)
                                 ?: return InstallError.TooLarge.asFailure()
+                            budget.spend(manifestBytes.size.toLong())
                         } else if (!entry.isDirectory && entry.name == ARSC_ENTRY && !arscDone) {
                             arscDone = true
-                            val (bytes, consumed) = readArscOrSkip(zis, entry.size, MAX_INSTALL_BYTES - scannedUncompressed)
-                            arscBytes = bytes
-                            scannedUncompressed += consumed
-                        } else if (!entry.isDirectory) {
+                            arscBytes = readArscOrSkip(zis, entry.size, budget)
+                        } else {
+                            // Directory entries are drained too: ZipInputStream would otherwise
+                            // inflate any data they carry, unbudgeted, on the next nextEntry.
                             if (entry.size > MAX_INSTALL_BYTES) {
                                 return InstallError.TooLarge.asFailure()
                             }
-                            scannedUncompressed += drainEntryWithinBudget(
-                                zis,
-                                MAX_INSTALL_BYTES - scannedUncompressed,
-                            )
+                            drainEntryWithinBudget(zis, budget)
                         }
                         if (manifestBytes != null && arscDone) break
                     }
@@ -425,9 +455,8 @@ object ApkInspector {
      * oversized arsc table is null and only loses the resource-label lookup. Throws
      * [SizeLimitExceededException] if over cap.
      */
-    private fun readManifestAndArscFromZipStream(stream: InputStream): InnerApkBlobs {
+    private fun readManifestAndArscFromZipStream(stream: InputStream, budget: ScanBudget): InnerApkBlobs {
         val zis = ZipInputStream(stream)
-        var scannedUncompressed = 0L
         var manifest: ByteArray? = null
         var arsc: ByteArray? = null
         var arscDone = false
@@ -436,39 +465,39 @@ object ApkInspector {
             if (!entry.isDirectory && entry.name == MANIFEST_ENTRY && manifest == null) {
                 if (entry.size > MAX_MANIFEST_BYTES) throw SizeLimitExceededException()
                 manifest = readBoundedBytes(zis, MAX_MANIFEST_BYTES) ?: throw SizeLimitExceededException()
+                budget.spend(manifest.size.toLong())
             } else if (!entry.isDirectory && entry.name == ARSC_ENTRY && !arscDone) {
                 arscDone = true
-                val (bytes, consumed) = readArscOrSkip(zis, entry.size, MAX_INSTALL_BYTES - scannedUncompressed)
-                arsc = bytes
-                scannedUncompressed += consumed
-            } else if (!entry.isDirectory) {
+                arsc = readArscOrSkip(zis, entry.size, budget)
+            } else {
+                // Directory entries included: their data would otherwise be inflated unbudgeted.
                 if (entry.size > MAX_INSTALL_BYTES) throw SizeLimitExceededException()
-                scannedUncompressed += drainEntryWithinBudget(
-                    zis,
-                    MAX_INSTALL_BYTES - scannedUncompressed,
-                )
+                drainEntryWithinBudget(zis, budget)
             }
             if (manifest != null && arscDone) break
         }
         return InnerApkBlobs(manifest, arsc)
     }
 
-    /** Reads one seekable `resources.arsc` entry, bounded; null when missing, oversized, or unreadable. */
     /**
      * Reads the current [ZipInputStream] entry as an arsc table when it fits the cap; a larger
      * table is drained and skipped (the label falls back) without failing the inspection.
-     * Returns the table (or null) and the uncompressed bytes consumed, which count against the
-     * caller's scan budget like any other entry.
+     * The uncompressed bytes consumed are charged to [budget] like any other entry.
      */
-    private fun readArscOrSkip(stream: InputStream, entrySize: Long, budgetLeft: Long): Pair<ByteArray?, Long> {
+    private fun readArscOrSkip(stream: InputStream, entrySize: Long, budget: ScanBudget): ByteArray? {
         if (entrySize > ArscLabelResolver.MAX_ARSC_BYTES) {
-            if (entrySize > budgetLeft) throw SizeLimitExceededException()
-            return null to drainEntryWithinBudget(stream, budgetLeft)
+            budget.spend(entrySize)
+            drainEntryWithinBudget(stream, budget, alreadySpent = entrySize)
+            return null
         }
         val bytes = readBoundedBytes(stream, ArscLabelResolver.MAX_ARSC_BYTES)
-        if (bytes != null) return bytes to bytes.size.toLong()
-        val rest = drainEntryWithinBudget(stream, budgetLeft - ArscLabelResolver.MAX_ARSC_BYTES)
-        return null to ArscLabelResolver.MAX_ARSC_BYTES + rest
+        if (bytes != null) {
+            budget.spend(bytes.size.toLong())
+            return bytes
+        }
+        budget.spend(ArscLabelResolver.MAX_ARSC_BYTES.toLong())
+        drainEntryWithinBudget(stream, budget)
+        return null
     }
 
     private fun resolveResourceLabel(labelResId: Int?, arscBytes: ByteArray?): String? {
@@ -476,14 +505,19 @@ object ApkInspector {
         return ArscLabelResolver.resolve(arscBytes, labelResId)
     }
 
-    private fun drainEntryWithinBudget(stream: InputStream, remainingBudget: Long): Long {
+    /**
+     * Reads the current entry to its end, charging [budget] for each byte. [alreadySpent] bytes
+     * were charged up front (from the declared size) and are not charged twice.
+     */
+    private fun drainEntryWithinBudget(stream: InputStream, budget: ScanBudget, alreadySpent: Long = 0L) {
         val buf = ByteArray(STREAM_BUFFER_BYTES)
-        var readForEntry = 0L
+        var prepaid = alreadySpent
         while (true) {
             val n = stream.read(buf)
-            if (n <= 0) return readForEntry
-            readForEntry += n.toLong()
-            if (readForEntry > remainingBudget) throw SizeLimitExceededException()
+            if (n <= 0) return
+            val fromPrepaid = minOf(prepaid, n.toLong())
+            prepaid -= fromPrepaid
+            budget.spend(n.toLong() - fromPrepaid)
         }
     }
 
@@ -576,6 +610,7 @@ object ApkInspector {
     private class CountingBoundedInputStream(
         input: InputStream,
         private val maxBytes: Long,
+        private val budget: ScanBudget? = null,
     ) : FilterInputStream(input) {
         var bytesRead: Long = 0L
             private set
@@ -595,6 +630,7 @@ object ApkInspector {
         private fun advance(delta: Long) {
             bytesRead += delta
             if (bytesRead > maxBytes) throw SizeLimitExceededException()
+            budget?.spend(delta)
         }
     }
 }

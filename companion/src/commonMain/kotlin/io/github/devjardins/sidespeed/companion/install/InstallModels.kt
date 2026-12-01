@@ -69,6 +69,8 @@ data class ApkEntryMeta(
     val sizeBytes: Long,
     val manifest: ApkManifestInfo,
     val resourceLabel: String? = null,
+    /** SHA-256 of the inner APK as inspected; set for every bundle entry and checked again on transfer. */
+    val sha256: String? = null,
 )
 
 /** One SDK variant inside a multi-variant bundletool `.apks`: disjoint base plus splits. */

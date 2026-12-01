@@ -30,7 +30,16 @@ object AxmlManifestParser {
 
     private const val ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android"
 
-    fun parse(bytes: ByteArray): ApkManifestInfo? {
+    /** Thrown when a string pool decodes to more bytes than it holds, which no real manifest does. */
+    private class StringBudgetExceeded : RuntimeException()
+
+    fun parse(bytes: ByteArray): ApkManifestInfo? = try {
+        parseUnchecked(bytes)
+    } catch (_: StringBudgetExceeded) {
+        null
+    }
+
+    private fun parseUnchecked(bytes: ByteArray): ApkManifestInfo? {
         if (bytes.size < 8) return null
         val rootType = u16(bytes, 0)
         val rootHeaderSize = u16(bytes, 2)
@@ -237,19 +246,29 @@ object AxmlManifestParser {
         private val chunkEnd: Int,
         private val utf8: Boolean,
     ) {
-        private val cache = arrayOfNulls<String>(stringCount)
+        // Keyed by offset, so many indexes naming one string decode it once.
+        private val cache = HashMap<Int, String>()
+
+        // Distinct real strings never overlap, so together they decode to at most the pool's own
+        // bytes. Overlapping offsets crafted to multiply that are refused.
+        private var decodeBudget = (chunkEnd - poolStart).toLong()
 
         fun get(index: Int): String? {
             if (index < 0 || index >= stringCount) return null
-            cache[index]?.let { return it }
-
             val relOffset = u32(bytes, offsetsStart + index * 4)
             val start = poolStart.toLong() + relOffset
             if (start < poolStart.toLong() || start >= chunkEnd.toLong()) return null
+            val offset = start.toInt()
+            cache[offset]?.let { return it }
 
-            val decoded = if (utf8) decodeUtf8(start.toInt()) else decodeUtf16(start.toInt())
-            if (decoded != null) cache[index] = decoded
+            val decoded = if (utf8) decodeUtf8(offset) else decodeUtf16(offset)
+            if (decoded != null) cache[offset] = decoded
             return decoded
+        }
+
+        private fun spend(byteLen: Long) {
+            decodeBudget -= byteLen
+            if (decodeBudget < 0) throw StringBudgetExceeded()
         }
 
         private fun decodeUtf8(start: Int): String? {
@@ -258,6 +277,7 @@ object AxmlManifestParser {
             val byteLen = byteLenPair.first
             val dataStart = byteLenPair.second
             if (byteLen < 0 || dataStart.toLong() + byteLen.toLong() > chunkEnd.toLong()) return null
+            spend(byteLen.toLong())
             return String(bytes, dataStart, byteLen, Charsets.UTF_8)
         }
 
@@ -291,6 +311,7 @@ object AxmlManifestParser {
             }
             val byteLen = charLen.toLong() * 2L
             if (charLen < 0 || dataStart.toLong() + byteLen > chunkEnd.toLong()) return null
+            spend(byteLen)
             return String(bytes, dataStart, byteLen.toInt(), Charsets.UTF_16LE)
         }
     }

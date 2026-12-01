@@ -176,8 +176,11 @@ class AdbPackageInstaller(
             }
         }
 
-        val expectedDigest = pkg.singleApkSha256
-        if (!pkg.isBundle && expectedDigest == null) return InstallError.CorruptArchive.asFailure()
+        // Every byte sent must match the bytes that were reviewed: the whole file for a single
+        // APK, and each inner APK for a bundle. A missing digest refuses before anything is sent.
+        fun expectedDigestFor(split: SelectedSplit): String? =
+            if (pkg.isBundle) split.entry.sha256 else pkg.singleApkSha256
+        if (selection.splits.any { expectedDigestFor(it) == null }) return InstallError.CorruptArchive.asFailure()
 
         var sessionId: String? = null
         var committed = false
@@ -266,7 +269,8 @@ class AdbPackageInstaller(
                             )
 
                             val splitSize = split.entry.sizeBytes
-                            val digest = expectedDigest?.let { MessageDigest.getInstance("SHA-256") }
+                            val expectedDigest = expectedDigestFor(split)
+                            val digest = MessageDigest.getInstance("SHA-256")
                             val writeOut = openSplitStream(pkg.isBundle, source, zipFile, split).use { src ->
                                 activeInput.set(src)
                                 ctx.ensureActive()
@@ -293,7 +297,7 @@ class AdbPackageInstaller(
                                         }
                                         if (n == 0) continue
                                         ctx.ensureActive()
-                                        digest?.update(buffer, 0, n)
+                                        digest.update(buffer, 0, n)
                                         dst.write(buffer, 0, n)
                                         writtenForSplit += n.toLong()
                                         totalSent += n.toLong()
@@ -320,7 +324,7 @@ class AdbPackageInstaller(
                                     } catch (e: IOException) {
                                         throw LocalSourceReadException(e)
                                     }
-                                    if (trailing != -1 || digest?.digest()?.toHexString() != expectedDigest) {
+                                    if (trailing != -1 || digest.digest().toHexString() != expectedDigest) {
                                         throw LocalSourceReadException()
                                     }
                                     ctx.ensureActive()
