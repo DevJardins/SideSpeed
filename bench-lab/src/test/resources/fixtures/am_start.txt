@@ -1,0 +1,8 @@
+Stopping: org.fdroid.fdroid
+Starting: Intent { cmp=org.fdroid.fdroid/org.fdroid.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: org.fdroid.fdroid/org.fdroid.MainActivity
+TotalTime: 591
+WaitTime: 616
+Complete
