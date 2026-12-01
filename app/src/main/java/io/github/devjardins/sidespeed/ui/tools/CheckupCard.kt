@@ -51,6 +51,13 @@ fun buttonLabel(action: FixAction): UiText = when (action) {
     FixAction.OPEN_MY_APPS -> uiText(R.string.checkup_fix_open_my_apps)
 }
 
+/** True while a fix's button is hidden: cleanup while cleaning, compiles while work is queued. */
+fun fixHidden(action: FixAction, cleaning: Boolean, queueLength: Int): Boolean = when (action) {
+    FixAction.CLEAN_UP -> cleaning
+    FixAction.OPTIMIZE_NOW, FixAction.RETRY_FAILED -> queueLength > 0
+    else -> false
+}
+
 /** Flash text shown on a fix button for 4 s after its fix finishes. */
 fun outcomeText(outcome: FixOutcome): UiText = when (outcome) {
     is FixOutcome.Freed -> uiText(R.string.tools_space_freed, formatBytes(outcome.bytes))
@@ -96,10 +103,13 @@ fun CheckupCard(
     LaunchedEffect(result, focusAfterFix) {
         if (!focusAfterFix || running != null || fixAllRunning) return@LaunchedEffect
         focusAfterFix = false
-        val current = (result as? CheckupResult.Findings)?.items.orEmpty()
-        runCatching {
-            if (current.isNotEmpty()) focuser(current.first().id).requestFocus()
-            else backFocus.requestFocus()
+        // The first finding whose button is on screen; a hidden or missing button would leave
+        // nothing focused once the pressed one is gone, so fall back to Back.
+        val target = (result as? CheckupResult.Findings)?.items.orEmpty()
+            .firstOrNull { !fixHidden(it.fix, cleaning, queueLength) }
+            ?.let { if (it.fix == FixAction.OPEN_MY_APPS) myAppsButtonFocus else focuser(it.id) }
+        if (target == null || runCatching { target.requestFocus() }.isFailure) {
+            runCatching { backFocus.requestFocus() }
         }
     }
 
@@ -211,12 +221,7 @@ fun CheckupCard(
                     finding.caveat?.let { caveat ->
                         Text(caveat.resolve(), style = SsType.Caption, color = SsColors.TextSecondary)
                     }
-                    val hidden = when (finding.fix) {
-                        FixAction.CLEAN_UP -> cleaning
-                        FixAction.OPTIMIZE_NOW, FixAction.RETRY_FAILED -> queueLength > 0
-                        else -> false
-                    }
-                    if (!hidden) {
+                    if (!fixHidden(finding.fix, cleaning, queueLength)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             SsButton(
                                 flashes[finding.fix]?.resolve() ?: buttonLabel(finding.fix).resolve(),

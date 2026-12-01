@@ -55,4 +55,13 @@ class CheckupCardTextTest {
     @Test fun openMyAppsButtonLabel() {
         assertEquals("Open My Apps", buttonLabel(FixAction.OPEN_MY_APPS).english())
     }
+
+    @Test fun hiddenButtonsFollowCleaningAndQueue() {
+        assertEquals(true, fixHidden(FixAction.CLEAN_UP, cleaning = true, queueLength = 0))
+        assertEquals(false, fixHidden(FixAction.CLEAN_UP, cleaning = false, queueLength = 3))
+        assertEquals(true, fixHidden(FixAction.OPTIMIZE_NOW, cleaning = false, queueLength = 1))
+        assertEquals(true, fixHidden(FixAction.RETRY_FAILED, cleaning = false, queueLength = 1))
+        assertEquals(false, fixHidden(FixAction.RETRY_FAILED, cleaning = true, queueLength = 0))
+        assertEquals(false, fixHidden(FixAction.OPEN_MY_APPS, cleaning = true, queueLength = 5))
+    }
 }
