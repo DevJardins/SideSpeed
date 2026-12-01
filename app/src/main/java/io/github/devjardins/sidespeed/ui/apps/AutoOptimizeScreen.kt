@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
+import io.github.devjardins.sidespeed.maintenance.JobMessage
 import io.github.devjardins.sidespeed.maintenance.JobRecord
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.theme.SsButton
@@ -147,8 +148,16 @@ private fun HistoryList(history: Flow<List<JobRecord>>) {
                         Text(r.label, style = SsType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(format.format(Date(r.epochMs)), style = SsType.Caption, color = SsColors.TextSecondary)
                     }
-                    if (r.success) SsPill(stringResource(R.string.maint_history_optimized), SsColors.OkPillBg, SsColors.OkPillText)
-                    else SsPill(stringResource(R.string.maint_history_failed, r.display.resolve()), SsColors.WarnPillBg, SsColors.WarnPillText)
+                    when {
+                        r.messageKey == JobMessage.SUCCESS_UNCHECKED.name ->
+                            SsPill(r.display.resolve(), SsColors.Button, SsColors.TextSecondary)
+                        r.messageKey == JobMessage.NOT_APPLIED.name ->
+                            SsPill(r.display.resolve(), SsColors.WarnPillBg, SsColors.WarnPillText)
+                        r.success ->
+                            SsPill(stringResource(R.string.maint_history_optimized), SsColors.OkPillBg, SsColors.OkPillText)
+                        else ->
+                            SsPill(stringResource(R.string.maint_history_failed, r.display.resolve()), SsColors.WarnPillBg, SsColors.WarnPillText)
+                    }
                 }
             }
         }

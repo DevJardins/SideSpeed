@@ -17,6 +17,9 @@ import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.testing.EnglishStrings
 import io.github.devjardins.sidespeed.testing.english
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,7 +66,11 @@ private class FakePrefs : Prefs {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-private class Harness(testScope: TestScope, failingHistory: Boolean = false, statusStore: FakeCompileStatusStore? = null) {
+private class Harness(
+    private val testScope: TestScope,
+    failingHistory: Boolean = false,
+    statusStore: FakeCompileStatusStore? = null,
+) {
     val badges = mutableMapOf<String, StatusBadge>()
     var badgesFail = false
     val source = FakeSource()
@@ -83,6 +90,8 @@ private class Harness(testScope: TestScope, failingHistory: Boolean = false, sta
     fun failure(outcome: CompileOutcome = CompileOutcome.Failure): Flow<CompileEvent> =
         flow { emit(CompileEvent.Finished(false, true, outcome)) }
 
+    var filter: String? = "speed"
+    var readBack: (String) -> String? = { filter }
     var playing = false
     var playbackChecks = 0
     var measuring: String? = null
@@ -93,20 +102,31 @@ private class Harness(testScope: TestScope, failingHistory: Boolean = false, sta
         CompileStatus(it, "0.2.1", false, { false }, { now }, testScope.backgroundScope)
     }
 
-    val engine = MaintenanceEngine(
+    private var engineJob = SupervisorJob(testScope.backgroundScope.coroutineContext[Job])
+    var engine = createEngine()
+        private set
+
+    private fun createEngine() = MaintenanceEngine(
         source, store, prefs,
         runCompile = { pkg, mode -> calls += pkg.value to mode; script(pkg.value) },
         helperUp = { helperUpInvocations++; helperUpGate?.await(); up },
         badges = { pkgs -> if (badgesFail) error("dumpsys failed") else badges.filterKeys { it in pkgs } },
-        scope = testScope.backgroundScope,
+        scope = CoroutineScope(testScope.backgroundScope.coroutineContext + engineJob),
         ownPackage = "own.pkg",
         strings = EnglishStrings,
         status = status,
         clock = { now },
         measuring = { measuring },
         playing = { playbackChecks++; playing },
+        readFilter = { readBack(it) },
         onHelperUp = { helperUpCalls++ },
     )
+    fun restartEngine() {
+        engineJob.cancel()
+        engineJob = SupervisorJob(testScope.backgroundScope.coroutineContext[Job])
+        engine = createEngine()
+    }
+
     val phases get() = engine.state.value.phases
 }
 
@@ -160,6 +180,143 @@ class MaintenanceEngineTest {
 
         assertEquals(11, h.playbackChecks)
         assertTrue(h.calls.isEmpty())
+    }
+
+    @Test fun speedCompileConfirmedByReadBackIsSuccess() = runTest {
+        val h = Harness(this)
+        h.filter = "speed"
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        val record = h.store.historyFlow.value.single()
+        assertEquals(JobMessage.SUCCESS.name, record.messageKey)
+        assertTrue(record.success)
+    }
+
+    @Test fun unreadableFilterIsSuccessUnchecked() = runTest {
+        val h = Harness(this)
+        h.filter = null
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        val record = h.store.historyFlow.value.single()
+        assertEquals(JobMessage.SUCCESS_UNCHECKED.name, record.messageKey)
+        assertEquals("Done, couldn't confirm", record.display.english())
+        assertTrue(record.success)
+        advanceTimeBy(31 * MIN)
+        runCurrent()
+        assertEquals(1, h.calls.size)
+    }
+
+    @Test fun readBackErrorIsSuccessUnchecked() = runTest {
+        val h = Harness(this)
+        h.readBack = { error("dumpsys failed") }
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        assertEquals(JobMessage.SUCCESS_UNCHECKED.name, h.store.historyFlow.value.single().messageKey)
+        assertEquals(LastCompile(h.now, CompileMode.SPEED), h.prefs.saved["a.a"])
+    }
+
+    @Test fun lowerFilterIsNotAppliedAndNotRetried() = runTest {
+        val statusStore = FakeCompileStatusStore()
+        val h = Harness(this, statusStore = statusStore)
+        h.filter = "verify"
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        val record = h.store.historyFlow.value.single()
+        assertEquals(JobMessage.NOT_APPLIED.name, record.messageKey)
+        assertEquals("Android kept the old version", record.display.english())
+        assertFalse(record.success)
+        assertEquals(CompileLast("a.a", "A.A", false, h.now), statusStore.saved?.last)
+        assertTrue(h.prefs.writes.isEmpty())
+        advanceTimeBy(2 * 31 * MIN)
+        h.engine.scan()
+        runCurrent()
+        assertEquals(1, h.calls.size)
+        assertNull(h.phases["a.a"])
+        assertFalse("a.a" in h.engine.state.value.gaveUp)
+    }
+
+    @Test fun speedProfileJobSkipsReadBack() = runTest {
+        val h = Harness(this)
+        var reads = 0
+        h.readBack = { reads++; "verify" }
+        h.source.put("a.a")
+        h.prefs.saved["a.a"] = LastCompile(1, CompileMode.SPEED_PROFILE)
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        assertEquals(0, reads)
+        assertEquals(JobMessage.SUCCESS.name, h.store.historyFlow.value.single().messageKey)
+    }
+
+    @Test fun notAppliedSurvivesEngineRestart() = runTest {
+        val h = Harness(this)
+        h.source.put("a.a")
+        h.badges["a.a"] = StatusBadge.NEEDS_RECOMPILE
+        h.filter = "verify"
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        h.restartEngine()
+        runCurrent()
+        assertEquals(1, h.calls.size)
+        assertEquals(JobMessage.NOT_APPLIED.name, h.store.historyFlow.value.single().messageKey)
+    }
+
+    @Test fun notAppliedClearsOnUpdate() = runTest {
+        val h = Harness(this)
+        h.source.put("a.a")
+        h.filter = "verify"
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        h.restartEngine()
+        runCurrent()
+        assertEquals(1, h.calls.size)
+
+        h.source.update("a.a", updated = h.now + 1)
+        h.now += 2
+        h.filter = "speed"
+        h.engine.scan()
+        runCurrent()
+        assertEquals(2, h.calls.size)
+        assertEquals(JobMessage.SUCCESS.name, h.store.historyFlow.value.first().messageKey)
+    }
+
+    @Test fun retryOverridesNotApplied() = runTest {
+        val h = Harness(this)
+        h.source.put("a.a")
+        h.filter = "verify"
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        h.engine.retry("a.a")
+        runCurrent()
+        h.engine.scan()
+        runCurrent()
+        assertEquals(2, h.calls.size)
+        assertEquals(listOf(JobMessage.NOT_APPLIED.name, JobMessage.NOT_APPLIED.name),
+            h.store.historyFlow.value.map { it.messageKey })
+    }
+
+    @Test fun unarmedOptimizeNowRespectsNotAppliedAfterRestart() = runTest {
+        val h = Harness(this)
+        h.source.put("a.a")
+        h.filter = "verify"
+        h.engine.requestOptimizeNow()
+        runCurrent()
+        h.restartEngine()
+        runCurrent()
+
+        assertEquals(0, h.engine.requestOptimizeNow())
+        runCurrent()
+        assertEquals(1, h.calls.size)
     }
 
     @Test fun tickedStaleAppCompilesInStoredModeAndRecordsLastCompile() = runTest {
@@ -387,7 +544,7 @@ class MaintenanceEngineTest {
         assertEquals(listOf(true), h.store.historyFlow.value.map { it.success })
     }
 
-    @Test fun failureRetriesAfter30MinutesUpTo3Times() = runTest {
+    @Test fun gaveUpAfterMaxRetries() = runTest {
         val h = Harness(this)
         h.script = { h.failure() }
         h.source.put("a.a")
@@ -400,11 +557,14 @@ class MaintenanceEngineTest {
         advanceTimeBy(1); runCurrent()
         assertEquals(2, h.calls.size)
         advanceTimeBy(30 * MIN); runCurrent()
+        assertEquals(JobPhase.RETRY, h.phases["a.a"])
+        assertTrue(h.engine.state.value.gaveUp.isEmpty())
         advanceTimeBy(30 * MIN); runCurrent()
         assertEquals(4, h.calls.size)
         advanceTimeBy(5 * 60 * MIN); runCurrent()
         assertEquals(4, h.calls.size)
-        assertEquals(JobPhase.RETRY, h.phases["a.a"])
+        assertNull(h.phases["a.a"])
+        assertEquals(setOf("a.a"), h.engine.state.value.gaveUp)
         assertEquals(4, h.store.historyFlow.value.size)
         assertTrue(h.store.historyFlow.value.none { it.success })
     }

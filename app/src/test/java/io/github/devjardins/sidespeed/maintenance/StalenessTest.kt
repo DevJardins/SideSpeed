@@ -20,6 +20,40 @@ class StalenessTest {
     @Test fun compiledAfterUpdateIsFresh() = assertFalse(isStale(app(1000), last(2000)))
     @Test fun equalTimesAreFresh() = assertFalse(isStale(app(1000), last(1000)))
 
+    @Test fun notAppliedPackagesUsesTheNewestRecordForTheCurrentInstall() {
+        val apps = listOf(
+            AppEntry("kept.app", "Kept", null, 100),
+            AppEntry("retried.app", "Retried", null, 100),
+            AppEntry("updated.app", "Updated", null, 300),
+            AppEntry("same.time", "Same time", null, 200),
+        ).associateBy { it.packageName }
+        val history = listOf(
+            JobRecord("retried.app", "Retried", 400, true, "", JobMessage.SUCCESS.name),
+            JobRecord("updated.app", "Updated", 250, false, "", JobMessage.NOT_APPLIED.name),
+            JobRecord("kept.app", "Kept", 200, false, "", JobMessage.NOT_APPLIED.name),
+            JobRecord("same.time", "Same time", 200, false, "", JobMessage.NOT_APPLIED.name),
+            JobRecord("removed.app", "Removed", 190, false, "", JobMessage.NOT_APPLIED.name),
+            JobRecord("retried.app", "Retried", 180, false, "", JobMessage.NOT_APPLIED.name),
+        )
+
+        assertEquals(setOf("kept.app"), notAppliedPackages(history, apps))
+    }
+
+    @Test fun maintainedAppsCombinesTickedAndModeCoverage() {
+        val preinstalled = AppEntry("sys.app", "System", null, 10, isSystem = true)
+        val side = AppEntry("side.app", "Sideloaded", null, 10)
+        val store = AppEntry("store.app", "Store", "com.android.vending", 10)
+        val own = AppEntry("own.pkg", "Own", null, 10)
+        val skipped = AppEntry("skip.app", "Skip", null, 10)
+        val invalid = AppEntry("bad..pkg", "Invalid", null, 10)
+        val ticked = listOf(preinstalled, own, skipped, invalid)
+        val all = ticked + listOf(side, store, side)
+
+        assertEquals(listOf(preinstalled), maintainedApps(AutoOptimizeMode.SELECTED, ticked, all, "own.pkg", "skip.app"))
+        assertEquals(listOf(preinstalled, side), maintainedApps(AutoOptimizeMode.SIDELOADED, ticked, all, "own.pkg", "skip.app"))
+        assertEquals(listOf(preinstalled, side, store), maintainedApps(AutoOptimizeMode.ALL, ticked, all, "own.pkg", "skip.app"))
+    }
+
     @Test fun appendHistoryKeepsNewest20() {
         var h = emptyList<JobRecord>()
         for (i in 1..25) h = appendHistory(h, rec(i))
