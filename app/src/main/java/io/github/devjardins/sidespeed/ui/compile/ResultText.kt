@@ -41,7 +41,10 @@ fun androidChangedFilter(mode: CompileMode, badge: StatusBadge?): Boolean =
 fun successHeadline(mode: CompileMode, badge: StatusBadge?): UiText = when {
     !androidChangedFilter(mode, badge) -> uiText(R.string.compile_success_title_checked, successTitle(mode))
     badge == StatusBadge.NEEDS_RECOMPILE -> uiText(R.string.compile_result_not_applied)
-    else -> uiText(R.string.compile_result_android_used, UiText.Res(pillFor(false, badge)!!.label))
+    else -> uiText(
+        R.string.compile_result_android_used,
+        UiText.Ltr(if (badge == StatusBadge.SPEED_OK) CompileMode.SPEED.arg else CompileMode.SPEED_PROFILE.arg),
+    )
 }
 
 /**

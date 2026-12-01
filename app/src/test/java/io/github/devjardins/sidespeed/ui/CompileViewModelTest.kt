@@ -396,6 +396,13 @@ class ResultTextTest {
         )
     }
 
+    @Test fun successHeadlineAndroidUsedSpeed() {
+        assertEquals(
+            "Android used speed instead",
+            successHeadline(CompileMode.SPEED_PROFILE, StatusBadge.SPEED_OK).english(),
+        )
+    }
+
     @Test fun androidChangedFilterCases() {
         assertEquals(false, androidChangedFilter(CompileMode.SPEED, StatusBadge.SPEED_OK))
         assertEquals(false, androidChangedFilter(CompileMode.SPEED, null))
