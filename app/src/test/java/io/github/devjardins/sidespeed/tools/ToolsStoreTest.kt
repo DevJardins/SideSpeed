@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.tools
 
+import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.testing.english
 import kotlinx.coroutines.flow.first
@@ -63,6 +64,43 @@ class ToolsStoreTest {
         assertNull(parseLaunchResult("com.x.y", null))
         assertNull(parseLaunchResult("com.x.y", ""))
         assertNull(parseLaunchResult("com.x.y", "1|2|3"))
+    }
+
+    @Test fun encodesAndParsesVerdict() {
+        val faster = LaunchResult(
+            pkg = "com.x.y",
+            versionCode = 12,
+            lastUpdateTime = 345,
+            beforeMs = 1900,
+            afterMs = 1100,
+            atMs = 678,
+            benchmarkMode = CompileMode.SPEED,
+            verdict = Verdict.FASTER,
+            gainLowPct = 25,
+            gainHighPct = 34,
+            launchesEach = 7,
+        )
+        assertEquals(faster, parseLaunchResult("com.x.y", encodeLaunchResult(faster)))
+        val unclear = faster.copy(verdict = Verdict.CANT_TELL, gainLowPct = -3, gainHighPct = 4)
+        assertEquals(unclear, parseLaunchResult("com.x.y", encodeLaunchResult(unclear)))
+        // Unknown verdict names decode as null while the rest of the record survives.
+        assertEquals(
+            faster.copy(verdict = null),
+            parseLaunchResult("com.x.y", "12|345|1900|1100|678|speed|BOGUS|25|34|7"),
+        )
+    }
+
+    @Test fun parsesLegacyLaunchResult() {
+        // 5-field records from 0.9.x have no mode and no verdict.
+        assertEquals(
+            LaunchResult("com.x.y", 7, 100, 1900, 1100, 1),
+            parseLaunchResult("com.x.y", "7|100|1900|1100|1"),
+        )
+        // 6-field records from 0.9.x have a mode but no verdict.
+        assertEquals(
+            LaunchResult("com.x.y", 7, 100, 1900, 1100, 678, CompileMode.SPEED),
+            parseLaunchResult("com.x.y", "7|100|1900|1100|678|speed"),
+        )
     }
 
     @Test fun animationOriginalsRoundTrip() {
