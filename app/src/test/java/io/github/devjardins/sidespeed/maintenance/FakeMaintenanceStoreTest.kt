@@ -22,6 +22,14 @@ class FakeMaintenanceStoreTest {
         s.setMaintained("a.b", false)
         assertEquals(setOf("c.d"), s.maintained.first())
     }
+
+    @Test fun setLeftAloneAddsAndRemoves() = runTest {
+        val s: MaintenanceStore = FakeMaintenanceStore()
+        s.setLeftAlone("a.b", true)
+        s.setLeftAlone("c.d", true)
+        s.setLeftAlone("a.b", false)
+        assertEquals(setOf("c.d"), s.leftAlone.first())
+    }
 }
 
 class ArmedTest {

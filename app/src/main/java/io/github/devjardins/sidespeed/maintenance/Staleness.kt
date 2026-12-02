@@ -26,13 +26,14 @@ fun needsCompile(app: AppEntry, last: LastCompile?, badge: StatusBadge?): Boolea
     }
 }
 
-/** Ticked apps are covered even when the mode would otherwise exclude them. */
+/** Ticked apps are covered even when the mode would otherwise exclude them. Left-alone apps drop out in every mode. */
 internal fun maintainedApps(
     mode: AutoOptimizeMode,
     ticked: List<AppEntry>,
     all: List<AppEntry>,
     ownPackage: String,
     skip: String?,
+    leftAlone: Set<String> = emptySet(),
 ): List<AppEntry> {
     val covered = when (mode) {
         AutoOptimizeMode.SELECTED -> emptyList()
@@ -40,7 +41,10 @@ internal fun maintainedApps(
         AutoOptimizeMode.ALL -> all.filter { !it.isSystem }
     }
     return (ticked + covered)
-        .filter { it.packageName != ownPackage && it.packageName != skip && PackageNames.isValid(it.packageName) }
+        .filter {
+            it.packageName != ownPackage && it.packageName != skip &&
+                PackageNames.isValid(it.packageName) && it.packageName !in leftAlone
+        }
         .distinctBy { it.packageName }
 }
 

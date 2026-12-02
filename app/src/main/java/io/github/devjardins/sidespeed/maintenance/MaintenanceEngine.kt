@@ -135,6 +135,7 @@ class MaintenanceEngine(
     suspend fun requestCompile(pkg: String, keepOptimized: Boolean): Boolean {
         if (pkg == ownPackage || !PackageNames.isValid(pkg)) return false
         if (source.find(pkg) == null) return false
+        store.setLeftAlone(pkg, false)
         if (pkg == measuring()) {
             if (keepOptimized) store.setMaintained(pkg, true)
             return false
@@ -206,7 +207,7 @@ class MaintenanceEngine(
         val tickedApps = ticked.mapNotNull { p -> source.find(p) ?: run { store.setMaintained(p, false); null } }
         val all = if (mode == AutoOptimizeMode.SELECTED) emptyList() else source.list()
         val skip = measuring()
-        val set = maintainedApps(mode, tickedApps, all, ownPackage, skip)
+        val set = maintainedApps(mode, tickedApps, all, ownPackage, skip, store.leftAlone.first())
         val names = set.map { it.packageName }.toSet()
         val extraNames = synchronized(lock) {
             if (skip != null) {

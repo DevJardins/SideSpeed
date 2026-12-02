@@ -149,7 +149,7 @@ class AppContainer(context: Context) {
         val appsByPkg = apps.associateBy { it.packageName }
         val tickedApps = maintenanceStore.maintained.first().mapNotNull { appsByPkg[it] }
         val state = maintenance.state.value
-        val maintained = maintainedApps(mode, tickedApps, apps, ownPackage, launchRunner.measuring.value)
+        val maintained = maintainedApps(mode, tickedApps, apps, ownPackage, launchRunner.measuring.value, maintenanceStore.leftAlone.first())
         val notApplied = notAppliedPackages(maintenanceStore.history.first(), appsByPkg)
         val excluded = state.phases.keys + state.gaveUp + state.lowStorage + notApplied
         val badges = if (maintained.isEmpty()) {

@@ -54,6 +54,18 @@ class StalenessTest {
         assertEquals(listOf(preinstalled, side, store), maintainedApps(AutoOptimizeMode.ALL, ticked, all, "own.pkg", "skip.app"))
     }
 
+    @Test fun leftAloneDropsTickedAppInSelectedMode() {
+        val a = AppEntry("com.a.b", "A", null, 10)
+        assertEquals(emptyList<AppEntry>(), maintainedApps(AutoOptimizeMode.SELECTED, listOf(a), emptyList(), "own.pkg", null, setOf("com.a.b")))
+    }
+
+    @Test fun leftAloneDropsAppInAllAndSideloaded() {
+        val a = AppEntry("com.a.b", "A", null, 10)
+        val b = AppEntry("com.c.d", "C", null, 20)
+        assertEquals(listOf(b), maintainedApps(AutoOptimizeMode.ALL, emptyList(), listOf(a, b), "own.pkg", null, setOf("com.a.b")))
+        assertEquals(listOf(b), maintainedApps(AutoOptimizeMode.SIDELOADED, emptyList(), listOf(a, b), "own.pkg", null, setOf("com.a.b")))
+    }
+
     @Test fun appendHistoryKeepsNewest20() {
         var h = emptyList<JobRecord>()
         for (i in 1..25) h = appendHistory(h, rec(i))

@@ -12,6 +12,11 @@ open class FakeMaintenanceStore : MaintenanceStore {
     override suspend fun setMaintained(pkg: String, on: Boolean) {
         maintainedFlow.value = if (on) maintainedFlow.value + pkg else maintainedFlow.value - pkg
     }
+    val leftAloneFlow = MutableStateFlow<Set<String>>(emptySet())
+    override val leftAlone: Flow<Set<String>> = leftAloneFlow
+    override suspend fun setLeftAlone(pkg: String, on: Boolean) {
+        leftAloneFlow.value = if (on) leftAloneFlow.value + pkg else leftAloneFlow.value - pkg
+    }
     override val mode: Flow<AutoOptimizeMode> = modeFlow
     override suspend fun setMode(mode: AutoOptimizeMode) { modeFlow.value = mode }
     override val history: Flow<List<JobRecord>> = historyFlow

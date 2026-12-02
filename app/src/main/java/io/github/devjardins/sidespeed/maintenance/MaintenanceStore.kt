@@ -52,6 +52,10 @@ interface MaintenanceStore {
     val maintained: Flow<Set<String>>
     suspend fun setMaintained(pkg: String, on: Boolean)
 
+    /** Apps SideSpeed leaves alone after a reset, until they are compiled again from the Compile screen. */
+    val leftAlone: Flow<Set<String>>
+    suspend fun setLeftAlone(pkg: String, on: Boolean)
+
     /** Which apps are kept optimized besides the ticked ones; [AutoOptimizeMode.SELECTED] by default. */
     val mode: Flow<AutoOptimizeMode>
     suspend fun setMode(mode: AutoOptimizeMode)
@@ -67,6 +71,7 @@ class DataStoreMaintenanceStore(private val store: DataStore<Preferences>) : Mai
     constructor(context: Context) : this(context.applicationContext.maintenanceDataStore)
 
     private val maintainedKey = stringSetPreferencesKey("maintained")
+    private val leftAloneKey = stringSetPreferencesKey("left_alone")
     private val legacyAllKey = booleanPreferencesKey("optimize_sideloaded")
     private val modeKey = stringPreferencesKey("auto_optimize_mode")
     private val historyKey = stringPreferencesKey("history")
@@ -74,6 +79,11 @@ class DataStoreMaintenanceStore(private val store: DataStore<Preferences>) : Mai
     override val maintained: Flow<Set<String>> = store.data.map { it[maintainedKey] ?: emptySet() }
     override suspend fun setMaintained(pkg: String, on: Boolean) {
         store.edit { it[maintainedKey] = (it[maintainedKey] ?: emptySet()).let { s -> if (on) s + pkg else s - pkg } }
+    }
+
+    override val leftAlone: Flow<Set<String>> = store.data.map { it[leftAloneKey] ?: emptySet() }
+    override suspend fun setLeftAlone(pkg: String, on: Boolean) {
+        store.edit { it[leftAloneKey] = (it[leftAloneKey] ?: emptySet()).let { s -> if (on) s + pkg else s - pkg } }
     }
 
     override val mode: Flow<AutoOptimizeMode> = store.data.map { resolveMode(it[modeKey], it[legacyAllKey]) }
