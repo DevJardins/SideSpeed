@@ -55,6 +55,8 @@ class HelperServerTest {
         bodyTimeoutMs: Int = HelperServer.BODY_TIMEOUT_MS,
         packageCheck: (String) -> Boolean = { false },
         adbDump: () -> Pair<Int, ByteArray> = { HelperProtocol.EXIT_HELPER_ERROR to ByteArray(0) },
+        launchLog: (Long) -> Pair<Int, List<String>> =
+            { HelperProtocol.EXIT_HELPER_ERROR to emptyList() },
     ) {
         val s = HelperServer(
             server = server,
@@ -79,6 +81,7 @@ class HelperServerTest {
             requestTimeoutMs = requestTimeoutMs,
             packageCheck = packageCheck,
             adbDump = adbDump,
+            launchLog = launchLog,
         )
         thread(isDaemon = true) { s.serve() }
     }
@@ -704,6 +707,54 @@ class HelperServerTest {
                 listOf("/system/bin/pm", "revoke", SideSpeedPackages.RELEASE, "android.permission.ACCESS_COARSE_LOCATION"),
             ),
             ran.toList(),
+        )
+    }
+
+    @Test fun launchLogEmitsOnlyTuples() {
+        start(launchLog = { since ->
+            assertEquals(1796187942L, since)
+            0 to listOf(
+                "         1796187942.684   514   546 I am_proc_start: [0,11819,10127,org.fdroid.fdroid,next-top-activity,{org.fdroid.fdroid/org.fdroid.MainActivity}]",
+                "         1796187943.402   514   532 I wm_activity_launch_time: [0,85764727,org.fdroid.fdroid/org.fdroid.MainActivity,736]",
+                "         1796187943.500   514   532 I am_proc_died: [0,11819,10127,org.fdroid.fdroid,restart]",
+                "         1796187943.600   514   532 I wm_activity_launch_time: [0,1,a..b/a..b.Main,500]",
+            )
+        })
+        assertEquals(
+            listOf(HelperProtocol.PROVEN, "1796187943402 org.fdroid.fdroid 736 1", "__END__:0"),
+            exchange("$nonce launch-log 1796187942\n"),
+        )
+        assertTrue(ran.isEmpty())
+    }
+
+    @Test fun launchLogDropsOlderThanSince() {
+        start(launchLog = {
+            0 to listOf(
+                "         1796187941.000   514   532 I wm_activity_launch_time: [0,1,com.a.b/com.a.b.Main,100]",
+                "         1796187943.402   514   532 I wm_activity_launch_time: [0,1,com.a.b/com.a.b.Main,200]",
+            )
+        })
+        assertEquals(
+            listOf(HelperProtocol.PROVEN, "1796187943402 com.a.b 200 0", "__END__:0"),
+            exchange("$nonce launch-log 1796187942\n"),
+        )
+    }
+
+    @Test fun launchLogBadFormIsRefused() {
+        start()
+        assertEquals(
+            listOf(HelperProtocol.PROVEN, "error: request not allowed", "__END__:126"),
+            exchange("$nonce launch-log x\n"),
+        )
+        assertTrue(logs.toString(), logs.any { it.contains("REFUSED") })
+        assertTrue(ran.isEmpty())
+    }
+
+    @Test fun launchLogFailureEmitsNothing() {
+        start(launchLog = { 1 to emptyList() })
+        assertEquals(
+            listOf(HelperProtocol.PROVEN, "__END__:1"),
+            exchange("$nonce launch-log 5\n"),
         )
     }
 

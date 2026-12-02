@@ -73,6 +73,8 @@ class MaintenanceEngine(
     private val playbackPollMs: Long = 60_000L,
     private val readFilter: suspend (String) -> String? = { null },
     private val freeBytes: () -> Long? = { null },
+    /** Tags real launch times with the pre-compile filter; a failed poll never blocks a compile. */
+    private val beforeCompile: suspend () -> Unit = {},
 ) {
     private class Failure(val updateTime: Long, val attempts: Int, val due: Boolean)
 
@@ -340,6 +342,7 @@ class MaintenanceEngine(
     }
 
     private suspend fun runJob(pkg: String) {
+        beforeCompile()
         val app = source.find(pkg) ?: run {
             store.setMaintained(pkg, false)
             dropOneShot(pkg, force = true)

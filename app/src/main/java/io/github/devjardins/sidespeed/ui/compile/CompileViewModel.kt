@@ -105,6 +105,8 @@ class CompileViewModel(
     private val tvModel: String = "",
     private val androidApi: Int = Build.VERSION.SDK_INT,
     private val appVersion: String = BuildConfig.VERSION_NAME,
+    /** Tags real launch times with the pre-compile filter; a failed poll never blocks a compile. */
+    private val beforeCompile: suspend () -> Unit = {},
 ) : ViewModel() {
     private val _state = MutableStateFlow(CompileUiState())
     val state: StateFlow<CompileUiState> = _state.asStateFlow()
@@ -135,6 +137,7 @@ class CompileViewModel(
         if (_state.value.running || launches?.isBusy() == true) return
         _state.value = CompileUiState(running = true, startedAtMs = clock())
         viewModelScope.launch(dispatcher) {
+            beforeCompile()
             doCompile(pkg, mode, label)
         }
     }

@@ -70,6 +70,9 @@ It is kept small on purpose.
   `adb-trusted-networks` runs `/system/bin/dumpsys adb` inside the helper and
   returns only validated lowercase Wi-Fi network addresses (BSSIDs); no keys or
   user names leave the helper.
+- `launch-log <since>` runs a fixed `logcat` read of the two launch-time tags inside
+  the helper and emits only validated `<epoch-ms> <package> <ms> <cold>` lines;
+  no other log text leaves the helper.
 
 ### Updates
 

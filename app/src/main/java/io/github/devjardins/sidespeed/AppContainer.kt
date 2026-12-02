@@ -9,6 +9,11 @@ import io.github.devjardins.sidespeed.adb.AdbBackend
 import io.github.devjardins.sidespeed.adb.ConnectionStrategy
 import io.github.devjardins.sidespeed.adb.HelperProbe
 import io.github.devjardins.sidespeed.adb.LibAdbBackend
+import io.github.devjardins.sidespeed.adb.ShellEvent
+import io.github.devjardins.sidespeed.launch.DataStoreLaunchStore
+import io.github.devjardins.sidespeed.launch.LaunchPoller
+import io.github.devjardins.sidespeed.launch.LaunchStore
+import kotlin.coroutines.cancellation.CancellationException
 import io.github.devjardins.sidespeed.data.DataStorePrefs
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.helper.HelperClient
@@ -393,6 +398,43 @@ class AppContainer(context: Context) {
         )
     }
 
+    /** Real launch times tagged with each app's compile filter; polled before compiles and every 15 min. */
+    val launchStore: LaunchStore by lazy { DataStoreLaunchStore(appContext) }
+
+    /** Polls real launch times; failures stay silent so compiles never block on a poll. */
+    val beforeCompilePoll: suspend () -> Unit = {
+        try {
+            launchPoller.pollOnce()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    val launchPoller: LaunchPoller by lazy {
+        LaunchPoller(
+            tools = toolsCommands,
+            store = launchStore,
+            dexoptDump = {
+                try {
+                    val lines = mutableListOf<String>()
+                    var exit: Int? = null
+                    helper.shell("dumpsys package dexopt").collect { event ->
+                        when (event) {
+                            is ShellEvent.Line -> lines += event.text
+                            is ShellEvent.Exit -> exit = event.code
+                        }
+                    }
+                    if (exit == 0) lines else null
+                } catch (_: Exception) {
+                    null
+                }
+            },
+            versionOf = { pkg -> installedApps.versionOf(pkg)?.versionCode },
+            now = System::currentTimeMillis,
+        ).also { it.run(appScope) }
+    }
+
     /** Keeps maintained apps compiled; created on first use, which starts its scanning. */
     val maintenance: MaintenanceEngine by lazy {
         MaintenanceEngine(
@@ -414,6 +456,7 @@ class AppContainer(context: Context) {
             playing = playbackProbe::isPlaying,
             readFilter = { statusChecker.check(it).filter },
             freeBytes = { runCatching { deviceInfo.storage().freeBytes }.getOrNull() },
+            beforeCompile = beforeCompilePoll,
         )
     }
 

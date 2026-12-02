@@ -222,6 +222,8 @@ Keep it true when you change anything below.
 - `adb-trusted-networks` runs `/system/bin/dumpsys adb` inside the helper and
   emits only validated lowercase BSSIDs (`TrustedBssids.parse`), never raw keys
   or user names.
+- `launch-log <since>` runs a fixed `logcat` read of the two launch-time tags inside the helper and
+  emits only validated `<epoch-ms> <package> <ms> <cold>` lines; no other log text leaves the helper.
 - `WRITE_SECURE_SETTINGS` is used strictly for `adb_wifi_enabled = 1` inside
   parameterless `SecureSettingsWriter.enableAdbWifi()`, enforced by
   `SecureSettingsGuardTest`. Turning "After a restart" off persists OFF +

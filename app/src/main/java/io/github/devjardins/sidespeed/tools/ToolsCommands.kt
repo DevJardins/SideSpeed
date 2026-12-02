@@ -7,6 +7,8 @@ import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.helper.CommandAllowlist
 import io.github.devjardins.sidespeed.helper.HelperProtocol
 import io.github.devjardins.sidespeed.helper.TrustedBssids
+import io.github.devjardins.sidespeed.launch.LaunchLog
+import io.github.devjardins.sidespeed.launch.LaunchTuple
 
 sealed interface ToolResult<out T> {
     data class Ok<T>(val value: T) : ToolResult<T>
@@ -104,6 +106,12 @@ class ToolsCommands(
     override suspend fun adbTrustedNetworks(): ToolResult<List<String>> =
         run(CommandAllowlist.ADB_TRUSTED_NETWORKS).map { lines ->
             lines.mapNotNull { TrustedBssids.normalizeBssid(it.trim()) }
+        }
+
+    /** Validated launch tuples from `launch-log <sinceSec>`; unparsable lines are dropped. */
+    suspend fun launchLog(sinceSec: Long): ToolResult<List<LaunchTuple>> =
+        run("launch-log $sinceSec").map { lines ->
+            lines.mapNotNull { LaunchLog.parseTuple(it) }
         }
 
     private fun <T, R> ToolResult<T>.map(f: (T) -> R): ToolResult<R> = when (this) {
