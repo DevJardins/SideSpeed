@@ -45,6 +45,8 @@ data class CompileUiState(
     val offerKeepOptimized: Boolean = false,
     /** The app is ticked for automatic recompiling. */
     val kept: Boolean = false,
+    /** Reset state on this screen; [ResetState.Idle] until the person asks to reset. */
+    val reset: ResetState = ResetState.Idle,
 ) {
     /** Whole seconds the finished compile took (0 before it finishes). */
     val durationSeconds: Long get() = if (finishedAtMs > 0) ((finishedAtMs - startedAtMs) / 1000).coerceAtLeast(0) else 0
@@ -64,6 +66,13 @@ sealed interface ShareState {
     data object Sent : ShareState
     data class Failed(val sub: BenchmarkSubmission) : ShareState
 }
+
+/**
+ * Reset state on the Compile screen: [Confirming] shows the confirm view,
+ * [Running] is the reset in flight, and [Done]/[Failed] show their line until
+ * the next action.
+ */
+enum class ResetState { Idle, Confirming, Running, Done, Failed }
 
 /**
  * Launch-timing state for one package on the Compile screen. [launchable] is
@@ -136,6 +145,8 @@ class CompileViewModel(
     private suspend fun doCompile(pkg: PackageName, mode: CompileMode, label: String): CompileEvent.Finished {
         // Sequences reach here without going through start(), so stamp the start here too.
         _state.value = _state.value.copy(startedAtMs = clock())
+        // Compiling from this screen ends "left alone": maintenance may pick it up again.
+        store?.setLeftAlone(pkg.value, false)
         status?.onStart(pkg.value, label, mode.arg)
         var finished: CompileEvent.Finished? = null
         try {
@@ -211,6 +222,50 @@ class CompileViewModel(
         viewModelScope.launch(dispatcher) {
             val kept = s.maintained.first().contains(pkg.value)
             _state.value = _state.value.copy(kept = kept)
+        }
+    }
+
+    /** Shows the reset confirm view; ignored while a compile or launch sequence owns the screen. */
+    fun askReset() {
+        if (_state.value.running || launches?.isBusy() == true) return
+        _state.value = _state.value.copy(reset = ResetState.Confirming)
+    }
+
+    /** Hides the reset confirm view and returns to idle. */
+    fun cancelReset() {
+        _state.value = _state.value.copy(reset = ResetState.Idle)
+    }
+
+    /**
+     * Drops [pkg]'s compiled code. On success SideSpeed leaves the app alone until it is
+     * compiled again from this screen and unticks it; on failure nothing changes. Ignored
+     * while a compile or launch sequence owns the screen, like [start].
+     */
+    fun confirmReset(pkg: PackageName) {
+        if (_state.value.running || launches?.isBusy() == true) return
+        _state.value = _state.value.copy(reset = ResetState.Running)
+        viewModelScope.launch(dispatcher) {
+            var finished: CompileEvent.Finished? = null
+            try {
+                runner.reset(pkg).collect { e ->
+                    when (e) {
+                        is CompileEvent.Attempt -> append("$ ${e.command}")
+                        is CompileEvent.Output -> append(e.line)
+                        is CompileEvent.Finished -> finished = e
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // best effort: the missing Finished event below still reports failure
+            }
+            val ok = finished?.success == true
+            if (ok) {
+                store?.setLeftAlone(pkg.value, true)
+                store?.setMaintained(pkg.value, false)
+                loadKept(pkg)
+            }
+            _state.value = _state.value.copy(reset = if (ok) ResetState.Done else ResetState.Failed)
         }
     }
 

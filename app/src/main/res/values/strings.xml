@@ -244,6 +244,16 @@
     <string name="compile_launch_error_helper_down">Helper not running</string>
     <string name="compile_launch_error_helper_outdated">Restart the helper to use this</string>
     <string name="compile_launch_error_helper_refused">Helper refused the command</string>
+    <!-- Button that drops this app\'s compiled code. -->
+    <string name="compile_reset">Reset</string>
+    <!-- Shown before resetting one app. \'Compiled code\' is what SideSpeed made when it compiled the app. -->
+    <string name="compile_reset_confirm">Remove SideSpeed\'s compiled code for this app? Android goes back to how it set up the app. SideSpeed leaves it alone until you compile it again here.</string>
+    <!-- Backs out of the reset confirm view without resetting. -->
+    <string name="compile_reset_cancel">Cancel</string>
+    <!-- Shown after a successful reset, below the buttons. -->
+    <string name="compile_reset_done">Reset. SideSpeed will leave this app alone until you compile it again.</string>
+    <!-- Shown when the reset failed, below the buttons. -->
+    <string name="compile_reset_failed">Couldn\'t reset this app.</string>
 
     <!-- My Apps and updates -->
     <!-- Screen title on the My Apps screen. -->

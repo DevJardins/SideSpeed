@@ -17,6 +17,7 @@ import io.github.devjardins.sidespeed.status.StatusChecker
 import io.github.devjardins.sidespeed.testing.english
 import io.github.devjardins.sidespeed.ui.compile.CompileUiState
 import io.github.devjardins.sidespeed.ui.compile.CompileViewModel
+import io.github.devjardins.sidespeed.ui.compile.ResetState
 import io.github.devjardins.sidespeed.ui.compile.formatDuration
 import io.github.devjardins.sidespeed.ui.compile.resultBanner
 import io.github.devjardins.sidespeed.ui.compile.androidChangedFilter
@@ -294,6 +295,47 @@ class CompileViewModelTest {
         val outcome = v.state.value.result!!.outcome
         assertEquals(CompileOutcome.Error(""), outcome)
         assertEquals("Failure", resultBanner(outcome).english())
+    }
+
+    @Test fun confirmResetSuccessMarksLeftAloneAndUnkeeps() = runTest(timeout = 10.seconds) {
+        val adb = FakeAdbBackend().apply { on("pm compile --reset com.nuvio.tv") { listOf("Success") to 0 } }
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore().apply { setMaintained("com.nuvio.tv", true) }
+        val v = vmWithStore(adb, store)
+        v.askReset(); v.confirmReset(pkg); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(setOf("com.nuvio.tv"), store.leftAloneFlow.value)
+        assertFalse(store.maintainedFlow.value.contains("com.nuvio.tv"))
+        assertFalse(v.state.value.kept)
+        assertEquals(ResetState.Done, v.state.value.reset)
+    }
+
+    @Test fun confirmResetFailureChangesNothing() = runTest(timeout = 10.seconds) {
+        val adb = FakeAdbBackend().apply {
+            on("pm compile --reset com.nuvio.tv") { listOf("Failure") to 1 }
+            on("cmd package compile --reset com.nuvio.tv") { listOf("Failure") to 1 }
+        }
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore().apply { setMaintained("com.nuvio.tv", true) }
+        val v = vmWithStore(adb, store)
+        v.askReset(); v.confirmReset(pkg); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(setOf("com.nuvio.tv"), store.maintainedFlow.value)
+        assertTrue(store.leftAloneFlow.value.isEmpty())
+        assertEquals(ResetState.Failed, v.state.value.reset)
+    }
+
+    @Test fun confirmResetIgnoredWhileRunning() = runTest(timeout = 10.seconds) {
+        val adb = fake()
+        val v = vmWithStore(adb, io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore())
+        // start() sets running synchronously; the compile only runs once the dispatcher advances.
+        v.start(pkg, CompileMode.SPEED, "Nuvio")
+        v.askReset(); v.confirmReset(pkg)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertFalse(adb.commands.any { it.contains("--reset") })
+    }
+
+    @Test fun startClearsLeftAlone() = runTest(timeout = 10.seconds) {
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore().apply { setLeftAlone("com.nuvio.tv", true) }
+        val v = vmWithStore(fake(), store)
+        v.start(pkg, CompileMode.SPEED, "Nuvio"); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(emptySet<String>(), store.leftAloneFlow.value)
     }
 }
 

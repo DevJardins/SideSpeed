@@ -62,6 +62,8 @@ It is kept small on purpose.
 - Its log is readable only by the shell user (`HelperLog.kt`).
 - It never uninstalls anything. Turning an app off is `pm disable-user`,
   and turning it back on is `pm enable`.
+- `pm compile --reset <pkg>` / `cmd package compile --reset <pkg>` drops one
+  app's compiled code. The package must be valid and cannot be SideSpeed itself.
 - For "After a restart" on Google TV, the helper accepts four token-free commands
   targeting only SideSpeed's own trusted package (`grant-reboot-recovery`,
   `revoke-secure-settings`, `revoke-reboot-recovery`, and `adb-trusted-networks`).

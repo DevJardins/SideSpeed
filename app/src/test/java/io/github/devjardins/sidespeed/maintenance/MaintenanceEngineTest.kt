@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -1079,6 +1080,28 @@ class MaintenanceEngineTest {
         runCurrent()
         assertTrue("measured package must never compile", h.calls.isEmpty())
         assertNull(h.phases["com.example.race"])
+    }
+
+    @Test fun scanSkipsLeftAloneApp() = runTest {
+        val h = Harness(this)
+        h.source.put("a.a")
+        h.source.put("b.b")
+        h.store.setMaintained("a.a", true)
+        h.store.setMaintained("b.b", true)
+        h.store.setLeftAlone("a.a", true)
+        runCurrent()
+
+        assertEquals(listOf("b.b" to CompileMode.SPEED), h.calls)
+    }
+
+    @Test fun requestCompileClearsLeftAlone() = runTest {
+        val h = Harness(this)
+        h.source.put("a.a")
+        h.store.setLeftAlone("a.a", true)
+        runCurrent()
+
+        assertTrue(h.engine.requestCompile("a.a", keepOptimized = false))
+        assertEquals(emptySet<String>(), h.store.leftAlone.first())
     }
 
     @Test fun requestOptimizeNow_clears_retry_backoff_when_armed() = runTest {

@@ -117,6 +117,10 @@ fun CompileScreen(
     val startFocus = remember { FocusRequester() }
     val backFocus = remember { FocusRequester() }
     val logFocus = remember { FocusRequester() }
+    // Shared by the reset button in both views and the confirm view's buttons, so focus can
+    // return to whichever Reset button is composed.
+    val resetFocus = remember { FocusRequester() }
+    val cancelResetFocus = remember { FocusRequester() }
     // Collapsed on success, expanded on failure; the user can toggle it either way.
     var showLog by remember(result) { mutableStateOf(result != null && !result.success) }
 
@@ -137,6 +141,25 @@ fun CompileScreen(
     }
     // Not while a launch sequence is busy: the busy indicator owns D-pad focus until it ends.
     LaunchedEffect(result) { if (result != null && launch.busy == null) runCatching { backFocus.requestFocus() } }
+    // The reset confirm view takes Cancel's focus when it opens and returns it to the Reset
+    // button when it closes or settles. armed keeps a stale state from an earlier visit (the
+    // view model outlives the screen) from moving focus before the user opens the confirm view.
+    var prevReset by remember { mutableStateOf(state.reset) }
+    var resetArmed by remember { mutableStateOf(false) }
+    LaunchedEffect(state.reset) {
+        val prev = prevReset
+        if (prev == state.reset) return@LaunchedEffect
+        prevReset = state.reset
+        when {
+            state.reset == ResetState.Confirming -> {
+                resetArmed = true
+                runCatching { cancelResetFocus.requestFocus() }
+            }
+            prev != ResetState.Idle &&
+                (state.reset == ResetState.Idle || state.reset == ResetState.Done || state.reset == ResetState.Failed) ->
+                if (resetArmed) runCatching { resetFocus.requestFocus() }
+        }
+    }
 
     SsScreen {
         // The scroll clips to the column bounds, which would cut the first and last
@@ -230,6 +253,7 @@ fun CompileScreen(
                         modifier = Modifier.focusRequester(startFocus),
                     )
                     if (pkg != null) KeepToggle(state.kept, pkg, vm, onKeepOptimized, enabled = !launchBusy)
+                    ResetSection(state.reset, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
                 }
                 result.success -> SsCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -282,6 +306,13 @@ fun CompileScreen(
                     if (result.outcome is CompileOutcome.ConnectionLost) {
                         SsButton(stringResource(R.string.compile_check_helper), onClick = onCheckHelper, enabled = !launchBusy)
                     }
+                    // At rest the reset control is this row's last button; its confirm view is too wide for the row and drops below it.
+                    if (state.reset == ResetState.Idle) {
+                        ResetSection(state.reset, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
+                    }
+                }
+                if (state.reset != ResetState.Idle) {
+                    ResetSection(state.reset, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
                 }
             }
 
@@ -457,6 +488,70 @@ private fun KeepToggle(kept: Boolean, pkg: PackageName, vm: CompileViewModel, on
         SsButton(stringResource(R.string.compile_kept_optimized), onClick = { vm.stopKeeping(pkg) }, enabled = enabled)
     } else {
         SsButton(stringResource(R.string.compile_keep_optimized), onClick = { vm.keepOptimized(pkg, onKept) }, enabled = enabled)
+    }
+}
+
+/**
+ * The reset control: one button at rest, a confirm view while asking or settling.
+ * Focus moves are driven by the screen's LaunchedEffect on state.reset through the two
+ * requesters passed in; this composable only attaches them to whichever buttons it draws.
+ */
+@Composable
+private fun ResetSection(
+    reset: ResetState,
+    pkg: PackageName?,
+    vm: CompileViewModel,
+    launchBusy: Boolean,
+    resetFocus: FocusRequester,
+    cancelResetFocus: FocusRequester,
+) {
+    if (pkg == null) return
+    if (reset == ResetState.Idle) {
+        SsButton(
+            stringResource(R.string.compile_reset),
+            onClick = vm::askReset,
+            enabled = !launchBusy,
+            modifier = Modifier.focusRequester(resetFocus),
+        )
+        return
+    }
+    // After the reset settles, the question and its buttons go away: only the outcome line
+    // and a Reset button (holding resetFocus, so focus lands on it) remain.
+    if (reset == ResetState.Done || reset == ResetState.Failed) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (reset == ResetState.Done) {
+                Text(stringResource(R.string.compile_reset_done), style = SsType.Body, color = SsColors.TextBody)
+            } else {
+                Text(stringResource(R.string.compile_reset_failed), style = SsType.Body, color = SsColors.DangerCardText)
+            }
+            SsButton(
+                stringResource(R.string.compile_reset),
+                onClick = vm::askReset,
+                enabled = !launchBusy,
+                modifier = Modifier.focusRequester(resetFocus),
+            )
+        }
+        return
+    }
+    val running = reset == ResetState.Running
+    SsCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.compile_reset_confirm), style = SsType.Title, color = SsColors.TextPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SsButton(
+                    stringResource(R.string.compile_reset),
+                    onClick = { vm.confirmReset(pkg) },
+                    enabled = !running && !launchBusy,
+                    modifier = Modifier.focusRequester(resetFocus),
+                )
+                SsButton(
+                    stringResource(R.string.compile_reset_cancel),
+                    onClick = vm::cancelReset,
+                    enabled = !running && !launchBusy,
+                    modifier = Modifier.focusRequester(cancelResetFocus),
+                )
+            }
+        }
     }
 }
 
