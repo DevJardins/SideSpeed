@@ -168,8 +168,10 @@ class Protocols(
         var sum = 0L
         var any = false
         for (name in listOf("base.odex", "base.vdex", "base.art")) {
-            val result = adb.shell("wc", "-c", "$dir/oat/$isa/$name")
-            val size = result.out.trim().split(Regex("\\s+")).firstOrNull()?.toLongOrNull()
+            // `stat -t` reads only metadata: speed-profile output is not readable by the
+            // shell, but its size is. Second field is the size in bytes.
+            val result = adb.shell("stat", "-t", "$dir/oat/$isa/$name")
+            val size = result.out.trim().split(Regex("\\s+")).getOrNull(1)?.toLongOrNull()
             if (result.exit == 0 && size != null) {
                 sum += size
                 any = true
