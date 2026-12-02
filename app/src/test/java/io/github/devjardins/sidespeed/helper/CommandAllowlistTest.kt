@@ -204,6 +204,53 @@ class CommandAllowlistTest {
         )
     }
 
+    @Test fun resetPmFormMapsToFixedArgv() {
+        assertEquals(
+            listOf("/system/bin/pm", "compile", "--reset", "org.fdroid.fdroid"),
+            CommandAllowlist.toArgv("pm compile --reset org.fdroid.fdroid", release),
+        )
+    }
+
+    @Test fun resetCmdFormMapsToFixedArgv() {
+        assertEquals(
+            listOf("/system/bin/cmd", "package", "compile", "--reset", "org.fdroid.fdroid"),
+            CommandAllowlist.toArgv("cmd package compile --reset org.fdroid.fdroid", release),
+        )
+    }
+
+    @Test fun resetRefusesBadPackage() {
+        assertNull(CommandAllowlist.toArgv("pm compile --reset ../x", release))
+        assertNull(CommandAllowlist.toArgv("pm compile --reset Org..x", release))
+        assertNull(CommandAllowlist.toArgv("cmd package compile --reset nodots", release))
+    }
+
+    @Test fun resetRefusesExtraOrMissingTokens() {
+        listOf(
+            "pm compile --reset",
+            "pm compile --reset a.b c",
+            "cmd package compile --reset a.b -f",
+        ).forEach { assertNull(it, CommandAllowlist.toArgv(it, release)) }
+    }
+
+    @Test fun resetRefusesWrongPosition() {
+        listOf(
+            "pm compile a.b --reset",
+            "pm --reset compile a.b",
+        ).forEach { assertNull(it, CommandAllowlist.toArgv(it, release)) }
+    }
+
+    @Test fun resetRefusesSideSpeedItself() {
+        SideSpeedPackages.ALL.forEach { self ->
+            listOf(release, debug).forEach { pkg ->
+                assertNull("pm form for $self", CommandAllowlist.toArgv("pm compile --reset $self", pkg))
+                assertNull(
+                    "cmd form for $self",
+                    CommandAllowlist.toArgv("cmd package compile --reset $self", pkg),
+                )
+            }
+        }
+    }
+
     @Test fun launchTimeForm() {
         assertEquals(
             listOf("/system/bin/am", "start", "-W", "-S", "-n", "com.x.y/com.x.y.Main"),

@@ -173,6 +173,10 @@ object CommandAllowlist {
                 compile(listOf("/system/bin/pm", "compile"), mode = t[3], pkg = t[5])
             t.size == 7 && t[0] == "cmd" && t[1] == "package" && t[2] == "compile" && t[3] == "-m" && t[5] == "-f" ->
                 compile(listOf("/system/bin/cmd", "package", "compile"), mode = t[4], pkg = t[6])
+            t.size == 4 && t[0] == "pm" && t[1] == "compile" && t[2] == "--reset" ->
+                reset(listOf("/system/bin/pm", "compile"), pkg = t[3])
+            t.size == 5 && t[0] == "cmd" && t[1] == "package" && t[2] == "compile" && t[3] == "--reset" ->
+                reset(listOf("/system/bin/cmd", "package", "compile"), pkg = t[4])
             t.size == 3 && t[0] == "dumpsys" && t[1] == "package" && t[2] == "dexopt" ->
                 listOf("/system/bin/dumpsys", "package", "dexopt")
             t.size == 3 && t[0] == "dumpsys" && t[1] == "package" ->
@@ -218,6 +222,13 @@ object CommandAllowlist {
         if (mode !in MODES) return null
         val p = pkg(pkg) ?: return null
         return prefix + listOf("-m", mode, "-f", p)
+    }
+
+    /** A `--reset` of one app's compiled code; refused for SideSpeed's own packages. */
+    private fun reset(prefix: List<String>, pkg: String): List<String>? {
+        val p = pkg(pkg) ?: return null
+        if (p in SideSpeedPackages.ALL) return null
+        return prefix + listOf("--reset", p)
     }
 
     /** A validated package name, and only if validation didn't change it (PackageName.parse trims). */
