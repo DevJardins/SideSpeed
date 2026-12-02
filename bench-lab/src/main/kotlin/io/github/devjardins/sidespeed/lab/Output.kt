@@ -54,6 +54,17 @@ object Output {
         dir.resolve("report.html").writeText(Report.html(manifest, run))
     }
 
+    /** Writes a survey run: `manifest.json`, `samples.jsonl`, `report.md` and `report.html` into [dir]. */
+    fun writeSurvey(dir: File, manifest: Manifest, run: SurveyRun) {
+        dir.mkdirs()
+        dir.resolve("manifest.json").writeText(manifestJson(manifest).toString(2))
+        dir.resolve("samples.jsonl").writeText(
+            run.samples.joinToString(separator = "\n", postfix = "\n") { sampleJson(it).toString() },
+        )
+        dir.resolve("report.md").writeText(Report.surveyMarkdown(manifest, run))
+        dir.resolve("report.html").writeText(Report.surveyHtml(manifest, run))
+    }
+
     /** Writes a filmed run: `manifest.json` and `report.md` next to the caller's `video/` files. */
     fun writeVideo(
         dir: File,

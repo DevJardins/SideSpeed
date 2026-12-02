@@ -15,6 +15,9 @@ Commands:
       [--order ABBA] [--warmups 2] [--per-block 8]
       [--claim <id>] [--label <l>] [--out <dir>]
   control --device <n> --app <pkg> --state <filter> [same options as compare]
+  survey --device <n> --app <pkg|all> [--states verify,speed-profile,speed]
+      [--order ABCCBA] [--warmups 2] [--per-block 8]
+      [--claim <id>] [--out <dir>] [--label <l>]
   true-cold --device <n> --app <pkg> --a <filter> --b <filter>
       [--order ABBA] [--per-block 3] [--claim <id>] [--label <l>] [--out <dir>]
   smooth --device <n> --app <pkg>            scroll the app and read frame stats
@@ -74,6 +77,41 @@ fun parseCompareOptions(opts: Map<String, String>): CompareOptions {
         app = required(opts, "app", usage),
         stateA = required(opts, "a", usage),
         stateB = required(opts, "b", usage),
+        order = order,
+        warmups = intOption(opts, "warmups", 2, 0),
+        perBlock = intOption(opts, "per-block", 8, 1),
+        claim = opts["claim"],
+        label = opts["label"],
+        out = opts["out"],
+    )
+}
+
+/** Parsed `survey` options: every compile state in one balanced run, or every app in turn. */
+data class SurveyOptions(
+    val device: String,
+    val app: String,
+    val states: List<String> = listOf("verify", "speed-profile", "speed"),
+    val order: String = "ABCCBA",
+    val warmups: Int = 2,
+    val perBlock: Int = 8,
+    val claim: String? = null,
+    val label: String? = null,
+    val out: String? = null,
+)
+
+/** Parses `survey` flags; the state letters are checked against the state count when the run starts. */
+fun parseSurveyOptions(opts: Map<String, String>): SurveyOptions {
+    val usage = "survey needs --device <name> --app <pkg|all>."
+    val states = (opts["states"] ?: "verify,speed-profile,speed")
+        .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    val order = opts["order"] ?: "ABCCBA"
+    require(order.isNotEmpty() && order.all { it in 'A'..'E' }) {
+        "Bad --order $order; expected letters A to E, like ABCCBA."
+    }
+    return SurveyOptions(
+        device = required(opts, "device", usage),
+        app = required(opts, "app", usage),
+        states = states,
         order = order,
         warmups = intOption(opts, "warmups", 2, 0),
         perBlock = intOption(opts, "per-block", 8, 1),
@@ -205,6 +243,7 @@ fun runCli(args: Array<String>, env: CliEnv = CliEnv()): Int {
             "preflight" -> preflightCmd(opts, env)
             "compare" -> compareCmd(parseCompareOptions(opts), "compare", env)
             "control" -> compareCmd(parseControlOptions(opts), "control", env)
+            "survey" -> surveyCmd(parseSurveyOptions(opts), env)
             "true-cold" -> trueColdCmd(parseTrueColdOptions(opts), env)
             "smooth" -> smoothCmd(opts, env)
             "memory" -> memoryCmd(opts, env)
@@ -304,6 +343,98 @@ private fun compareCmd(o: CompareOptions, protocol: String, env: CliEnv): Int {
         return 1
     }
     return writeCompareRun(env, o, protocol, device, app, adb, ready, settings, run, claimBody)
+}
+
+private fun surveyCmd(o: SurveyOptions, env: CliEnv): Int {
+    val claimBody = o.claim?.let { Claims.load(env.claimsDir, it) }
+    if (o.app == "all") return surveyAllCmd(o, env, claimBody)
+    val (device, app, adb) = resolveTarget(mapOf("device" to o.device, "app" to o.app), env)
+    val ready = when (val pre = preflight(adb, app)) {
+        is Preflight.Refused -> {
+            env.err(pre.reason)
+            return 1
+        }
+        is Preflight.Ready -> pre
+    }
+    val protocols = Protocols(adb, env.store)
+    val run = try {
+        DeviceLock(env.lockDir, device.nickname).use {
+            protocols.survey(device, app, ready.filter, surveySettings(o))
+        }
+    } catch (e: Exception) {
+        if (e is IllegalArgumentException) throw e
+        env.err("Run failed: ${e.message}")
+        return 1
+    }
+    return writeSurveyRun(env, o, device, app, adb, ready, run, claimBody)
+}
+
+private fun surveyAllCmd(o: SurveyOptions, env: CliEnv, claimBody: String?): Int {
+    val device = Config.device(readDevices(env), o.device)
+    val apps = readApps(env)
+    val adb = env.adbFor(device.address)
+    if (':' in device.address) {
+        val connected = adb.host("connect", device.address)
+        if (connected.exit != 0) throw IllegalArgumentException("Couldn't connect to ${device.nickname}.")
+    }
+    var failedRestore = false
+    DeviceLock(env.lockDir, device.nickname).use {
+        for (app in apps) {
+            val ready = when (val pre = preflight(adb, app)) {
+                is Preflight.Refused -> {
+                    env.err("Skipping ${app.pkg}: ${pre.reason}")
+                    continue
+                }
+                is Preflight.Ready -> pre
+            }
+            val run = try {
+                Protocols(adb, env.store).survey(device, app, ready.filter, surveySettings(o))
+            } catch (e: Exception) {
+                if (e is IllegalArgumentException) throw e
+                env.err("Run failed for ${app.pkg}: ${e.message}")
+                continue
+            }
+            if (writeSurveyRun(env, o, device, app, adb, ready, run, claimBody) != 0) failedRestore = true
+        }
+    }
+    return if (failedRestore) 1 else 0
+}
+
+private fun surveySettings(o: SurveyOptions): SurveySettings =
+    SurveySettings(states = o.states, order = o.order, warmups = o.warmups, perBlock = o.perBlock)
+
+private fun writeSurveyRun(
+    env: CliEnv,
+    o: SurveyOptions,
+    device: LabDevice,
+    app: LabApp,
+    adb: Adb,
+    ready: Preflight.Ready,
+    run: SurveyRun,
+    claimBody: String?,
+): Int {
+    val label = o.label ?: "${app.pkg.substringAfterLast('.')}-survey"
+    val dir = Output.runDir(if (o.out == null) env.outBase else File(o.out), env.clock(), label)
+    val settings = surveySettings(o)
+    val manifest = manifestFor(
+        env, "survey", device, app, adb, ready,
+        mapOf(
+            "states" to settings.states, "order" to settings.order,
+            "warmups" to settings.warmups, "perBlock" to settings.perBlock, "settleMs" to settings.settleMs,
+        ),
+        o.claim, claimBody, run.restored,
+    )
+    Output.writeSurvey(dir, manifest, run)
+    for (pair in run.pairs) {
+        env.out("${pair.candidate} vs ${pair.baseline}: ${Report.verdictText(pair.verdict)}")
+    }
+    env.out(if (run.fastest == null) "Fastest: no clear winner" else "Fastest: ${run.fastest}")
+    env.out("Wrote ${dir.path}")
+    if (!run.restored) {
+        env.err("Restore failed; run `bench-lab restore`.")
+        return 1
+    }
+    return 0
 }
 
 private fun trueColdCmd(o: CompareOptions, env: CliEnv): Int {

@@ -90,6 +90,58 @@ class Protocols(
     fun control(device: LabDevice, app: LabApp, original: String, state: String, s: CompareSettings): CompareRun =
         compare(device, app, original, s.copy(stateA = state, stateB = state))
 
+    /**
+     * `survey`: every state in [SurveySettings.states] in [SurveySettings.order] blocks,
+     * each block compiled then measured, so one run shows which state is really fastest
+     * on this app and TV and what each costs. Restores the original filter in a `finally`.
+     */
+    fun survey(device: LabDevice, app: LabApp, original: String, s: SurveySettings, seed: Long = 1L): SurveyRun {
+        for (filter in listOf(original) + s.states) requireAllowed(filter)
+        require(s.states.size in 2..5 && s.states.distinct().size == s.states.size) {
+            "survey needs 2 to 5 distinct states, was ${s.states}"
+        }
+        val top = 'A' + s.states.size - 1
+        require(s.order.isNotEmpty() && s.order.all { it in 'A'..top }) {
+            "order must use only A to $top, was ${s.order}"
+        }
+        require(s.states.indices.all { s.order.contains('A' + it) }) {
+            "order must use every state at least once, was ${s.order}"
+        }
+        require(s.states.all { state -> s.perBlock * s.order.count { it == 'A' + s.states.indexOf(state) } >= BenchStats.MIN_SAMPLES }) {
+            "survey needs at least ${BenchStats.MIN_SAMPLES} timed launches per state; " +
+                "raise --per-block or repeat states in --order ${s.order}"
+        }
+        // A crashed earlier run leaves the true original pending; saving again would replace it.
+        check(restore.pending().none { it.first == device.nickname && it.second == app.pkg }) {
+            "${app.pkg} on ${device.nickname} wasn't restored after an earlier run; run `bench-lab restore` first."
+        }
+        val component = componentOf(app)
+        restore.save(device.nickname, app.pkg, original)
+        val blocks = mutableListOf<BlockRecord>()
+        val samples = mutableListOf<SampleRecord>()
+        var restored = false
+        try {
+            s.order.forEachIndexed { index, letter ->
+                val state = s.states[letter - 'A']
+                val compileStart = nowMs()
+                val applied = compile(app.pkg, state)
+                val compileMs = nowMs() - compileStart
+                val bytes = compiledBytes(app.pkg)
+                repeat(s.warmups) { launch(app, component, s.settleMs) }
+                val timed = (1..s.perBlock).map { seq ->
+                    val sample = launch(app, component, s.settleMs)
+                        ?: throw IllegalStateException("Launch produced no timing for ${app.pkg}.")
+                    SampleRecord(index, state, seq, sample)
+                }
+                blocks += BlockRecord(index, state, applied, compileMs, bytes)
+                samples += timed
+            }
+        } finally {
+            restored = restoreOriginal(device, app.pkg, original)
+        }
+        return buildSurveyRun(blocks, samples, s.states, seed, restored)
+    }
+
     /** Compiles [pkg] with [filter], then reads the filter back. Returns the read-back filter. */
     fun compile(pkg: String, filter: String): String? {
         adb.shell("cmd", "package", "compile", "-m", filter, "-f", pkg)
