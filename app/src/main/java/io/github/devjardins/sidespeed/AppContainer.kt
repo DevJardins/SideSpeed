@@ -14,10 +14,14 @@ import io.github.devjardins.sidespeed.adb.LibAdbBackend
 import io.github.devjardins.sidespeed.adb.ShellEvent
 import io.github.devjardins.sidespeed.launch.AppLogReader
 import io.github.devjardins.sidespeed.launch.DataStoreLaunchReadingStore
+import io.github.devjardins.sidespeed.launch.DataStoreLaunchShareStore
 import io.github.devjardins.sidespeed.launch.DataStoreLaunchStore
 import io.github.devjardins.sidespeed.launch.LaunchPoller
 import io.github.devjardins.sidespeed.launch.LaunchReadingStore
+import io.github.devjardins.sidespeed.launch.LaunchShareStore
 import io.github.devjardins.sidespeed.launch.LaunchStore
+import io.github.devjardins.sidespeed.launch.LaunchUploader
+import io.github.devjardins.sidespeed.tools.BenchmarkClient
 import io.github.devjardins.sidespeed.launch.runLaunchLogcat
 import kotlin.coroutines.cancellation.CancellationException
 import io.github.devjardins.sidespeed.data.DataStorePrefs
@@ -83,6 +87,7 @@ import io.github.devjardins.sidespeed.status.CompileStatus
 import io.github.devjardins.sidespeed.status.DataStoreCompileStatusStore
 import io.github.devjardins.sidespeed.ui.text.stringLookup
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -411,6 +416,34 @@ class AppContainer(context: Context) {
 
     /** Whether the app may read launch times from the system log itself when the helper is down. */
     val launchReadingStore: LaunchReadingStore by lazy { DataStoreLaunchReadingStore(appContext) }
+
+    /** Daily launch-time sharing state; sharing is on until the person turns it off. */
+    val launchShareStore: LaunchShareStore by lazy { DataStoreLaunchShareStore(appContext) }
+
+    /** Sends per-app launch-time summaries at most once per 24 hours. */
+    val launchUploader: LaunchUploader by lazy {
+        LaunchUploader(
+            store = launchStore,
+            settings = launchShareStore,
+            client = BenchmarkClient(),
+            removalId = { toolsStore.ensureBenchmarkRemovalId() },
+            now = System::currentTimeMillis,
+            tvModel = { Build.MODEL },
+            api = Build.VERSION.SDK_INT,
+            appVersion = BuildConfig.VERSION_NAME,
+        )
+    }
+
+    /** Checks on start and then every 6 hours; the uploader itself sends at most once per 24 hours. */
+    fun startLaunchUploads() {
+        appScope.launch {
+            runCatching { launchUploader.maybeUpload() }
+            while (true) {
+                kotlinx.coroutines.delay(6 * 3_600_000L)
+                runCatching { launchUploader.maybeUpload() }
+            }
+        }
+    }
 
     /** Snapshot of [LaunchReadingStore.readingOff] for the synchronous [AppLogReader] gate. */
     private val launchReadingOffNow: StateFlow<Boolean> by lazy {

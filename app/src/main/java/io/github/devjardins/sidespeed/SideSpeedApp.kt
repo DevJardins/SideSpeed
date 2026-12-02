@@ -22,5 +22,7 @@ class SideSpeedApp : Application() {
         container.appScope.launch { container.selfUpdater.clearStaleFiles() }
         // Starts the 15-minute launch-time poll: through the helper, or the app itself when it is down.
         container.launchPoller
+        // Sends launch-time summaries at most once a day, when sharing is on.
+        container.startLaunchUploads()
     }
 }
