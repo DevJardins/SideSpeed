@@ -150,9 +150,11 @@ fun CompileScreen(
 
     LaunchedEffect(app.packageName) {
         vm.reset()
-        pkg?.let { vm.loadKept(it) }
         vm.loadLaunch(app.packageName)
         runCatching { startFocus.requestFocus() }
+    }
+    LaunchedEffect(pkg) {
+        if (pkg != null) vm.observeKept(pkg)
     }
     LaunchedEffect(state.running) {
         if (state.running) {
@@ -186,9 +188,7 @@ fun CompileScreen(
             runCatching { backFocus.requestFocus() }
         }
     }
-    // The reset confirm view takes Cancel's focus when it opens and returns it to the Reset
-    // button when it closes or settles. armed keeps a stale state from an earlier visit (the
-    // view model outlives the screen) from moving focus before the user opens the confirm view.
+    // Move focus when a reset started on this visit opens or settles.
     var prevReset by remember { mutableStateOf(state.reset) }
     var resetArmed by remember { mutableStateOf(false) }
     LaunchedEffect(state.reset) {
@@ -202,7 +202,12 @@ fun CompileScreen(
             }
             prev != ResetState.Idle &&
                 (state.reset == ResetState.Idle || state.reset == ResetState.Done || state.reset == ResetState.Failed) ->
-                if (resetArmed) runCatching { resetFocus.requestFocus() }
+                if (resetArmed) runCatching {
+                    val target = if (state.reset == ResetState.Done ||
+                        !showResetButton(state.reset, state.leftAlone)
+                    ) startFocus else resetFocus
+                    target.requestFocus()
+                }
         }
     }
 
@@ -306,7 +311,13 @@ fun CompileScreen(
                             .onFocusChanged { startFocused = it.isFocused },
                     )
                     if (pkg != null) KeepToggle(state.kept, pkg, vm, onKeepOptimized, enabled = !launchBusy)
-                    ResetSection(state.reset, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
+                    ResetSection(state.reset, state.leftAlone, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
+                }
+                state.leftAlone -> SsCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(R.string.compile_result_reset_title), style = SsType.Title, color = SsColors.TextPrimary)
+                        Text(stringResource(R.string.compile_result_reset_body), style = SsType.Body, color = SsColors.TextBody)
+                    }
                 }
                 result.success -> SsCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -361,11 +372,11 @@ fun CompileScreen(
                     }
                     // At rest the reset control is this row's last button; its confirm view is too wide for the row and drops below it.
                     if (state.reset == ResetState.Idle) {
-                        ResetSection(state.reset, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
+                        ResetSection(state.reset, state.leftAlone, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
                     }
                 }
                 if (state.reset != ResetState.Idle) {
-                    ResetSection(state.reset, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
+                    ResetSection(state.reset, state.leftAlone, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
                 }
             }
 
@@ -544,6 +555,13 @@ private fun KeepToggle(kept: Boolean, pkg: PackageName, vm: CompileViewModel, on
     }
 }
 
+/** Shows Reset for an eligible app or to retry a failed reset. */
+internal fun showResetButton(reset: ResetState, leftAlone: Boolean): Boolean = when (reset) {
+    ResetState.Idle -> !leftAlone
+    ResetState.Failed -> true
+    ResetState.Done, ResetState.Confirming, ResetState.Running -> false
+}
+
 /**
  * The reset control: one button at rest, a confirm view while asking or settling.
  * Focus moves are driven by the screen's LaunchedEffect on state.reset through the two
@@ -552,6 +570,7 @@ private fun KeepToggle(kept: Boolean, pkg: PackageName, vm: CompileViewModel, on
 @Composable
 private fun ResetSection(
     reset: ResetState,
+    leftAlone: Boolean,
     pkg: PackageName?,
     vm: CompileViewModel,
     launchBusy: Boolean,
@@ -560,6 +579,7 @@ private fun ResetSection(
 ) {
     if (pkg == null) return
     if (reset == ResetState.Idle) {
+        if (!showResetButton(reset, leftAlone)) return
         SsButton(
             stringResource(R.string.compile_reset),
             onClick = vm::askReset,
@@ -568,8 +588,7 @@ private fun ResetSection(
         )
         return
     }
-    // After the reset settles, the question and its buttons go away: only the outcome line
-    // and a Reset button (holding resetFocus, so focus lands on it) remain.
+    // Keep the outcome visible and offer a retry if the reset failed.
     if (reset == ResetState.Done || reset == ResetState.Failed) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (reset == ResetState.Done) {
@@ -577,12 +596,14 @@ private fun ResetSection(
             } else {
                 Text(stringResource(R.string.compile_reset_failed), style = SsType.Body, color = SsColors.DangerCardText)
             }
-            SsButton(
-                stringResource(R.string.compile_reset),
-                onClick = vm::askReset,
-                enabled = !launchBusy,
-                modifier = Modifier.focusRequester(resetFocus),
-            )
+            if (showResetButton(reset, leftAlone)) {
+                SsButton(
+                    stringResource(R.string.compile_reset),
+                    onClick = vm::askReset,
+                    enabled = !launchBusy,
+                    modifier = Modifier.focusRequester(resetFocus),
+                )
+            }
         }
         return
     }

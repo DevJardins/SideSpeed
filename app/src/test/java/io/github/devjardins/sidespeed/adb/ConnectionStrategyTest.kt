@@ -37,6 +37,7 @@ class ConnectionStrategyTest {
         override suspend fun setOnBoxAdbRefusedBuild(v: String?) { refusedBuild.value = v }
         override fun lastCompile(pkg: String): Flow<LastCompile?> = MutableStateFlow(null)
         override suspend fun setLastCompile(pkg: String, value: LastCompile) {}
+        override suspend fun clearLastCompile(pkg: String) {}
         override fun lastCompiles(): Flow<Map<String, LastCompile>> = MutableStateFlow(emptyMap())
         override val selfCompile: Flow<SelfCompile?> = MutableStateFlow(null)
         override suspend fun setSelfCompile(v: SelfCompile) {}

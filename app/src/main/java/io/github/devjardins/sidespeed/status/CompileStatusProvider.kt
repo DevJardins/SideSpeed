@@ -217,7 +217,12 @@ class CompileStatusProvider : ContentProvider() {
             // the left-alone write (which would let maintenance quietly recompile the app).
             override suspend fun requestReset(pkg: String): Boolean =
                 container.appScope.async {
-                    resetApp(container.compileRunner, container.maintenanceStore, PackageName.parse(pkg)!!)
+                    resetApp(
+                        container.compileRunner,
+                        container.maintenanceStore,
+                        PackageName.parse(pkg)!!,
+                        container.prefs::clearLastCompile,
+                    )
                 }.await()
             // Runs in the app scope, so the call's timeout can't cut a store write in half.
             override suspend fun requestAddLaunches(tuples: List<LaunchTuple>): Int =

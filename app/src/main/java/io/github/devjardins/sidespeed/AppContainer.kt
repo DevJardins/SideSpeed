@@ -421,7 +421,7 @@ class AppContainer(context: Context) {
                 resetAfterNoGain(
                     pkg,
                     badgeOf = { p -> DexoptParser.badge(statusChecker.check(p)) },
-                    reset = { p -> resetApp(compileRunner, maintenanceStore, p) },
+                    reset = { p -> resetApp(compileRunner, maintenanceStore, p, prefs::clearLastCompile) },
                 )
             },
         )

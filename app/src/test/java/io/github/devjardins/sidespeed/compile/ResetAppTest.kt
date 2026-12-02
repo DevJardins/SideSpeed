@@ -19,7 +19,7 @@ class ResetAppTest {
         val store = FakeMaintenanceStore()
         store.setMaintained(pkg.value, true)
 
-        assertTrue(resetApp(CompileRunner(fake), store, pkg))
+        assertTrue(resetApp(CompileRunner(fake), store, pkg) {})
 
         assertEquals(setOf(pkg.value), store.leftAloneFlow.value)
         assertEquals(emptySet<String>(), store.maintainedFlow.value)
@@ -32,7 +32,7 @@ class ResetAppTest {
         val store = FakeMaintenanceStore()
         store.setMaintained(pkg.value, true)
 
-        assertFalse(resetApp(CompileRunner(fake), store, pkg))
+        assertFalse(resetApp(CompileRunner(fake), store, pkg) {})
 
         assertEquals(setOf(pkg.value), store.maintainedFlow.value)
         assertEquals(emptySet<String>(), store.leftAloneFlow.value)
@@ -44,8 +44,31 @@ class ResetAppTest {
         val store = FakeMaintenanceStore()
         store.setManualMode(pkg.value, CompileMode.SPEED_PROFILE)
 
-        assertTrue(resetApp(CompileRunner(fake), store, pkg))
+        assertTrue(resetApp(CompileRunner(fake), store, pkg) {})
 
         assertTrue(store.manualModesFlow.value.isEmpty())
+    }
+
+    @Test fun resetSuccessForgetLastCompileOnce() = runTest {
+        val fake = FakeAdbBackend()
+        fake.on(resetPrimary) { listOf("Success") to 0 }
+        val store = FakeMaintenanceStore()
+        val forgotten = mutableListOf<String>()
+
+        assertTrue(resetApp(CompileRunner(fake), store, pkg) { forgotten += it })
+
+        assertEquals(listOf(pkg.value), forgotten)
+    }
+
+    @Test fun resetFailureForgetsNothing() = runTest {
+        val fake = FakeAdbBackend()
+        fake.on(resetPrimary) { listOf("Error: unknown command") to 1 }
+        fake.on(resetFallback) { emptyList<String>() to 1 }
+        val store = FakeMaintenanceStore()
+        val forgotten = mutableListOf<String>()
+
+        assertFalse(resetApp(CompileRunner(fake), store, pkg) { forgotten += it })
+
+        assertTrue(forgotten.isEmpty())
     }
 }

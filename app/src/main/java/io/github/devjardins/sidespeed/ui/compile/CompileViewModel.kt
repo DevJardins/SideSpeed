@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -245,6 +246,20 @@ class CompileViewModel(
         }
     }
 
+    /** Keeps the open screen current when another reset path updates maintenance state. */
+    suspend fun observeKept(pkg: PackageName) {
+        val s = store ?: return
+        s.maintained.combine(s.leftAlone) { maintained, alone ->
+            (pkg.value in maintained) to (pkg.value in alone)
+        }.collect { (kept, alone) ->
+            _state.value = _state.value.copy(
+                kept = kept,
+                leftAlone = alone,
+                offerKeepOptimized = if (alone) false else _state.value.offerKeepOptimized,
+            )
+        }
+    }
+
     /** Re-reads kept and left-alone for [pkg] after a launch sequence; a left-alone app no longer offers Keep. */
     fun refreshAfterSequence(pkg: PackageName) {
         val s = store ?: return
@@ -272,8 +287,8 @@ class CompileViewModel(
 
     /**
      * Drops [pkg]'s compiled code. On success SideSpeed leaves the app alone until it is
-     * compiled again from this screen, unticks it and forgets any manual compile choice; on failure
-     * nothing changes. Ignored
+     * compiled again from this screen, unticks it, forgets its stored last-compile record and
+     * clears the finished dates; on failure nothing changes. Ignored
      * while a compile or launch sequence owns the screen, like [start].
      */
     fun confirmReset(pkg: PackageName) {
@@ -299,9 +314,16 @@ class CompileViewModel(
                 store?.setLeftAlone(pkg.value, true)
                 store?.setMaintained(pkg.value, false)
                 store?.clearManualMode(pkg.value)
+                prefs.clearLastCompile(pkg.value)
                 loadKept(pkg)
             }
-            _state.value = _state.value.copy(reset = if (ok) ResetState.Done else ResetState.Failed, leftAlone = if (ok) true else _state.value.leftAlone)
+            _state.value = _state.value.copy(
+                reset = if (ok) ResetState.Done else ResetState.Failed,
+                leftAlone = if (ok) true else _state.value.leftAlone,
+                startedAtMs = if (ok) 0L else _state.value.startedAtMs,
+                finishedAtMs = if (ok) 0L else _state.value.finishedAtMs,
+                offerKeepOptimized = if (ok) false else _state.value.offerKeepOptimized,
+            )
         }
     }
 

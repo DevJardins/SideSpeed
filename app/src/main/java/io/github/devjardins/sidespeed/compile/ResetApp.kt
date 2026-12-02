@@ -5,11 +5,17 @@ import io.github.devjardins.sidespeed.status.StatusBadge
 import kotlinx.coroutines.CancellationException
 
 /**
- * Drops [pkg]'s compiled code with [runner] and, only on success, marks the app as left alone
- * in [store] and unticks its keep box. On failure or error nothing is changed and `false` is
- * returned; cancellation propagates to the caller.
+ * Drops [pkg]'s compiled code with [runner] and, only on success, marks the app as left alone in
+ * [store], unticks its keep box and forgets the stored last-compile record via
+ * [forgetLastCompile]. On failure or error nothing is changed and `false` is returned;
+ * cancellation propagates to the caller.
  */
-suspend fun resetApp(runner: CompileRunner, store: MaintenanceStore, pkg: PackageName): Boolean {
+suspend fun resetApp(
+    runner: CompileRunner,
+    store: MaintenanceStore,
+    pkg: PackageName,
+    forgetLastCompile: suspend (String) -> Unit,
+): Boolean {
     var finished: CompileEvent.Finished? = null
     try {
         runner.reset(pkg).collect { e ->
@@ -25,6 +31,7 @@ suspend fun resetApp(runner: CompileRunner, store: MaintenanceStore, pkg: Packag
         store.setLeftAlone(pkg.value, true)
         store.setMaintained(pkg.value, false)
         store.clearManualMode(pkg.value)
+        forgetLastCompile(pkg.value)
     }
     return ok
 }

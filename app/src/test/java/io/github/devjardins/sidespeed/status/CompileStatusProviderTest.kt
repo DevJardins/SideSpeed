@@ -50,6 +50,7 @@ private class ProviderFakePrefs : Prefs {
     override suspend fun setOnBoxAdbRefusedBuild(build: String?) {}
     override fun lastCompile(pkg: String): Flow<LastCompile?> = flow { emit(saved[pkg]) }
     override suspend fun setLastCompile(pkg: String, value: LastCompile) { saved[pkg] = value }
+    override suspend fun clearLastCompile(pkg: String) {}
     override fun lastCompiles(): Flow<Map<String, LastCompile>> = flow { emit(saved.toMap()) }
     override val selfCompile: Flow<SelfCompile?> = MutableStateFlow(null)
     override suspend fun setSelfCompile(v: SelfCompile) {}
