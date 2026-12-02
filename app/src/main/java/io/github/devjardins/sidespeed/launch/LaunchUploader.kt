@@ -30,11 +30,10 @@ class LaunchUploader(
         val last = settings.lastLaunchUploadMs.first()
         if (last != 0L && atMs - last < LAUNCH_UPLOAD_INTERVAL_MS) return false
         val samples = store.samples.first()
-        if (launchRows(samples, tvModel(), api, appVersion, "check").isEmpty()) return false
-        val id = removalId()
-        val rows = launchRows(samples, tvModel(), api, appVersion, id)
+        val rows = launchRows(samples, tvModel(), api, appVersion, "")
         if (rows.isEmpty()) return false
-        return when (client.sendLaunches(rows)) {
+        val id = removalId()
+        return when (client.sendLaunches(rows.map { it.copy(removalId = id) })) {
             ShareOutcome.Sent -> {
                 settings.setLastLaunchUploadMs(atMs)
                 true
