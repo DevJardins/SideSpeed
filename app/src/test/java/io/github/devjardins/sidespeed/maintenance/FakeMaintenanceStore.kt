@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.maintenance
 
+import io.github.devjardins.sidespeed.compile.CompileMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -7,6 +8,8 @@ open class FakeMaintenanceStore : MaintenanceStore {
     val maintainedFlow = MutableStateFlow<Set<String>>(emptySet())
     val modeFlow = MutableStateFlow(AutoOptimizeMode.SELECTED)
     val historyFlow = MutableStateFlow<List<JobRecord>>(emptyList())
+    val manualModesFlow = MutableStateFlow<Map<String, CompileMode>>(emptyMap())
+    val manualModesSeededFlow = MutableStateFlow(false)
 
     override val maintained: Flow<Set<String>> = maintainedFlow
     override suspend fun setMaintained(pkg: String, on: Boolean) {
@@ -21,4 +24,13 @@ open class FakeMaintenanceStore : MaintenanceStore {
     override suspend fun setMode(mode: AutoOptimizeMode) { modeFlow.value = mode }
     override val history: Flow<List<JobRecord>> = historyFlow
     override suspend fun addHistory(record: JobRecord) { historyFlow.value = appendHistory(historyFlow.value, record) }
+    override val manualModes: Flow<Map<String, CompileMode>> = manualModesFlow
+    override suspend fun setManualMode(pkg: String, mode: CompileMode) { manualModesFlow.value += pkg to mode }
+    override suspend fun clearManualMode(pkg: String) { manualModesFlow.value -= pkg }
+    override val manualModesSeeded: Flow<Boolean> = manualModesSeededFlow
+    override suspend fun seedManualModes(fromLastCompiles: Map<String, CompileMode>) {
+        if (manualModesSeededFlow.value) return
+        manualModesFlow.value = fromLastCompiles.filterValues { it == CompileMode.SPEED_PROFILE }
+        manualModesSeededFlow.value = true
+    }
 }

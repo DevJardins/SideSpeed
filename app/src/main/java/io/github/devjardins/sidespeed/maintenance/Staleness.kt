@@ -13,15 +13,17 @@ import io.github.devjardins.sidespeed.ui.text.UiText
 fun isStale(app: AppEntry, last: LastCompile?): Boolean = last == null || app.lastUpdateTime > last.epochMs
 
 /**
- * Stale by time, or by compile filter: the app's target is its last-used mode (speed when never compiled),
- * and a known filter below that target (speed-profile or worse for speed; worse than speed-profile for speed-profile) needs a compile.
+ * Stale by time, or by compile filter: [target] is the compile setting picked for the app
+ * (from real launch times, or the person's own choice), and a known filter that does not match it
+ * needs a compile: speed-profile or worse for speed; off speed for speed-profile, once, until the
+ * app is compiled to the pick. Stale by time always needs a compile.
  */
-fun needsCompile(app: AppEntry, last: LastCompile?, badge: StatusBadge?): Boolean {
+fun needsCompile(app: AppEntry, last: LastCompile?, badge: StatusBadge?, target: CompileMode): Boolean {
     if (isStale(app, last)) return true
-    val target = last?.mode ?: CompileMode.SPEED
     return when (badge) {
         StatusBadge.NEEDS_RECOMPILE -> true
         StatusBadge.SPEED_PROFILE -> target == CompileMode.SPEED
+        StatusBadge.SPEED_OK -> target == CompileMode.SPEED_PROFILE && last?.mode != CompileMode.SPEED_PROFILE
         else -> false
     }
 }

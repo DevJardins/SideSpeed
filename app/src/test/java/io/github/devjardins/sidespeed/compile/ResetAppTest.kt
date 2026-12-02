@@ -37,4 +37,15 @@ class ResetAppTest {
         assertEquals(setOf(pkg.value), store.maintainedFlow.value)
         assertEquals(emptySet<String>(), store.leftAloneFlow.value)
     }
+
+    @Test fun resetClearsManualMode() = runTest {
+        val fake = FakeAdbBackend()
+        fake.on(resetPrimary) { listOf("Success") to 0 }
+        val store = FakeMaintenanceStore()
+        store.setManualMode(pkg.value, CompileMode.SPEED_PROFILE)
+
+        assertTrue(resetApp(CompileRunner(fake), store, pkg))
+
+        assertTrue(store.manualModesFlow.value.isEmpty())
+    }
 }

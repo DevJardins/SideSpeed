@@ -41,6 +41,8 @@ import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.CompileOutcome
 import io.github.devjardins.sidespeed.compile.PackageName
+import io.github.devjardins.sidespeed.launch.Pick
+import io.github.devjardins.sidespeed.launch.PickReason
 import io.github.devjardins.sidespeed.ui.about.rememberQrBitmap
 import io.github.devjardins.sidespeed.ui.apps.AppIcon
 import io.github.devjardins.sidespeed.apps.IconSource
@@ -81,6 +83,24 @@ fun resultBanner(outcome: CompileOutcome): UiText = when (outcome) {
     }
 }
 
+/**
+ * The line under the compile mode picker saying why [mode] was picked. Null when the person
+ * picked the mode themselves, when nothing picked it, or when [mode] is not the picked one.
+ */
+internal fun autoPickLine(pick: Pick?, mode: CompileMode): UiText? {
+    if (pick == null || pick.reason == PickReason.MANUAL || mode != pick.mode) return null
+    return when (pick.reason) {
+        PickReason.MANUAL -> null
+        PickReason.OWN -> UiText.Res(R.string.compile_auto_reason_own, listOf(UiText.Ltr(mode.arg)))
+        PickReason.MODEL -> UiText.Plural(
+            R.plurals.compile_auto_reason_model,
+            pick.tvs,
+            listOf(UiText.Ltr(mode.arg), UiText.Integer(pick.tvs.toLong())),
+        )
+        PickReason.DEFAULT -> UiText.Res(R.string.compile_auto_reason_default)
+    }
+}
+
 /** "MM:SS" in the locale's digits; the colon is a separator, not a decimal point. */
 fun formatElapsed(seconds: Long, locale: Locale): String {
     val s = seconds.coerceAtLeast(0)
@@ -101,6 +121,7 @@ fun CompileScreen(
     onCheckHelper: () -> Unit,
     onKeepOptimized: () -> Unit = {},
     onModeChange: (CompileMode) -> Unit = {},
+    autoPick: Pick? = null,
     availableUpdate: AvailableUpdate? = null,
     pickedVariant: ApkVariant? = null,
     appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
@@ -231,6 +252,9 @@ fun CompileScreen(
                             )
                         }
                     }
+                }
+                autoPickLine(autoPick, mode)?.let { line ->
+                    Text(line.resolve(), style = SsType.Caption, color = SsColors.TextSecondary)
                 }
             }
 

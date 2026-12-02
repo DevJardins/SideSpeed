@@ -46,7 +46,10 @@ TV model. Each row sends exactly: `removal_id`, `tv_model`, `api`, `package`,
 address reaches the server to deliver this but is not kept. Sharing is on by
 default. The first screen offers **Turn off**, and **Share launch times** in
 About turns it off or back on. **Remove my shared results** in About deletes
-everything this TV sent, launch times included.
+everything this TV sent, launch times included. Once a day SideSpeed also
+downloads the pooled launch-time summary from `api.sidespeed.app/launches/summary`.
+That request sends nothing about your TV; SideSpeed keeps only the rows for its
+own TV model.
 
 ## What protects what
 

@@ -107,6 +107,8 @@ class CompileViewModel(
     private val appVersion: String = BuildConfig.VERSION_NAME,
     /** Tags real launch times with the pre-compile filter; a failed poll never blocks a compile. */
     private val beforeCompile: suspend () -> Unit = {},
+    /** Records the person's compile choice as a manual pick, or clears it when it matches the automatic pick. */
+    private val recordChoice: suspend (pkg: String, mode: CompileMode) -> Unit = { _, _ -> },
 ) : ViewModel() {
     private val _state = MutableStateFlow(CompileUiState())
     val state: StateFlow<CompileUiState> = _state.asStateFlow()
@@ -137,8 +139,19 @@ class CompileViewModel(
         if (_state.value.running || launches?.isBusy() == true) return
         _state.value = CompileUiState(running = true, startedAtMs = clock())
         viewModelScope.launch(dispatcher) {
+            record(pkg.value, mode)
             beforeCompile()
             doCompile(pkg, mode, label)
+        }
+    }
+
+    /** Records the choice, ignoring failures; cancellation propagates. */
+    private suspend fun record(pkg: String, mode: CompileMode) {
+        try {
+            recordChoice(pkg, mode)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
@@ -394,7 +407,10 @@ class CompileViewModel(
             return null
         }
         if (_state.value.running) return null
-        return r.startTimed(pkg, mode) { p, m -> doCompile(p, m, label) }
+        return r.startTimed(pkg, mode) { p, m ->
+            record(p.value, m)
+            doCompile(p, m, label)
+        }
     }
 
     /**

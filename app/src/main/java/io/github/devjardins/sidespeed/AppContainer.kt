@@ -13,14 +13,19 @@ import io.github.devjardins.sidespeed.adb.HelperProbe
 import io.github.devjardins.sidespeed.adb.LibAdbBackend
 import io.github.devjardins.sidespeed.adb.ShellEvent
 import io.github.devjardins.sidespeed.launch.AppLogReader
+import io.github.devjardins.sidespeed.launch.CompileTargets
 import io.github.devjardins.sidespeed.launch.DataStoreLaunchReadingStore
 import io.github.devjardins.sidespeed.launch.DataStoreLaunchShareStore
 import io.github.devjardins.sidespeed.launch.DataStoreLaunchStore
+import io.github.devjardins.sidespeed.launch.DataStoreLaunchSummaryStore
 import io.github.devjardins.sidespeed.launch.LaunchPoller
 import io.github.devjardins.sidespeed.launch.LaunchReadingStore
 import io.github.devjardins.sidespeed.launch.LaunchShareStore
 import io.github.devjardins.sidespeed.launch.LaunchStore
+import io.github.devjardins.sidespeed.launch.LaunchSummaryClient
+import io.github.devjardins.sidespeed.launch.LaunchSummaryStore
 import io.github.devjardins.sidespeed.launch.LaunchUploader
+import io.github.devjardins.sidespeed.launch.summaryHttpGet
 import io.github.devjardins.sidespeed.tools.BenchmarkClient
 import io.github.devjardins.sidespeed.launch.runLaunchLogcat
 import kotlin.coroutines.cancellation.CancellationException
@@ -62,6 +67,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import io.github.devjardins.sidespeed.ui.setup.SettingsReader
+import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.CompileRunner
 import io.github.devjardins.sidespeed.status.StatusChecker
 import io.github.devjardins.sidespeed.maintenance.AndroidBssidReader
@@ -434,13 +440,65 @@ class AppContainer(context: Context) {
         )
     }
 
+    /** Pooled launch-time summary: one plain GET with nothing about this TV in it. */
+    val launchSummaryStore: LaunchSummaryStore by lazy { DataStoreLaunchSummaryStore(appContext) }
+
+    /** Downloads the pooled summary at most once per 24 hours, whether or not sharing is on. */
+    val launchSummaryClient: LaunchSummaryClient by lazy {
+        LaunchSummaryClient(
+            store = launchSummaryStore,
+            now = System::currentTimeMillis,
+            tvModel = { Build.MODEL },
+            get = ::summaryHttpGet,
+            url = BuildConfig.LAUNCHES_SUMMARY_URL,
+        )
+    }
+
+    /** Picks each app's compile setting from real launch times; the person's own choice wins. */
+    val compileTargets: CompileTargets by lazy {
+        CompileTargets(
+            launches = launchStore,
+            summary = launchSummaryStore,
+            maintenance = maintenanceStore,
+        )
+    }
+
     /** Checks on start and then every 6 hours; the uploader itself sends at most once per 24 hours. */
     fun startLaunchUploads() {
         appScope.launch {
             runCatching { launchUploader.maybeUpload() }
+            fetchSummary()
             while (true) {
                 kotlinx.coroutines.delay(6 * 3_600_000L)
                 runCatching { launchUploader.maybeUpload() }
+                fetchSummary()
+            }
+        }
+    }
+
+    /** Downloads the pooled summary; failures stay silent, cancellation propagates. */
+    private suspend fun fetchSummary() {
+        try {
+            launchSummaryClient.maybeFetch()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * One-time migration: apps the person compiled to speed-profile keep that as their manual
+     * choice, so maintenance does not silently move them to the automatic pick.
+     */
+    fun seedManualModesOnce() {
+        appScope.launch {
+            try {
+                if (!maintenanceStore.manualModesSeeded.first()) {
+                    maintenanceStore.seedManualModes(prefs.lastCompiles().first().mapValues { it.value.mode })
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
             }
         }
     }
@@ -549,6 +607,10 @@ class AppContainer(context: Context) {
             readFilter = { statusChecker.check(it).filter },
             freeBytes = { runCatching { deviceInfo.storage().freeBytes }.getOrNull() },
             beforeCompile = beforeCompilePoll,
+            target = { app ->
+                runCatching { compileTargets.current(app.packageName, app.versionCode).mode }
+                    .getOrElse { e -> if (e is CancellationException) throw e else CompileMode.SPEED }
+            },
         )
     }
 

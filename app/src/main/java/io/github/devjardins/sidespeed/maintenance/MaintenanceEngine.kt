@@ -75,6 +75,8 @@ class MaintenanceEngine(
     private val freeBytes: () -> Long? = { null },
     /** Tags real launch times with the pre-compile filter; a failed poll never blocks a compile. */
     private val beforeCompile: suspend () -> Unit = {},
+    /** The compile setting picked for each app (from real launch times, or the person's own choice). */
+    private val target: suspend (AppEntry) -> CompileMode = { app -> prefs.lastCompile(app.packageName).first()?.mode ?: CompileMode.SPEED },
 ) {
     private class Failure(val updateTime: Long, val attempts: Int, val due: Boolean)
 
@@ -178,7 +180,7 @@ class MaintenanceEngine(
             val badgeByPkg = fetchBadges(apps.keys)
             for (app in sideloaded) {
                 val last = prefs.lastCompile(app.packageName).first()
-                if (needsCompile(app, last, badgeByPkg[app.packageName]) &&
+                if (needsCompile(app, last, badgeByPkg[app.packageName], target(app)) &&
                     enqueueEligible(app, notApplied, keepOneShot = true)
                 ) newlyEnqueued++
             }
@@ -249,7 +251,7 @@ class MaintenanceEngine(
             val isOneShot = synchronized(lock) {
                 app.packageName in priorityOneShot || app.packageName in oneShotTargets
             }
-            if ((isOneShot || needsCompile(app, last, badgeByPkg[app.packageName])) &&
+            if ((isOneShot || needsCompile(app, last, badgeByPkg[app.packageName], target(app))) &&
                 enqueueEligible(app, notApplied)
             ) enqueued++
         }
@@ -352,7 +354,7 @@ class MaintenanceEngine(
             dropOneShot(pkg, force = true)
             return
         }
-        val mode = prefs.lastCompile(pkg).first()?.mode ?: CompileMode.SPEED
+        val mode = target(app)
         // A launch sequence may have started after this job was taken: never compile under it.
         if (pkg == measuring()) {
             dropOneShot(pkg, force = true)
