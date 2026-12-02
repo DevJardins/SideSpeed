@@ -192,6 +192,7 @@ fun CompanionApp(
                     onConfirm = vm::confirmTv,
                     onInstall = onPickInstallFile,
                     onOptimize = vm::optimizeNow,
+                    onReset = vm::resetApp,
                     onDismissInstallNotice = vm::dismissInstallNotice,
                     dropHighlightTvId = dropHighlightTvId,
                     dropHintVisible = dropHintVisible,

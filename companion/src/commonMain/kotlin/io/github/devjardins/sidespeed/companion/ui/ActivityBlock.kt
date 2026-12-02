@@ -42,6 +42,9 @@ import io.github.devjardins.sidespeed.companion.resources.activity_interrupted
 import io.github.devjardins.sidespeed.companion.resources.activity_interrupted_note
 import io.github.devjardins.sidespeed.companion.resources.activity_more_waiting
 import io.github.devjardins.sidespeed.companion.resources.activity_needs_update
+import io.github.devjardins.sidespeed.companion.resources.activity_reset
+import io.github.devjardins.sidespeed.companion.resources.activity_reset_cancel
+import io.github.devjardins.sidespeed.companion.resources.activity_reset_confirm
 import io.github.devjardins.sidespeed.companion.resources.activity_self_not_optimized
 import io.github.devjardins.sidespeed.companion.resources.activity_self_optimized
 import io.github.devjardins.sidespeed.companion.resources.activity_self_optimizing
@@ -66,7 +69,12 @@ import org.jetbrains.compose.resources.stringResource
  * "Last: … ago" caption; the compiling row ticks every second itself.
  */
 @Composable
-fun TvActivityBlock(tv: TvCardState, nowMs: Long) {
+fun TvActivityBlock(
+    tv: TvCardState,
+    nowMs: Long,
+    resetting: Boolean = false,
+    onReset: (String, String, String) -> Unit = { _, _, _ -> },
+) {
     val a = tv.activity ?: return
     if (!tv.checkableHere || tv.status != TvStatus.RUNNING) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -78,7 +86,7 @@ fun TvActivityBlock(tv: TvCardState, nowMs: Long) {
             ActivityPhase.COMPILING -> CompilingRow(a)
             ActivityPhase.WAITING_HELPER -> WaitingRow(a)
             ActivityPhase.INTERRUPTED -> InterruptedRow(a)
-            ActivityPhase.IDLE -> IdleRow(a, nowMs)
+            ActivityPhase.IDLE -> IdleRow(a, nowMs, tv.id, resetting, onReset)
             ActivityPhase.UNAVAILABLE -> Unit
         }
     }
@@ -184,7 +192,13 @@ private fun InterruptedRow(a: TvActivity) {
 }
 
 @Composable
-private fun IdleRow(a: TvActivity, nowMs: Long) {
+private fun IdleRow(
+    a: TvActivity,
+    nowMs: Long,
+    tvId: String,
+    resetting: Boolean,
+    onReset: (String, String, String) -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(18.dp).alpha(0.6f), contentAlignment = Alignment.Center) {
             CheckPath(Ss.textSecondary, 18.dp)
@@ -193,6 +207,32 @@ private fun IdleRow(a: TvActivity, nowMs: Long) {
     }
     lastCaption(a.lastLabel.ifEmpty { a.lastPkg }, a.lastMs, nowMs, labelIsLtr = a.lastLabel.isEmpty())
         ?.let { SsText(it.resolve(), Ss.caption) }
+    if (a.lastPkg.isNotEmpty() && a.lastOk == true) {
+        var confirming by remember(a.lastPkg, a.lastMs) { mutableStateOf(false) }
+        if (!confirming) {
+            SsButton(
+                stringResource(Res.string.activity_reset),
+                { confirming = true },
+                enabled = !resetting,
+            )
+        } else {
+            val labelArg: UiText =
+                if (a.lastLabel.isNotEmpty()) UiText.Fsi(a.lastLabel) else UiText.Ltr(a.lastPkg)
+            SsText(UiText.Res(Res.string.activity_reset_confirm, listOf(labelArg)).resolve(), Ss.caption)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SsButton(
+                    stringResource(Res.string.activity_reset),
+                    { confirming = false; onReset(tvId, a.lastPkg, a.lastLabel) },
+                    enabled = !resetting,
+                )
+                SsButton(
+                    stringResource(Res.string.activity_reset_cancel),
+                    { confirming = false },
+                    enabled = !resetting,
+                )
+            }
+        }
+    }
 }
 
 @Composable

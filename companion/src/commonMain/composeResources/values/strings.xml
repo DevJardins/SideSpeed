@@ -228,6 +228,18 @@
     <string name="activity_self_not_optimized">Not optimized yet</string>
     <!-- Caption explaining when SideSpeed finishes self-optimization on the TV. -->
     <string name="activity_self_pending_note">It optimizes itself when you leave it on the TV.</string>
+    <!-- Button under the last-compiled line offering to drop SideSpeed's compiled code for that app. -->
+    <string name="activity_reset">Reset</string>
+    <!-- Confirm text before dropping SideSpeed's compiled code. %1$s is the app name. Keep: SideSpeed, Android -->
+    <string name="activity_reset_confirm">Remove SideSpeed's compiled code for %1$s? Android goes back to how it set up the app. SideSpeed leaves it alone until it's compiled again.</string>
+    <!-- Button cancelling the reset confirm. -->
+    <string name="activity_reset_cancel">Cancel</string>
+    <!-- Notice on a TV card after its last compiled app was reset. %1$s is the app name. -->
+    <string name="activity_reset_done">Reset %1$s.</string>
+    <!-- Notice on a TV card when resetting its last compiled app failed. %1$s is the app name. -->
+    <string name="activity_reset_failed">Couldn't reset %1$s.</string>
+    <!-- Notice on a TV card when the TV is too old to reset apps from here. Keep: SideSpeed -->
+    <string name="activity_reset_needs_update">Update SideSpeed on the TV to reset apps from here.</string>
 
     <!-- Add TV and pairing -->
     <!-- Empty state on Add TV after a scan finishes with no new TVs. -->

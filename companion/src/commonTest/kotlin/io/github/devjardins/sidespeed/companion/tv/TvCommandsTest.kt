@@ -27,6 +27,19 @@ class TvCommandsTest {
         )
     }
 
+    @Test fun callResetPackageIsFixedCommand() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method reset_package --arg com.example.app",
+            TvCommands.callResetPackage("com.example.app"),
+        )
+    }
+
+    @Test fun callResetPackageRejectsInvalidPackage() {
+        assertFailsWith<IllegalArgumentException> { TvCommands.callResetPackage("") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callResetPackage("not a package!") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callResetPackage("com.example.app; rm -rf /") }
+    }
+
     @Test fun identityCommandsRefuseAnythingThatIsNotLowercaseHexOfTheRightLength() {
         val bad = listOf(
             id.drop(1),

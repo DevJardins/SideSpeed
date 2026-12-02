@@ -25,6 +25,12 @@ activity_last_min_ago#other	Last: %1$s · %2$d min ago
 activity_more_waiting#one	%1$d more waiting
 activity_more_waiting#other	%1$d more waiting
 activity_needs_update	Update SideSpeed on the TV to see live compiles.
+activity_reset	Reset
+activity_reset_cancel	Cancel
+activity_reset_confirm	Remove SideSpeed's compiled code for %1$s? Android goes back to how it set up the app. SideSpeed leaves it alone until it's compiled again.
+activity_reset_done	Reset %1$s.
+activity_reset_failed	Couldn't reset %1$s.
+activity_reset_needs_update	Update SideSpeed on the TV to reset apps from here.
 activity_self_not_optimized	Not optimized yet
 activity_self_optimized	Optimized
 activity_self_optimizing	Optimizing…
