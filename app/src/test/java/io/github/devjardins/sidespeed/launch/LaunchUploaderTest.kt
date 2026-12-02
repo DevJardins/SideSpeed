@@ -36,11 +36,17 @@ class LaunchUploaderTest {
         LaunchSample("a.b", 1L, "speed", 3_000L, 510),
     )
 
-    private fun client(outcome: ShareOutcome, sent: MutableList<Int>? = null) = BenchmarkClient(
+    private fun client(
+        outcome: ShareOutcome,
+        sent: MutableList<Int>? = null,
+        bodies: MutableList<String>? = null,
+    ) = BenchmarkClient(
         baseUrl = "https://example.invalid",
         launchesUrl = "https://example.invalid/launches",
         http = { _, _, body ->
-            sent?.add(org.json.JSONObject(body!!).getJSONArray("rows").length())
+            val b = body!!
+            sent?.add(org.json.JSONObject(b).getJSONArray("rows").length())
+            bodies?.add(b)
             if (outcome == ShareOutcome.Sent) 201 else 500
         },
     )
@@ -52,13 +58,15 @@ class LaunchUploaderTest {
         removalCalls: MutableList<Unit>? = null,
         now: Long = 1_000_000L,
         sent: MutableList<Int>? = null,
+        bodies: MutableList<String>? = null,
+        id: String = "0".repeat(32),
     ) = LaunchUploader(
         store = store,
         settings = settings,
-        client = client(outcome, sent),
+        client = client(outcome, sent, bodies),
         removalId = {
             removalCalls?.add(Unit)
-            "0".repeat(32)
+            id
         },
         now = { now },
         tvModel = { "Example TV" },
@@ -101,6 +109,18 @@ class LaunchUploaderTest {
         val retry = uploader(FakeLaunchStore(samples()), settings, sent = sent, now = 1_000_000L + 3_600_000L)
         assertTrue(retry.maybeUpload())
         assertEquals(listOf(1), sent)
+    }
+
+    @Test fun sentRowsCarryTheRealRemovalId() = runTest {
+        val settings = FakeShareStore()
+        val bodies = mutableListOf<String>()
+        val u = uploader(FakeLaunchStore(samples()), settings, bodies = bodies, id = "abc123")
+        assertTrue(u.maybeUpload())
+        assertEquals(1, bodies.size)
+        val rows = org.json.JSONObject(bodies.single()).getJSONArray("rows")
+        for (i in 0 until rows.length()) {
+            assertEquals("abc123", rows.getJSONObject(i).getString("removal_id"))
+        }
     }
 
     @Test fun uploaderNoRowsNoRemovalId() = runTest {
