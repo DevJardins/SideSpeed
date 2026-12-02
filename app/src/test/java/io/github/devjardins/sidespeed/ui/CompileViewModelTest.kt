@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -307,6 +308,22 @@ class CompileViewModelTest {
         val outcome = v.state.value.result!!.outcome
         assertEquals(CompileOutcome.Error(""), outcome)
         assertEquals("Failure", resultBanner(outcome).english())
+    }
+
+    @Test fun openScreenObservesResetFromAnotherCaller() = runTest(timeout = 10.seconds) {
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore()
+        store.setMaintained(pkg.value, true)
+        val v = vmWithStore(fake(), store)
+        backgroundScope.launch(dispatcher) { v.observeKept(pkg) }
+        dispatcher.scheduler.runCurrent()
+        assertTrue(v.state.value.kept)
+        assertFalse(v.state.value.leftAlone)
+
+        store.setLeftAlone(pkg.value, true)
+        store.setMaintained(pkg.value, false)
+        dispatcher.scheduler.runCurrent()
+        assertTrue(v.state.value.leftAlone)
+        assertFalse(v.state.value.kept)
     }
 
     @Test fun confirmResetSuccessMarksLeftAloneAndUnkeeps() = runTest(timeout = 10.seconds) {

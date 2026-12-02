@@ -267,6 +267,10 @@
     <string name="compile_reset_done">Reset. SideSpeed will leave this app alone until you compile it again.</string>
     <!-- Shown when the reset failed, below the buttons. -->
     <string name="compile_reset_failed">Couldn\'t reset this app.</string>
+    <!-- Result card title once SideSpeed has reset the app it just compiled. -->
+    <string name="compile_result_reset_title">Not compiled</string>
+    <!-- Result card line under compile_result_reset_title. -->
+    <string name="compile_result_reset_body">SideSpeed removed its compiled code for this app.</string>
 
     <!-- My Apps and updates -->
     <!-- Screen title on the My Apps screen. -->

@@ -153,6 +153,8 @@ compile_result_android_used	Android used %1$s instead
 compile_result_failure	Failure
 compile_result_failure_detail	Failure: %1$s
 compile_result_not_applied	Android didn\\'t apply this compile
+compile_result_reset_body	SideSpeed removed its compiled code for this app.
+compile_result_reset_title	Not compiled
 compile_result_success	Success
 compile_running_note	A compile is running — please wait until it finishes.
 compile_selected	✓ %1$s

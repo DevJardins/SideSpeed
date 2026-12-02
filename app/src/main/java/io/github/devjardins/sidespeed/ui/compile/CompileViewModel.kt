@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -242,6 +243,20 @@ class CompileViewModel(
             val kept = s.maintained.first().contains(pkg.value)
             val alone = s.leftAlone.first().contains(pkg.value)
             _state.value = _state.value.copy(kept = kept, leftAlone = alone)
+        }
+    }
+
+    /** Keeps the open screen current when another reset path updates maintenance state. */
+    suspend fun observeKept(pkg: PackageName) {
+        val s = store ?: return
+        s.maintained.combine(s.leftAlone) { maintained, alone ->
+            (pkg.value in maintained) to (pkg.value in alone)
+        }.collect { (kept, alone) ->
+            _state.value = _state.value.copy(
+                kept = kept,
+                leftAlone = alone,
+                offerKeepOptimized = if (alone) false else _state.value.offerKeepOptimized,
+            )
         }
     }
 
