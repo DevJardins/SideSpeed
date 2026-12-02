@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.bench.Verdict
+import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
@@ -88,6 +89,15 @@ fun formatLaunchResult(
 }
 
 /**
+ * Whether the Compile screen offers to undo (reset) a stored launch result:
+ * only when it has a before time, is current (not stale), the app was not
+ * reset since, and the engine verdict is SLOWER or CANT_TELL.
+ */
+fun offersUndo(stored: LaunchResult?, stale: Boolean, leftAlone: Boolean): Boolean =
+    stored != null && stored.beforeMs != null && !stale && !leftAlone &&
+        (stored.verdict == Verdict.SLOWER || stored.verdict == Verdict.CANT_TELL)
+
+/**
  * Launch-time before/after on the Compile screen. Option A (checkbox +
  * Start compile) appears only when there is no result for the installed
  * version; option B (Measure) always re-runs and replaces the result. While a
@@ -103,6 +113,8 @@ fun LaunchTimeSection(
     onShare: () -> Unit = {},
     onSendShare: () -> Unit = {},
     onCancelShare: () -> Unit = {},
+    offerUndo: Boolean = false,
+    onOfferReset: () -> Unit = {},
     /** App opens behind Measure now: both sides' warm-ups plus timed launches. */
     measureOpens: Int = 2 * (LaunchRunner.DEFAULT_RUNS + LaunchRunner.DEFAULT_WARMUPS),
 ) {
@@ -143,6 +155,18 @@ fun LaunchTimeSection(
                         UiText.Plural(R.plurals.compile_launch_basis, n, listOf(n)).resolve(),
                         style = SsType.Caption,
                         color = SsColors.TextSecondary,
+                    )
+                }
+                if (offerUndo) {
+                    Text(
+                        stringResource(R.string.compile_launch_undo_offer),
+                        style = SsType.Body,
+                        color = SsColors.TextBody,
+                    )
+                    SsButton(
+                        stringResource(R.string.compile_reset),
+                        onClick = onOfferReset,
+                        enabled = launch.busy == null,
                     )
                 }
             }
