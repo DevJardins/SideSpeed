@@ -183,6 +183,14 @@ internal class HelperServer(
             handleAdbTrustedNetworks(uid, out)
             return
         }
+        if (CommandAllowlist.isGrantReadLogs(request)) {
+            handleGrantReadLogs(uid, out)
+            return
+        }
+        if (CommandAllowlist.isRevokeReadLogs(request)) {
+            handleRevokeReadLogs(uid, out)
+            return
+        }
         val launchSince = CommandAllowlist.launchLogSince(request)
         if (launchSince != null) {
             handleLaunchLog(uid, out, launchSince)
@@ -318,6 +326,42 @@ internal class HelperServer(
         }
         out.end(exit)
         log("uid=$uid finished adb-trusted-networks exit=$exit in ${System.currentTimeMillis() - start} ms")
+    }
+
+    /**
+     * Runs `grant-read-logs`: grants [selfPkg] its own log-reading permission so the app can
+     * read launch times itself when the helper is down. One fixed `pm grant` of [selfPkg].
+     */
+    private fun handleGrantReadLogs(uid: Int, out: Out) {
+        log("uid=$uid run grant-read-logs")
+        val start = System.currentTimeMillis()
+        val exit = try {
+            runner(CommandAllowlist.grantReadLogsArgv(selfPkg), out::line)
+        } catch (t: Throwable) {
+            log("uid=$uid grant-read-logs failed: ${t::class.java.simpleName}: ${t.message}")
+            out.line("error: helper could not run the command: ${t.message}")
+            HelperProtocol.EXIT_HELPER_ERROR
+        }
+        out.end(exit)
+        log("uid=$uid finished grant-read-logs exit=$exit in ${System.currentTimeMillis() - start} ms")
+    }
+
+    /**
+     * Runs `revoke-read-logs`: removes [selfPkg]'s log-reading permission again after the
+     * person stops reading. One fixed `pm revoke` of [selfPkg].
+     */
+    private fun handleRevokeReadLogs(uid: Int, out: Out) {
+        log("uid=$uid run revoke-read-logs")
+        val start = System.currentTimeMillis()
+        val exit = try {
+            runner(CommandAllowlist.revokeReadLogsArgv(selfPkg), out::line)
+        } catch (t: Throwable) {
+            log("uid=$uid revoke-read-logs failed: ${t::class.java.simpleName}: ${t.message}")
+            out.line("error: helper could not run the command: ${t.message}")
+            HelperProtocol.EXIT_HELPER_ERROR
+        }
+        out.end(exit)
+        log("uid=$uid finished revoke-read-logs exit=$exit in ${System.currentTimeMillis() - start} ms")
     }
 
     /**

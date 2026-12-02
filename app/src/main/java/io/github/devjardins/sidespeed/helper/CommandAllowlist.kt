@@ -15,12 +15,15 @@ object CommandAllowlist {
     const val REVOKE_SECURE_SETTINGS = "revoke-secure-settings"
     const val REVOKE_REBOOT_RECOVERY = "revoke-reboot-recovery"
     const val ADB_TRUSTED_NETWORKS = "adb-trusted-networks"
+    const val GRANT_READ_LOGS = "grant-read-logs"
+    const val REVOKE_READ_LOGS = "revoke-read-logs"
     const val LAUNCH_LOG = "launch-log"
 
     private const val PERM_COARSE_LOCATION = "android.permission.ACCESS_COARSE_LOCATION"
     private const val PERM_FINE_LOCATION = "android.permission.ACCESS_FINE_LOCATION"
     private const val PERM_BACKGROUND_LOCATION = "android.permission.ACCESS_BACKGROUND_LOCATION"
     private const val PERM_WRITE_SECURE_SETTINGS = "android.permission.WRITE_SECURE_SETTINGS"
+    private const val PERM_READ_LOGS = "android.permission.READ_LOGS"
 
     /** Byte cap for `install-self`, matching the 64 MiB download cap. */
     const val MAX_INSTALL_BYTES = 67_108_864L
@@ -133,6 +136,12 @@ object CommandAllowlist {
     /** True for `adb-trusted-networks`, handled specially by [HelperServer] (never through [toArgv]). */
     fun isAdbTrustedNetworks(command: String): Boolean = command == ADB_TRUSTED_NETWORKS
 
+    /** True for `grant-read-logs`, handled specially by [HelperServer] (never through [toArgv]). */
+    fun isGrantReadLogs(command: String): Boolean = command == GRANT_READ_LOGS
+
+    /** True for `revoke-read-logs`, handled specially by [HelperServer] (never through [toArgv]). */
+    fun isRevokeReadLogs(command: String): Boolean = command == REVOKE_READ_LOGS
+
     /**
      * The epoch seconds of a `launch-log <since>` request, or null. Exactly two tokens: the form
      * and 1..10 ASCII digits (`launch-log 0` reads from the buffer's oldest line). A plain runner
@@ -189,6 +198,18 @@ object CommandAllowlist {
 
     /** Fixed argv for reading ADB's trusted-network keystore inside the helper. */
     fun adbTrustedNetworksArgv(): List<String> = listOf("/system/bin/dumpsys", "adb")
+
+    /** Fixed argv granting [selfPkg] its own log-reading permission, for the launch-time backup path. */
+    fun grantReadLogsArgv(selfPkg: String): List<String> {
+        require(selfPkg in SideSpeedPackages.ALL) { "unknown SideSpeed package: $selfPkg" }
+        return listOf("/system/bin/pm", "grant", selfPkg, PERM_READ_LOGS)
+    }
+
+    /** Fixed argv removing [selfPkg]'s log-reading permission again when reading is stopped. */
+    fun revokeReadLogsArgv(selfPkg: String): List<String> {
+        require(selfPkg in SideSpeedPackages.ALL) { "unknown SideSpeed package: $selfPkg" }
+        return listOf("/system/bin/pm", "revoke", selfPkg, PERM_READ_LOGS)
+    }
 
     /** Maps a requested command line to a fixed argv, or null if not allowed. `ping` returns null: see [isPing]. */
     fun toArgv(command: String, selfPkg: String): List<String>? {

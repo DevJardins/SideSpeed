@@ -1,5 +1,7 @@
 package io.github.devjardins.sidespeed.companion.tv
 
+import io.github.devjardins.sidespeed.launch.LaunchLog
+import io.github.devjardins.sidespeed.launch.LaunchTuple
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -59,6 +61,46 @@ class TvCommandsTest {
         }
         for (value in listOf(nonce.drop(2), nonce.uppercase(), "$nonce ", "$nonce;id", "\$(id)", "$nonce\n")) {
             assertFailsWith<IllegalArgumentException> { TvCommands.proveSecret(id, value) }
+        }
+    }
+
+    @Test fun launchLogIsFixedCommand() {
+        assertEquals(
+            "logcat -d -b events -v epoch -T 0.000 " +
+                "-s am_proc_start:I wm_activity_launch_time:I am_activity_launch_time:I",
+            TvCommands.launchLog(0),
+        )
+        assertEquals(
+            "logcat -d -b events -v epoch -T 1796187942.000 " +
+                "-s am_proc_start:I wm_activity_launch_time:I am_activity_launch_time:I",
+            TvCommands.launchLog(1796187942),
+        )
+    }
+
+    @Test fun launchLogRejectsBadSince() {
+        assertFailsWith<IllegalArgumentException> { TvCommands.launchLog(-1) }
+        assertFailsWith<IllegalArgumentException> { TvCommands.launchLog(10_000_000_000) }
+    }
+
+    @Test fun callAddLaunchesFormatsAndCaps() {
+        val one = LaunchTuple(1_796_187_943_402L, "a.b", 736, true)
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method add_launches --arg '1796187943402 a.b 736 1'",
+            TvCommands.callAddLaunches(listOf(one)),
+        )
+        val many = (0 until 60).map { LaunchTuple(1_796_187_943_402L + it, "a.b", 100 + it, it % 2 == 0) }
+        val lines = TvCommands.callAddLaunches(many)
+            .substringAfter("--arg '").removeSuffix("'").split(";")
+        assertEquals(50, lines.size)
+        assertEquals(LaunchLog.parseTuple(lines.last()), many.last())
+        assertEquals(LaunchLog.parseTuple(lines.first()), many[10])
+    }
+
+    @Test fun callAddLaunchesRejectsQuote() {
+        assertFailsWith<IllegalArgumentException> { TvCommands.callAddLaunches(emptyList()) }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callAddLaunches(listOf(LaunchTuple(1_796_187_943_402L, "a'b", 736, true)))
         }
     }
 }

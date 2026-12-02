@@ -657,6 +657,61 @@ class CommandAllowlistTest {
         CommandAllowlist.revokeRebootRecoveryArgvs("com.example")
     }
 
+    @Test fun readLogsSpecialFormsAreExactTokens() {
+        assertTrue(CommandAllowlist.isGrantReadLogs("grant-read-logs"))
+        assertTrue(CommandAllowlist.isRevokeReadLogs("revoke-read-logs"))
+
+        listOf("grant-read-logs", "revoke-read-logs").forEach {
+            assertNull("toArgv must return null for $it", CommandAllowlist.toArgv(it, release))
+            assertNull("toArgv must return null for $it (debug)", CommandAllowlist.toArgv(it, debug))
+        }
+
+        listOf(
+            "grant-read-logs ",
+            " grant-read-logs",
+            "grant-read-logs x",
+            "grant-read-logs extra",
+            "GRANT-READ-LOGS",
+        ).forEach { assertEquals(it, false, CommandAllowlist.isGrantReadLogs(it)) }
+
+        listOf(
+            "revoke-read-logs ",
+            " revoke-read-logs",
+            "revoke-read-logs x",
+            "revoke-read-logs extra",
+            "REVOKE-READ-LOGS",
+        ).forEach { assertEquals(it, false, CommandAllowlist.isRevokeReadLogs(it)) }
+    }
+
+    @Test fun readLogsArgvsTargetOnlySelfPkg() {
+        assertEquals(
+            listOf("/system/bin/pm", "grant", release, "android.permission.READ_LOGS"),
+            CommandAllowlist.grantReadLogsArgv(release),
+        )
+        assertEquals(
+            listOf("/system/bin/pm", "grant", debug, "android.permission.READ_LOGS"),
+            CommandAllowlist.grantReadLogsArgv(debug),
+        )
+        assertEquals(
+            listOf("/system/bin/pm", "revoke", release, "android.permission.READ_LOGS"),
+            CommandAllowlist.revokeReadLogsArgv(release),
+        )
+        assertEquals(
+            listOf("/system/bin/pm", "revoke", debug, "android.permission.READ_LOGS"),
+            CommandAllowlist.revokeReadLogsArgv(debug),
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun grantReadLogsArgvRejectsUnknownSelfPkg() {
+        CommandAllowlist.grantReadLogsArgv("com.example")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun revokeReadLogsArgvRejectsUnknownSelfPkg() {
+        CommandAllowlist.revokeReadLogsArgv("com.example")
+    }
+
     @Test fun launchLogAllowed() {
         assertEquals(0L, CommandAllowlist.launchLogSince("launch-log 0"))
         assertEquals(1796187942L, CommandAllowlist.launchLogSince("launch-log 1796187942"))

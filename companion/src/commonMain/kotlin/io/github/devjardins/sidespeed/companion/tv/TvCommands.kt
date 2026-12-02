@@ -4,6 +4,8 @@ import io.github.devjardins.sidespeed.helper.HelperLaunch
 import io.github.devjardins.sidespeed.helper.HelperProtocol
 import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.helper.SideSpeedPackages
+import io.github.devjardins.sidespeed.launch.LaunchLog
+import io.github.devjardins.sidespeed.launch.LaunchTuple
 
 /** Parsed output from `adb shell content call --uri .../status/now`. */
 sealed interface ContentCallResult {
@@ -182,6 +184,36 @@ object TvCommands {
         requirePackage(pkg)
         return "content call --uri $STATUS_URI --method reset_package --arg $pkg"
     }
+
+    /**
+     * Fixed `logcat` read of the two launch-time tags, mirroring the helper's
+     * `launch-log` argv. The TV drops what it already has, so callers read from 0.
+     */
+    fun launchLog(sinceSec: Long): String {
+        require(sinceSec in 0..9_999_999_999L) { "since out of range: $sinceSec" }
+        return "logcat -d -b events -v epoch -T $sinceSec.000 " +
+            "-s am_proc_start:I wm_activity_launch_time:I am_activity_launch_time:I"
+    }
+
+    /** Most launch tuples one `add_launches` call carries; the TV drops what it already has. */
+    const val MAX_ADD_LAUNCHES = 50
+
+    /**
+     * Fixed `content call` carrying up to [MAX_ADD_LAUNCHES] validated launch tuples
+     * (`<epochMs> <pkg> <ms> <0|1>` joined by `;`). Every line must round-trip through
+     * [LaunchLog.parseTuple] and carry no single quote (the argument is single-quoted).
+     * Callers send the newest cold tuples.
+     */
+    fun callAddLaunches(tuples: List<LaunchTuple>): String {
+        require(tuples.isNotEmpty()) { "no launches to add" }
+        val lines = tuples.takeLast(MAX_ADD_LAUNCHES).map(LaunchLog::format)
+        require(lines.all(::validLaunchLine)) { "untransmittable launch" }
+        return "content call --uri $STATUS_URI --method add_launches --arg '${lines.joinToString(";")}'"
+    }
+
+    /** One transmittable line: no single quote (the argument is single-quoted) and parseable back. */
+    private fun validLaunchLine(line: String): Boolean =
+        !line.contains('\'') && LaunchLog.parseTuple(line) != null
 
     /** Parses `adb shell content call` stdout; returns null when output is unparseable. */
     fun parseContentCallResult(output: String): ContentCallResult? {

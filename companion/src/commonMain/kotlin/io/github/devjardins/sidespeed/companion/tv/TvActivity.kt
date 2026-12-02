@@ -37,6 +37,8 @@ data class TvActivity(
     val remoteSupported: Boolean = false,
     val reqSeq: Long = 0L,
     val retrying: Int = 0,
+    /** Whether the TV's own helper is down; missing on older TVs reads as up (no backup pulls). */
+    val helperDown: Boolean = false,
 ) {
     /** The running compile is SideSpeed optimizing itself: the Self row shows a spinner. */
     val selfCompiling: Boolean get() = phase == ActivityPhase.COMPILING && pkg == SIDESPEED_PACKAGE
@@ -86,6 +88,11 @@ fun parseActivityRow(output: String): TvActivity? {
         null, "" -> 0
         else -> raw.toIntOrNull()?.takeIf { it >= 0 } ?: return null
     }
+    val helperDown = when (values["helper"]) {
+        "down" -> true
+        "up", "", null -> false
+        else -> return null
+    }
     return TvActivity(
         phase = phase,
         pkg = values["pkg"] ?: return null,
@@ -112,6 +119,7 @@ fun parseActivityRow(output: String): TvActivity? {
         remoteSupported = remoteSupported,
         reqSeq = reqSeq,
         retrying = retrying,
+        helperDown = helperDown,
     )
 }
 

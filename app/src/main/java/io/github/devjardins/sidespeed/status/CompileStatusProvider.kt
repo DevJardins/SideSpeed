@@ -15,6 +15,8 @@ import io.github.devjardins.sidespeed.AppContainer
 import io.github.devjardins.sidespeed.SideSpeedApp
 import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.compile.resetApp
+import io.github.devjardins.sidespeed.launch.LaunchLog
+import io.github.devjardins.sidespeed.launch.LaunchTuple
 import io.github.devjardins.sidespeed.data.DataStorePrefs
 import io.github.devjardins.sidespeed.maintenance.MaintenanceService
 import io.github.devjardins.sidespeed.maintenance.RemoteCompileJob
@@ -43,16 +45,18 @@ data class RemoteCallResult(
 /**
  * Shell-only live compile status and remote compile trigger endpoint, for the Companion's TV card.
  *
- * One row of 16 columns, all strings, empty when absent: `v state pkg label mode started_ms queue
- * last_pkg last_label last_result last_ms self version req_seq remote retrying`. Labels are
- * percent-encoded ([encodeStatusLabel]); see [StatusRow.toWireMap].
+ * One row of 17 columns, all strings, empty when absent: `v state pkg label mode started_ms queue
+ * last_pkg last_label last_result last_ms self version req_seq remote retrying helper`
+ * (`helper` is `up` or `down`). Labels are percent-encoded ([encodeStatusLabel]);
+ * see [StatusRow.toWireMap].
  *
  * The provider is exported so ADB shell can reach it:
  * - [query] is gated by `android.permission.DUMP` (the shell holds DUMP, normal third-party apps
  *   cannot get it), so only `adb shell content query` and privileged readers can query the row.
- * - [call] accepts `compile_package`, `optimize_now`, and `reset_package` requests and enforces
- *   `Binder.getCallingUid() == SHELL_UID` (`2000`) as its first check before reading arguments or
- *   touching state, rejecting non-shell callers (including apps and root) with [SecurityException].
+ * - [call] accepts `compile_package`, `optimize_now`, `reset_package`, and `add_launches`
+ *   requests and enforces `Binder.getCallingUid() == SHELL_UID` (`2000`) as its first check
+ *   before reading arguments or touching state, rejecting non-shell callers (including apps
+ *   and root) with [SecurityException].
  * - [insert], [delete], and [update] always throw [UnsupportedOperationException] so the status
  *   row can never be forged through ContentValues writes.
  *
@@ -69,6 +73,7 @@ class CompileStatusProvider : ContentProvider() {
         suspend fun requestCompile(pkg: String, keepOptimized: Boolean): Boolean
         suspend fun requestOptimizeNow(): Int
         suspend fun requestReset(pkg: String): Boolean
+        suspend fun requestAddLaunches(tuples: List<LaunchTuple>): Int
         fun startWorker()
     }
 
@@ -187,6 +192,14 @@ class CompileStatusProvider : ContentProvider() {
                 RemoteCallResult(ok = false, error = "reset_failed")
             }
         }
+        METHOD_ADD_LAUNCHES -> {
+            val tuples = parseAddLaunches(arg)
+                ?: return RemoteCallResult(ok = false, error = "invalid_launches")
+            val target = callTarget?.invoke() ?: appTarget()
+                ?: return RemoteCallResult(ok = false, error = "not_ready")
+            val added = target.requestAddLaunches(tuples)
+            RemoteCallResult(ok = true, queued = added, reqSeq = target.currentReqSeq())
+        }
         else -> RemoteCallResult(ok = false, error = "unknown_method")
     }
 
@@ -206,6 +219,9 @@ class CompileStatusProvider : ContentProvider() {
                 container.appScope.async {
                     resetApp(container.compileRunner, container.maintenanceStore, PackageName.parse(pkg)!!)
                 }.await()
+            // Runs in the app scope, so the call's timeout can't cut a store write in half.
+            override suspend fun requestAddLaunches(tuples: List<LaunchTuple>): Int =
+                container.appScope.async { container.launchPoller.addExternal(tuples) }.await()
             override fun startWorker() {
                 MaintenanceService.start(app)
                 runCatching { RemoteCompileJob.schedule(app) }
@@ -332,7 +348,23 @@ class CompileStatusProvider : ContentProvider() {
         const val METHOD_COMPILE_PACKAGE = "compile_package"
         const val METHOD_OPTIMIZE_NOW = "optimize_now"
         const val METHOD_RESET_PACKAGE = "reset_package"
+        const val METHOD_ADD_LAUNCHES = "add_launches"
         const val EXTRA_KEEP = "keep"
+
+        /** Most tuples one `add_launches` call carries; the whole call is refused past it. */
+        const val MAX_ADD_LAUNCHES = 50
+
+        /**
+         * Parses an `add_launches` argument (`;`-joined [LaunchLog.format] lines) into tuples,
+         * or null when it is empty, over [MAX_ADD_LAUNCHES], or any line is invalid. One bad
+         * line refuses the whole call, so a corrupt buffer can never store a wrong launch.
+         */
+        internal fun parseAddLaunches(arg: String?): List<LaunchTuple>? {
+            if (arg.isNullOrEmpty()) return null
+            val parts = arg.split(';')
+            if (parts.isEmpty() || parts.size > MAX_ADD_LAUNCHES) return null
+            return parts.map { LaunchLog.parseTuple(it) ?: return null }
+        }
 
         private const val KEY_OK = "ok"
         private const val KEY_QUEUED = "queued"

@@ -20,7 +20,7 @@ class SideSpeedApp : Application() {
         container.appScope.launch { container.rebootRecoveryController.retryPendingRevokes() }
         // A killed update (or a crash mid-download) leaves files behind; never install those.
         container.appScope.launch { container.selfUpdater.clearStaleFiles() }
-        // Starts the 15-minute launch-time poll; it only reads the log through the helper.
+        // Starts the 15-minute launch-time poll: through the helper, or the app itself when it is down.
         container.launchPoller
     }
 }

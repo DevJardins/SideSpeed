@@ -63,8 +63,11 @@ fun AboutScreen(
     onOpenLanguage: () -> Unit,
     languageRowFocus: FocusRequester,
     focusLanguageRow: Boolean,
+    launchReadingOn: Flow<Boolean>,
+    onToggleLaunchReading: () -> Unit,
 ) {
     val ui by viewModel.state.collectAsState()
+    val readingOn by launchReadingOn.collectAsState(initial = true)
     val promptTag = ui.promptTag
     // Back closes the prompt first; only with no prompt does it leave the screen.
     BackHandler(enabled = promptTag == null && !ui.confirmingRemoval, onBack = onBack)
@@ -129,6 +132,12 @@ fun AboutScreen(
                         stringResource(R.string.about_language),
                         onClick = onOpenLanguage,
                         modifier = Modifier.focusRequester(languageRowFocus),
+                    )
+                    SsButton(
+                        stringResource(
+                            if (readingOn) R.string.launch_read_stop else R.string.launch_read_start,
+                        ),
+                        onClick = onToggleLaunchReading,
                     )
                     // A newer release opens the prompt below instead of a line here;
                     // UpToDate/Failed keep their inline text.

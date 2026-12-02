@@ -758,6 +758,48 @@ class HelperServerTest {
         )
     }
 
+    @Test fun grantReadLogsRunsOnlyItsArgv() {
+        start()
+        assertEquals(
+            listOf(HelperProtocol.PROVEN, "Success", "__END__:0"),
+            exchange("$nonce grant-read-logs\n"),
+        )
+        assertEquals(
+            listOf(listOf("/system/bin/pm", "grant", SideSpeedPackages.RELEASE, "android.permission.READ_LOGS")),
+            ran.toList(),
+        )
+    }
+
+    @Test fun revokeReadLogsRunsOnlyItsArgv() {
+        start()
+        assertEquals(
+            listOf(HelperProtocol.PROVEN, "Success", "__END__:0"),
+            exchange("$nonce revoke-read-logs\n"),
+        )
+        assertEquals(
+            listOf(listOf("/system/bin/pm", "revoke", SideSpeedPackages.RELEASE, "android.permission.READ_LOGS")),
+            ran.toList(),
+        )
+    }
+
+    @Test fun readLogsBadFormsAreRefused() {
+        start()
+        assertEquals(
+            listOf(HelperProtocol.PROVEN, "error: request not allowed", "__END__:126"),
+            exchange("$nonce grant-read-logs x\n"),
+        )
+        assertEquals(
+            listOf(HelperProtocol.PROVEN, "error: request not allowed", "__END__:126"),
+            exchange("$nonce Grant-Read-Logs\n"),
+        )
+        assertEquals(
+            listOf(HelperProtocol.PROVEN, "error: request not allowed", "__END__:126"),
+            exchange("$nonce revoke-read-logs x\n"),
+        )
+        assertTrue(logs.toString(), logs.any { it.contains("REFUSED") })
+        assertTrue(ran.isEmpty())
+    }
+
     @Test fun revokeRebootRecoveryCompletesAllFourAfterClientDisconnect() {
         val secondStarted = CountDownLatch(1)
         val clientClosed = CountDownLatch(1)

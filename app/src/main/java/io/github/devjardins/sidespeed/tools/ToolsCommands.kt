@@ -114,6 +114,14 @@ class ToolsCommands(
             lines.mapNotNull { LaunchLog.parseTuple(it) }
         }
 
+    /** Grants the app its own log-reading permission, for the launch-time backup path. */
+    suspend fun grantReadLogs(): ToolResult<Unit> =
+        run(CommandAllowlist.GRANT_READ_LOGS).map { }
+
+    /** Removes the app's log-reading permission again after the person stops reading. */
+    suspend fun revokeReadLogs(): ToolResult<Unit> =
+        run(CommandAllowlist.REVOKE_READ_LOGS).map { }
+
     private fun <T, R> ToolResult<T>.map(f: (T) -> R): ToolResult<R> = when (this) {
         is ToolResult.Ok -> ToolResult.Ok(f(value))
         is ToolResult.HelperDown -> this

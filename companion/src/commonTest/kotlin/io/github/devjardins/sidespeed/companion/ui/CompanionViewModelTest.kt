@@ -31,6 +31,7 @@ import io.github.devjardins.sidespeed.companion.tv.TvCommands
 import io.github.devjardins.sidespeed.companion.tv.TvConnector
 import io.github.devjardins.sidespeed.companion.upkeep.TcpScanner
 import io.github.devjardins.sidespeed.companion.upkeep.Upkeep
+import io.github.devjardins.sidespeed.launch.LaunchLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -79,12 +80,13 @@ class CompanionViewModelTest {
         val fake: FakeTvSession,
         var fp: NetworkFingerprint?,
         val lan: FakeLan = FakeLan(),
+        clock: () -> Long = { 1_000_000L },
     ) {
         val source = FingerprintSource { fp }
         val connector = fake.connector()
         val upkeep = Upkeep(store, source, connector, HelperKeeper(), TcpScanner()) { 1_000_000L }
         val discovery = Discovery(listOf(SweepSource), lan)
-        val vm = CompanionViewModel(store, source, upkeep, connector, discovery, scope, { 1_000_000L }, { "tv-1" })
+        val vm = CompanionViewModel(store, source, upkeep, connector, discovery, scope, clock, { "tv-1" })
     }
 
     private fun CompanionViewModel.addSaved(address: String) = addTvByAddress(address, acknowledged = true)
@@ -1025,6 +1027,73 @@ class CompanionViewModelTest {
         r.vm.setHomeVisible(true)
         advanceTimeBy(10_000)
         assertNull(r.vm.state.value.tvs.single().activity)
+        r.vm.setHomeVisible(false)
+        runCurrent()
+    }
+
+    private val launchLogOut =
+        "1796187942.684 514 546 I am_proc_start: " +
+            "[0,11819,10127,com.example.app,next-top-activity,{com.example.app/com.example.Main}]\n" +
+            "1796187943.402 514 532 I wm_activity_launch_time: [0,85764727,com.example.app/com.example.Main,736]"
+
+    private fun launchAddCommand(): String {
+        val tuples = LaunchLog.parse(launchLogOut.lines()).filter { it.cold }
+        return TvCommands.callAddLaunches(tuples)
+    }
+
+    private suspend fun TestScope.launchesRig(
+        statusRow: String,
+        clock: () -> Long = { 1_000_000L },
+    ): Rig {
+        val fake = tv()
+        fake.outputs[TvCommands.STATUS_QUERY] = statusRow
+        fake.outputs[TvCommands.launchLog(0)] = launchLogOut
+        fake.outputs[launchAddCommand()] =
+            "Result: Bundle[{ok=true, queued=1, req_seq=3}]"
+        val r = Rig(
+            this,
+            InMemoryCompanionStore(networks = listOf(homeNet)),
+            fake,
+            home,
+            clock = clock,
+        )
+        r.store.saveTv(SavedTv("tv-1", "Cube", "192.168.5.20", "SER-1", "home", status = TvStatus.RUNNING, link = allowed))
+        r.vm.refreshNow()
+        runCurrent()
+        return r
+    }
+
+    @Test
+    fun pullsLaunchesOnlyWhenHelperDown() = runTest(UnconfinedTestDispatcher()) {
+        val up = launchesRig(compilingRow)
+        up.vm.setHomeVisible(true)
+        advanceTimeBy(20_000)
+        assertTrue(up.fake.sent.none { it.startsWith("logcat") }, up.fake.sent.joinToString())
+        assertTrue(up.fake.sent.none { it.contains("--method add_launches") }, up.fake.sent.joinToString())
+        up.vm.setHomeVisible(false)
+        runCurrent()
+
+        val down = launchesRig("$compilingRow, helper=down")
+        down.vm.setHomeVisible(true)
+        advanceTimeBy(10_000)
+        assertTrue(TvCommands.launchLog(0) in down.fake.sent, down.fake.sent.joinToString())
+        assertTrue(launchAddCommand() in down.fake.sent, down.fake.sent.joinToString())
+        down.vm.setHomeVisible(false)
+        runCurrent()
+    }
+
+    @Test
+    fun pullsAtMostEvery15Minutes() = runTest(UnconfinedTestDispatcher()) {
+        var now = 1_000_000L
+        val r = launchesRig("$compilingRow, helper=down", clock = { now })
+        r.vm.setHomeVisible(true)
+        advanceTimeBy(10_000)
+        assertEquals(1, r.fake.sent.count { it == TvCommands.launchLog(0) })
+        advanceTimeBy(10 * 60_000)
+        assertEquals(1, r.fake.sent.count { it == TvCommands.launchLog(0) })
+        now += 16 * 60_000
+        advanceTimeBy(10_000)
+        assertEquals(2, r.fake.sent.count { it == TvCommands.launchLog(0) })
         r.vm.setHomeVisible(false)
         runCurrent()
     }

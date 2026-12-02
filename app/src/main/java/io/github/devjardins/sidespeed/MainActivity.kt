@@ -31,6 +31,8 @@ import io.github.devjardins.sidespeed.l10n.AppLanguage
 import io.github.devjardins.sidespeed.maintenance.MaintenanceService
 import io.github.devjardins.sidespeed.maintenance.isServiceNeeded
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.devjardins.sidespeed.status.TvAddress
@@ -442,6 +444,14 @@ class MainActivity : ComponentActivity() {
                         onOpenLanguage = { showLanguage = true },
                         languageRowFocus = languageRowFocus,
                         focusLanguageRow = focusLanguageRow,
+                        launchReadingOn = (application as SideSpeedApp).container.launchReadingStore.readingOff.map { !it },
+                        onToggleLaunchReading = {
+                            lifecycleScope.launch {
+                                val c = (application as SideSpeedApp).container
+                                if (c.launchReadingStore.readingOff.first()) c.startLaunchReading()
+                                else c.stopLaunchReading()
+                            }
+                        },
                     )
                     showAutoOptimize && app == null -> AutoOptimizeScreen(
                         mode = (application as SideSpeedApp).container.maintenanceStore.mode,

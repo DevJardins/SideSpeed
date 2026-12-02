@@ -31,6 +31,14 @@ class TvActivityTest {
         assertEquals(false, a.remoteSupported)
         assertEquals(0L, a.reqSeq)
         assertEquals(0, a.retrying)
+        assertEquals(false, a.helperDown)
+    }
+
+    @Test fun parsesHelperDownField() {
+        assertEquals(false, parseActivityRow(row)!!.helperDown)
+        assertEquals(true, parseActivityRow("$row, helper=down")!!.helperDown)
+        assertEquals(false, parseActivityRow("$row, helper=up")!!.helperDown)
+        assertNull(parseActivityRow("$row, helper=bogus"))
     }
 
     @Test fun parsesRemoteReqSeqAndRetryingFields() {
