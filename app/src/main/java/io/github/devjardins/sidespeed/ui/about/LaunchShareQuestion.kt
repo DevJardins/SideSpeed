@@ -25,25 +25,25 @@ import io.github.devjardins.sidespeed.ui.theme.SsColors
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsType
 
-/** One-time notice that launch times are shared, with an obvious way to turn it off. */
+/** First-open question asking whether to share launch times. Nothing is sent until the answer is Share. */
 @Composable
-fun LaunchShareNotice(
-    onOk: () -> Unit,
-    onTurnOff: () -> Unit,
+fun LaunchShareQuestion(
+    onShare: () -> Unit,
+    onDontShare: () -> Unit,
 ) {
-    BackHandler(onBack = onOk)
-    val okFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { okFocus.requestFocus() } }
+    BackHandler(onBack = onDontShare)
+    val shareFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { shareFocus.requestFocus() } }
     SsScreen {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(
-                stringResource(R.string.launch_share_notice_title),
+                stringResource(R.string.launch_share_ask_title),
                 style = SsType.Headline,
                 color = SsColors.TextPrimary,
             )
             SsCard(Modifier.fillMaxWidth()) {
                 Text(
-                    uiText(R.string.launch_share_body, UiText.Ltr("api.sidespeed.app")).resolve(),
+                    uiText(R.string.launch_share_ask_body, UiText.Ltr("api.sidespeed.app")).resolve(),
                     style = SsType.Body,
                     color = SsColors.TextBody,
                     modifier = Modifier.padding(24.dp),
@@ -51,13 +51,13 @@ fun LaunchShareNotice(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 SsButton(
-                    label = stringResource(R.string.launch_share_notice_ok),
-                    onClick = onOk,
-                    modifier = Modifier.focusRequester(okFocus),
+                    label = stringResource(R.string.launch_share_ask_yes),
+                    onClick = onShare,
+                    modifier = Modifier.focusRequester(shareFocus),
                 )
                 SsButton(
-                    label = stringResource(R.string.launch_share_notice_off),
-                    onClick = onTurnOff,
+                    label = stringResource(R.string.launch_share_ask_no),
+                    onClick = onDontShare,
                 )
             }
         }

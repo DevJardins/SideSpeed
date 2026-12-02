@@ -75,7 +75,7 @@ class LaunchUploaderTest {
     )
 
     @Test fun uploaderSendsOncePerDay() = runTest {
-        val settings = FakeShareStore()
+        val settings = FakeShareStore(notice = true)
         val sent = mutableListOf<Int>()
         val first = uploader(FakeLaunchStore(samples()), settings, sent = sent)
         assertTrue(first.maybeUpload())
@@ -101,7 +101,7 @@ class LaunchUploaderTest {
     }
 
     @Test fun uploaderRetriesNextDayAfterFailure() = runTest {
-        val settings = FakeShareStore()
+        val settings = FakeShareStore(notice = true)
         val failing = uploader(FakeLaunchStore(samples()), settings, outcome = ShareOutcome.Failed)
         assertFalse(failing.maybeUpload())
         assertEquals(0L, settings.lastLaunchUploadMs.first())
@@ -112,7 +112,7 @@ class LaunchUploaderTest {
     }
 
     @Test fun sentRowsCarryTheRealRemovalId() = runTest {
-        val settings = FakeShareStore()
+        val settings = FakeShareStore(notice = true)
         val bodies = mutableListOf<String>()
         val u = uploader(FakeLaunchStore(samples()), settings, bodies = bodies, id = "abc123")
         assertTrue(u.maybeUpload())
@@ -133,18 +133,41 @@ class LaunchUploaderTest {
         assertTrue(removalCalls.isEmpty())
     }
 
-    @Test fun noticeShownOnce() = runTest {
-        val settings = FakeShareStore(notice = false)
-        assertFalse(settings.launchNoticeShown.first())
-        settings.setLaunchNoticeShown(true)
-        assertTrue(settings.launchNoticeShown.first())
+    @Test fun nothingSentBeforeTheQuestionIsAnswered() = runTest {
+        val settings = FakeShareStore(share = true, notice = false)
+        val sent = mutableListOf<Int>()
+        val removalCalls = mutableListOf<Unit>()
+        val u = uploader(FakeLaunchStore(samples()), settings, sent = sent, removalCalls = removalCalls)
+        assertFalse(u.maybeUpload())
+        assertTrue(sent.isEmpty())
+        assertTrue(removalCalls.isEmpty())
     }
 
-    @Test fun turnOffStopsSharing() = runTest {
-        val settings = FakeShareStore(share = true)
-        settings.setLaunchNoticeShown(true)
-        settings.setShareLaunches(false)
+    @Test fun answeringShareTurnsSharingOn() = runTest {
+        val settings = FakeShareStore(share = false, notice = false)
+        settings.answerShareQuestion(true)
+        assertTrue(settings.shareLaunches.first())
+        assertTrue(settings.launchNoticeShown.first())
+        val sent = mutableListOf<Int>()
+        val u = uploader(FakeLaunchStore(samples()), settings, sent = sent)
+        assertTrue(u.maybeUpload())
+        assertEquals(listOf(1), sent)
+    }
+
+    @Test fun answeringDontShareSendsNothing() = runTest {
+        val settings = FakeShareStore(share = true, notice = false)
+        settings.answerShareQuestion(false)
         assertFalse(settings.shareLaunches.first())
+        assertTrue(settings.launchNoticeShown.first())
+        val sent = mutableListOf<Int>()
+        val u = uploader(FakeLaunchStore(samples()), settings, sent = sent)
+        assertFalse(u.maybeUpload())
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun aboutSwitchOffAfterYesStopsSharing() = runTest {
+        val settings = FakeShareStore(share = true, notice = true)
+        settings.setShareLaunches(false)
         val sent = mutableListOf<Int>()
         val u = uploader(FakeLaunchStore(samples()), settings, sent = sent)
         assertFalse(u.maybeUpload())
