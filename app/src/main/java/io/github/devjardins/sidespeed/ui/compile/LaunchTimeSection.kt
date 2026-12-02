@@ -123,6 +123,8 @@ fun LaunchTimeSection(
     onSendShare: () -> Unit = {},
     onCancelShare: () -> Unit = {},
     @StringRes noGainNote: Int? = null,
+    /** False when the screen moves focus itself once the sequence ends (a timed compile's result). */
+    focusMeasureAfterBusy: Boolean = true,
     /** App opens behind Measure now: both sides' warm-ups plus timed launches. */
     measureOpens: Int = 2 * (LaunchRunner.DEFAULT_RUNS + LaunchRunner.DEFAULT_WARMUPS),
 ) {
@@ -138,7 +140,7 @@ fun LaunchTimeSection(
             runCatching { busyFocus.requestFocus() }
         } else if (wasBusy) {
             wasBusy = false
-            runCatching { measureFocus.requestFocus() }
+            if (focusMeasureAfterBusy) runCatching { measureFocus.requestFocus() }
         }
     }
     SsCard(modifier.fillMaxWidth()) {
