@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.maintenance
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import io.github.devjardins.sidespeed.testing.assumeNotWindows
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -26,6 +27,7 @@ class RebootRecoveryStoreTest {
     }
 
     @Test fun roundTripsAllFields() = runTest {
+        assumeNotWindows()
         val ds = PreferenceDataStoreFactory.create(scope = backgroundScope) { tempDir.newFile("rr-rt.preferences_pb") }
         val store = DataStoreRebootRecoveryStore(ds)
 

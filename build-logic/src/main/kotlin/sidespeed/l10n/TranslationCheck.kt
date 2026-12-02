@@ -537,11 +537,11 @@ object TranslationCheck {
         else args.joinToString(", ") { "%${it.first}\$${it.second}" }
 
     private fun display(root: File?, file: File): String {
-        if (root == null) return file.path
+        if (root == null) return file.path.replace('\\', '/')
         return try {
-            root.toPath().relativize(file.toPath()).toString()
+            root.toPath().relativize(file.toPath()).toString().replace('\\', '/')
         } catch (e: IllegalArgumentException) {
-            file.path
+            file.path.replace('\\', '/')
         }
     }
 

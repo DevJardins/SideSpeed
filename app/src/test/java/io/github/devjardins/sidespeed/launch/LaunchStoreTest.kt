@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.launch
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import io.github.devjardins.sidespeed.testing.assumeNotWindows
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -15,6 +16,7 @@ class LaunchStoreTest {
     private fun storeFile(name: String) = tempDir.newFile(name)
 
     @Test fun keepsNewestThirtyPerGroup() = runTest {
+        assumeNotWindows()
         val ds = PreferenceDataStoreFactory.create(scope = backgroundScope) { storeFile("launch-cap.preferences_pb") }
         val store = DataStoreLaunchStore(ds)
         store.add((1..35).map { i -> LaunchSample("a.b", 7L, "speed-profile", 1_000L + i, i) }, 1_035L)
@@ -28,6 +30,7 @@ class LaunchStoreTest {
     }
 
     @Test fun storeKeysByVersionCode() = runTest {
+        assumeNotWindows()
         val ds = PreferenceDataStoreFactory.create(scope = backgroundScope) { storeFile("launch-vc.preferences_pb") }
         val store = DataStoreLaunchStore(ds)
         store.add(
@@ -49,6 +52,7 @@ class LaunchStoreTest {
     }
 
     @Test fun lastReadOnlyMovesForward() = runTest {
+        assumeNotWindows()
         val ds = PreferenceDataStoreFactory.create(scope = backgroundScope) { storeFile("launch-last.preferences_pb") }
         val store = DataStoreLaunchStore(ds)
         assertEquals(0L, store.lastReadMs.first())

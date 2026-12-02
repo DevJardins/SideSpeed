@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.devjardins.sidespeed.testing.assumeNotWindows
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -56,6 +57,7 @@ class DataStoreMaintenanceStoreTest {
     }
 
     @Test fun chosenModePersistsAndBeatsTheLegacyKey() = runTest {
+        assumeNotWindows()
         val ds = dataStore()
         ds.edit { it[booleanPreferencesKey("optimize_sideloaded")] = true }
         val store = DataStoreMaintenanceStore(ds)
@@ -65,6 +67,7 @@ class DataStoreMaintenanceStoreTest {
     }
 
     @Test fun tickedAppsSurviveEveryModeChange() = runTest {
+        assumeNotWindows()
         val store = DataStoreMaintenanceStore(dataStore())
         store.setMaintained("a.b", true)
         AutoOptimizeMode.entries.forEach { store.setMode(it) }

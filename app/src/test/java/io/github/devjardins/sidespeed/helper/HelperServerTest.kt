@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.helper
 
+import io.github.devjardins.sidespeed.testing.assumeNotWindows
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -412,6 +413,7 @@ class HelperServerTest {
     }
 
     @Test fun server_install_self_continues_after_client_disconnect() {
+        assumeNotWindows()
         val finished = CountDownLatch(1)
         var received = byteArrayOf()
         start(

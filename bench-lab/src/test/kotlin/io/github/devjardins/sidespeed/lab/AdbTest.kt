@@ -28,9 +28,15 @@ class AdbTest {
     @Test
     fun hostCommandsNameTheDevice() {
         val dir = java.nio.file.Files.createTempDirectory("fakeadb").toFile()
-        val script = java.io.File(dir, "adb").apply {
-            writeText("#!/bin/sh\necho \"$@\"\n")
-            setExecutable(true)
+        // Windows cannot run the sh script; a .bat that echoes its arguments stands in for adb.
+        val isWindows = System.getProperty("os.name").startsWith("Windows")
+        val script = if (isWindows) {
+            java.io.File(dir, "adb.bat").apply { writeText("@echo %*\r\n") }
+        } else {
+            java.io.File(dir, "adb").apply {
+                writeText("#!/bin/sh\necho \"$@\"\n")
+                setExecutable(true)
+            }
         }
         val adb = ProcessAdb(script.absolutePath, "emulator-5554")
         assertEquals("-s emulator-5554 reboot", adb.host("reboot").out.trim())

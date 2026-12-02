@@ -20,7 +20,9 @@ class RunCommandTest {
         }
         try {
             check(started.await(5, TimeUnit.SECONDS)) { "common pool threads did not start" }
-            assertEquals("ok", runCommand("/bin/echo", "ok").trim())
+            val isWindows = System.getProperty("os.name").startsWith("Windows")
+            val out = if (isWindows) runCommand("cmd", "/c", "echo ok") else runCommand("/bin/echo", "ok")
+            assertEquals("ok", out.trim())
         } finally {
             release.countDown()
             blockers.forEach { it.join() }

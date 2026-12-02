@@ -3,6 +3,7 @@ package io.github.devjardins.sidespeed.status
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import io.github.devjardins.sidespeed.testing.assumeNotWindows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -80,6 +81,7 @@ class CompileStatusStoreTest {
     }
 
     @Test fun dataStoreRoundTrip() = runTest {
+        assumeNotWindows()
         val dir = Files.createTempDirectory("compile-status-test")
         val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
             scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),

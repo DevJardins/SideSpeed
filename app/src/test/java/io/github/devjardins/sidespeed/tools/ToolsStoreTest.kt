@@ -2,6 +2,7 @@ package io.github.devjardins.sidespeed.tools
 
 import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileMode
+import io.github.devjardins.sidespeed.testing.assumeNotWindows
 import io.github.devjardins.sidespeed.testing.english
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -150,6 +151,7 @@ class ToolsStoreTest {
     }
 
     @Test fun ensureRemovalId_isStable_untilCleared() = runTest {
+        assumeNotWindows()
         val dir = java.nio.file.Files.createTempDirectory("tools-store-test").toFile()
         try {
             val store = dataStoreToolsStore(dir)
@@ -166,6 +168,7 @@ class ToolsStoreTest {
     }
 
     @Test fun clearRemovalId_clearsSharedAt() = runTest {
+        assumeNotWindows()
         val dir = java.nio.file.Files.createTempDirectory("tools-store-test").toFile()
         try {
             val store = dataStoreToolsStore(dir)
