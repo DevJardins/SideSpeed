@@ -23,6 +23,7 @@ suspend fun resetApp(runner: CompileRunner, store: MaintenanceStore, pkg: Packag
     if (ok) {
         store.setLeftAlone(pkg.value, true)
         store.setMaintained(pkg.value, false)
+        store.clearManualMode(pkg.value)
     }
     return ok
 }

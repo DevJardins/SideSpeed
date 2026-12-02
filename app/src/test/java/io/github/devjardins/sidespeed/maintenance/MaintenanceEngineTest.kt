@@ -71,6 +71,7 @@ private class Harness(
     private val testScope: TestScope,
     failingHistory: Boolean = false,
     statusStore: FakeCompileStatusStore? = null,
+    private val target: (suspend (AppEntry) -> CompileMode)? = null,
 ) {
     val badges = mutableMapOf<String, StatusBadge>()
     var badgesFail = false
@@ -123,6 +124,7 @@ private class Harness(
         readFilter = { readBack(it) },
         freeBytes = { free },
         onHelperUp = { helperUpCalls++ },
+        target = target ?: { app -> prefs.lastCompile(app.packageName).first()?.mode ?: CompileMode.SPEED },
     )
     fun restartEngine() {
         engineJob.cancel()
@@ -195,6 +197,15 @@ class MaintenanceEngineTest {
         val record = h.store.historyFlow.value.single()
         assertEquals(JobMessage.SUCCESS.name, record.messageKey)
         assertTrue(record.success)
+    }
+
+    @Test fun engineCompilesToPickedTarget() = runTest {
+        val h = Harness(this, target = { CompileMode.SPEED_PROFILE })
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        assertEquals(listOf("a.a" to CompileMode.SPEED_PROFILE), h.calls)
     }
 
     @Test fun unreadableFilterIsSuccessUnchecked() = runTest {

@@ -85,19 +85,28 @@ class StalenessTest {
     }
 
     @Test fun speedProfileBelowSpeedTargetNeedsCompile() {
-        assertTrue(needsCompile(app(1), last(2000), StatusBadge.SPEED_PROFILE))
-        assertTrue(needsCompile(app(1), last(2000), StatusBadge.NEEDS_RECOMPILE))
+        assertTrue(needsCompile(app(1), last(2000), StatusBadge.SPEED_PROFILE, CompileMode.SPEED))
+        assertTrue(needsCompile(app(1), last(2000), StatusBadge.NEEDS_RECOMPILE, CompileMode.SPEED))
     }
     @Test fun speedBadgeAndUnknownBadgeFollowTheTimeRule() {
-        assertFalse(needsCompile(app(1), last(2000), StatusBadge.SPEED_OK))
-        assertFalse(needsCompile(app(1), last(2000), StatusBadge.UNKNOWN))
-        assertFalse(needsCompile(app(1), last(2000), null))
-        assertTrue(needsCompile(app(3000), last(2000), StatusBadge.SPEED_OK))
+        assertFalse(needsCompile(app(1), last(2000), StatusBadge.SPEED_OK, CompileMode.SPEED))
+        assertFalse(needsCompile(app(1), last(2000), StatusBadge.UNKNOWN, CompileMode.SPEED))
+        assertFalse(needsCompile(app(1), last(2000), null, CompileMode.SPEED))
+        assertTrue(needsCompile(app(3000), last(2000), StatusBadge.SPEED_OK, CompileMode.SPEED))
     }
     @Test fun speedProfileTargetOnlyRecompilesWhenBelowSpeedProfile() {
         val sp = LastCompile(2000, CompileMode.SPEED_PROFILE)
-        assertFalse(needsCompile(app(1), sp, StatusBadge.SPEED_PROFILE))
-        assertTrue(needsCompile(app(1), sp, StatusBadge.NEEDS_RECOMPILE))
+        assertFalse(needsCompile(app(1), sp, StatusBadge.SPEED_PROFILE, CompileMode.SPEED_PROFILE))
+        assertTrue(needsCompile(app(1), sp, StatusBadge.NEEDS_RECOMPILE, CompileMode.SPEED_PROFILE))
+    }
+
+    @Test fun stalenessUsesPick() {
+        assertFalse(needsCompile(app(1), last(2000), StatusBadge.SPEED_PROFILE, CompileMode.SPEED_PROFILE))
+    }
+    @Test fun switchingOffSpeedCompilesOnce() {
+        val sp = LastCompile(2000, CompileMode.SPEED_PROFILE)
+        assertTrue(needsCompile(app(1), last(2000), StatusBadge.SPEED_OK, CompileMode.SPEED_PROFILE))
+        assertFalse(needsCompile(app(1), sp, StatusBadge.SPEED_OK, CompileMode.SPEED_PROFILE))
     }
 
     @Test fun old_record_without_key_shows_stored_text() {

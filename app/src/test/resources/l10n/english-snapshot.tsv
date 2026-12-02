@@ -88,6 +88,10 @@ checkup_updates_title#one	%1$d app update available
 checkup_updates_title#other	%1$d app updates available
 common_back	‹ Back
 compile_again	Compile again
+compile_auto_reason_default	Picked speed. There\\'s not enough launch data for this app yet.
+compile_auto_reason_model#one	Picked %1$s: it opened faster this way on %2$d TV like this one.
+compile_auto_reason_model#other	Picked %1$s: it opened faster this way on %2$d TVs like this one.
+compile_auto_reason_own	Picked %1$s: it opened faster this way on this TV.
 compile_back_to_apps	Back to apps
 compile_check_helper	Check helper
 compile_compiling_elapsed	Compiling… %1$s

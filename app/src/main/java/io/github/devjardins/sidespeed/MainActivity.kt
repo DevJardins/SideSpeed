@@ -26,6 +26,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.compile.CompileMode
+import io.github.devjardins.sidespeed.launch.Pick
 import androidx.lifecycle.lifecycleScope
 import io.github.devjardins.sidespeed.l10n.AppLanguage
 import io.github.devjardins.sidespeed.maintenance.MaintenanceService
@@ -146,6 +147,12 @@ class MainActivity : ComponentActivity() {
                     androidApi = android.os.Build.VERSION.SDK_INT,
                     appVersion = BuildConfig.VERSION_NAME,
                     beforeCompile = c.beforeCompilePoll,
+                    recordChoice = { pkg, mode ->
+                        val container = (application as SideSpeedApp).container
+                        container.installedApps.find(pkg)?.versionCode?.let { code ->
+                            container.compileTargets.recordChoice(pkg, code, mode)
+                        }
+                    },
                 ) as T
         })[CompileViewModel::class.java]
     }
@@ -650,9 +657,19 @@ class MainActivity : ComponentActivity() {
                         }
                         val appUpdateState by container.appUpdater.state.collectAsState()
                         val updatePkg by container.appUpdater.pkg.collectAsState()
+                        var autoPick by remember(app.packageName) { mutableStateOf<Pick?>(null) }
+                        LaunchedEffect(app.packageName) {
+                            autoPick = runCatching {
+                                container.compileTargets.auto(app.packageName, app.versionCode)
+                            }.getOrNull()
+                            runCatching {
+                                container.compileTargets.current(app.packageName, app.versionCode)
+                            }.getOrNull()?.let { selectedMode = it.mode }
+                        }
                         CompileScreen(
                             compileVm, app, selectedMode,
                             icon = icons,
+                            autoPick = autoPick,
                             onModeChange = { selectedMode = it },
                             onBack = back,
                             onKeepOptimized = { MaintenanceService.start(applicationContext) },

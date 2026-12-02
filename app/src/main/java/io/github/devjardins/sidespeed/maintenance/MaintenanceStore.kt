@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.devjardins.sidespeed.compile.CompileMode
+import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.tools.CleanupThreshold
 import io.github.devjardins.sidespeed.tools.ToolsStore
 import kotlinx.coroutines.flow.Flow
@@ -62,6 +64,17 @@ interface MaintenanceStore {
 
     val history: Flow<List<JobRecord>>
     suspend fun addHistory(record: JobRecord)
+
+    /** The person's own compile choice per package; empty when it matches the automatic pick. */
+    val manualModes: Flow<Map<String, CompileMode>>
+    suspend fun setManualMode(pkg: String, mode: CompileMode)
+    suspend fun clearManualMode(pkg: String)
+
+    /** True once the one-time seed from last compiles has run. */
+    val manualModesSeeded: Flow<Boolean>
+
+    /** One-time migration: keeps `speed-profile` last compiles as manual choices. No-op once seeded. */
+    suspend fun seedManualModes(fromLastCompiles: Map<String, CompileMode>)
 }
 
 private val Context.maintenanceDataStore by preferencesDataStore("sidespeed_maintenance")
@@ -92,6 +105,43 @@ class DataStoreMaintenanceStore(private val store: DataStore<Preferences>) : Mai
     override val history: Flow<List<JobRecord>> = store.data.map { decodeHistory(it[historyKey] ?: "") }
     override suspend fun addHistory(record: JobRecord) {
         store.edit { it[historyKey] = encodeHistory(appendHistory(decodeHistory(it[historyKey] ?: ""), record)) }
+    }
+
+    private val manualModesKey = stringSetPreferencesKey("manual_modes")
+    private val manualModesSeededKey = booleanPreferencesKey("manual_modes_seeded")
+
+    override val manualModes: Flow<Map<String, CompileMode>> = store.data.map { prefs ->
+        (prefs[manualModesKey] ?: emptySet()).mapNotNull { entry ->
+            val pkg = entry.substringBefore("=")
+            val mode = CompileMode.entries.firstOrNull { it.name == entry.substringAfter("=") }
+            if (PackageNames.isValid(pkg) && mode != null) pkg to mode else null
+        }.toMap()
+    }
+
+    override suspend fun setManualMode(pkg: String, mode: CompileMode) {
+        store.edit { prefs ->
+            val kept = (prefs[manualModesKey] ?: emptySet()).filterNot { it.substringBefore("=") == pkg }
+            prefs[manualModesKey] = (kept + "$pkg=${mode.name}").toSet()
+        }
+    }
+
+    override suspend fun clearManualMode(pkg: String) {
+        store.edit { prefs ->
+            prefs[manualModesKey] = (prefs[manualModesKey] ?: emptySet())
+                .filterNot { it.substringBefore("=") == pkg }.toSet()
+        }
+    }
+
+    override val manualModesSeeded: Flow<Boolean> = store.data.map { it[manualModesSeededKey] ?: false }
+
+    override suspend fun seedManualModes(fromLastCompiles: Map<String, CompileMode>) {
+        store.edit { prefs ->
+            if (prefs[manualModesSeededKey] == true) return@edit
+            prefs[manualModesKey] = fromLastCompiles
+                .filterValues { it == CompileMode.SPEED_PROFILE }
+                .map { (pkg, mode) -> "$pkg=${mode.name}" }.toSet()
+            prefs[manualModesSeededKey] = true
+        }
     }
 }
 
