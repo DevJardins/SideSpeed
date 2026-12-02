@@ -178,6 +178,11 @@ object TvCommands {
         return "content call --uri $STATUS_URI --method compile_package --arg $pkg --extra keep:b:$keepFlag"
     }
 
+    fun callResetPackage(pkg: String): String {
+        requirePackage(pkg)
+        return "content call --uri $STATUS_URI --method reset_package --arg $pkg"
+    }
+
     /** Parses `adb shell content call` stdout; returns null when output is unparseable. */
     fun parseContentCallResult(output: String): ContentCallResult? {
         val trimmed = output.trim()

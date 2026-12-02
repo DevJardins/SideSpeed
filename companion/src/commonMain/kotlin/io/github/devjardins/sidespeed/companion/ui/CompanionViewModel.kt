@@ -53,6 +53,9 @@ import io.github.devjardins.sidespeed.companion.resources.home_checked_min_ago
 import io.github.devjardins.sidespeed.companion.resources.home_installed_app
 import io.github.devjardins.sidespeed.companion.resources.home_installed_plain
 import io.github.devjardins.sidespeed.companion.resources.home_installed_update_tv
+import io.github.devjardins.sidespeed.companion.resources.activity_reset_done
+import io.github.devjardins.sidespeed.companion.resources.activity_reset_failed
+import io.github.devjardins.sidespeed.companion.resources.activity_reset_needs_update
 import io.github.devjardins.sidespeed.companion.resources.home_optimize_caught_up
 import io.github.devjardins.sidespeed.companion.resources.home_optimize_failed
 import io.github.devjardins.sidespeed.companion.resources.home_optimize_started
@@ -219,7 +222,16 @@ object Copy {
     val OPTIMIZE_STARTED: UiText = UiText.Res(Res.string.home_optimize_started)
     val OPTIMIZE_CAUGHT_UP: UiText = UiText.Res(Res.string.home_optimize_caught_up)
     val OPTIMIZE_FAILED: UiText = UiText.Res(Res.string.home_optimize_failed)
+    val RESET_NEEDS_UPDATE: UiText = UiText.Res(Res.string.activity_reset_needs_update)
     val INSTALL_FAILED: UiText = UiText.Res(Res.string.install_err_failed)
+
+    /** The card after its last compiled app was reset. [appName] is the app's label or package. */
+    fun resetDone(appName: UiText): UiText =
+        UiText.Res(Res.string.activity_reset_done, listOf(appName))
+
+    /** The card when resetting its last compiled app failed. [appName] is the app's label or package. */
+    fun resetFailed(appName: UiText): UiText =
+        UiText.Res(Res.string.activity_reset_failed, listOf(appName))
 
     /** What the card says after an install finished, from what the TV did next. [appName] is the app's label. */
     fun installed(outcome: InstallOutcome): UiText {
@@ -455,6 +467,8 @@ data class CompanionUiState(
     val installNotice: Map<String, UiText> = emptyMap(),
     /** TV ids with an Optimize now request in flight. */
     val optimizingTvIds: Set<String> = emptySet(),
+    /** TV ids with a reset request in flight. */
+    val resettingTvIds: Set<String> = emptySet(),
     /** The last Optimize now result per TV id. */
     val optimizeNotice: Map<String, UiText> = emptyMap(),
 )
@@ -1462,6 +1476,56 @@ class CompanionViewModel(
         return when (val result = TvCommands.parseContentCallResult(output)) {
             is ContentCallResult.Ok -> if (result.queued > 0) Copy.OPTIMIZE_STARTED else Copy.OPTIMIZE_CAUGHT_UP
             else -> Copy.OPTIMIZE_FAILED
+        }
+    }
+
+    /**
+     * Asks the TV to drop SideSpeed's compiled code for [pkg]. A second press while one is running
+     * does nothing. The result lands in [CompanionUiState.optimizeNotice], next to the optimize notices.
+     */
+    fun resetApp(tvId: String, pkg: String, label: String) {
+        var accepted = false
+        _state.update { s ->
+            if (tvId in s.resettingTvIds) {
+                accepted = false
+                s
+            } else {
+                accepted = true
+                s.copy(resettingTvIds = s.resettingTvIds + tvId, optimizeNotice = s.optimizeNotice - tvId)
+            }
+        }
+        if (!accepted) return
+        scope.launch {
+            var notice: UiText = Copy.resetFailed(resetName(pkg, label))
+            try {
+                notice = requestReset(tvId, pkg, label)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The notice stays "couldn't reset".
+            } finally {
+                _state.update { s ->
+                    s.copy(resettingTvIds = s.resettingTvIds - tvId, optimizeNotice = s.optimizeNotice + (tvId to notice))
+                }
+            }
+        }
+    }
+
+    private fun resetName(pkg: String, label: String): UiText =
+        if (label.isNotEmpty()) UiText.Fsi(label) else UiText.Ltr(pkg)
+
+    private suspend fun requestReset(tvId: String, pkg: String, label: String): UiText {
+        val saved = trustedTv(tvId) ?: return installGateMessage(tvId)
+        val name = resetName(pkg, label)
+        val output = withContext(ioDispatcher) {
+            openChecked(saved, forInstall = false).use { it.run(TvCommands.callResetPackage(pkg)) }
+        }
+        return when (val result = TvCommands.parseContentCallResult(output)) {
+            is ContentCallResult.Ok -> Copy.resetDone(name)
+            is ContentCallResult.Unsupported -> Copy.RESET_NEEDS_UPDATE
+            is ContentCallResult.Error ->
+                if (result.error == "unknown_method") Copy.RESET_NEEDS_UPDATE else Copy.resetFailed(name)
+            else -> Copy.resetFailed(name)
         }
     }
 

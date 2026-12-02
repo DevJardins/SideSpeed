@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.devjardins.sidespeed.companion.resources.Res
+import io.github.devjardins.sidespeed.companion.resources.activity_reset_failed
 import io.github.devjardins.sidespeed.companion.resources.brand_sidespeed
 import io.github.devjardins.sidespeed.companion.resources.common_add
 import io.github.devjardins.sidespeed.companion.resources.common_cancel
@@ -73,15 +74,20 @@ interface InstallDropHook {
 private const val NOTICE_MS = 8_000L
 
 /**
- * Failure notices a TV card can show: [Copy.OPTIMIZE_FAILED] from a failed optimize run, and
- * [Copy.NOT_TRUSTED_ERROR] when either an install or an optimize run finds the TV is not on a
- * Trusted Network. Every other notice the card shows ([Copy.installed], [Copy.OPTIMIZE_STARTED],
- * [Copy.OPTIMIZE_CAUGHT_UP]) reports success.
+ * Failure notices a TV card can show: [Copy.OPTIMIZE_FAILED] from a failed optimize run,
+ * [Copy.resetFailed] from a failed reset, and [Copy.NOT_TRUSTED_ERROR] when either an install
+ * or an optimize run finds the TV is not on a Trusted Network. Every other notice the card shows
+ * ([Copy.installed], [Copy.OPTIMIZE_STARTED], [Copy.OPTIMIZE_CAUGHT_UP], [Copy.resetDone])
+ * reports success.
  */
 private val ERROR_NOTICES: Set<UiText> = setOf(Copy.OPTIMIZE_FAILED, Copy.NOT_TRUSTED_ERROR)
 
 /** True when [notice] is a failure, shown in the error colour; success notices stay green. */
-fun noticeIsError(notice: UiText): Boolean = notice in ERROR_NOTICES
+fun noticeIsError(notice: UiText): Boolean {
+    if (notice in ERROR_NOTICES) return true
+    // A reset failure names the app, so every instance differs: match by string instead.
+    return notice is UiText.Res && notice.id == Res.string.activity_reset_failed
+}
 
 /** The Home banner: the current Trusted Network, else a trusted tailnet Tailscale is on; null when neither. */
 fun trustBanner(state: CompanionUiState): UiText? =
@@ -106,6 +112,7 @@ fun HomeScreen(
     onConfirm: (String) -> Unit = {},
     onInstall: (String) -> Unit = {},
     onOptimize: (String) -> Unit = {},
+    onReset: (String, String, String) -> Unit = { _, _, _ -> },
     onDismissInstallNotice: (String) -> Unit = {},
     dropHighlightTvId: String? = null,
     dropHintVisible: Boolean = false,
@@ -212,7 +219,7 @@ fun HomeScreen(
                             ?.let { SsText(it.resolve(), Ss.caption) }
                         tv.note?.let { SsText(it.resolve(), Ss.caption.copy(color = Ss.warnText)) }
                         tv.scopeNote?.let { SsText(it.resolve(), Ss.caption) }
-                        TvActivityBlock(tv, now)
+                        TvActivityBlock(tv, now, resetting = tv.id in state.resettingTvIds, onReset = onReset)
                         if (tv.attention != TvAttention.NONE) {
                             AttentionBlock(
                                 tv, state.pairing, onAcknowledge, onPair, onRestart, onPort,
