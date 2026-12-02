@@ -125,6 +125,8 @@ compile_launch_error_with_restore	%1$s %2$s
 compile_launch_measure_hint_times#one	Opens the app on screen %1$d time. Takes a few minutes, longer for large apps.
 compile_launch_measure_hint_times#other	Opens the app on screen %1$d times. Takes a few minutes, longer for large apps.
 compile_launch_measure_now	Measure now
+compile_launch_no_gain	This compile didn\\'t make it open faster.
+compile_launch_no_gain_reset	This compile didn\\'t make it open faster, so SideSpeed reset it. It will be left alone until you compile it again.
 compile_launch_not_launchable	This app can\\'t be opened from SideSpeed
 compile_launch_restore_error	The app was left reset; SideSpeed will recompile it.
 compile_launch_result_pair	Launch: %1$s → %2$s (%3$s)
@@ -134,7 +136,6 @@ compile_launch_seconds	%1$s s
 compile_launch_time_before_after	Time the launch before and after
 compile_launch_time_before_after_hint	Opens the app on screen while timing.
 compile_launch_title	Launch time
-compile_launch_undo_offer	This compile didn\\'t make it open faster. You can reset it.
 compile_launch_verdict_faster	%1$d%% faster
 compile_launch_verdict_faster_range	%1$d–%2$d%% faster
 compile_launch_verdict_same	about the same

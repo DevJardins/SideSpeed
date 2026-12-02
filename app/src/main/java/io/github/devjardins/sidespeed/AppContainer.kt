@@ -69,6 +69,9 @@ import kotlinx.coroutines.flow.stateIn
 import io.github.devjardins.sidespeed.ui.setup.SettingsReader
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.CompileRunner
+import io.github.devjardins.sidespeed.compile.resetAfterNoGain
+import io.github.devjardins.sidespeed.compile.resetApp
+import io.github.devjardins.sidespeed.status.DexoptParser
 import io.github.devjardins.sidespeed.status.StatusChecker
 import io.github.devjardins.sidespeed.maintenance.AndroidBssidReader
 import io.github.devjardins.sidespeed.maintenance.AndroidPlaybackProbe
@@ -414,6 +417,13 @@ class AppContainer(context: Context) {
             status = compileStatus,
             helperUp = { helper.ping() != null },
             labelOf = { pkg -> runCatching { installedApps.find(pkg)?.label }.getOrNull() },
+            onNoGain = { pkg ->
+                resetAfterNoGain(
+                    pkg,
+                    badgeOf = { p -> DexoptParser.badge(statusChecker.check(p)) },
+                    reset = { p -> resetApp(compileRunner, maintenanceStore, p) },
+                )
+            },
         )
     }
 

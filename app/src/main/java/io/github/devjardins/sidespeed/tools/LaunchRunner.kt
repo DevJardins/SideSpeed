@@ -55,7 +55,9 @@ private val RESTORE_ERROR: UiText = UiText.Res(R.string.compile_launch_restore_e
  * restore runs in `try/finally` under [NonCancellable]. The record is cleared
  * only after a successful recompile; a [restorePending] retry runs on app
  * start, the maintenance loop, and helper-up. Single-flight: one sequence at a
- * time; extra starts return null. Never runs from background maintenance.
+ * time; extra starts return null. Never runs from background maintenance. A
+ * stored result with no gain hands the app to [onNoGain] before the sequence
+ * ends.
  */
 class LaunchRunner(
     private val commands: ToolsCommands,
@@ -76,6 +78,8 @@ class LaunchRunner(
     private val status: CompileStatus? = null,
     private val helperUp: suspend () -> Boolean = { true },
     private val labelOf: (String) -> String? = { null },
+    /** Called after a stored result shows no gain (slower or no clear difference); resets the app when it applies. */
+    private val onNoGain: suspend (PackageName) -> Unit = {},
 ) {
     companion object {
         /** Timed launches per side of a measurement. */
@@ -224,6 +228,7 @@ class LaunchRunner(
             }
             return try {
                 store.setLaunchResult(stored)
+                afterStored(pkg, stored)
                 null
             } catch (e: CancellationException) {
                 throw e
@@ -307,6 +312,7 @@ class LaunchRunner(
             }
             return try {
                 store.setLaunchResult(stored)
+                afterStored(pkg, stored)
                 null
             } catch (e: CancellationException) {
                 throw e
@@ -317,6 +323,22 @@ class LaunchRunner(
             throw e
         } catch (e: Exception) {
             return e.message?.let(UiText::Raw) ?: UiText.Res(R.string.compile_launch_error_measure)
+        }
+    }
+
+    /**
+     * After a stored result shows no gain (slower or no clear difference), hands the app to
+     * [onNoGain] so it can reset. A failing callback never turns the sequence into an error;
+     * cancellation still propagates.
+     */
+    private suspend fun afterStored(pkg: PackageName, stored: LaunchResult) {
+        if (stored.verdict != Verdict.SLOWER && stored.verdict != Verdict.CANT_TELL) return
+        setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_resetting))
+        try {
+            onNoGain(pkg)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
