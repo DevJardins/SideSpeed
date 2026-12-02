@@ -515,6 +515,24 @@ private fun ResetSection(
         )
         return
     }
+    // After the reset settles, the question and its buttons go away: only the outcome line
+    // and a Reset button (holding resetFocus, so focus lands on it) remain.
+    if (reset == ResetState.Done || reset == ResetState.Failed) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (reset == ResetState.Done) {
+                Text(stringResource(R.string.compile_reset_done), style = SsType.Body, color = SsColors.TextBody)
+            } else {
+                Text(stringResource(R.string.compile_reset_failed), style = SsType.Body, color = SsColors.DangerCardText)
+            }
+            SsButton(
+                stringResource(R.string.compile_reset),
+                onClick = vm::askReset,
+                enabled = !launchBusy,
+                modifier = Modifier.focusRequester(resetFocus),
+            )
+        }
+        return
+    }
     val running = reset == ResetState.Running
     SsCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -532,11 +550,6 @@ private fun ResetSection(
                     enabled = !running && !launchBusy,
                     modifier = Modifier.focusRequester(cancelResetFocus),
                 )
-            }
-            if (reset == ResetState.Done) {
-                Text(stringResource(R.string.compile_reset_done), style = SsType.Body, color = SsColors.TextBody)
-            } else if (reset == ResetState.Failed) {
-                Text(stringResource(R.string.compile_reset_failed), style = SsType.Body, color = SsColors.DangerCardText)
             }
         }
     }
