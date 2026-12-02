@@ -14,6 +14,7 @@ import android.os.Bundle
 import io.github.devjardins.sidespeed.AppContainer
 import io.github.devjardins.sidespeed.SideSpeedApp
 import io.github.devjardins.sidespeed.compile.PackageName
+import io.github.devjardins.sidespeed.compile.resetApp
 import io.github.devjardins.sidespeed.data.DataStorePrefs
 import io.github.devjardins.sidespeed.maintenance.MaintenanceService
 import io.github.devjardins.sidespeed.maintenance.RemoteCompileJob
@@ -48,7 +49,7 @@ data class RemoteCallResult(
  * The provider is exported so ADB shell can reach it:
  * - [query] is gated by `android.permission.DUMP` (the shell holds DUMP, normal third-party apps
  *   cannot get it), so only `adb shell content query` and privileged readers can query the row.
- * - [call] accepts `compile_package` and `optimize_now` requests and enforces
+ * - [call] accepts `compile_package`, `optimize_now`, and `reset_package` requests and enforces
  *   `Binder.getCallingUid() == SHELL_UID` (`2000`) as its first check before reading arguments or
  *   touching state, rejecting non-shell callers (including apps and root) with [SecurityException].
  * - [insert], [delete], and [update] always throw [UnsupportedOperationException] so the status
@@ -66,6 +67,7 @@ class CompileStatusProvider : ContentProvider() {
         fun currentReqSeq(): Long
         suspend fun requestCompile(pkg: String, keepOptimized: Boolean): Boolean
         suspend fun requestOptimizeNow(): Int
+        suspend fun requestReset(pkg: String): Boolean
         fun startWorker()
     }
 
@@ -169,6 +171,21 @@ class CompileStatusProvider : ContentProvider() {
             if (queued > 0) target.startWorker()
             RemoteCallResult(ok = true, queued = queued, reqSeq = target.currentReqSeq())
         }
+        METHOD_RESET_PACKAGE -> {
+            val pkg = PackageName.parse(arg ?: "")?.value
+                ?: return RemoteCallResult(ok = false, error = "invalid_package")
+            val target = callTarget?.invoke() ?: appTarget()
+                ?: return RemoteCallResult(ok = false, error = "not_ready")
+            if (pkg == target.ownPackage) {
+                RemoteCallResult(ok = false, error = "own_package")
+            } else if (!target.isInstalled(pkg)) {
+                RemoteCallResult(ok = false, error = "not_installed")
+            } else if (target.requestReset(pkg)) {
+                RemoteCallResult(ok = true, queued = 0, reqSeq = target.currentReqSeq())
+            } else {
+                RemoteCallResult(ok = false, error = "reset_failed")
+            }
+        }
         else -> RemoteCallResult(ok = false, error = "unknown_method")
     }
 
@@ -182,6 +199,8 @@ class CompileStatusProvider : ContentProvider() {
             override suspend fun requestCompile(pkg: String, keepOptimized: Boolean): Boolean =
                 container.maintenance.requestCompile(pkg, keepOptimized)
             override suspend fun requestOptimizeNow(): Int = container.maintenance.requestOptimizeNow()
+            override suspend fun requestReset(pkg: String): Boolean =
+                resetApp(container.compileRunner, container.maintenanceStore, PackageName.parse(pkg)!!)
             override fun startWorker() {
                 MaintenanceService.start(app)
                 runCatching { RemoteCompileJob.schedule(app) }
@@ -307,6 +326,7 @@ class CompileStatusProvider : ContentProvider() {
         const val SHELL_UID = 2000
         const val METHOD_COMPILE_PACKAGE = "compile_package"
         const val METHOD_OPTIMIZE_NOW = "optimize_now"
+        const val METHOD_RESET_PACKAGE = "reset_package"
         const val EXTRA_KEEP = "keep"
 
         private const val KEY_OK = "ok"

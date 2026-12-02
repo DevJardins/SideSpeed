@@ -72,6 +72,8 @@ private class ProviderCallHarness(
     var measuring: String? = null
     val compileGate = CompletableDeferred<Unit>()
     var workerStarts = 0
+    val resetRequests = mutableListOf<String>()
+    var resetOutcome = true
 
     val engine = MaintenanceEngine(
         source = source,
@@ -99,6 +101,10 @@ private class ProviderCallHarness(
         override suspend fun requestCompile(pkg: String, keepOptimized: Boolean): Boolean =
             engine.requestCompile(pkg, keepOptimized)
         override suspend fun requestOptimizeNow(): Int = engine.requestOptimizeNow()
+        override suspend fun requestReset(pkg: String): Boolean {
+            resetRequests += pkg
+            return resetOutcome
+        }
         override fun startWorker() {
             workerStarts++
         }
@@ -347,6 +353,117 @@ class CompileStatusProviderTest {
             val result = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app", false)
             assertEquals(RemoteCallResult(ok = true, queued = 0, reqSeq = 0L, error = null), result)
             assertEquals(0, h.workerStarts)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test fun resetPackageRefusedForNonShellUid() {
+        for (uid in listOf(10042, 0)) {
+            var handlerCalls = 0
+            val provider = CompileStatusProvider().apply {
+                callingUid = { uid }
+                callHandler = { _, _, _ ->
+                    handlerCalls++
+                    RemoteCallResult(ok = true, queued = 0, reqSeq = 1L)
+                }
+            }
+
+            val ex = assertThrows(SecurityException::class.java) {
+                provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.app", false)
+            }
+            assertEquals("Shell only", ex.message)
+            assertEquals(0, handlerCalls)
+        }
+    }
+
+    @Test fun resetPackageRunsReset() {
+        val h = ProviderCallHarness()
+        try {
+            h.source.put("com.example.app")
+            val provider = CompileStatusProvider().apply {
+                callingUid = { CompileStatusProvider.SHELL_UID }
+                callTarget = { h.target }
+                refreshSource = { h.status.snapshot().toWireMap() }
+            }
+
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.app", false)
+            assertEquals(RemoteCallResult(ok = true, queued = 0, reqSeq = 0L, error = null), result)
+            assertEquals(listOf("com.example.app"), h.resetRequests)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test fun resetPackageRejectsInvalidPackage() {
+        val h = ProviderCallHarness()
+        try {
+            val provider = CompileStatusProvider().apply {
+                callingUid = { CompileStatusProvider.SHELL_UID }
+                callTarget = { h.target }
+                refreshSource = { h.status.snapshot().toWireMap() }
+            }
+
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "../bad", false)
+            assertFalse(result.ok)
+            assertEquals("invalid_package", result.error)
+            assertTrue(h.resetRequests.isEmpty())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test fun resetPackageRefusesOwnPackage() {
+        val h = ProviderCallHarness()
+        try {
+            val provider = CompileStatusProvider().apply {
+                callingUid = { CompileStatusProvider.SHELL_UID }
+                callTarget = { h.target }
+                refreshSource = { h.status.snapshot().toWireMap() }
+            }
+
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, h.ownPackage, false)
+            assertFalse(result.ok)
+            assertEquals("own_package", result.error)
+            assertTrue(h.resetRequests.isEmpty())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test fun resetPackageReportsNotInstalled() {
+        val h = ProviderCallHarness()
+        try {
+            val provider = CompileStatusProvider().apply {
+                callingUid = { CompileStatusProvider.SHELL_UID }
+                callTarget = { h.target }
+                refreshSource = { h.status.snapshot().toWireMap() }
+            }
+
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.missing", false)
+            assertFalse(result.ok)
+            assertEquals("not_installed", result.error)
+            assertTrue(h.resetRequests.isEmpty())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test fun resetPackageReportsFailure() {
+        val h = ProviderCallHarness()
+        try {
+            h.source.put("com.example.app")
+            h.resetOutcome = false
+            val provider = CompileStatusProvider().apply {
+                callingUid = { CompileStatusProvider.SHELL_UID }
+                callTarget = { h.target }
+                refreshSource = { h.status.snapshot().toWireMap() }
+            }
+
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.app", false)
+            assertFalse(result.ok)
+            assertEquals("reset_failed", result.error)
+            assertEquals(listOf("com.example.app"), h.resetRequests)
         } finally {
             h.close()
         }
