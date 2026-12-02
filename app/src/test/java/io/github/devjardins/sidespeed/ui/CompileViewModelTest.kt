@@ -241,6 +241,17 @@ class CompileViewModelTest {
         assertTrue(v.state.value.kept)
     }
 
+    @Test fun refreshAfterSequenceReadsLeftAloneAndDropsKeepOffer() = runTest(timeout = 10.seconds) {
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore()
+        val v = vmWithStore(fake(), store)
+        v.start(pkg, CompileMode.SPEED, "Nuvio"); dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(v.state.value.offerKeepOptimized)
+        store.setLeftAlone("com.nuvio.tv", true)
+        v.refreshAfterSequence(pkg); dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(v.state.value.leftAlone)
+        assertFalse(v.state.value.offerKeepOptimized)
+    }
+
     private fun TestScope.statusVm(adb: FakeAdbBackend, store: FakeCompileStatusStore, up: Boolean = true) =
         CompileViewModel(
             CompileRunner(adb), StatusChecker(adb), FakePrefs(), dispatcher,

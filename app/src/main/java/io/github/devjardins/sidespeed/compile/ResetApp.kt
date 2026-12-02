@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.compile
 
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
+import io.github.devjardins.sidespeed.status.StatusBadge
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -26,4 +27,25 @@ suspend fun resetApp(runner: CompileRunner, store: MaintenanceStore, pkg: Packag
         store.clearManualMode(pkg.value)
     }
     return ok
+}
+
+/**
+ * Resets [pkg] after a compile that didn't make it open faster, but only when the status shows
+ * Android applied that compile (speed or speed-profile). Not compiled, unknown or an unreadable
+ * status leaves the app as it is. Returns true only when the reset ran and succeeded.
+ */
+suspend fun resetAfterNoGain(
+    pkg: PackageName,
+    badgeOf: suspend (String) -> StatusBadge,
+    reset: suspend (PackageName) -> Boolean,
+): Boolean {
+    val badge = try {
+        badgeOf(pkg.value)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        return false
+    }
+    if (badge != StatusBadge.SPEED_OK && badge != StatusBadge.SPEED_PROFILE) return false
+    return reset(pkg)
 }

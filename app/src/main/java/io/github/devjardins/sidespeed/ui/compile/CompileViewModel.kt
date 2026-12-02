@@ -245,6 +245,20 @@ class CompileViewModel(
         }
     }
 
+    /** Re-reads kept and left-alone for [pkg] after a launch sequence; a left-alone app no longer offers Keep. */
+    fun refreshAfterSequence(pkg: PackageName) {
+        val s = store ?: return
+        viewModelScope.launch(dispatcher) {
+            val kept = s.maintained.first().contains(pkg.value)
+            val alone = s.leftAlone.first().contains(pkg.value)
+            _state.value = _state.value.copy(
+                kept = kept,
+                leftAlone = alone,
+                offerKeepOptimized = if (alone) false else _state.value.offerKeepOptimized,
+            )
+        }
+    }
+
     /** Shows the reset confirm view; ignored while a compile or launch sequence owns the screen. */
     fun askReset() {
         if (_state.value.running || launches?.isBusy() == true) return
@@ -409,10 +423,15 @@ class CompileViewModel(
             return null
         }
         if (_state.value.running) return null
-        return r.startTimed(pkg, mode) { p, m ->
+        val job = r.startTimed(pkg, mode) { p, m ->
             record(p.value, m)
             doCompile(p, m, label)
+        } ?: return null
+        viewModelScope.launch(dispatcher) {
+            job.join()
+            refreshAfterSequence(pkg)
         }
+        return job
     }
 
     /**
@@ -426,7 +445,12 @@ class CompileViewModel(
         if (_state.value.running || _launch.value.busy != null) return null
         // The resetCompiled step runs through ToolsCommands, not doCompile, so it never
         // reports; the recompile back reports exactly once via doCompile.
-        return r.measure(pkg) { p, m -> doCompile(p, m, label) }
+        val job = r.measure(pkg) { p, m -> doCompile(p, m, label) } ?: return null
+        viewModelScope.launch(dispatcher) {
+            job.join()
+            refreshAfterSequence(pkg)
+        }
+        return job
     }
 
     private fun append(line: String) {

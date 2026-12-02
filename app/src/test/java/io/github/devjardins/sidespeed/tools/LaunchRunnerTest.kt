@@ -154,6 +154,7 @@ class LaunchRunnerTest {
         scope: CoroutineScope,
         awaitEngineIdle: suspend (String) -> Unit = {},
         awaitSelfIdle: suspend () -> Unit = {},
+        onNoGain: suspend (PackageName) -> Unit = {},
     ) = LaunchRunner(
         commands = ToolsCommands(script) { true },
         store = store,
@@ -164,6 +165,7 @@ class LaunchRunnerTest {
         awaitSelfIdle = awaitSelfIdle,
         launchActivityOf = { "com.nuvio.tv.Main" },
         versionOf = { PkgVersion(7, 100) },
+        onNoGain = onNoGain,
     )
 
     @Test fun measureStoresBeforeAndAfter() = runTest(timeout = 10.seconds) {
@@ -482,5 +484,63 @@ class LaunchRunnerTest {
         r.measure(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
         assertEquals(1, store.saved.size)
         assertEquals(RestorePending("com.nuvio.tv", CompileMode.SPEED, 7), store.pending.value)
+    }
+
+    @Test fun noisyMeasureHandsAppToOnNoGain() = runTest(timeout = 10.seconds) {
+        val script = verdictScript(
+            befores = listOf(630, 648, 657, 660, 711, 835, 854),
+            afters = listOf(639, 649, 650, 652, 739, 758, 907),
+        )
+        val store = FakeToolsStore()
+        var seen: PackageName? = null
+        var savedSizeAtCall = -1
+        val r = runner(script, store, scope = backgroundScope) { p ->
+            seen = p
+            savedSizeAtCall = store.saved.size
+        }
+        r.measure(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertEquals(1, store.saved.size)
+        assertEquals(pkg, seen)
+        assertEquals("the result must be stored before the app is handed over", 1, savedSizeAtCall)
+    }
+
+    @Test fun slowerTimedCompileHandsAppToOnNoGain() = runTest(timeout = 10.seconds) {
+        val script = verdictScript(
+            befores = listOf(674, 714, 716, 729, 733, 758, 948),
+            afters = listOf(971, 1011, 1064, 1064, 1126, 1146, 1208),
+        )
+        val store = FakeToolsStore()
+        var calls = 0
+        val r = runner(script, store, scope = backgroundScope) { _ -> calls++ }
+        r.startTimed(pkg, CompileMode.SPEED) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertEquals(1, store.saved.size)
+        assertEquals(Verdict.SLOWER, store.saved.single().verdict)
+        assertEquals(1, calls)
+    }
+
+    @Test fun fasterResultNeverCallsOnNoGain() = runTest(timeout = 10.seconds) {
+        val script = verdictScript(
+            befores = listOf(971, 1011, 1064, 1064, 1126, 1146, 1208),
+            afters = listOf(674, 714, 716, 729, 733, 758, 948),
+        )
+        val store = FakeToolsStore()
+        var calls = 0
+        val r = runner(script, store, scope = backgroundScope) { _ -> calls++ }
+        r.measure(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertEquals(1, store.saved.size)
+        assertEquals(Verdict.FASTER, store.saved.single().verdict)
+        assertEquals(0, calls)
+    }
+
+    @Test fun onNoGainFailureKeepsResultAndShowsNoError() = runTest(timeout = 10.seconds) {
+        val script = verdictScript(
+            befores = listOf(630, 648, 657, 660, 711, 835, 854),
+            afters = listOf(639, 649, 650, 652, 739, 758, 907),
+        )
+        val store = FakeToolsStore()
+        val r = runner(script, store, scope = backgroundScope) { throw RuntimeException("no reset") }
+        r.measure(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertEquals(1, store.saved.size)
+        assertTrue(r.progress.value.isEmpty())
     }
 }

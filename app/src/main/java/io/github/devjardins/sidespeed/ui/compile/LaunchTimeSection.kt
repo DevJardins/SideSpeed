@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.ui.compile
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.bench.Verdict
+import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.ui.text.UiText
@@ -89,13 +91,20 @@ fun formatLaunchResult(
 }
 
 /**
- * Whether the Compile screen offers to undo (reset) a stored launch result:
- * only when it has a before time, is current (not stale), the app was not
- * reset since, and the engine verdict is SLOWER or CANT_TELL.
+ * The no-gain line under a stored launch result, or null for none: only when it has a before
+ * time, is current (not stale), and the verdict is SLOWER or CANT_TELL. A left-alone app gets
+ * the reset line; an unapplied compile (NEEDS_RECOMPILE) shows nothing; otherwise the plain line.
  */
-fun offersUndo(stored: LaunchResult?, stale: Boolean, leftAlone: Boolean): Boolean =
-    stored != null && stored.beforeMs != null && !stale && !leftAlone &&
-        (stored.verdict == Verdict.SLOWER || stored.verdict == Verdict.CANT_TELL)
+@StringRes
+fun noGainNote(stored: LaunchResult?, stale: Boolean, leftAlone: Boolean, badge: StatusBadge?): Int? {
+    if (stored == null || stored.beforeMs == null || stale) return null
+    if (stored.verdict != Verdict.SLOWER && stored.verdict != Verdict.CANT_TELL) return null
+    return when {
+        leftAlone -> R.string.compile_launch_no_gain_reset
+        badge == StatusBadge.NEEDS_RECOMPILE -> null
+        else -> R.string.compile_launch_no_gain
+    }
+}
 
 /**
  * Launch-time before/after on the Compile screen. Option A (checkbox +
@@ -113,8 +122,7 @@ fun LaunchTimeSection(
     onShare: () -> Unit = {},
     onSendShare: () -> Unit = {},
     onCancelShare: () -> Unit = {},
-    offerUndo: Boolean = false,
-    onOfferReset: () -> Unit = {},
+    @StringRes noGainNote: Int? = null,
     /** App opens behind Measure now: both sides' warm-ups plus timed launches. */
     measureOpens: Int = 2 * (LaunchRunner.DEFAULT_RUNS + LaunchRunner.DEFAULT_WARMUPS),
 ) {
@@ -157,17 +165,8 @@ fun LaunchTimeSection(
                         color = SsColors.TextSecondary,
                     )
                 }
-                if (offerUndo) {
-                    Text(
-                        stringResource(R.string.compile_launch_undo_offer),
-                        style = SsType.Body,
-                        color = SsColors.TextBody,
-                    )
-                    SsButton(
-                        stringResource(R.string.compile_reset),
-                        onClick = onOfferReset,
-                        enabled = launch.busy == null,
-                    )
+                noGainNote?.let { note ->
+                    Text(stringResource(note), style = SsType.Body, color = SsColors.TextBody)
                 }
             }
             if (!launch.launchable && stored == null) {

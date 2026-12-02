@@ -187,8 +187,10 @@
     <string name="compile_launch_verdict_slower_range">%1$d–%2$d%% slower</string>
     <!-- Launch verdict when the difference is within the normal variation between launches. -->
     <string name="compile_launch_verdict_unclear">no clear difference</string>
-    <!-- Shown under a before/after launch result that was slower or unclear; the button below it resets the app's compiled code. -->
-    <string name="compile_launch_undo_offer">This compile didn\'t make it open faster. You can reset it.</string>
+    <!-- Shown under a launch result that was slower or unclear, after SideSpeed reset the app's compiled code on its own. -->
+    <string name="compile_launch_no_gain_reset">This compile didn\'t make it open faster, so SideSpeed reset it. It will be left alone until you compile it again.</string>
+    <!-- Shown under a launch result that was slower or unclear when the app was not reset. -->
+    <string name="compile_launch_no_gain">This compile didn\'t make it open faster.</string>
     <!-- Caption under the launch result. %1$d is how many timed launches were made before and after. -->
     <plurals name="compile_launch_basis">
         <item quantity="one">Middle of %1$d launch each way, after a warm-up.</item>
