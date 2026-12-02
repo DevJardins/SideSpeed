@@ -5,7 +5,10 @@ import io.github.devjardins.sidespeed.tools.ToolsCommands
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,6 +52,21 @@ class LaunchPollerTest {
             store.samples.first(),
         )
         assertEquals(1_796_187_943_402L, store.lastReadMs.first())
+    }
+
+    @Test fun concurrentPollsStoreEachLaunchOnce() = runTest {
+        val fake = FakeAdbBackend()
+        val store = FakeStore()
+        fake.on("launch-log 0") { listOf("1796187943402 a.b 736 1") to 0 }
+        val p = LaunchPoller(
+            ToolsCommands(fake) { true },
+            store,
+            { yield(); listOf("[a.b]", "  status=speed-profile") },
+            { 7L },
+            { 1_796_187_944_000L },
+        )
+        listOf(async { p.pollOnce() }, async { p.pollOnce() }).awaitAll()
+        assertEquals(1, store.samples.first().size)
     }
 
     @Test fun pollDropsWarmLaunches() = runTest {

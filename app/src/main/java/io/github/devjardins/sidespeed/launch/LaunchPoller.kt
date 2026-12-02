@@ -8,6 +8,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Minutes between background polls while the helper runs. */
@@ -26,8 +28,13 @@ class LaunchPoller(
     private val versionOf: (String) -> Long?,
     private val now: () -> Long,
 ) {
+    /** The loop and a pre-compile poll can overlap; one at a time keeps each launch stored once. */
+    private val mutex = Mutex()
+
     /** One poll; returns the samples added. */
-    suspend fun pollOnce(): Int {
+    suspend fun pollOnce(): Int = mutex.withLock { pollLocked() }
+
+    private suspend fun pollLocked(): Int {
         val lastRead = store.lastReadMs.first()
         val tuples = when (val result = tools.launchLog(lastRead / 1000)) {
             is ToolResult.Ok -> result.value
@@ -45,7 +52,6 @@ class LaunchPoller(
         }
         val readUpTo = maxOf(lastRead, tuples.maxOfOrNull { it.epochMs } ?: lastRead)
         if (new.isNotEmpty() || readUpTo != lastRead) store.add(new, readUpTo)
-        println("launch: stored ${new.size}")
         return new.size
     }
 
