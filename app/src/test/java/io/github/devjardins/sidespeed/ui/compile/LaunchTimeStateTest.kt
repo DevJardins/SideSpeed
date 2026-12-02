@@ -71,6 +71,7 @@ class LaunchTimeStateTest {
         override fun lastCompile(pkg: String): Flow<LastCompile?> =
             MutableStateFlow(mode?.let { LastCompile(1L, it) })
         override suspend fun setLastCompile(pkg: String, value: LastCompile) {}
+        override suspend fun clearLastCompile(pkg: String) {}
         override fun lastCompiles(): Flow<Map<String, LastCompile>> = MutableStateFlow(emptyMap())
         override val selfCompile: Flow<SelfCompile?> = MutableStateFlow(null)
         override suspend fun setSelfCompile(v: SelfCompile) {}

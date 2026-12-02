@@ -63,6 +63,7 @@ class CompileViewModelTest {
         override suspend fun setOnBoxAdbRefusedBuild(v: String?) {}
         override fun lastCompile(pkg: String): Flow<LastCompile?> = MutableStateFlow(saved[pkg])
         override suspend fun setLastCompile(pkg: String, value: LastCompile) { saved[pkg] = value }
+        override suspend fun clearLastCompile(pkg: String) { saved.remove(pkg) }
         override fun lastCompiles(): Flow<Map<String, LastCompile>> = MutableStateFlow(emptyMap())
         override val selfCompile: Flow<SelfCompile?> = MutableStateFlow(null)
         override suspend fun setSelfCompile(v: SelfCompile) {}
@@ -349,6 +350,43 @@ class CompileViewModelTest {
         assertEquals(setOf("com.nuvio.tv"), store.maintainedFlow.value)
         assertTrue(store.leftAloneFlow.value.isEmpty())
         assertEquals(ResetState.Failed, v.state.value.reset)
+    }
+
+    @Test fun confirmResetSuccessClearsDateAndForgetsRecord() = runTest(timeout = 10.seconds) {
+        val adb = fake().apply { on("pm compile --reset com.nuvio.tv") { listOf("Success") to 0 } }
+        val prefs = FakePrefs()
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore()
+        val v = CompileViewModel(CompileRunner(adb), StatusChecker(adb), prefs, dispatcher, store, clock = { 1234L })
+        v.start(pkg, CompileMode.SPEED, "Nuvio"); dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(v.state.value.offerKeepOptimized)
+
+        v.askReset(); v.confirmReset(pkg); dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(ResetState.Done, v.state.value.reset)
+        assertEquals(0L, v.state.value.startedAtMs)
+        assertEquals(0L, v.state.value.finishedAtMs)
+        assertFalse(v.state.value.offerKeepOptimized)
+        assertTrue(prefs.saved.isEmpty())
+    }
+
+    @Test fun confirmResetFailureKeepsDateOfferAndRecord() = runTest(timeout = 10.seconds) {
+        val adb = fake().apply {
+            on("pm compile --reset com.nuvio.tv") { listOf("Failure") to 1 }
+            on("cmd package compile --reset com.nuvio.tv") { listOf("Failure") to 1 }
+        }
+        val prefs = FakePrefs()
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore()
+        val v = CompileViewModel(CompileRunner(adb), StatusChecker(adb), prefs, dispatcher, store, clock = { 1234L })
+        v.start(pkg, CompileMode.SPEED, "Nuvio"); dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(v.state.value.offerKeepOptimized)
+
+        v.askReset(); v.confirmReset(pkg); dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(ResetState.Failed, v.state.value.reset)
+        assertEquals(1234L, v.state.value.startedAtMs)
+        assertEquals(1234L, v.state.value.finishedAtMs)
+        assertTrue(v.state.value.offerKeepOptimized)
+        assertEquals(LastCompile(1234L, CompileMode.SPEED), prefs.saved["com.nuvio.tv"])
     }
 
     @Test fun confirmResetIgnoredWhileRunning() = runTest(timeout = 10.seconds) {

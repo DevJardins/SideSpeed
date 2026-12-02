@@ -35,6 +35,8 @@ interface Prefs {
     suspend fun setOnBoxAdbRefusedBuild(build: String?)
     fun lastCompile(pkg: String): Flow<LastCompile?>
     suspend fun setLastCompile(pkg: String, value: LastCompile)
+    /** Removes [pkg]'s stored last-compile record; a reset makes the old state stale. */
+    suspend fun clearLastCompile(pkg: String)
     /** Every stored last-compile record, keyed by package; lets the app list collect once instead of per row. */
     fun lastCompiles(): Flow<Map<String, LastCompile>>
     val selfCompile: Flow<SelfCompile?>
@@ -71,6 +73,8 @@ class DataStorePrefs(context: Context) : Prefs {
     override suspend fun setLastCompile(pkg: String, value: LastCompile) {
         store.edit { it[lastKey(pkg)] = "${value.epochMs}|${value.mode.arg}" }
     }
+
+    override suspend fun clearLastCompile(pkg: String) { store.edit { it.remove(lastKey(pkg)) } }
 
     override fun lastCompiles(): Flow<Map<String, LastCompile>> = store.data.map { prefs ->
         buildMap {

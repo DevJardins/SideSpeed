@@ -272,8 +272,8 @@ class CompileViewModel(
 
     /**
      * Drops [pkg]'s compiled code. On success SideSpeed leaves the app alone until it is
-     * compiled again from this screen, unticks it and forgets any manual compile choice; on failure
-     * nothing changes. Ignored
+     * compiled again from this screen, unticks it, forgets its stored last-compile record and
+     * clears the finished dates; on failure nothing changes. Ignored
      * while a compile or launch sequence owns the screen, like [start].
      */
     fun confirmReset(pkg: PackageName) {
@@ -299,9 +299,16 @@ class CompileViewModel(
                 store?.setLeftAlone(pkg.value, true)
                 store?.setMaintained(pkg.value, false)
                 store?.clearManualMode(pkg.value)
+                prefs.clearLastCompile(pkg.value)
                 loadKept(pkg)
             }
-            _state.value = _state.value.copy(reset = if (ok) ResetState.Done else ResetState.Failed, leftAlone = if (ok) true else _state.value.leftAlone)
+            _state.value = _state.value.copy(
+                reset = if (ok) ResetState.Done else ResetState.Failed,
+                leftAlone = if (ok) true else _state.value.leftAlone,
+                startedAtMs = if (ok) 0L else _state.value.startedAtMs,
+                finishedAtMs = if (ok) 0L else _state.value.finishedAtMs,
+                offerKeepOptimized = if (ok) false else _state.value.offerKeepOptimized,
+            )
         }
     }
 
