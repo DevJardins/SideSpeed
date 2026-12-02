@@ -5,6 +5,8 @@ import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Why [Pick.mode] was picked: the person's own choice, this TV's launch times, the model pool, or the fallback. */
 enum class PickReason { MANUAL, OWN, MODEL, DEFAULT }
@@ -67,13 +69,26 @@ private const val MODEL_MIN_GAIN = 1.05
 /**
  * Reads the stores and picks. [current] honours the manual choice; [auto] ignores it.
  * [recordChoice] keeps a manual choice only while it differs from the automatic pick.
+ * Both first run the one-time seed from [lastCompiles], so no pick is made before the person's
+ * earlier speed-profile choices are kept.
  */
 class CompileTargets(
     private val launches: LaunchStore,
     private val summary: LaunchSummaryStore,
     private val maintenance: MaintenanceStore,
+    private val lastCompiles: suspend () -> Map<String, CompileMode> = { emptyMap() },
 ) {
+    private val seedLock = Mutex()
+
+    private suspend fun ensureSeeded() {
+        if (maintenance.manualModesSeeded.first()) return
+        seedLock.withLock {
+            if (!maintenance.manualModesSeeded.first()) maintenance.seedManualModes(lastCompiles())
+        }
+    }
+
     suspend fun current(pkg: String, versionCode: Long): Pick {
+        ensureSeeded()
         val manual = maintenance.manualModes.first()[pkg]
         return pickTarget(manual, ownSamples(pkg), versionCode, modelGroups(pkg))
     }
@@ -83,6 +98,7 @@ class CompileTargets(
 
     /** Called when the person starts a compile from the Compile screen. */
     suspend fun recordChoice(pkg: String, versionCode: Long, mode: CompileMode) {
+        ensureSeeded()
         if (mode == auto(pkg, versionCode).mode) maintenance.clearManualMode(pkg)
         else maintenance.setManualMode(pkg, mode)
     }

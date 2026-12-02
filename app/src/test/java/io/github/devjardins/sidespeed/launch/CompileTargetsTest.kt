@@ -52,4 +52,31 @@ class CompileTargetsTest {
         store.seedManualModes(mapOf("e.f" to CompileMode.SPEED_PROFILE))
         assertEquals(mapOf("a.b" to CompileMode.SPEED_PROFILE), store.manualModes.first())
     }
+
+    @Test fun currentSeedsBeforeFirstPick() = runTest {
+        val store = FakeMaintenanceStore()
+        val t = CompileTargets(
+            launches = FakeLaunchStore(emptyList()),
+            summary = FakeSummaryStore(emptyList()),
+            maintenance = store,
+            lastCompiles = { mapOf(pkg to CompileMode.SPEED_PROFILE) },
+        )
+        assertEquals(Pick(CompileMode.SPEED_PROFILE, PickReason.MANUAL), t.current(pkg, 1L))
+    }
+
+    @Test fun recordChoiceSurvivesLaterSeed() = runTest {
+        val store = FakeMaintenanceStore()
+        val t = CompileTargets(
+            launches = FakeLaunchStore(emptyList()),
+            summary = FakeSummaryStore(emptyList()),
+            maintenance = store,
+            lastCompiles = { mapOf("a.b" to CompileMode.SPEED_PROFILE) },
+        )
+        t.recordChoice(pkg, 1L, CompileMode.SPEED_PROFILE)
+        t.current(pkg, 1L)
+        assertEquals(
+            mapOf("a.b" to CompileMode.SPEED_PROFILE, pkg to CompileMode.SPEED_PROFILE),
+            store.manualModes.first(),
+        )
+    }
 }

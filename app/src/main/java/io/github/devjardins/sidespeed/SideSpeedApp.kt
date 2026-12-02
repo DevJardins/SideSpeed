@@ -24,7 +24,5 @@ class SideSpeedApp : Application() {
         container.launchPoller
         // Sends launch-time summaries at most once a day, when sharing is on.
         container.startLaunchUploads()
-        // Keeps the person's speed-profile choices as manual picks, once.
-        container.seedManualModesOnce()
     }
 }

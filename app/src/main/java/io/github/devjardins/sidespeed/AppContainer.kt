@@ -460,6 +460,7 @@ class AppContainer(context: Context) {
             launches = launchStore,
             summary = launchSummaryStore,
             maintenance = maintenanceStore,
+            lastCompiles = { prefs.lastCompiles().first().mapValues { it.value.mode } },
         )
     }
 
@@ -483,23 +484,6 @@ class AppContainer(context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-        }
-    }
-
-    /**
-     * One-time migration: apps the person compiled to speed-profile keep that as their manual
-     * choice, so maintenance does not silently move them to the automatic pick.
-     */
-    fun seedManualModesOnce() {
-        appScope.launch {
-            try {
-                if (!maintenanceStore.manualModesSeeded.first()) {
-                    maintenanceStore.seedManualModes(prefs.lastCompiles().first().mapValues { it.value.mode })
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
         }
     }
 
