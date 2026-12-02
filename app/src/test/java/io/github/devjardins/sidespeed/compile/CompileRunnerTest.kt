@@ -14,6 +14,8 @@ class CompileRunnerTest {
     private val pkg = PackageName.parse("com.nuvio.tv")!!
     private val primary = "pm compile -m speed -f com.nuvio.tv"
     private val fallback = "cmd package compile -m speed -f com.nuvio.tv"
+    private val resetPrimary = "pm compile --reset com.nuvio.tv"
+    private val resetFallback = "cmd package compile --reset com.nuvio.tv"
 
     @Test fun primarySucceeds() = runTest {
         val fake = FakeAdbBackend()
@@ -112,5 +114,31 @@ class CompileRunnerTest {
         val last = CompileRunner(runner).run(pkg, CompileMode.SPEED).toList().last()
         assertEquals(CompileEvent.Finished(true, false, CompileOutcome.Success), last)
         assertEquals(listOf(primary), seen)
+    }
+
+    @Test fun resetTriesPmThenCmd() = runTest {
+        val fake = FakeAdbBackend()
+        fake.on(resetPrimary) { listOf("Error: unknown command") to 1 }
+        fake.on(resetFallback) { listOf("Success") to 0 }
+        val events = CompileRunner(fake).reset(pkg).toList()
+        assertEquals(
+            listOf(
+                CompileEvent.Attempt(resetPrimary),
+                CompileEvent.Output("Error: unknown command"),
+                CompileEvent.Attempt(resetFallback),
+                CompileEvent.Output("Success"),
+                CompileEvent.Finished(true, true, CompileOutcome.Success),
+            ),
+            events,
+        )
+        assertEquals(listOf(resetPrimary, resetFallback), fake.commands)
+    }
+
+    @Test fun resetNeedsSuccessLine() = runTest {
+        val fake = FakeAdbBackend()
+        fake.on(resetPrimary) { listOf("something odd") to 0 }
+        fake.on(resetFallback) { listOf("still nothing") to 0 }
+        val events = CompileRunner(fake).reset(pkg).toList()
+        assertEquals(CompileEvent.Finished(false, true, CompileOutcome.Failure), events.last())
     }
 }
