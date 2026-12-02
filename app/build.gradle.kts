@@ -130,6 +130,7 @@ android {
         buildConfigField("String", "UPDATE_BASE_URL", "\"https://github.com/DevJardins/SideSpeed/releases/download\"")
         buildConfigField("String", "APP_UPDATES_URL", "\"https://sidespeed.app/updates-v2.json\"")
         buildConfigField("String", "BENCHMARKS_URL", "\"https://api.sidespeed.app/benchmarks\"")
+        buildConfigField("String", "LAUNCHES_URL", "\"https://api.sidespeed.app/launches\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
