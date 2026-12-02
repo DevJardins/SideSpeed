@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -26,6 +28,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -160,8 +163,29 @@ fun CompileScreen(
             }
         }
     }
+    // The launch-time card and the pick line load after Start compile takes first focus and push
+    // it down, past the bottom edge: scroll it back into view once that content is laid out.
+    val startInView = remember { BringIntoViewRequester() }
+    var startFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(launch.launchable, launch.stored, launch.needsBefore, autoPick) {
+        if (!startFocused) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { startInView.bringIntoView() }
+    }
     // Not while a launch sequence is busy: the busy indicator owns D-pad focus until it ends.
-    LaunchedEffect(result) { if (result != null && launch.busy == null) runCatching { backFocus.requestFocus() } }
+    // A result that lands mid-sequence (a timed compile) takes focus once the sequence ends,
+    // so the result and its buttons scroll into view instead of staying below the screen.
+    var focusResultWhenFree by remember { mutableStateOf(false) }
+    LaunchedEffect(result) {
+        if (result == null) return@LaunchedEffect
+        if (launch.busy == null) runCatching { backFocus.requestFocus() } else focusResultWhenFree = true
+    }
+    LaunchedEffect(launch.busy == null) {
+        if (launch.busy == null && focusResultWhenFree) {
+            focusResultWhenFree = false
+            runCatching { backFocus.requestFocus() }
+        }
+    }
     // The reset confirm view takes Cancel's focus when it opens and returns it to the Reset
     // button when it closes or settles. armed keeps a stale state from an earlier visit (the
     // view model outlives the screen) from moving focus before the user opens the confirm view.
@@ -229,6 +253,7 @@ fun CompileScreen(
                     onSendShare = vm::onSendShare,
                     onCancelShare = vm::onCancelShare,
                     noGainNote = noGainNote(launch.stored, launch.stale, state.leftAlone, state.badge),
+                    focusMeasureAfterBusy = !focusResultWhenFree,
                 )
             }
 
@@ -275,7 +300,10 @@ fun CompileScreen(
                         stringResource(R.string.compile_start),
                         onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
                         enabled = pkg != null && !launchBusy,
-                        modifier = Modifier.focusRequester(startFocus),
+                        modifier = Modifier
+                            .focusRequester(startFocus)
+                            .bringIntoViewRequester(startInView)
+                            .onFocusChanged { startFocused = it.isFocused },
                     )
                     if (pkg != null) KeepToggle(state.kept, pkg, vm, onKeepOptimized, enabled = !launchBusy)
                     ResetSection(state.reset, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
