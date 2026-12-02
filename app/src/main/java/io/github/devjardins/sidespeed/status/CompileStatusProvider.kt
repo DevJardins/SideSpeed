@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -199,8 +200,12 @@ class CompileStatusProvider : ContentProvider() {
             override suspend fun requestCompile(pkg: String, keepOptimized: Boolean): Boolean =
                 container.maintenance.requestCompile(pkg, keepOptimized)
             override suspend fun requestOptimizeNow(): Int = container.maintenance.requestOptimizeNow()
+            // Runs in the app scope, so the call's timeout can't cancel it between the reset and
+            // the left-alone write (which would let maintenance quietly recompile the app).
             override suspend fun requestReset(pkg: String): Boolean =
-                resetApp(container.compileRunner, container.maintenanceStore, PackageName.parse(pkg)!!)
+                container.appScope.async {
+                    resetApp(container.compileRunner, container.maintenanceStore, PackageName.parse(pkg)!!)
+                }.await()
             override fun startWorker() {
                 MaintenanceService.start(app)
                 runCatching { RemoteCompileJob.schedule(app) }
