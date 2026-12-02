@@ -138,6 +138,11 @@ compile_launch_verdict_slower_range	%1$d–%2$d%% slower
 compile_launch_verdict_unclear	no clear difference
 compile_mode_label	Mode
 compile_note	This can take several minutes for large apps (about 3 min on a Fire TV Cube)
+compile_reset	Reset
+compile_reset_cancel	Cancel
+compile_reset_confirm	Remove SideSpeed\\'s compiled code for this app? Android goes back to how it set up the app. SideSpeed leaves it alone until you compile it again here.
+compile_reset_done	Reset. SideSpeed will leave this app alone until you compile it again.
+compile_reset_failed	Couldn\\'t reset this app.
 compile_result_android_used	Android used %1$s instead
 compile_result_failure	Failure
 compile_result_failure_detail	Failure: %1$s
