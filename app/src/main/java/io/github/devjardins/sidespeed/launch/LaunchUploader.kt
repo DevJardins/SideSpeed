@@ -9,10 +9,10 @@ internal const val LAUNCH_UPLOAD_INTERVAL_MS = 24 * 3_600_000L
 
 /**
  * Sends per-app launch-time summaries once a day. Returns true only when a
- * batch was stored: nothing is sent while sharing is off, within 24 hours of
- * the last stored upload, or when no group has enough samples. Failures record
- * nothing, so the next check sends. The sharing ID is created only when there
- * is something to send.
+ * batch was stored: nothing is sent until the person answers Share, while
+ * sharing is off, within 24 hours of the last stored upload, or when no group
+ * has enough samples. Failures record nothing, so the next check sends. The
+ * sharing ID is created only when there is something to send.
  */
 class LaunchUploader(
     private val store: LaunchStore,
@@ -25,7 +25,7 @@ class LaunchUploader(
     private val appVersion: String,
 ) {
     suspend fun maybeUpload(): Boolean {
-        if (!settings.shareLaunches.first()) return false
+        if (!settings.launchNoticeShown.first() || !settings.shareLaunches.first()) return false
         val atMs = now()
         val last = settings.lastLaunchUploadMs.first()
         if (last != 0L && atMs - last < LAUNCH_UPLOAD_INTERVAL_MS) return false

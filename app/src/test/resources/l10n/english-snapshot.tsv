@@ -266,10 +266,11 @@ home_updates_count#one	%1$d update
 home_updates_count#other	%1$d updates
 launch_read_start	Read launch times
 launch_read_stop	Stop reading launch times
-launch_share_body	SideSpeed notes how long your apps take to open. Once a day it sends those times to %1$s to pick better compile settings for this TV model. It sends the TV model, Android version, each app\\'s package name and version, its compile setting and its launch times, with a random sharing ID. It never sends your name, accounts or what you watch. Your IP address reaches the server to deliver this but is not kept.
-launch_share_notice_off	Turn off
-launch_share_notice_ok	OK
-launch_share_notice_title	Launch times are shared
+launch_share_about_body	SideSpeed can send how long your apps take to open, once a day, to %1$s. Times from TVs like yours show which compile setting makes each app open fastest, and SideSpeed uses that to pick settings for everyone. It sends the TV model, Android version, each app\\'s package name and version, its compile setting and launch times, with a random ID. It never sends your name, accounts or what you watch. It is never sold or given to anyone. It is only used to tune automatic compile settings, and SideSpeed apps only ever see combined times from many TVs. Your IP address reaches the server to deliver this but is not kept.
+launch_share_ask_body	SideSpeed can send how long your apps take to open, once a day, to %1$s. Times from TVs like yours show which compile setting makes each app open fastest, and SideSpeed uses that to pick settings for everyone. It sends the TV model, Android version, each app\\'s package name and version, its compile setting and launch times, with a random ID. It never sends your name, accounts or what you watch. It is never sold or given to anyone. You can change this any time in About.
+launch_share_ask_no	Don\\'t share
+launch_share_ask_title	Share launch times?
+launch_share_ask_yes	Share
 launch_share_title	Share launch times
 maint_auto_optimize_title	Auto-optimize
 maint_channel_name	Keeping apps optimized

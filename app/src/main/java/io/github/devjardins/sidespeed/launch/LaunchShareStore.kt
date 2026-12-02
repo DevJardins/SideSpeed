@@ -10,19 +10,25 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** Daily launch-time sharing state: on by default, noticed once, uploaded at most daily. */
+/** Daily launch-time sharing state: off until the person answers the first-open question, uploaded at most daily. */
 interface LaunchShareStore {
-    /** Whether the TV sends launch-time summaries; true until the person turns it off. */
+    /** Whether the TV sends launch-time summaries; false until the person says Share. */
     val shareLaunches: Flow<Boolean>
     suspend fun setShareLaunches(v: Boolean)
 
-    /** True after the one-time notice was shown or dismissed. */
+    /** True once the person answered the first-open sharing question. */
     val launchNoticeShown: Flow<Boolean>
     suspend fun setLaunchNoticeShown(v: Boolean)
 
     /** Epoch millis of the last stored upload, or 0 when nothing was ever sent. */
     val lastLaunchUploadMs: Flow<Long>
     suspend fun setLastLaunchUploadMs(v: Long)
+}
+
+/** Records the answer to the first-open sharing question. */
+suspend fun LaunchShareStore.answerShareQuestion(share: Boolean) {
+    setShareLaunches(share)
+    setLaunchNoticeShown(true)
 }
 
 private val Context.launchShareDataStore by preferencesDataStore("sidespeed_launch_share")
@@ -35,7 +41,7 @@ class DataStoreLaunchShareStore(private val store: DataStore<Preferences>) : Lau
     private val noticeKey = booleanPreferencesKey("launch_share_notice_shown")
     private val lastKey = longPreferencesKey("launch_share_last_upload_ms")
 
-    override val shareLaunches: Flow<Boolean> = store.data.map { it[shareKey] ?: true }
+    override val shareLaunches: Flow<Boolean> = store.data.map { it[shareKey] ?: false }
     override suspend fun setShareLaunches(v: Boolean) { store.edit { it[shareKey] = v } }
 
     override val launchNoticeShown: Flow<Boolean> = store.data.map { it[noticeKey] ?: false }

@@ -27,6 +27,7 @@ import androidx.lifecycle.ViewModelProvider
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.launch.Pick
+import io.github.devjardins.sidespeed.launch.answerShareQuestion
 import androidx.lifecycle.lifecycleScope
 import io.github.devjardins.sidespeed.l10n.AppLanguage
 import io.github.devjardins.sidespeed.maintenance.MaintenanceService
@@ -45,7 +46,7 @@ import io.github.devjardins.sidespeed.updates.updateFor
 import io.github.devjardins.sidespeed.update.installedSignerSha256
 import io.github.devjardins.sidespeed.ui.about.AboutScreen
 import io.github.devjardins.sidespeed.ui.about.AboutViewModel
-import io.github.devjardins.sidespeed.ui.about.LaunchShareNotice
+import io.github.devjardins.sidespeed.ui.about.LaunchShareQuestion
 import io.github.devjardins.sidespeed.ui.about.LanguageScreen
 import io.github.devjardins.sidespeed.l10n.languageOptions
 import io.github.devjardins.sidespeed.l10n.nativeLanguageName
@@ -293,18 +294,15 @@ class MainActivity : ComponentActivity() {
                     })
                     ready && !launchNoticeShown -> {
                         val c = (application as SideSpeedApp).container
-                        LaunchShareNotice(
-                            onOk = {
+                        LaunchShareQuestion(
+                            onShare = {
                                 lifecycleScope.launch {
-                                    runCatching { c.launchShareStore.setLaunchNoticeShown(true) }
+                                    runCatching { c.launchShareStore.answerShareQuestion(true) }
                                 }
                             },
-                            onTurnOff = {
+                            onDontShare = {
                                 lifecycleScope.launch {
-                                    runCatching {
-                                        c.launchShareStore.setLaunchNoticeShown(true)
-                                        c.launchShareStore.setShareLaunches(false)
-                                    }
+                                    runCatching { c.launchShareStore.answerShareQuestion(false) }
                                 }
                             },
                         )

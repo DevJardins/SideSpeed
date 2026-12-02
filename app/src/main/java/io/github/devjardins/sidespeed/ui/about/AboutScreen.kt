@@ -71,7 +71,7 @@ fun AboutScreen(
 ) {
     val ui by viewModel.state.collectAsState()
     val readingOn by launchReadingOn.collectAsState(initial = true)
-    val sharingOn by shareLaunchesOn.collectAsState(initial = true)
+    val sharingOn by shareLaunchesOn.collectAsState(initial = false)
     val promptTag = ui.promptTag
     // Back closes the prompt first; only with no prompt does it leave the screen.
     BackHandler(enabled = promptTag == null && !ui.confirmingRemoval, onBack = onBack)
@@ -169,7 +169,7 @@ fun AboutScreen(
                         offLabel = stringResource(R.string.tools_reboot_state_off),
                     )
                     Text(
-                        uiText(R.string.launch_share_body, UiText.Ltr("api.sidespeed.app")).resolve(),
+                        uiText(R.string.launch_share_about_body, UiText.Ltr("api.sidespeed.app")).resolve(),
                         style = SsType.Body,
                         color = SsColors.TextBody,
                     )

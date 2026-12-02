@@ -837,14 +837,16 @@
     <string name="launch_read_start">Read launch times</string>
     <!-- Title of the daily launch-time sharing switch on About. -->
     <string name="launch_share_title">Share launch times</string>
-    <!-- Explains what the daily launch-time sharing sends and why. %1$s is the results host. -->
-    <string name="launch_share_body">SideSpeed notes how long your apps take to open. Once a day it sends those times to %1$s to pick better compile settings for this TV model. It sends the TV model, Android version, each app\'s package name and version, its compile setting and its launch times, with a random sharing ID. It never sends your name, accounts or what you watch. Your IP address reaches the server to deliver this but is not kept.</string>
-    <!-- Title of the one-time notice saying launch times are shared. -->
-    <string name="launch_share_notice_title">Launch times are shared</string>
-    <!-- Button accepting the one-time launch sharing notice. -->
-    <string name="launch_share_notice_ok">OK</string>
-    <!-- Button turning launch sharing off from the one-time notice. -->
-    <string name="launch_share_notice_off">Turn off</string>
+    <!-- Explains on About what the daily launch-time sharing sends and why. %1$s is the results host. -->
+    <string name="launch_share_about_body">SideSpeed can send how long your apps take to open, once a day, to %1$s. Times from TVs like yours show which compile setting makes each app open fastest, and SideSpeed uses that to pick settings for everyone. It sends the TV model, Android version, each app\'s package name and version, its compile setting and launch times, with a random ID. It never sends your name, accounts or what you watch. It is never sold or given to anyone. It is only used to tune automatic compile settings, and SideSpeed apps only ever see combined times from many TVs. Your IP address reaches the server to deliver this but is not kept.</string>
+    <!-- Title of the first-open question asking whether to share launch times. -->
+    <string name="launch_share_ask_title">Share launch times?</string>
+    <!-- Body of the first-open sharing question. %1$s is the results host. -->
+    <string name="launch_share_ask_body">SideSpeed can send how long your apps take to open, once a day, to %1$s. Times from TVs like yours show which compile setting makes each app open fastest, and SideSpeed uses that to pick settings for everyone. It sends the TV model, Android version, each app\'s package name and version, its compile setting and launch times, with a random ID. It never sends your name, accounts or what you watch. It is never sold or given to anyone. You can change this any time in About.</string>
+    <!-- Button on the first-open question that turns launch-time sharing on. -->
+    <string name="launch_share_ask_yes">Share</string>
+    <!-- Button on the first-open question that leaves launch-time sharing off. -->
+    <string name="launch_share_ask_no">Don\'t share</string>
     <!-- Status line on About while checking GitHub for a newer release. -->
     <string name="about_checking">Checking…</string>
     <!-- Status line on About when no newer release is available. -->
