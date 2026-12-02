@@ -15,18 +15,19 @@ Route for the lowest cost that gets the same result.
 | Work | Who |
 | --- | --- |
 | A few lines, a typo, a config value | The orchestrator. A brief costs more than the fix. |
-| Everything else, by default | Muse, from a spelled-out brief (below). Split independent parts across several Muse workers. |
-| Muse failed it twice, or it needs open-ended investigation (a race, a root cause nobody has found, a design with no settled answer yet) | Codex or Antigravity. |
-| Muse is out of quota | Copilot, from the same brief. |
+| Everything else, by default | Qwen, from a spelled-out brief (below). Split independent parts across several Qwen workers. |
+| Qwen failed it twice | Muse, from the same brief. |
+| Muse failed it too, or it needs open-ended investigation (a race, a root cause nobody has found, a design with no settled answer yet) | Codex or Antigravity. |
+| Qwen is unavailable and Muse is out of quota | Copilot, from the same brief. |
 
 Sensitive code (the helper, `CommandAllowlist`, installs and updates,
 `TvIdentity`/`TvSessions`/`TrustedNetworks`, signing, CI) follows the same
 routing. The orchestrator does a security review of every such diff against §5
 before merging.
 
-### A brief Muse can build from
+### A brief a worker can build from
 
-Muse builds what the brief says and guesses at whatever it leaves open,
+Qwen and Muse build what the brief says and guesses at whatever it leaves open,
 so leave nothing open. Every brief has:
 
 - The goal in two sentences, and what is out of scope.
@@ -38,7 +39,7 @@ so leave nothing open. Every brief has:
 - The test command (§7), "no `Co-authored-by` line", and "stop at opening the PR".
 
 If you can't write it at that level yet, the design isn't done: finish it
-(or give the open part to Codex or Antigravity) before Muse starts.
+(or give the open part to Codex or Antigravity) before a builder starts.
 
 ### Workers
 
@@ -47,10 +48,11 @@ Delegate with T3's `delegate_task`, each in its own worktree
 
 | Worker | Provider and model | Notes |
 | --- | --- | --- |
-| Muse | `muse`, `muse-spark-1.3`, `reasoningEffort` high | Default builder for app and site. Not Wonder: it drains the quota. Give it the emulator path (§7). |
+| Qwen | `opencode`, `lmstudio/qwen3.8-27b` | Default builder for app and site. Runs locally in LM Studio on the Mac, so it has no quota. Give it the emulator path (§7). |
+| Muse | `muse`, `muse-spark-1.3`, `reasoningEffort` high | Fallback builder. Not Wonder: it drains the quota. Give it the emulator path (§7). |
 | Codex | `codex`, `gpt-6.2-sol` | Hard work and second reviews. `high` for most tasks; `xhigh` only when needed. |
 | Antigravity | `antigravity`, `gemini-4-neon`, `thought_level` high | Hard work, site builds, second reviews. |
-| Copilot | `acpRegistry_github_copilot` | When Muse is out of quota. Set `allow_all` to on. |
+| Copilot | `acpRegistry_github_copilot` | When Qwen is unavailable and Muse is out of quota. Set `allow_all` to on. |
 
 The orchestrator reviews every worker PR and runs the tests before merging (§7).
 A release the owner approved in this session is run by the orchestrator:
@@ -316,5 +318,5 @@ Keep it true when you change anything below.
   and they know of no bugs in it. If a check fails or a known bug remains,
   ask the owner before merging. Weblate PRs still use a merge commit.
 - Never tag or publish unless the owner asked for it in this session.
-- Delegated workers (Muse, Codex, Antigravity, Copilot) stop at opening the PR;
+- Delegated workers (Qwen, Muse, Codex, Antigravity, Copilot) stop at opening the PR;
   the agent that delegated reviews it and decides whether to merge.
