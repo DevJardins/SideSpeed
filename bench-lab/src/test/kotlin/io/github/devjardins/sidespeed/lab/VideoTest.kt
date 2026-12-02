@@ -60,7 +60,7 @@ class VideoTest {
                 }
                 args.take(3) == listOf("dumpsys", "package", "dexopt") ->
                     AdbResult(0, "  [${app.pkg}]\n      arm64: [status=$current]\n", "")
-                args.take(1) == listOf("wc") -> AdbResult(1, "", "missing")
+                args.take(1) == listOf("stat") -> AdbResult(1, "", "missing")
                 else -> null
             }
         }

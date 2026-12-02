@@ -38,16 +38,16 @@ class TrueColdTest {
             .onShell("pm", "path", app.pkg, out = "package:/data/app/~~x==/${app.pkg}-y==/base.apk")
             .onShell("getprop", "ro.product.cpu.abi", out = "arm64-v8a\n")
             .onShell(
-                "wc", "-c", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.odex",
-                out = "100 /data/app/~~x==/${app.pkg}-y==/oat/arm64/base.odex\n",
+                "stat", "-t", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.odex",
+                out = "f 100 8 81a4\n",
             )
             .onShell(
-                "wc", "-c", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.vdex",
-                out = "200 /data/app/~~x==/${app.pkg}-y==/oat/arm64/base.vdex\n",
+                "stat", "-t", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.vdex",
+                out = "f 200 8 81a4\n",
             )
             .onShell(
-                "wc", "-c", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.art",
-                out = "300 /data/app/~~x==/${app.pkg}-y==/oat/arm64/base.art\n",
+                "stat", "-t", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.art",
+                out = "f 300 8 81a4\n",
             )
             .onShell("getprop", "sys.boot_completed", out = bootOut)
             .onShell("am", "force-stop", app.pkg, out = "")

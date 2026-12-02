@@ -141,16 +141,16 @@ class MainTest {
             .onShell("cmd", "package", "compile", "-m", "speed", "-f", pkg, out = "Success\n")
             .onShell("am", "force-stop", pkg, out = "")
             .onShell(
-                "wc", "-c", "/data/app/~~x==/$pkg-y==/oat/arm64/base.odex",
-                out = "100 /data/app/~~x==/$pkg-y==/oat/arm64/base.odex\n",
+                "stat", "-t", "/data/app/~~x==/$pkg-y==/oat/arm64/base.odex",
+                out = "f 100 8 81a4\n",
             )
             .onShell(
-                "wc", "-c", "/data/app/~~x==/$pkg-y==/oat/arm64/base.vdex",
-                out = "200 /data/app/~~x==/$pkg-y==/oat/arm64/base.vdex\n",
+                "stat", "-t", "/data/app/~~x==/$pkg-y==/oat/arm64/base.vdex",
+                out = "f 200 8 81a4\n",
             )
             .onShell(
-                "wc", "-c", "/data/app/~~x==/$pkg-y==/oat/arm64/base.art",
-                out = "300 /data/app/~~x==/$pkg-y==/oat/arm64/base.art\n",
+                "stat", "-t", "/data/app/~~x==/$pkg-y==/oat/arm64/base.art",
+                out = "f 300 8 81a4\n",
             )
         // ABBA with 1 warm-up and 2 timed per block: A slow, B fast.
         val times = listOf(1000L, 1000, 1000, 700, 700, 700, 700, 700, 700, 1000, 1000, 1000)

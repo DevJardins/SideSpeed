@@ -31,16 +31,16 @@ class ProtocolTest {
             .onShell("pm", "path", app.pkg, out = "package:/data/app/~~x==/${app.pkg}-y==/base.apk")
             .onShell("getprop", "ro.product.cpu.abi", out = "arm64-v8a\n")
             .onShell(
-                "wc", "-c", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.odex",
-                out = "100 /data/app/~~x==/${app.pkg}-y==/oat/arm64/base.odex\n",
+                "stat", "-t", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.odex",
+                out = "f 100 8 81a4\n",
             )
             .onShell(
-                "wc", "-c", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.vdex",
-                out = "200 /data/app/~~x==/${app.pkg}-y==/oat/arm64/base.vdex\n",
+                "stat", "-t", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.vdex",
+                out = "f 200 8 81a4\n",
             )
             .onShell(
-                "wc", "-c", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.art",
-                out = "300 /data/app/~~x==/${app.pkg}-y==/oat/arm64/base.art\n",
+                "stat", "-t", "/data/app/~~x==/${app.pkg}-y==/oat/arm64/base.art",
+                out = "f 300 8 81a4\n",
             )
             .onShell("am", "force-stop", app.pkg, out = "")
         adb.intercept = { call ->
@@ -207,6 +207,16 @@ class ProtocolTest {
     fun compiledBytesSumsThreeFiles() {
         val adb = protocolAdb(emptyList())
         assertEquals(600L, protocols(adb, tempStore()).compiledBytes(app.pkg))
+    }
+
+    @Test
+    fun compiledBytesReadsSizesWithoutOpeningFiles() {
+        // speed-profile output isn't readable by the shell (it reflects app usage), but
+        // its size is: read metadata with `stat -t`, never the file contents.
+        val adb = protocolAdb(emptyList())
+        assertEquals(600L, protocols(adb, tempStore()).compiledBytes(app.pkg))
+        assertTrue(adb.shells().none { it.firstOrNull() == "wc" }, "never opens compiled files")
+        assertTrue(adb.shells().any { it.take(2) == listOf("stat", "-t") })
     }
 
     @Test
