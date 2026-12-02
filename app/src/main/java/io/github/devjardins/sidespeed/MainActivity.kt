@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
                     tvModel = android.os.Build.MODEL,
                     androidApi = android.os.Build.VERSION.SDK_INT,
                     appVersion = BuildConfig.VERSION_NAME,
+                    beforeCompile = c.beforeCompilePoll,
                 ) as T
         })[CompileViewModel::class.java]
     }
