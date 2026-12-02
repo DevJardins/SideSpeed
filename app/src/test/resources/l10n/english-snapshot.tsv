@@ -130,6 +130,7 @@ compile_launch_seconds	%1$s s
 compile_launch_time_before_after	Time the launch before and after
 compile_launch_time_before_after_hint	Opens the app on screen while timing.
 compile_launch_title	Launch time
+compile_launch_undo_offer	This compile didn\\'t make it open faster. You can reset it.
 compile_launch_verdict_faster	%1$d%% faster
 compile_launch_verdict_faster_range	%1$d–%2$d%% faster
 compile_launch_verdict_same	about the same

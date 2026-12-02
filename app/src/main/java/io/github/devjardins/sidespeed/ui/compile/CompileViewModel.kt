@@ -47,6 +47,8 @@ data class CompileUiState(
     val kept: Boolean = false,
     /** Reset state on this screen; [ResetState.Idle] until the person asks to reset. */
     val reset: ResetState = ResetState.Idle,
+    /** The app was reset from this screen and not compiled since; the undo offer stays hidden. */
+    val leftAlone: Boolean = false,
 ) {
     /** Whole seconds the finished compile took (0 before it finishes). */
     val durationSeconds: Long get() = if (finishedAtMs > 0) ((finishedAtMs - startedAtMs) / 1000).coerceAtLeast(0) else 0
@@ -147,6 +149,7 @@ class CompileViewModel(
         _state.value = _state.value.copy(startedAtMs = clock())
         // Compiling from this screen ends "left alone": maintenance may pick it up again.
         store?.setLeftAlone(pkg.value, false)
+        _state.value = _state.value.copy(leftAlone = false)
         status?.onStart(pkg.value, label, mode.arg)
         var finished: CompileEvent.Finished? = null
         try {
@@ -216,12 +219,13 @@ class CompileViewModel(
         }
     }
 
-    /** Reads whether [pkg] is ticked. Call after [reset] when a package is opened. */
+    /** Reads whether [pkg] is ticked and whether it was left alone. Call after [reset] when a package is opened. */
     fun loadKept(pkg: PackageName) {
         val s = store ?: return
         viewModelScope.launch(dispatcher) {
             val kept = s.maintained.first().contains(pkg.value)
-            _state.value = _state.value.copy(kept = kept)
+            val alone = s.leftAlone.first().contains(pkg.value)
+            _state.value = _state.value.copy(kept = kept, leftAlone = alone)
         }
     }
 
@@ -265,7 +269,7 @@ class CompileViewModel(
                 store?.setMaintained(pkg.value, false)
                 loadKept(pkg)
             }
-            _state.value = _state.value.copy(reset = if (ok) ResetState.Done else ResetState.Failed)
+            _state.value = _state.value.copy(reset = if (ok) ResetState.Done else ResetState.Failed, leftAlone = if (ok) true else _state.value.leftAlone)
         }
     }
 

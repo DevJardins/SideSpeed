@@ -337,6 +337,29 @@ class CompileViewModelTest {
         v.start(pkg, CompileMode.SPEED, "Nuvio"); dispatcher.scheduler.advanceUntilIdle()
         assertEquals(emptySet<String>(), store.leftAloneFlow.value)
     }
+
+    @Test fun loadKeptReadsLeftAlone() = runTest(timeout = 10.seconds) {
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore().apply { setLeftAlone("com.nuvio.tv", true) }
+        val v = vmWithStore(fake(), store)
+        v.loadKept(pkg); dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(v.state.value.leftAlone)
+    }
+
+    @Test fun resetSuccessSetsLeftAloneInState() = runTest(timeout = 10.seconds) {
+        val adb = FakeAdbBackend().apply { on("pm compile --reset com.nuvio.tv") { listOf("Success") to 0 } }
+        val v = vmWithStore(adb, io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore())
+        v.askReset(); v.confirmReset(pkg); dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(v.state.value.leftAlone)
+    }
+
+    @Test fun compileClearsLeftAloneInState() = runTest(timeout = 10.seconds) {
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore().apply { setLeftAlone("com.nuvio.tv", true) }
+        val v = vmWithStore(fake(), store)
+        v.loadKept(pkg); dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(v.state.value.leftAlone)
+        v.start(pkg, CompileMode.SPEED, "Nuvio"); dispatcher.scheduler.advanceUntilIdle()
+        assertFalse(v.state.value.leftAlone)
+    }
 }
 
 class ResultBannerTest {

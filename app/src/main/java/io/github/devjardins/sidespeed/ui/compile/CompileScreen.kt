@@ -207,6 +207,8 @@ fun CompileScreen(
                     onShare = vm::onShare,
                     onSendShare = vm::onSendShare,
                     onCancelShare = vm::onCancelShare,
+                    offerUndo = offersUndo(launch.stored, launch.stale, state.leftAlone),
+                    onOfferReset = vm::askReset,
                 )
             }
 
