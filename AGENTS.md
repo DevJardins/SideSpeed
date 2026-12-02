@@ -287,10 +287,9 @@ Keep it true when you change anything below.
 - Agents may use every installed plugin, skill and tool in full
   The rules in this file (copy, focus, visuals, security, releases) still apply
   to whatever those tools produce.
-- Superpowers specs and plans go in `docs/superpowers/` (`specs/`, `plans/`).
+- Specs and plans go in `docs/notes/` (`specs/`, `plans/`).
   In every checkout that path is a link to the private notes repo's
-  `app/superpowers`. Superpowers says to commit specs; here "commit" means they
-  are saved in the notes repo, never in this repo.
+  `app/notes`; they are saved there, never in this repo.
   In a new worktree, make the link before writing to it.
 - Read the linked spec or plan file first; plans name their spec at the top.
 - Then test-driven development: write the failing test, watch it fail,
@@ -315,7 +314,7 @@ Keep it true when you change anything below.
 - Commit messages are plain sentences
   with no `Co-authored-by` or other trailers.
 - Never commit planning notes (`HANDOFF.md`, `SPEC.md`, `MUSE_TASK.md`,
-  `docs/superpowers/`, `tools/`).
+  `docs/notes/`, `tools/`).
 - Never commit key material (`*.jks`, `*.keystore`, `keystore.properties`,
   passwords); keystores are gitignored and only the owner handles signing.
 - One PR per task, against `main`.
