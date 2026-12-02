@@ -9,13 +9,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -169,6 +173,35 @@ fun SsCard(
         colors = SurfaceDefaults.colors(containerColor = container, contentColor = content),
         content = body,
     )
+}
+
+/**
+ * A focusable settings switch: [SsColors.Surface] at rest, [SsColors.Raised] with the sage
+ * ring when focused (from [SsRow]), with an On/Off pill on the right. D-pad OK toggles it.
+ */
+@Composable
+fun SsSwitchRow(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    onLabel: String,
+    offLabel: String,
+) {
+    SsRow(onClick = { onChange(!checked) }, modifier = modifier) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(label, style = SsType.Body, color = SsColors.TextPrimary, modifier = Modifier.weight(1f))
+            SsPill(
+                label = if (checked) onLabel else offLabel,
+                background = if (checked) SsColors.OkPillBg else SsColors.Surface,
+                text = if (checked) SsColors.OkPillText else SsColors.TextSecondary,
+            )
+        }
+    }
 }
 
 @Composable

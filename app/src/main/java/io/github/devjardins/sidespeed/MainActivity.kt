@@ -44,6 +44,7 @@ import io.github.devjardins.sidespeed.updates.updateFor
 import io.github.devjardins.sidespeed.update.installedSignerSha256
 import io.github.devjardins.sidespeed.ui.about.AboutScreen
 import io.github.devjardins.sidespeed.ui.about.AboutViewModel
+import io.github.devjardins.sidespeed.ui.about.LaunchShareNotice
 import io.github.devjardins.sidespeed.ui.about.LanguageScreen
 import io.github.devjardins.sidespeed.l10n.languageOptions
 import io.github.devjardins.sidespeed.l10n.nativeLanguageName
@@ -196,6 +197,10 @@ class MainActivity : ComponentActivity() {
                 // My Apps leaves composition) so Back can scroll to it and refocus it.
                 var lastAppsPkg by rememberSaveable { mutableStateOf<String?>(null) }
                 var showAutoOptimize by rememberSaveable { mutableStateOf(false) }
+                val launchShareStore = remember {
+                    (application as SideSpeedApp).container.launchShareStore
+                }
+                val launchNoticeShown by launchShareStore.launchNoticeShown.collectAsState(initial = true)
                 var showExtras by rememberSaveable { mutableStateOf(false) }
                 var showRebootConfirm by rememberSaveable { mutableStateOf(false) }
                 var showRebootPairing by rememberSaveable { mutableStateOf(false) }
@@ -279,6 +284,24 @@ class MainActivity : ComponentActivity() {
                             runCatching { c.rebootRecoveryController.syncTrustedBssidsIfEnabled() }
                         }
                     })
+                    ready && !launchNoticeShown -> {
+                        val c = (application as SideSpeedApp).container
+                        LaunchShareNotice(
+                            onOk = {
+                                lifecycleScope.launch {
+                                    runCatching { c.launchShareStore.setLaunchNoticeShown(true) }
+                                }
+                            },
+                            onTurnOff = {
+                                lifecycleScope.launch {
+                                    runCatching {
+                                        c.launchShareStore.setLaunchNoticeShown(true)
+                                        c.launchShareStore.setShareLaunches(false)
+                                    }
+                                }
+                            },
+                        )
+                    }
                     showTools && showRebootPairing && app == null -> {
                         val c = (application as SideSpeedApp).container
                         PairingScreen(
@@ -450,6 +473,15 @@ class MainActivity : ComponentActivity() {
                                 val c = (application as SideSpeedApp).container
                                 if (c.launchReadingStore.readingOff.first()) c.startLaunchReading()
                                 else c.stopLaunchReading()
+                            }
+                        },
+                        shareLaunchesOn = (application as SideSpeedApp).container.launchShareStore.shareLaunches,
+                        onToggleShareLaunches = {
+                            lifecycleScope.launch {
+                                val c = (application as SideSpeedApp).container
+                                runCatching {
+                                    c.launchShareStore.setShareLaunches(!c.launchShareStore.shareLaunches.first())
+                                }
                             }
                         },
                     )
