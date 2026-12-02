@@ -308,6 +308,25 @@ class CompileViewModelTest {
         assertEquals(ResetState.Done, v.state.value.reset)
     }
 
+    @Test fun confirmResetSuccessClearsManualMode() = runTest(timeout = 10.seconds) {
+        val adb = FakeAdbBackend().apply { on("pm compile --reset com.nuvio.tv") { listOf("Success") to 0 } }
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore().apply { setManualMode("com.nuvio.tv", CompileMode.SPEED_PROFILE) }
+        val v = vmWithStore(adb, store)
+        v.askReset(); v.confirmReset(pkg); dispatcher.scheduler.advanceUntilIdle()
+        assertFalse(store.manualModesFlow.value.containsKey("com.nuvio.tv"))
+    }
+
+    @Test fun confirmResetFailureKeepsManualMode() = runTest(timeout = 10.seconds) {
+        val adb = FakeAdbBackend().apply {
+            on("pm compile --reset com.nuvio.tv") { listOf("Failure") to 1 }
+            on("cmd package compile --reset com.nuvio.tv") { listOf("Failure") to 1 }
+        }
+        val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore().apply { setManualMode("com.nuvio.tv", CompileMode.SPEED_PROFILE) }
+        val v = vmWithStore(adb, store)
+        v.askReset(); v.confirmReset(pkg); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(CompileMode.SPEED_PROFILE, store.manualModesFlow.value["com.nuvio.tv"])
+    }
+
     @Test fun confirmResetFailureChangesNothing() = runTest(timeout = 10.seconds) {
         val adb = FakeAdbBackend().apply {
             on("pm compile --reset com.nuvio.tv") { listOf("Failure") to 1 }
