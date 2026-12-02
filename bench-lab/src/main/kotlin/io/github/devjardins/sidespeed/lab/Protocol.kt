@@ -149,10 +149,10 @@ class Protocols(
     }
 
     /**
-     * Sums `wc -c` sizes of `base.odex`, `base.vdex` and `base.art` under
-     * `<dirname of pm path>/oat/<isa>/` (`stat -c %s` would not pass [requireSafe],
-     * so `wc -c` reads the same byte counts through the same fixed argv). Missing files
-     * are skipped; null when nothing could be read.
+     * Sums the sizes of `base.odex`, `base.vdex` and `base.art` under
+     * `<dirname of pm path>/oat/<isa>/`, read with `stat -t` (the second field is the size).
+     * `stat -t` reads only metadata, so it works on speed-profile output the shell can't open.
+     * Missing files are skipped; null when nothing could be read.
      */
     fun compiledBytes(pkg: String): Long? {
         val pathLine = adb.shell("pm", "path", pkg).out.lineSequence()

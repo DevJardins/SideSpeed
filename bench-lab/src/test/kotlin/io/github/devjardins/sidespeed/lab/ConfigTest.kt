@@ -61,4 +61,68 @@ class ConfigTest {
         assertNull(apps[1].activity)
         assertEquals(6, apps[1].scroll.size)
     }
+
+    @Test
+    fun refusesEmptyPackageName() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            Config.apps("""[{"pkg": "", "activity": null, "category": "x", "scroll": []}]""")
+        }
+        assertEquals("apps.json entry 1 has a bad package name: \"\".", error.message)
+    }
+
+    @Test
+    fun refusesSingleSegmentPackageName() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            Config.apps("""[{"pkg": "fdroid", "activity": null, "category": "x", "scroll": []}]""")
+        }
+        assertEquals("apps.json entry 1 has a bad package name: \"fdroid\".", error.message)
+    }
+
+    @Test
+    fun refusesPackageNameWithSpace() {
+        val json = """
+            [
+              {"pkg": "org.fdroid.fdroid", "activity": null, "category": "x", "scroll": []},
+              {"pkg": "org fdroid", "activity": null, "category": "y", "scroll": []}
+            ]
+        """.trimIndent()
+        val error = assertFailsWith<IllegalArgumentException> { Config.apps(json) }
+        assertEquals("apps.json entry 2 has a bad package name: \"org fdroid\".", error.message)
+    }
+
+    @Test
+    fun refusesBadActivity() {
+        val json = """[{"pkg": "org.fdroid.fdroid", "activity": "org.fdroid/Main", "category": "x", "scroll": []}]"""
+        val error = assertFailsWith<IllegalArgumentException> { Config.apps(json) }
+        assertEquals("apps.json entry 1 (org.fdroid.fdroid) has a bad activity: \"org.fdroid/Main\".", error.message)
+    }
+
+    @Test
+    fun acceptsRelativeActivity() {
+        val json = """[{"pkg": "org.fdroid.fdroid", "activity": ".MainActivity", "category": "x", "scroll": []}]"""
+        val apps = Config.apps(json)
+        assertEquals(".MainActivity", apps[0].activity)
+    }
+
+    @Test
+    fun refusesBadScrollKey() {
+        val json = """[{"pkg": "org.fdroid.fdroid", "activity": null, "category": "x", "scroll": ["DPAD_DOWN", "dpad down"]}]"""
+        val error = assertFailsWith<IllegalArgumentException> { Config.apps(json) }
+        assertEquals(
+            "apps.json entry 1 (org.fdroid.fdroid) has a bad scroll key: \"dpad down\"; use key names like DPAD_DOWN.",
+            error.message,
+        )
+    }
+
+    @Test
+    fun refusesDuplicatePackage() {
+        val json = """
+            [
+              {"pkg": "org.fdroid.fdroid", "activity": null, "category": "x", "scroll": []},
+              {"pkg": "org.fdroid.fdroid", "activity": null, "category": "y", "scroll": []}
+            ]
+        """.trimIndent()
+        val error = assertFailsWith<IllegalArgumentException> { Config.apps(json) }
+        assertEquals("apps.json lists org.fdroid.fdroid twice.", error.message)
+    }
 }
