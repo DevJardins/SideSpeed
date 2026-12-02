@@ -171,7 +171,7 @@ class CompileStatusTest {
             listOf(
                 "v", "state", "pkg", "label", "mode", "started_ms", "queue",
                 "last_pkg", "last_label", "last_result", "last_ms", "self", "version",
-                "req_seq", "remote", "retrying",
+                "req_seq", "remote", "retrying", "helper",
             ),
             cols.map { it.first },
         )
@@ -192,6 +192,13 @@ class CompileStatusTest {
         assertEquals("0", byName["req_seq"])
         assertEquals("1", byName["remote"])
         assertEquals("0", byName["retrying"])
+        assertEquals("up", byName["helper"])
+    }
+
+    @Test fun wire_map_reports_helper_down() {
+        val t = tracker()
+        t.setHelperDown(true)
+        assertEquals("down", t.snapshot().toWireMap().toMap()["helper"])
     }
 
     @Test fun wire_map_includes_remote_req_seq_and_retrying() {

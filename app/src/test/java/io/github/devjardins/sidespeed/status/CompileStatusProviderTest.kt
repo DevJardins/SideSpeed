@@ -8,6 +8,7 @@ import io.github.devjardins.sidespeed.compile.CompileOutcome
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.data.SelfCompile
+import io.github.devjardins.sidespeed.launch.LaunchTuple
 import io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.MaintenanceEngine
 import io.github.devjardins.sidespeed.testing.EnglishStrings
@@ -74,6 +75,7 @@ private class ProviderCallHarness(
     var workerStarts = 0
     val resetRequests = mutableListOf<String>()
     var resetOutcome = true
+    val addedLaunches = mutableListOf<LaunchTuple>()
 
     val engine = MaintenanceEngine(
         source = source,
@@ -104,6 +106,10 @@ private class ProviderCallHarness(
         override suspend fun requestReset(pkg: String): Boolean {
             resetRequests += pkg
             return resetOutcome
+        }
+        override suspend fun requestAddLaunches(tuples: List<LaunchTuple>): Int {
+            addedLaunches += tuples
+            return tuples.size
         }
         override fun startWorker() {
             workerStarts++
@@ -464,6 +470,62 @@ class CompileStatusProviderTest {
             assertFalse(result.ok)
             assertEquals("reset_failed", result.error)
             assertEquals(listOf("com.example.app"), h.resetRequests)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test fun addLaunchesRefusesNonShell() {
+        for (uid in listOf(10042, 0)) {
+            val provider = CompileStatusProvider().apply { callingUid = { uid } }
+            assertThrows(SecurityException::class.java) {
+                provider.dispatchCall(CompileStatusProvider.METHOD_ADD_LAUNCHES, "1796187943402 a.b 736 1", false)
+            }
+        }
+    }
+
+    @Test fun addLaunchesRefusesBadTuple() {
+        val h = ProviderCallHarness()
+        try {
+            val provider = CompileStatusProvider().apply {
+                callingUid = { CompileStatusProvider.SHELL_UID }
+                callTarget = { h.target }
+                refreshSource = { h.status.snapshot().toWireMap() }
+            }
+            val bad = listOf(
+                "",
+                "not a tuple",
+                "1796187943402 a.b 736 1;garbage",
+                "1796187943402 a.b 0 1",
+                (1..51).joinToString(";") { "1796187943402 a.b 736 1" },
+            )
+            for (arg in bad) {
+                val result = provider.dispatchCall(CompileStatusProvider.METHOD_ADD_LAUNCHES, arg, false)
+                assertFalse(result.ok)
+                assertEquals("invalid_launches", result.error)
+            }
+            assertTrue(h.addedLaunches.isEmpty())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test fun addLaunchesStoresValid() {
+        val h = ProviderCallHarness()
+        try {
+            val provider = CompileStatusProvider().apply {
+                callingUid = { CompileStatusProvider.SHELL_UID }
+                callTarget = { h.target }
+                refreshSource = { h.status.snapshot().toWireMap() }
+            }
+            val tuples = listOf(
+                LaunchTuple(1_796_187_943_402L, "a.b", 736, true),
+                LaunchTuple(1_796_187_943_500L, "a.b", 500, false),
+            )
+            val arg = tuples.joinToString(";") { "${it.epochMs} ${it.pkg} ${it.ms} ${if (it.cold) 1 else 0}" }
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_ADD_LAUNCHES, arg, false)
+            assertEquals(RemoteCallResult(ok = true, queued = 2, reqSeq = 0L, error = null), result)
+            assertEquals(tuples, h.addedLaunches)
         } finally {
             h.close()
         }

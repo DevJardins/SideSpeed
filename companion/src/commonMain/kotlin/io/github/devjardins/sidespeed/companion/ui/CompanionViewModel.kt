@@ -138,6 +138,7 @@ import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.companion.ui.text.resolveSuspend
 import io.github.devjardins.sidespeed.companion.upkeep.OverlayAccess
 import io.github.devjardins.sidespeed.helper.SideSpeedPackages
+import io.github.devjardins.sidespeed.launch.LaunchLog
 import io.github.devjardins.sidespeed.companion.upkeep.encryptedMoveAllowed
 import io.github.devjardins.sidespeed.companion.upkeep.OverlayGate
 import io.github.devjardins.sidespeed.companion.upkeep.OverlayVerdict
@@ -523,6 +524,8 @@ class CompanionViewModel(
     private val pollSessions = mutableMapOf<String, TvSession>()
     private val pollFailures = mutableMapOf<String, Int>()
     private val parkedTvIds = mutableSetOf<String>()
+    /** Last backup launch pull per TV; at most one pull per [LAUNCH_PULL_MS]. */
+    private val lastLaunchPullMs = mutableMapOf<String, Long>()
     private val work = Mutex()
     private var findJob: Job? = null
     private var lastSummary = DiscoverySummary()
@@ -1047,7 +1050,10 @@ class CompanionViewModel(
             }
             val parsed = parseActivityRow(session.run(TvCommands.STATUS_QUERY))
             pollFailures.remove(tv.id)
-            if (parsed != null) setActivity(tv.id, parsed)
+            if (parsed != null) {
+                setActivity(tv.id, parsed)
+                maybePullLaunches(tv.id, session, parsed)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: NeedsConfirmation) {
@@ -1062,6 +1068,30 @@ class CompanionViewModel(
             recordPollFailure(tv.id)
         } catch (_: Exception) {
             recordPollFailure(tv.id)
+        }
+    }
+
+    /**
+     * Backs up launch times when the TV reports its helper down. Runs only on the status
+     * card's already-open verified session, at most every [LAUNCH_PULL_MS] per TV, and only
+     * for cold launches the TV has not seen (it filters by its own last-read mark).
+     * Failures are silent and never count as poll failures; an old TV without the
+     * `helper` column reads as up and is never pulled.
+     */
+    private suspend fun maybePullLaunches(tvId: String, session: TvSession, activity: TvActivity) {
+        if (!activity.helperDown) return
+        val now = clock()
+        if (now - (lastLaunchPullMs[tvId] ?: 0L) < LAUNCH_PULL_MS) return
+        lastLaunchPullMs[tvId] = now
+        try {
+            val tuples = LaunchLog.parse(session.run(TvCommands.launchLog(0)).lines())
+                .filter { it.cold }
+                .takeLast(TvCommands.MAX_ADD_LAUNCHES)
+            if (tuples.isEmpty()) return
+            session.run(TvCommands.callAddLaunches(tuples))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
@@ -2024,6 +2054,8 @@ class CompanionViewModel(
         const val PAIR_POLL_MS = 1_000L
         /** Home-screen activity polls run this often, one TV at a time, reusing each TV's session. */
         const val ACTIVITY_POLL_MS = 3_000L
+        /** Backup launch pulls run at most this often per TV, on the same session, when its helper is down. */
+        const val LAUNCH_PULL_MS = 15 * 60_000L
         /** Consecutive poll failures that park a TV until the next screen visit. */
         const val MAX_ACTIVITY_FAILURES = 3
         /** How long a remove waits, in the background, for the TV to forget this companion. */

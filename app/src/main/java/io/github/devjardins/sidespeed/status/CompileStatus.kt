@@ -38,10 +38,13 @@ data class StatusRow(
     val reqSeq: Long = 0L,
     val remoteSupported: Boolean = true,
     val retrying: Int = 0,
+    /** Whether the helper is currently down; lets the Companion back up launch times. */
+    val helperDown: Boolean = false,
 ) {
-    /** The 16 provider columns, in order: v, state, pkg, label, mode, started_ms, queue,
-     * last_pkg, last_label, last_result, last_ms, self, version, req_seq, remote, retrying.
-     * All strings, empty when absent. */
+    /** The 17 provider columns, in order: v, state, pkg, label, mode, started_ms, queue,
+     * last_pkg, last_label, last_result, last_ms, self, version, req_seq, remote, retrying,
+     * helper (`up` or `down`). All strings, empty when absent; a snapshot without
+     * `helper` reads as up, so older TVs never trigger backup pulls. */
     fun toWireMap(): List<Pair<String, String>> = listOf(
         "v" to "1",
         "state" to phase.wire,
@@ -59,6 +62,7 @@ data class StatusRow(
         "req_seq" to reqSeq.toString(),
         "remote" to (if (remoteSupported) "1" else "0"),
         "retrying" to retrying.toString(),
+        "helper" to (if (helperDown) "down" else "up"),
     )
 }
 
@@ -160,6 +164,7 @@ class CompileStatusTracker(
             reqSeq = reqSeq,
             remoteSupported = true,
             retrying = retrying,
+            helperDown = helperDown,
         )
     }
 
