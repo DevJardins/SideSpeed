@@ -417,26 +417,18 @@ class AppContainer(context: Context) {
         launchReadingStore.readingOff.stateIn(appScope, SharingStarted.Eagerly, false)
     }
 
-    /** Snapshot of [LaunchReadingStore.logConsent] for the synchronous [AppLogReader] gate. */
-    private val launchLogConsentNow: StateFlow<Boolean> by lazy {
-        launchReadingStore.logConsent.stateIn(appScope, SharingStarted.Eagerly, false)
-    }
-
     private fun hasReadLogs(): Boolean =
         ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_LOGS) ==
             PackageManager.PERMISSION_GRANTED
 
     /**
-     * The app path runs only when READ_LOGS is granted and reading is on; on API 33+
-     * only after the person allowed it once from the row (spike: background reads
-     * return data with no prompt, and a revoked-then-live process keeps access, so
-     * consent must be explicit and the prompt must never be triggered from background).
-     * Synchronous for [AppLogReader]; the store snapshots refresh in [appScope].
+     * The app path runs only when READ_LOGS is granted and reading is on. The spike (PR #141)
+     * found no log-access prompt on API 28 or 34, foreground or background, so no extra gate.
+     * Synchronous for [AppLogReader]; the store snapshot refreshes in [appScope].
      */
     private fun isAppLogPermitted(): Boolean {
         if (launchReadingOffNow.value) return false
         if (!hasReadLogs()) return false
-        if (Build.VERSION.SDK_INT >= 33 && !launchLogConsentNow.value) return false
         return true
     }
 
@@ -457,13 +449,9 @@ class AppContainer(context: Context) {
         }
     }
 
-    /**
-     * Starts reading again after a stop: records the person's consent (the API 33+ gate)
-     * and grants when the helper is up; the poller tops up the grant while ungranted.
-     */
+    /** Starts reading again after a stop and grants when the helper is up; the poller tops up the grant while ungranted. */
     suspend fun startLaunchReading() {
         launchReadingStore.setReadingOff(false)
-        launchReadingStore.setLogConsent(true)
         launchReadingStore.setPendingLogRevoke(false)
         toolsCommands.grantReadLogs()
     }
@@ -501,7 +489,7 @@ class AppContainer(context: Context) {
             now = System::currentTimeMillis,
             reading = launchReadingStore,
             appLog = appLogReader,
-            canGrant = { Build.VERSION.SDK_INT < 33 || launchReadingStore.logConsent.first() },
+            canGrant = { true },
             hasReadLogs = ::hasReadLogs,
         ).also { it.run(appScope) }
     }

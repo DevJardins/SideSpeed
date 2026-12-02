@@ -19,8 +19,7 @@ private const val POLL_MS = 15 * 60_000L
  * Reads validated launch tuples through the helper and tags the cold ones with
  * the app's current compile filter and installed version. Warm launches are
  * dropped (never used for verdicts). When the helper is down the app reads the
- * log itself through [appLog] (only when permitted: granted, not stopped, and
- * consented on API 33+); when the helper is up the app reader is never used.
+ * log itself through [appLog] (only when permitted: granted and not stopped); when the helper is up the app reader is never used.
  * No app is ever opened: this only reads the log buffer.
  */
 class LaunchPoller(
@@ -31,7 +30,7 @@ class LaunchPoller(
     private val now: () -> Long,
     private val reading: LaunchReadingStore,
     private val appLog: AppLogReader? = null,
-    /** True when the poller may ask the helper to grant READ_LOGS (below 33, or consented). */
+    /** True when the poller may ask the helper to grant READ_LOGS. */
     private val canGrant: suspend () -> Boolean = { false },
     private val hasReadLogs: () -> Boolean = { false },
 ) {

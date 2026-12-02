@@ -7,7 +7,7 @@ import kotlin.concurrent.thread
 /**
  * Reads launch times from the system log inside the app process, for when the helper is down.
  * The app holds `android.permission.READ_LOGS` only after the helper grants it; [permitted]
- * also covers the person's opt-out and, on API 33+, their one-time consent from the row.
+ * also covers the person's opt-out from the About row.
  * [exec] runs the fixed [CommandAllowlist.launchLogArgv] and returns its stdout lines, or
  * null when the read failed. [read] returns null unless [permitted].
  */

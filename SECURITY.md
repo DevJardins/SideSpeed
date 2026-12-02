@@ -78,8 +78,8 @@ It is kept small on purpose.
   `android.permission.READ_LOGS` (`grant-read-logs` / `revoke-read-logs`, each one
   fixed `pm` command targeting only SideSpeed's own trusted package), only while
   the person has not stopped reading from the About row (stopping drops the
-  permission, pending when the helper is down), and on API 33+ only after they
-  allowed it once from that row.
+  permission, pending when the helper is down). Android showed no log-access
+  prompt for these reads on API 28 or 34.
 
 ### Updates
 

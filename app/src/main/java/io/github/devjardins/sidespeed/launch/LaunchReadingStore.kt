@@ -15,13 +15,6 @@ interface LaunchReadingStore {
     val readingOff: Flow<Boolean>
     suspend fun setReadingOff(v: Boolean)
 
-    /**
-     * True after the person allowed reading once from the row (stored consent).
-     * On API 33+ the app path runs only with this; below 33 the grant alone suffices.
-     */
-    val logConsent: Flow<Boolean>
-    suspend fun setLogConsent(v: Boolean)
-
     /** True when stopping asked for a revoke while the helper was down; retried when it is up. */
     val pendingLogRevoke: Flow<Boolean>
     suspend fun setPendingLogRevoke(v: Boolean)
@@ -34,14 +27,10 @@ class DataStoreLaunchReadingStore(private val store: DataStore<Preferences>) : L
     constructor(context: Context) : this(context.applicationContext.launchReadingDataStore)
 
     private val offKey = booleanPreferencesKey("launch_reading_off")
-    private val consentKey = booleanPreferencesKey("launch_log_consent")
     private val pendingRevokeKey = booleanPreferencesKey("launch_pending_log_revoke")
 
     override val readingOff: Flow<Boolean> = store.data.map { it[offKey] ?: false }
     override suspend fun setReadingOff(v: Boolean) { store.edit { it[offKey] = v } }
-
-    override val logConsent: Flow<Boolean> = store.data.map { it[consentKey] ?: false }
-    override suspend fun setLogConsent(v: Boolean) { store.edit { it[consentKey] = v } }
 
     override val pendingLogRevoke: Flow<Boolean> = store.data.map { it[pendingRevokeKey] ?: false }
     override suspend fun setPendingLogRevoke(v: Boolean) { store.edit { it[pendingRevokeKey] = v } }

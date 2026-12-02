@@ -37,13 +37,10 @@ class LaunchPollerTest {
     private class FakeReading : LaunchReadingStore {
         private val _off = MutableStateFlow(false)
         override val readingOff: Flow<Boolean> = _off
-        private val _consent = MutableStateFlow(false)
-        override val logConsent: Flow<Boolean> = _consent
         private val _pending = MutableStateFlow(false)
         override val pendingLogRevoke: Flow<Boolean> = _pending
 
         override suspend fun setReadingOff(v: Boolean) { _off.value = v }
-        override suspend fun setLogConsent(v: Boolean) { _consent.value = v }
         override suspend fun setPendingLogRevoke(v: Boolean) { _pending.value = v }
     }
 
