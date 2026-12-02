@@ -73,6 +73,13 @@ It is kept small on purpose.
 - `launch-log <since>` runs a fixed `logcat` read of the two launch-time tags inside
   the helper and emits only validated `<epoch-ms> <package> <ms> <cold>` lines;
   no other log text leaves the helper.
+- When the helper is down the TV app can read the same two tags itself
+  (`AppLogReader.kt`, same 1 MiB / 5 s caps): only after the helper grants it
+  `android.permission.READ_LOGS` (`grant-read-logs` / `revoke-read-logs`, each one
+  fixed `pm` command targeting only SideSpeed's own trusted package), only while
+  the person has not stopped reading from the About row (stopping drops the
+  permission, pending when the helper is down), and on API 33+ only after they
+  allowed it once from that row.
 
 ### Updates
 

@@ -219,6 +219,9 @@ Keep it true when you change anything below.
   `revoke-secure-settings`, `revoke-reboot-recovery`, `adb-trusted-networks`)
   that target only `selfPkg`. `CommandAllowlist.toArgv` stays `null` for
   `grant-reboot-recovery`, `revoke-reboot-recovery`, and `adb-trusted-networks`.
+- Launch-time backup adds two token-free helper forms (`grant-read-logs`,
+  `revoke-read-logs`) that target only `selfPkg`. `CommandAllowlist.toArgv`
+  stays `null` for both.
 - `adb-trusted-networks` runs `/system/bin/dumpsys adb` inside the helper and
   emits only validated lowercase BSSIDs (`TrustedBssids.parse`), never raw keys
   or user names.

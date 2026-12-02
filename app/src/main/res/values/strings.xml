@@ -820,6 +820,12 @@
     <string name="about_language_not_complete">Not complete in this version. Showing English for now.</string>
     <!-- Button label for the currently chosen language. %1$s is the language name. -->
     <string name="about_language_selected">✓ %1$s</string>
+    <!-- Row on About stopping the launch-time backup read. -->
+    <!-- Turns off reading app launch times from the system log and removes SideSpeed's log permission. -->
+    <string name="launch_read_stop">Stop reading launch times</string>
+    <!-- Row on About resuming the launch-time backup read after it was stopped. -->
+    <!-- Turns reading app launch times from the system log back on. -->
+    <string name="launch_read_start">Read launch times</string>
     <!-- Status line on About while checking GitHub for a newer release. -->
     <string name="about_checking">Checking…</string>
     <!-- Status line on About when no newer release is available. -->

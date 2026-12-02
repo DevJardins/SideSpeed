@@ -1,8 +1,10 @@
 package io.github.devjardins.sidespeed
 
+import android.Manifest
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.net.ConnectivityManager
 import android.os.Build
 import io.github.devjardins.sidespeed.adb.AdbBackend
@@ -10,9 +12,13 @@ import io.github.devjardins.sidespeed.adb.ConnectionStrategy
 import io.github.devjardins.sidespeed.adb.HelperProbe
 import io.github.devjardins.sidespeed.adb.LibAdbBackend
 import io.github.devjardins.sidespeed.adb.ShellEvent
+import io.github.devjardins.sidespeed.launch.AppLogReader
+import io.github.devjardins.sidespeed.launch.DataStoreLaunchReadingStore
 import io.github.devjardins.sidespeed.launch.DataStoreLaunchStore
 import io.github.devjardins.sidespeed.launch.LaunchPoller
+import io.github.devjardins.sidespeed.launch.LaunchReadingStore
 import io.github.devjardins.sidespeed.launch.LaunchStore
+import io.github.devjardins.sidespeed.launch.runLaunchLogcat
 import kotlin.coroutines.cancellation.CancellationException
 import io.github.devjardins.sidespeed.data.DataStorePrefs
 import io.github.devjardins.sidespeed.data.Prefs
@@ -37,6 +43,7 @@ import io.github.devjardins.sidespeed.tools.DeviceInfo
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.maintenance.JobPhase
 import io.github.devjardins.sidespeed.update.FallbackInstaller
+import io.github.devjardins.sidespeed.tools.ToolResult
 import io.github.devjardins.sidespeed.tools.ToolsCommands
 import io.github.devjardins.sidespeed.tools.ToolsStore
 import io.github.devjardins.sidespeed.update.SelfUpdater
@@ -45,6 +52,7 @@ import io.github.devjardins.sidespeed.update.installedSignerSha256
 import io.github.devjardins.sidespeed.update.readApkFacts
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -401,6 +409,65 @@ class AppContainer(context: Context) {
     /** Real launch times tagged with each app's compile filter; polled before compiles and every 15 min. */
     val launchStore: LaunchStore by lazy { DataStoreLaunchStore(appContext) }
 
+    /** Whether the app may read launch times from the system log itself when the helper is down. */
+    val launchReadingStore: LaunchReadingStore by lazy { DataStoreLaunchReadingStore(appContext) }
+
+    /** Snapshot of [LaunchReadingStore.readingOff] for the synchronous [AppLogReader] gate. */
+    private val launchReadingOffNow: StateFlow<Boolean> by lazy {
+        launchReadingStore.readingOff.stateIn(appScope, SharingStarted.Eagerly, false)
+    }
+
+    /** Snapshot of [LaunchReadingStore.logConsent] for the synchronous [AppLogReader] gate. */
+    private val launchLogConsentNow: StateFlow<Boolean> by lazy {
+        launchReadingStore.logConsent.stateIn(appScope, SharingStarted.Eagerly, false)
+    }
+
+    private fun hasReadLogs(): Boolean =
+        ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_LOGS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /**
+     * The app path runs only when READ_LOGS is granted and reading is on; on API 33+
+     * only after the person allowed it once from the row (spike: background reads
+     * return data with no prompt, and a revoked-then-live process keeps access, so
+     * consent must be explicit and the prompt must never be triggered from background).
+     * Synchronous for [AppLogReader]; the store snapshots refresh in [appScope].
+     */
+    private fun isAppLogPermitted(): Boolean {
+        if (launchReadingOffNow.value) return false
+        if (!hasReadLogs()) return false
+        if (Build.VERSION.SDK_INT >= 33 && !launchLogConsentNow.value) return false
+        return true
+    }
+
+    /** Reads the events log from the app process when the helper is down (never when it is up). */
+    private val appLogReader: AppLogReader by lazy {
+        AppLogReader(exec = ::runLaunchLogcat, permitted = ::isAppLogPermitted)
+    }
+
+    /**
+     * Stops reading launch times: persists off, drops the log permission (pending when
+     * the helper is down, retried by the poller), and the poller stores nothing more.
+     */
+    suspend fun stopLaunchReading() {
+        launchReadingStore.setReadingOff(true)
+        when (toolsCommands.revokeReadLogs()) {
+            is ToolResult.Ok, is ToolResult.Refused -> launchReadingStore.setPendingLogRevoke(false)
+            else -> launchReadingStore.setPendingLogRevoke(true)
+        }
+    }
+
+    /**
+     * Starts reading again after a stop: records the person's consent (the API 33+ gate)
+     * and grants when the helper is up; the poller tops up the grant while ungranted.
+     */
+    suspend fun startLaunchReading() {
+        launchReadingStore.setReadingOff(false)
+        launchReadingStore.setLogConsent(true)
+        launchReadingStore.setPendingLogRevoke(false)
+        toolsCommands.grantReadLogs()
+    }
+
     /** Polls real launch times; failures stay silent so compiles never block on a poll. */
     val beforeCompilePoll: suspend () -> Unit = {
         try {
@@ -432,6 +499,10 @@ class AppContainer(context: Context) {
             },
             versionOf = { pkg -> installedApps.versionOf(pkg)?.versionCode },
             now = System::currentTimeMillis,
+            reading = launchReadingStore,
+            appLog = appLogReader,
+            canGrant = { Build.VERSION.SDK_INT < 33 || launchReadingStore.logConsent.first() },
+            hasReadLogs = ::hasReadLogs,
         ).also { it.run(appScope) }
     }
 

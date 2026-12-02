@@ -260,6 +260,8 @@ home_tile_tools	Tools
 home_tv_address	This TV: %1$s
 home_updates_count#one	%1$d update
 home_updates_count#other	%1$d updates
+launch_read_start	Read launch times
+launch_read_stop	Stop reading launch times
 maint_auto_optimize_title	Auto-optimize
 maint_channel_name	Keeping apps optimized
 maint_history_button	History
