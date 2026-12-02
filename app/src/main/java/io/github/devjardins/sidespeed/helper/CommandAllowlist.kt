@@ -15,6 +15,7 @@ object CommandAllowlist {
     const val REVOKE_SECURE_SETTINGS = "revoke-secure-settings"
     const val REVOKE_REBOOT_RECOVERY = "revoke-reboot-recovery"
     const val ADB_TRUSTED_NETWORKS = "adb-trusted-networks"
+    const val LAUNCH_LOG = "launch-log"
 
     private const val PERM_COARSE_LOCATION = "android.permission.ACCESS_COARSE_LOCATION"
     private const val PERM_FINE_LOCATION = "android.permission.ACCESS_FINE_LOCATION"
@@ -30,6 +31,8 @@ object CommandAllowlist {
     private val INSTALL_SELF_SIZE_DIGITS = Regex("^[0-9]{1,8}$")
 
     private val INSTALL_UPDATE_SIZE_DIGITS = Regex("^[0-9]{1,9}$")
+
+    private val LAUNCH_LOG_SINCE = Regex("^[0-9]{1,10}$")
 
     private val MODES = setOf("speed", "speed-profile", "verify")
 
@@ -129,6 +132,32 @@ object CommandAllowlist {
 
     /** True for `adb-trusted-networks`, handled specially by [HelperServer] (never through [toArgv]). */
     fun isAdbTrustedNetworks(command: String): Boolean = command == ADB_TRUSTED_NETWORKS
+
+    /**
+     * The epoch seconds of a `launch-log <since>` request, or null. Exactly two tokens: the form
+     * and 1..10 ASCII digits (`launch-log 0` reads from the buffer's oldest line). A plain runner
+     * can never execute it: [toArgv] stays null for `launch-log`.
+     */
+    fun launchLogSince(command: String): Long? {
+        val t = command.split(' ')
+        if (t.size != 2 || t[0] != LAUNCH_LOG) return null
+        if (!LAUNCH_LOG_SINCE.matches(t[1])) return null
+        return t[1].toLongOrNull()
+    }
+
+    /**
+     * Fixed argv for reading the two launch-time tags inside the helper: `logcat -d` (dump and
+     * exit, never follow), `-b events`, epoch timestamps, only lines at or after [sinceSec].
+     * [sinceSec] and nothing else varies.
+     */
+    fun launchLogArgv(sinceSec: Long): List<String> {
+        require(sinceSec in 0..9_999_999_999L) { "since out of range: $sinceSec" }
+        return listOf(
+            "/system/bin/logcat", "-d", "-b", "events", "-v", "epoch",
+            "-T", "$sinceSec.000", "-s",
+            "am_proc_start:I", "wm_activity_launch_time:I", "am_activity_launch_time:I",
+        )
+    }
 
     /**
      * Fixed argvs for granting reboot-recovery permissions to [selfPkg].

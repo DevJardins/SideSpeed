@@ -656,4 +656,37 @@ class CommandAllowlistTest {
     fun revokeRebootRecoveryArgvsRejectsUnknownSelfPkg() {
         CommandAllowlist.revokeRebootRecoveryArgvs("com.example")
     }
+
+    @Test fun launchLogAllowed() {
+        assertEquals(0L, CommandAllowlist.launchLogSince("launch-log 0"))
+        assertEquals(1796187942L, CommandAllowlist.launchLogSince("launch-log 1796187942"))
+    }
+
+    @Test fun launchLogRefused() {
+        listOf(
+            "launch-log",
+            "launch-log x",
+            "launch-log 12345678901",
+            "launch-log 1 2",
+            "launch-log  1",
+            "launch-log -1",
+            "launch-log 1 ",
+        ).forEach { assertNull(it, CommandAllowlist.launchLogSince(it)) }
+    }
+
+    @Test fun launchLogNeverThroughToArgv() {
+        assertNull(CommandAllowlist.toArgv("launch-log 1", release))
+        assertNull(CommandAllowlist.toArgv("launch-log 1", debug))
+    }
+
+    @Test fun launchLogArgvIsFixed() {
+        assertEquals(
+            listOf(
+                "/system/bin/logcat", "-d", "-b", "events", "-v", "epoch",
+                "-T", "5.000", "-s",
+                "am_proc_start:I", "wm_activity_launch_time:I", "am_activity_launch_time:I",
+            ),
+            CommandAllowlist.launchLogArgv(5),
+        )
+    }
 }

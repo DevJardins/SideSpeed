@@ -9,6 +9,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.Semaphore
+import io.github.devjardins.sidespeed.launch.LaunchLog
 import kotlin.concurrent.thread
 
 /**
@@ -63,6 +64,12 @@ internal class HelperServer(
      * Raw output never leaves the helper; only [TrustedBssids.parse] MAC lines are emitted.
      */
     private val adbDump: () -> Pair<Int, ByteArray> = { HelperProtocol.EXIT_HELPER_ERROR to ByteArray(0) },
+    /**
+     * Captures the `events` log inside the helper for `launch-log <since>`.
+     * Raw output never leaves the helper; only [LaunchLog.format] lines are emitted.
+     */
+    private val launchLog: (Long) -> Pair<Int, List<String>> =
+        { HelperProtocol.EXIT_HELPER_ERROR to emptyList() },
 ) {
     init {
         require(selfPkg in SideSpeedPackages.ALL) { "unknown SideSpeed package: $selfPkg" }
@@ -174,6 +181,11 @@ internal class HelperServer(
         }
         if (CommandAllowlist.isAdbTrustedNetworks(request)) {
             handleAdbTrustedNetworks(uid, out)
+            return
+        }
+        val launchSince = CommandAllowlist.launchLogSince(request)
+        if (launchSince != null) {
+            handleLaunchLog(uid, out, launchSince)
             return
         }
         val argv = CommandAllowlist.toArgv(request, selfPkg)
@@ -306,6 +318,30 @@ internal class HelperServer(
         }
         out.end(exit)
         log("uid=$uid finished adb-trusted-networks exit=$exit in ${System.currentTimeMillis() - start} ms")
+    }
+
+    /**
+     * Runs `launch-log <since>`: reads the `events` log inside the helper and emits only
+     * validated [LaunchLog.format] lines at or after [sinceSec]. On non-zero exit or error,
+     * emits zero log lines. No other log text leaves the helper.
+     */
+    private fun handleLaunchLog(uid: Int, out: Out, sinceSec: Long) {
+        log("uid=$uid run launch-log since=$sinceSec")
+        val start = System.currentTimeMillis()
+        val (exit, raw) = try {
+            launchLog(sinceSec)
+        } catch (t: Throwable) {
+            log("uid=$uid launch-log failed: ${t::class.java.simpleName}: ${t.message}")
+            HelperProtocol.EXIT_HELPER_ERROR to emptyList()
+        }
+        if (exit == 0) {
+            val sinceMs = sinceSec * 1000
+            for (tuple in LaunchLog.parse(raw)) {
+                if (tuple.epochMs >= sinceMs) out.line(LaunchLog.format(tuple))
+            }
+        }
+        out.end(exit)
+        log("uid=$uid finished launch-log exit=$exit in ${System.currentTimeMillis() - start} ms")
     }
 
     /**
