@@ -144,7 +144,11 @@ class HomeSwitcher(
         )
     }
 
-    suspend fun makeHome(target: HomeComponent): HomeResult {
+    /**
+     * Sets Home to [target]. [recordOriginal] false is for a temporary switch that its caller
+     * undoes itself (the Home compile): it must not create the record Back to stock uses.
+     */
+    suspend fun makeHome(target: HomeComponent, recordOriginal: Boolean = true): HomeResult {
         if (isFireOs) return HomeResult.FireOs
         if (isExcludedHome(target.pkg, target.cls, ownPackage)) {
             return HomeResult.Failed(UiText.Res(R.string.tools_home_excluded))
@@ -163,7 +167,7 @@ class HomeSwitcher(
         }
         if (!isConfirmedHome(target)) return HomeResult.CouldntChange
         // Record the original once, only after the change is confirmed.
-        if (before != null && store.originalHome.first() == null) {
+        if (recordOriginal && before != null && store.originalHome.first() == null) {
             store.setOriginalHome(encodeHomeComponent(before))
         }
         return HomeResult.Ok(target)

@@ -59,6 +59,14 @@ data class CompileUiState(
 const val MAX_LOG_LINES = 2000
 
 /**
+ * True when a Home run compiled successfully on this visit. Its speed-compile card would keep
+ * saying speed after the run reverted to speed-profile, so the screen drops it and the Home
+ * card carries the outcome. A failed compile stays so its log shows.
+ */
+internal fun clearsResultAfterHomeRun(before: CompileEvent.Finished?, after: CompileEvent.Finished?): Boolean =
+    after != null && after !== before && after.success
+
+/**
  * Sharing state for one launch result on the Compile screen: hidden until a
  * complete, current measurement exists that this TV has not shared yet.
  */
@@ -546,9 +554,14 @@ class CompileViewModel(
     fun trySpeed(pkg: PackageName, label: String): Job? {
         val r = homeCompile ?: return null
         if (_state.value.running || sequencesBusy()) return null
+        val before = _state.value.result
         val job = r.start(pkg) { p, m -> doCompile(p, m, label) } ?: return null
         viewModelScope.launch(dispatcher) {
             job.join()
+            val cur = _state.value
+            if (clearsResultAfterHomeRun(before, cur.result)) {
+                _state.value = cur.copy(result = null, offerKeepOptimized = false)
+            }
             refreshAfterSequence(pkg)
         }
         return job

@@ -193,6 +193,13 @@ fun CompileScreen(
             runCatching { backFocus.requestFocus() }
         }
     }
+    // A Home run drops its compile result when it ends; the buttons that held focus go with it.
+    var hadResult by remember { mutableStateOf(result != null) }
+    LaunchedEffect(result) {
+        val had = hadResult
+        hadResult = result != null
+        if (had && result == null && !state.running) runCatching { startFocus.requestFocus() }
+    }
     // Move focus when a reset started on this visit opens or settles.
     var prevReset by remember { mutableStateOf(state.reset) }
     var resetArmed by remember { mutableStateOf(false) }
