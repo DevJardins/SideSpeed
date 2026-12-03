@@ -11,7 +11,7 @@ Website and downloads: **[sidespeed.app](https://sidespeed.app)**
 
 ## Latest release
 
-SideSpeed 0.9.3 runs Try speed on your home screen app with a plain SideSpeed screen standing in as your home screen, so it no longer needs another home screen app and never turns other ones on. See [release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.3).
+SideSpeed 0.9.4 fixes SideSpeed closing on its own after you pick an Auto optimize option: it now asks for access to read launch times only while none of its screens shows. See [release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.4).
 
 ## Install
 
