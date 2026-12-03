@@ -11,7 +11,7 @@ Website and downloads: **[sidespeed.app](https://sidespeed.app)**
 
 ## Latest release
 
-SideSpeed 0.9.2 measures app launch times to help choose compile settings, adds an explicit sharing choice, lets you reset compiled code when an app did not get faster, and can try speed on your home screen app. See [release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.2).
+SideSpeed 0.9.3 runs Try speed on your home screen app with a plain SideSpeed screen standing in as your home screen, so it no longer needs another home screen app and never turns other ones on. See [release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.3).
 
 ## Install
 
