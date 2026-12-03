@@ -133,7 +133,11 @@ fun CompileScreen(
 ) {
     val state by vm.state.collectAsState()
     val launch by vm.launch.collectAsState()
+    val home by vm.home.collectAsState()
     val share by vm.share.collectAsState()
+    // While any sequence (launch or home-compile) is busy the busy indicator owns D-pad focus
+    // until it ends, every action below is disabled, and Back is blocked (MainActivity).
+    val seqBusy = launch.busy != null || home.busy != null
     val pkg = remember(app) { PackageName.parse(app.packageName) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val result = state.result
@@ -151,6 +155,7 @@ fun CompileScreen(
     LaunchedEffect(app.packageName) {
         vm.reset()
         vm.loadLaunch(app.packageName)
+        vm.loadHome(app.packageName)
         runCatching { startFocus.requestFocus() }
     }
     LaunchedEffect(pkg) {
@@ -169,21 +174,21 @@ fun CompileScreen(
     // it down, past the bottom edge: scroll it back into view once that content is laid out.
     val startInView = remember { BringIntoViewRequester() }
     var startFocused by remember { mutableStateOf(false) }
-    LaunchedEffect(launch.launchable, launch.stored, launch.needsBefore, autoPick) {
+    LaunchedEffect(launch.launchable, launch.stored, launch.needsBefore, home.visible, autoPick) {
         if (!startFocused) return@LaunchedEffect
         withFrameNanos { }
         runCatching { startInView.bringIntoView() }
     }
-    // Not while a launch sequence is busy: the busy indicator owns D-pad focus until it ends.
+    // Not while a sequence is busy: the busy indicator owns D-pad focus until it ends.
     // A result that lands mid-sequence (a timed compile) takes focus once the sequence ends,
     // so the result and its buttons scroll into view instead of staying below the screen.
     var focusResultWhenFree by remember { mutableStateOf(false) }
     LaunchedEffect(result) {
         if (result == null) return@LaunchedEffect
-        if (launch.busy == null) runCatching { backFocus.requestFocus() } else focusResultWhenFree = true
+        if (!seqBusy) runCatching { backFocus.requestFocus() } else focusResultWhenFree = true
     }
-    LaunchedEffect(launch.busy == null) {
-        if (launch.busy == null && focusResultWhenFree) {
+    LaunchedEffect(seqBusy) {
+        if (!seqBusy && focusResultWhenFree) {
             focusResultWhenFree = false
             runCatching { backFocus.requestFocus() }
         }
@@ -235,9 +240,6 @@ fun CompileScreen(
                 }
             }
 
-            // While a launch sequence is busy every action below is disabled and
-            // Back is blocked (MainActivity): the runner owns the screen until it finishes.
-            val launchBusy = launch.busy != null
             availableUpdate?.let {
                 UpdateAvailableCard(
                     it,
@@ -261,6 +263,13 @@ fun CompileScreen(
                     focusMeasureAfterBusy = !focusResultWhenFree,
                 )
             }
+            if (home.visible) {
+                HomeCompileSection(
+                    home = home,
+                    onTrySpeed = { if (pkg != null) vm.trySpeed(pkg, app.label) },
+                    focusTryAfterBusy = !focusResultWhenFree,
+                )
+            }
 
             if (!state.running) {
                 Row(
@@ -272,7 +281,7 @@ fun CompileScreen(
                         SsButton(
                             onClick = { onModeChange(m) },
                             selected = m == mode,
-                            enabled = !launchBusy,
+                            enabled = !seqBusy,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
                             Text(
@@ -304,14 +313,14 @@ fun CompileScreen(
                     SsButton(
                         stringResource(R.string.compile_start),
                         onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
-                        enabled = pkg != null && !launchBusy,
+                        enabled = pkg != null && !seqBusy,
                         modifier = Modifier
                             .focusRequester(startFocus)
                             .bringIntoViewRequester(startInView)
                             .onFocusChanged { startFocused = it.isFocused },
                     )
-                    if (pkg != null) KeepToggle(state.kept, pkg, vm, onKeepOptimized, enabled = !launchBusy)
-                    ResetSection(state.reset, state.leftAlone, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
+                    if (pkg != null) KeepToggle(state.kept, pkg, vm, onKeepOptimized, enabled = !seqBusy)
+                    ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
                 }
                 state.leftAlone -> SsCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -346,37 +355,37 @@ fun CompileScreen(
                     SsButton(
                         stringResource(R.string.compile_back_to_apps),
                         onClick = onBack,
-                        enabled = !launchBusy,
+                        enabled = !seqBusy,
                         modifier = Modifier.focusRequester(backFocus),
                     )
                     SsButton(
                         stringResource(R.string.compile_again),
                         onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
-                        enabled = pkg != null && !launchBusy,
+                        enabled = pkg != null && !seqBusy,
                         modifier = Modifier.focusRequester(startFocus),
                     )
                     if (state.offerKeepOptimized && pkg != null) {
                         SsButton(
                             stringResource(R.string.compile_keep_optimized),
                             onClick = { vm.keepOptimized(pkg, onKeepOptimized) },
-                            enabled = !launchBusy,
+                            enabled = !seqBusy,
                         )
                     }
                     SsButton(
                         stringResource(if (showLog) R.string.compile_hide_log else R.string.compile_show_log),
                         onClick = { showLog = !showLog },
-                        enabled = !launchBusy,
+                        enabled = !seqBusy,
                     )
                     if (result.outcome is CompileOutcome.ConnectionLost) {
-                        SsButton(stringResource(R.string.compile_check_helper), onClick = onCheckHelper, enabled = !launchBusy)
+                        SsButton(stringResource(R.string.compile_check_helper), onClick = onCheckHelper, enabled = !seqBusy)
                     }
                     // At rest the reset control is this row's last button; its confirm view is too wide for the row and drops below it.
                     if (state.reset == ResetState.Idle) {
-                        ResetSection(state.reset, state.leftAlone, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
+                        ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
                     }
                 }
                 if (state.reset != ResetState.Idle) {
-                    ResetSection(state.reset, state.leftAlone, pkg, vm, launchBusy, resetFocus, cancelResetFocus)
+                    ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
                 }
             }
 
@@ -573,7 +582,7 @@ private fun ResetSection(
     leftAlone: Boolean,
     pkg: PackageName?,
     vm: CompileViewModel,
-    launchBusy: Boolean,
+    seqBusy: Boolean,
     resetFocus: FocusRequester,
     cancelResetFocus: FocusRequester,
 ) {
@@ -583,7 +592,7 @@ private fun ResetSection(
         SsButton(
             stringResource(R.string.compile_reset),
             onClick = vm::askReset,
-            enabled = !launchBusy,
+            enabled = !seqBusy,
             modifier = Modifier.focusRequester(resetFocus),
         )
         return
@@ -600,7 +609,7 @@ private fun ResetSection(
                 SsButton(
                     stringResource(R.string.compile_reset),
                     onClick = vm::askReset,
-                    enabled = !launchBusy,
+                    enabled = !seqBusy,
                     modifier = Modifier.focusRequester(resetFocus),
                 )
             }
@@ -615,13 +624,13 @@ private fun ResetSection(
                 SsButton(
                     stringResource(R.string.compile_reset),
                     onClick = { vm.confirmReset(pkg) },
-                    enabled = !running && !launchBusy,
+                    enabled = !running && !seqBusy,
                     modifier = Modifier.focusRequester(resetFocus),
                 )
                 SsButton(
                     stringResource(R.string.compile_reset_cancel),
                     onClick = vm::cancelReset,
-                    enabled = !running && !launchBusy,
+                    enabled = !running && !seqBusy,
                     modifier = Modifier.focusRequester(cancelResetFocus),
                 )
             }

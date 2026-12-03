@@ -74,6 +74,13 @@ class LaunchRunnerTest {
             if (failWrites) throw RuntimeException("disk")
             pending.value = r
         }
+        val homePending = MutableStateFlow<HomeCompilePending?>(null)
+        override val homeCompilePending: Flow<HomeCompilePending?> = homePending
+        override suspend fun setHomeCompilePending(r: HomeCompilePending?) {
+            events += if (r == null) "home-pending-clear" else "home-pending-write"
+            if (failWrites) throw RuntimeException("disk")
+            homePending.value = r
+        }
         override val updateDismissedVersion: Flow<String?> = MutableStateFlow(null)
         override suspend fun setUpdateDismissedVersion(v: String) {}
         override suspend fun clearUpdateDismissedVersion() {}

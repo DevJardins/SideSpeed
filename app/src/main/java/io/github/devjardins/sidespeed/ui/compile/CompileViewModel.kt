@@ -18,6 +18,7 @@ import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.status.StatusChecker
 import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.BenchmarkSubmission
+import io.github.devjardins.sidespeed.tools.HomeCompileRunner
 import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.tools.ShareOutcome
@@ -92,6 +93,27 @@ data class LaunchUiState(
     val error: UiText? = null,
 )
 
+/**
+ * Home-compile state for one package on the Compile screen. [visible] is true only while the
+ * package holds the HOME role and another home screen app exists to switch to; a stored result
+ * from an older installed version is [stale].
+ */
+data class HomeUiState(
+    val visible: Boolean = false,
+    val hasOtherLauncher: Boolean = true,
+    val stored: LaunchResult? = null,
+    val stale: Boolean = false,
+    val busy: UiText? = null,
+    val error: UiText? = null,
+    val note: UiText? = null,
+) {
+    /** The faster compile was kept for this home app. */
+    val kept: Boolean get() = stored != null && !stale && stored.benchmarkMode == CompileMode.SPEED
+
+    /** Measured and put back at its usual compile. */
+    val reverted: Boolean get() = stored != null && !stale && stored.benchmarkMode == null
+}
+
 class CompileViewModel(
     private val runner: CompileRunner,
     private val checker: StatusChecker,
@@ -99,6 +121,7 @@ class CompileViewModel(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val store: MaintenanceStore? = null,
     private val launches: LaunchRunner? = null,
+    private val homeCompile: HomeCompileRunner? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val status: CompileStatus? = null,
     private val helperUp: suspend () -> Boolean = { true },
@@ -117,11 +140,16 @@ class CompileViewModel(
     private val _launch = MutableStateFlow(LaunchUiState())
     val launch: StateFlow<LaunchUiState> = _launch.asStateFlow()
 
+    private val _home = MutableStateFlow(HomeUiState())
+    val home: StateFlow<HomeUiState> = _home.asStateFlow()
+
     private val _share = MutableStateFlow<ShareState>(ShareState.Hidden)
     val share: StateFlow<ShareState> = _share.asStateFlow()
 
     private var progressJob: Job? = null
     private var storedJob: Job? = null
+    private var homeProgressJob: Job? = null
+    private var homeStoredJob: Job? = null
     private var sharePkg: String? = null
     private var shareInstalledVersion: Long? = null
     /** The stored result the share state was last computed for; equal re-emissions change nothing. */
@@ -135,9 +163,12 @@ class CompileViewModel(
         _state.value = CompileUiState()
     }
 
-    /** Starts a compile; ignored while one is already running or a launch sequence owns the screen. */
+    /** True while a launch or home-compile sequence is running; plain compiles and resets wait for it. */
+    private fun sequencesBusy(): Boolean = launches?.isBusy() == true || homeCompile?.isBusy() == true
+
+    /** Starts a compile; ignored while one is already running or a sequence owns the screen. */
     fun start(pkg: PackageName, mode: CompileMode, label: String) {
-        if (_state.value.running || launches?.isBusy() == true) return
+        if (_state.value.running || sequencesBusy()) return
         _state.value = CompileUiState(running = true, startedAtMs = clock())
         viewModelScope.launch(dispatcher) {
             record(pkg.value, mode)
@@ -274,9 +305,9 @@ class CompileViewModel(
         }
     }
 
-    /** Shows the reset confirm view; ignored while a compile or launch sequence owns the screen. */
+    /** Shows the reset confirm view; ignored while a compile or a sequence owns the screen. */
     fun askReset() {
-        if (_state.value.running || launches?.isBusy() == true) return
+        if (_state.value.running || sequencesBusy()) return
         _state.value = _state.value.copy(reset = ResetState.Confirming)
     }
 
@@ -289,10 +320,10 @@ class CompileViewModel(
      * Drops [pkg]'s compiled code. On success SideSpeed leaves the app alone until it is
      * compiled again from this screen, unticks it, forgets its stored last-compile record and
      * clears the finished dates; on failure nothing changes. Ignored
-     * while a compile or launch sequence owns the screen, like [start].
+     * while a compile or a sequence owns the screen, like [start].
      */
     fun confirmReset(pkg: PackageName) {
-        if (_state.value.running || launches?.isBusy() == true) return
+        if (_state.value.running || sequencesBusy()) return
         _state.value = _state.value.copy(reset = ResetState.Running)
         viewModelScope.launch(dispatcher) {
             var finished: CompileEvent.Finished? = null
@@ -444,7 +475,7 @@ class CompileViewModel(
             start(pkg, mode, label)
             return null
         }
-        if (_state.value.running) return null
+        if (_state.value.running || sequencesBusy()) return null
         val job = r.startTimed(pkg, mode) { p, m ->
             record(p.value, m)
             doCompile(p, m, label)
@@ -464,10 +495,58 @@ class CompileViewModel(
      */
     fun measure(pkg: PackageName, label: String): Job? {
         val r = launches ?: return null
-        if (_state.value.running || _launch.value.busy != null) return null
+        if (_state.value.running || _launch.value.busy != null || sequencesBusy()) return null
         // The resetCompiled step runs through ToolsCommands, not doCompile, so it never
         // reports; the recompile back reports exactly once via doCompile.
         val job = r.measure(pkg) { p, m -> doCompile(p, m, label) } ?: return null
+        viewModelScope.launch(dispatcher) {
+            job.join()
+            refreshAfterSequence(pkg)
+        }
+        return job
+    }
+
+    /**
+     * Loads the home-compile state for [pkg]: whether it holds the HOME role (and another home
+     * screen app exists to switch to), and its stored result. Call after [reset] when a package
+     * is opened; without a runner the section stays hidden.
+     */
+    fun loadHome(pkg: String) {
+        val r = homeCompile ?: return
+        _home.value = HomeUiState()
+        homeProgressJob?.cancel()
+        homeProgressJob = viewModelScope.launch(dispatcher) {
+            r.progressFor(pkg).collect { p -> _home.value = _home.value.copy(busy = p?.busy, error = p?.error, note = p?.note) }
+        }
+        homeStoredJob?.cancel()
+        homeStoredJob = viewModelScope.launch(dispatcher) {
+            val d = r.describe(pkg)
+            r.storedResults(pkg).collect { s ->
+                // Only the experiment's own result belongs here; a plain timed compile of the
+                // same package (which on Android 14 never really reaches speed) must not show.
+                val stored = s?.takeIf { it.homeCompile }
+                val stale = stored != null && d.version != null &&
+                    (stored.versionCode != d.version.versionCode || stored.lastUpdateTime != d.version.lastUpdateTime)
+                _home.value = _home.value.copy(
+                    visible = d.isCurrentHome && !d.fireOs,
+                    hasOtherLauncher = d.hasOtherLauncher,
+                    stored = stored,
+                    stale = stale,
+                )
+            }
+        }
+    }
+
+    /**
+     * Starts the measured speed experiment for the current Home holder: times it, switches the
+     * default Home aside so the speed compile applies, verifies the badge, times again, and keeps
+     * speed only on a FASTER verdict. The speed compile reports through [doCompile] like every
+     * other screen-initiated compile; null when another sequence is running.
+     */
+    fun trySpeed(pkg: PackageName, label: String): Job? {
+        val r = homeCompile ?: return null
+        if (_state.value.running || sequencesBusy()) return null
+        val job = r.start(pkg) { p, m -> doCompile(p, m, label) } ?: return null
         viewModelScope.launch(dispatcher) {
             job.join()
             refreshAfterSequence(pkg)

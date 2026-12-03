@@ -257,6 +257,34 @@
     <string name="compile_launch_error_helper_down">Helper not running</string>
     <string name="compile_launch_error_helper_outdated">Restart the helper to use this</string>
     <string name="compile_launch_error_helper_refused">Helper refused the command</string>
+    <!-- Card title: measuring whether a faster compile helps the current home screen app. -->
+    <string name="compile_home_title">Your home screen</string>
+    <!-- Explains what the measurement does and when it keeps the result. -->
+    <string name="compile_home_body">This checks whether the faster compile opens your home screen quicker, and only keeps it if it does.</string>
+    <!-- Caveat under the button: the default Home changes while the measurement runs. -->
+    <string name="compile_home_hint">Your home screen switches to another app while this runs, then comes back.</string>
+    <!-- Button that measures the current home screen at the faster compile and keeps it only if it is faster. -->
+    <string name="compile_home_try_speed">Try speed</string>
+    <!-- Shown under a stored result that kept the faster compile (the verdict was faster). -->
+    <string name="compile_home_kept">SideSpeed kept the faster compile.</string>
+    <!-- Shown under a stored result that did not keep the faster compile. -->
+    <string name="compile_home_reverted">The home screen is back at its usual compile.</string>
+    <!-- Neutral note when the app already runs at speed, so no experiment is needed. -->
+    <string name="compile_home_already_speed">It already runs at speed.</string>
+    <!-- Busy label while reading the package's compiler status. -->
+    <string name="compile_home_busy_checking">Checking the compile…</string>
+    <!-- Busy label while moving the default Home to another app. -->
+    <string name="compile_home_busy_switching">Switching your home screen…</string>
+    <!-- Busy label while recompiling back to the usual compile after a non-faster verdict. -->
+    <string name="compile_home_busy_reverting">Putting it back…</string>
+    <!-- Busy label while restoring the original Home at the end of the sequence. -->
+    <string name="compile_home_busy_restoring">Restoring your home screen…</string>
+    <!-- The selected app stopped being the current Home before or during the run. -->
+    <string name="compile_home_error_not_current">This app is no longer your home screen</string>
+    <!-- The recompile back to the usual compile failed after a non-faster verdict. -->
+    <string name="compile_home_error_revert">Couldn\'t revert the faster compile</string>
+    <!-- Keep: SideSpeed -->
+    <string name="compile_home_restore_error">The home screen was left switched; SideSpeed will switch it back.</string>
     <!-- Button that drops this app\'s compiled code. -->
     <string name="compile_reset">Reset</string>
     <!-- Shown before resetting one app. \'Compiled code\' is what SideSpeed made when it compiled the app. -->

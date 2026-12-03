@@ -49,6 +49,7 @@ import io.github.devjardins.sidespeed.tools.Cleanup
 import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.DataStoreToolsStore
 import io.github.devjardins.sidespeed.tools.DeviceInfo
+import io.github.devjardins.sidespeed.tools.HomeCompileRunner
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.maintenance.JobPhase
 import io.github.devjardins.sidespeed.update.FallbackInstaller
@@ -165,7 +166,10 @@ class AppContainer(context: Context) {
             optimizeNow = { maintenance.requestOptimizeNow() },
             retry = { maintenance.retry(it) },
             gaveUpPackages = { maintenance.state.value.gaveUp },
-            restore = { launchRunner.restorePending() },
+            restore = {
+                launchRunner.restorePending()
+                homeCompileRunner.restorePending()
+            },
             helperUp = { helper.ping() != null },
         )
     }
@@ -176,7 +180,8 @@ class AppContainer(context: Context) {
         val appsByPkg = apps.associateBy { it.packageName }
         val tickedApps = maintenanceStore.maintained.first().mapNotNull { appsByPkg[it] }
         val state = maintenance.state.value
-        val maintained = maintainedApps(mode, tickedApps, apps, ownPackage, launchRunner.measuring.value, maintenanceStore.leftAlone.first())
+        val measuringPkg = launchRunner.measuring.value ?: homeCompileRunner.measuring.value
+        val maintained = maintainedApps(mode, tickedApps, apps, ownPackage, measuringPkg, maintenanceStore.leftAlone.first())
         val notApplied = notAppliedPackages(maintenanceStore.history.first(), appsByPkg)
         val excluded = state.phases.keys + state.gaveUp + state.lowStorage + notApplied
         val badges = if (maintained.isEmpty()) {
@@ -219,10 +224,11 @@ class AppContainer(context: Context) {
         combine(
             compileStatus.active,
             launchRunner.measuring,
+            homeCompileRunner.measuring,
             maintenance.state,
             cleanup.running,
-        ) { compiling, measuring, maintenanceState, cleaning ->
-            compiling || measuring != null ||
+        ) { compiling, measuring, homeMeasuring, maintenanceState, cleaning ->
+            compiling || measuring != null || homeMeasuring != null ||
                 maintenanceState.phases.values.any { it == JobPhase.RUNNING } ||
                 cleaning
         }
@@ -427,6 +433,30 @@ class AppContainer(context: Context) {
         )
     }
 
+    /**
+     * Measured speed-compile experiment for the current Home holder, which Android 14+ keeps at
+     * speed-profile. Created on first use; its retry also runs from app start, the maintenance
+     * loop, and helper-up. Its restore-path recompiles report to [compileStatus].
+     */
+    val homeCompileRunner: HomeCompileRunner by lazy {
+        HomeCompileRunner(
+            commands = toolsCommands,
+            home = homeSwitcher,
+            store = toolsStore,
+            prefs = prefs,
+            compile = compileRunner,
+            checker = statusChecker,
+            scope = appScope,
+            awaitEngineIdle = { pkg -> maintenance.awaitNotRunning(pkg) },
+            awaitSelfIdle = { selfCompiler.awaitIdle() },
+            versionOf = installedApps::versionOf,
+            keepAlive = { MaintenanceService.start(appContext) },
+            status = compileStatus,
+            helperUp = { helper.ping() != null },
+            labelOf = { pkg -> runCatching { installedApps.find(pkg)?.label }.getOrNull() },
+        )
+    }
+
     /** Real launch times tagged with each app's compile filter; polled before compiles and every 15 min. */
     val launchStore: LaunchStore by lazy { DataStoreLaunchStore(appContext) }
 
@@ -591,9 +621,10 @@ class AppContainer(context: Context) {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> }),
             ownPackage = appContext.packageName,
             strings = stringLookup(appContext),
-            measuring = { launchRunner.measuring.value },
+            measuring = { launchRunner.measuring.value ?: homeCompileRunner.measuring.value },
             onHelperUp = {
                 appScope.launch { launchRunner.restorePending() }
+                appScope.launch { homeCompileRunner.restorePending() }
                 appScope.launch { rebootRecoveryController.runPendingRevokesIfNeeded(allowKill = true) }
             },
             status = compileStatus,
@@ -645,7 +676,7 @@ class AppContainer(context: Context) {
             lastUpdateTime = selfBuild.lastUpdateTime,
             debuggable = selfBuild.debuggable,
             status = compileStatus,
-            measuring = { launchRunner.measuring.value },
+            measuring = { launchRunner.measuring.value ?: homeCompileRunner.measuring.value },
         )
     }
 

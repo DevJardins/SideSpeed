@@ -20,6 +20,7 @@ import io.github.devjardins.sidespeed.tools.CleanupThreshold as ToolsCleanupThre
 import io.github.devjardins.sidespeed.tools.DisabledRecord
 import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.LaunchRunner
+import io.github.devjardins.sidespeed.tools.HomeCompilePending
 import io.github.devjardins.sidespeed.tools.RestorePending
 import io.github.devjardins.sidespeed.tools.ToolsCommands
 import io.github.devjardins.sidespeed.tools.ToolsStore
@@ -89,6 +90,8 @@ class BenchmarkShareStateTest {
         private val pending = MutableStateFlow<RestorePending?>(null)
         override val restorePending: Flow<RestorePending?> = pending
         override suspend fun setRestorePending(r: RestorePending?) { pending.value = r }
+        override val homeCompilePending: Flow<HomeCompilePending?> = MutableStateFlow(null)
+        override suspend fun setHomeCompilePending(r: HomeCompilePending?) {}
         override val updateDismissedVersion: Flow<String?> = MutableStateFlow(null)
         override suspend fun setUpdateDismissedVersion(v: String) {}
         override suspend fun clearUpdateDismissedVersion() {}

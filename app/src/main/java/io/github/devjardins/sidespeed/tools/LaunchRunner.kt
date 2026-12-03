@@ -33,8 +33,8 @@ import kotlin.math.roundToLong
 /** Runs the device compile with screen updates; provided by the Compile screen. */
 typealias UiCompile = suspend (PackageName, CompileMode) -> CompileEvent.Finished
 
-/** Per-package launch state the Compile screen observes: in-flight busy label or sticky error. */
-data class LaunchProgress(val busy: UiText? = null, val error: UiText? = null)
+/** Per-package launch state the Compile screen observes: in-flight busy label, sticky error, or a neutral note. */
+data class LaunchProgress(val busy: UiText? = null, val error: UiText? = null, val note: UiText? = null)
 
 /** What the Compile screen shows for a package: resolution, stored result, whether a before run is needed. */
 data class LaunchPkg(

@@ -201,6 +201,35 @@ class HomeSwitcher(
         store.setOriginalHome(null)
         return HomeResult.Ok(original)
     }
+
+    /**
+     * Sets Home to exactly [component] and confirms it, without touching the recorded
+     * original. Recovery paths use this to put back a component they captured themselves;
+     * Back to stock keeps using only its own record.
+     */
+    suspend fun restoreHome(component: HomeComponent): HomeResult {
+        if (isFireOs) return HomeResult.FireOs
+        if (effectiveCurrent() == component) return HomeResult.Ok(component)
+        if (queries.isPackageDisabled(component.pkg)) {
+            if (component.pkg !in sideSpeedDisabled()) return HomeResult.StockDisabledElsewhere
+            when (val enabled = commands.enablePackage(component.pkg)) {
+                is ToolResult.Ok -> {}
+                is ToolResult.HelperDown -> return HomeResult.HelperDown
+                is ToolResult.HelperOutdated -> return HomeResult.HelperOutdated
+                is ToolResult.Refused -> return HomeResult.Refused
+                is ToolResult.Failed -> return HomeResult.Failed(UiText.Raw(enabled.message))
+            }
+        }
+        when (val result = commands.setHome(component.pkg, component.cls)) {
+            is ToolResult.Ok -> {}
+            is ToolResult.HelperDown -> return HomeResult.HelperDown
+            is ToolResult.HelperOutdated -> return HomeResult.HelperOutdated
+            is ToolResult.Refused -> return HomeResult.Refused
+            is ToolResult.Failed -> return HomeResult.Failed(UiText.Raw(result.message))
+        }
+        if (!isConfirmedHome(component)) return HomeResult.CouldntChange
+        return HomeResult.Ok(component)
+    }
 }
 
 /** [HomeQueries] backed by the real PackageManager (in-app; no helper needed). */

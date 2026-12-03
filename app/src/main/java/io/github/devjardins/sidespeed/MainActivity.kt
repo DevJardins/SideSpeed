@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
                     c.compileRunner, c.statusChecker, c.prefs,
                     store = c.maintenanceStore,
                     launches = c.launchRunner,
+                    homeCompile = c.homeCompileRunner,
                     status = c.compileStatus, helperUp = { c.helper.ping() != null },
                     benchmarkShares = c.benchmarkShares,
                     tvModel = android.os.Build.MODEL,
@@ -175,8 +176,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val c = (application as SideSpeedApp).container
             if (isServiceNeeded(c.maintenanceStore, c.toolsStore)) MaintenanceService.start(applicationContext)
-            // Retry a launch restore left pending by an interrupted measurement (no-op when none).
+            // Retry restores left pending by an interrupted sequence (no-ops when none).
             runCatching { c.launchRunner.restorePending() }
+            runCatching { c.homeCompileRunner.restorePending() }
             runCatching { c.rebootRecoveryController.runPendingRevokesIfNeeded(allowKill = false) }
         }
         setContent {
@@ -284,10 +286,11 @@ class MainActivity : ComponentActivity() {
                 when {
                     !ready -> SetupScreen(setupVm, onReady = {
                         ready = true
-                        // The helper is up now: retry a pending launch restore, pending revokes, and trusted BSSID sync.
+                        // The helper is up now: retry pending sequence restores, revokes, and trusted BSSID sync.
                         lifecycleScope.launch {
                             val c = (application as SideSpeedApp).container
                             runCatching { c.launchRunner.restorePending() }
+                            runCatching { c.homeCompileRunner.restorePending() }
                             runCatching { c.rebootRecoveryController.runPendingRevokesIfNeeded(allowKill = false) }
                             runCatching { c.rebootRecoveryController.syncTrustedBssidsIfEnabled() }
                         }
@@ -610,10 +613,11 @@ class MainActivity : ComponentActivity() {
                     }
                     else -> {
                         val running = compileVm.state.collectAsState().value.running
-                        // Blocked while a launch sequence is busy: leaving would hide its
-                        // progress and invite a second sequence (the runner restores regardless).
-                        val launchBusy = compileVm.launch.collectAsState().value.busy != null
-                        val back = { if (!running && !launchBusy) { selected = null; selectedPkg = null } }
+                        // Blocked while a sequence is busy: leaving would hide its progress and
+                        // invite a second one (the runner restores regardless).
+                        val seqBusy = compileVm.launch.collectAsState().value.busy != null ||
+                            compileVm.home.collectAsState().value.busy != null
+                        val back = { if (!running && !seqBusy) { selected = null; selectedPkg = null } }
                         BackHandler { back() }
                         val container = (application as SideSpeedApp).container
                         val catalog by container.appUpdateCatalog.collectAsState(initial = emptyMap())

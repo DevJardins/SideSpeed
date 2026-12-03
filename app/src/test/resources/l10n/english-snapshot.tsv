@@ -101,6 +101,20 @@ compile_duration_seconds#one	%1$d s
 compile_duration_seconds#other	%1$d s
 compile_failure_see_log	See the log below for details.
 compile_hide_log	Hide log
+compile_home_already_speed	It already runs at speed.
+compile_home_body	This checks whether the faster compile opens your home screen quicker, and only keeps it if it does.
+compile_home_busy_checking	Checking the compile…
+compile_home_busy_restoring	Restoring your home screen…
+compile_home_busy_reverting	Putting it back…
+compile_home_busy_switching	Switching your home screen…
+compile_home_error_not_current	This app is no longer your home screen
+compile_home_error_revert	Couldn\\'t revert the faster compile
+compile_home_hint	Your home screen switches to another app while this runs, then comes back.
+compile_home_kept	SideSpeed kept the faster compile.
+compile_home_restore_error	The home screen was left switched; SideSpeed will switch it back.
+compile_home_reverted	The home screen is back at its usual compile.
+compile_home_title	Your home screen
+compile_home_try_speed	Try speed
 compile_keep_optimized	Keep this app optimized
 compile_kept_optimized	✓ Kept optimized (tap to stop)
 compile_launch_basis#one	Middle of %1$d launch each way, after a warm-up.
