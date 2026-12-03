@@ -31,6 +31,7 @@ import io.github.devjardins.sidespeed.SideSpeedApp
 import io.github.devjardins.sidespeed.l10n.AppLanguage
 import io.github.devjardins.sidespeed.ui.home.exitToSystemHome
 import io.github.devjardins.sidespeed.ui.home.homeExitIntent
+import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.theme.SideSpeedTheme
 import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsCard
@@ -56,6 +57,7 @@ class HomePlaceholderActivity : ComponentActivity() {
         setContent {
             SideSpeedTheme {
                 val measuring by container.homeCompileRunner.measuring.collectAsState()
+                val progress by container.homeCompileRunner.progress.collectAsState()
                 var reverting by remember { mutableStateOf(false) }
                 var failed by remember { mutableStateOf(false) }
                 val revertFocus = remember { FocusRequester() }
@@ -120,6 +122,17 @@ class HomePlaceholderActivity : ComponentActivity() {
                                 style = SsType.Body,
                                 color = SsColors.TextBody,
                             )
+                            // The same step line the Compile screen shows while Try speed runs.
+                            val step = measuring?.let { progress[it]?.busy }
+                            if (step != null && !reverting) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    SsSpinner(20.dp)
+                                    Text(step.resolve(), style = SsType.Body, color = SsColors.TextBody)
+                                }
+                            }
                             SsButton(
                                 stringResource(R.string.home_placeholder_revert),
                                 onClick = { runRevert(fromUser = true) },
