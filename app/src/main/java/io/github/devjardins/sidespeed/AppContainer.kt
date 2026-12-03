@@ -433,6 +433,11 @@ class AppContainer(context: Context) {
         )
     }
 
+    /** Controls SideSpeed's manifest-disabled Home placeholder activity for Try speed. */
+    val homePlaceholder: io.github.devjardins.sidespeed.tools.HomePlaceholder by lazy {
+        io.github.devjardins.sidespeed.tools.AndroidHomePlaceholder(appContext)
+    }
+
     /**
      * Measured speed-compile experiment for the current Home holder, which Android 14+ keeps at
      * speed-profile. Created on first use; its retry also runs from app start, the maintenance
@@ -442,6 +447,7 @@ class AppContainer(context: Context) {
         HomeCompileRunner(
             commands = toolsCommands,
             home = homeSwitcher,
+            placeholder = homePlaceholder,
             store = toolsStore,
             prefs = prefs,
             compile = compileRunner,

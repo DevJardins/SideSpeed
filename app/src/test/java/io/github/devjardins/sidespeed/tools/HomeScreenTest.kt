@@ -359,4 +359,69 @@ class HomeScreenTest {
         val state = s.cardState()
         assertTrue(state is HomeCardState.Ready && state.drifted)
     }
+
+    @Test fun makePlaceholderHomeSetsOnlyThePlaceholder() = runTest {
+        val placeholder = HomeComponent(
+            "io.github.devjardins.sidespeed",
+            "io.github.devjardins.sidespeed.home.HomePlaceholderActivity",
+        )
+        val queries = FakeHomeQueries(STOCK, launchers(STOCK))
+        val commands = FakeHomeCommands(queries)
+        val store = FakeHomeStore()
+        val s = switcher(queries, commands, store)
+        assertEquals(HomeResult.Ok(placeholder), s.makePlaceholderHome(placeholder))
+        assertEquals(listOf("set-home ${placeholder.pkg} ${placeholder.cls}"), commands.calls)
+    }
+
+    @Test fun makePlaceholderHomeRecordsNoOriginal() = runTest {
+        val placeholder = HomeComponent(
+            "io.github.devjardins.sidespeed",
+            "io.github.devjardins.sidespeed.home.HomePlaceholderActivity",
+        )
+        val queries = FakeHomeQueries(STOCK, launchers(STOCK))
+        val commands = FakeHomeCommands(queries)
+        val store = FakeHomeStore()
+        val s = switcher(queries, commands, store)
+        assertEquals(HomeResult.Ok(placeholder), s.makePlaceholderHome(placeholder))
+        assertNull(store.originalHome.first())
+    }
+
+    @Test fun makePlaceholderHomeRefusesOtherPackage() = runTest {
+        val queries = FakeHomeQueries(STOCK, launchers(STOCK, OTHER))
+        val commands = FakeHomeCommands(queries)
+        val store = FakeHomeStore()
+        val s = switcher(queries, commands, store)
+        val result = s.makePlaceholderHome(OTHER)
+        assertTrue(result is HomeResult.Failed)
+        assertEquals("That app can't be the home screen.", (result as HomeResult.Failed).message.english())
+        assertTrue(commands.calls.isEmpty())
+    }
+
+    @Test fun makePlaceholderHomeOnFireOsReturnsFireOs() = runTest {
+        val placeholder = HomeComponent(
+            "io.github.devjardins.sidespeed",
+            "io.github.devjardins.sidespeed.home.HomePlaceholderActivity",
+        )
+        val queries = FakeHomeQueries(STOCK, launchers(STOCK))
+        val commands = FakeHomeCommands(queries)
+        val store = FakeHomeStore()
+        val s = switcher(queries, commands, store, isFireOs = true)
+        assertEquals(HomeResult.FireOs, s.makePlaceholderHome(placeholder))
+        assertTrue(commands.calls.isEmpty())
+    }
+
+    @Test fun makeHomeStillRefusesOwnPackage() = runTest {
+        val placeholder = HomeComponent(
+            "io.github.devjardins.sidespeed",
+            "io.github.devjardins.sidespeed.home.HomePlaceholderActivity",
+        )
+        val queries = FakeHomeQueries(STOCK, launchers(STOCK, placeholder))
+        val commands = FakeHomeCommands(queries)
+        val store = FakeHomeStore()
+        val s = switcher(queries, commands, store)
+        val result = s.makeHome(placeholder)
+        assertTrue(result is HomeResult.Failed)
+        assertEquals("That app can't be the home screen.", (result as HomeResult.Failed).message.english())
+        assertTrue(commands.calls.isEmpty())
+    }
 }

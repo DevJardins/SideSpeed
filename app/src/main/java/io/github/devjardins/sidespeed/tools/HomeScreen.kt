@@ -106,7 +106,8 @@ class HomeSwitcher(
     private suspend fun effectiveCurrent(): HomeComponent? {
         queries.currentHome()?.let { return it }
         val pkg = roleHolderPackage() ?: return null
-        return launchers().filter { it.component.pkg == pkg }.singleOrNull()?.component
+        val candidates = if (pkg == ownPackage) queries.homeLaunchers() else launchers()
+        return candidates.filter { it.component.pkg == pkg }.singleOrNull()?.component
     }
 
     /** True when [target] is confirmed Home: resolve returns it, or resolve is ambiguous and the role holder is its package. */
@@ -171,6 +172,24 @@ class HomeSwitcher(
             store.setOriginalHome(encodeHomeComponent(before))
         }
         return HomeResult.Ok(target)
+    }
+
+    /** Sets Home to exactly SideSpeed's own placeholder for a temporary switch. Never records an original. */
+    suspend fun makePlaceholderHome(placeholder: HomeComponent): HomeResult {
+        if (isFireOs) return HomeResult.FireOs
+        if (placeholder.pkg != ownPackage) {
+            return HomeResult.Failed(UiText.Res(R.string.tools_home_excluded))
+        }
+        if (queries.currentHome() == placeholder) return HomeResult.Ok(placeholder)
+        when (val result = commands.setHome(placeholder.pkg, placeholder.cls)) {
+            is ToolResult.Ok -> {}
+            is ToolResult.HelperDown -> return HomeResult.HelperDown
+            is ToolResult.HelperOutdated -> return HomeResult.HelperOutdated
+            is ToolResult.Refused -> return HomeResult.Refused
+            is ToolResult.Failed -> return HomeResult.Failed(UiText.Raw(result.message))
+        }
+        if (!isConfirmedHome(placeholder)) return HomeResult.CouldntChange
+        return HomeResult.Ok(placeholder)
     }
 
     suspend fun backToStock(): HomeResult {

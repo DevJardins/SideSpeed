@@ -109,7 +109,7 @@ compile_home_busy_reverting	Putting it back…
 compile_home_busy_switching	Switching your home screen…
 compile_home_error_not_current	This app is no longer your home screen
 compile_home_error_revert	Couldn\\'t revert the faster compile
-compile_home_hint	Your home screen switches to another app while this runs, then comes back.
+compile_home_hint_placeholder	While this runs, a plain SideSpeed screen stands in as your home screen. Your home screen comes back after.
 compile_home_kept	SideSpeed kept the faster compile.
 compile_home_restore_error	The home screen was left switched; SideSpeed will switch it back.
 compile_home_reverted	The home screen is back at its usual compile.
@@ -261,6 +261,10 @@ home_benchmark_pointer_open	Open My apps
 home_header_caption	%1$s · %2$s
 home_helper_running	● Helper running
 home_maint_waiting_playback	Waiting until playback stops
+home_placeholder_body	It comes back in a moment.
+home_placeholder_failed	SideSpeed couldn\\'t put your home screen back yet.
+home_placeholder_revert	Put my home screen back
+home_placeholder_title	Your home screen is being tested
 home_self_optimized	SideSpeed optimized
 home_self_optimizes_on_leave	SideSpeed optimizes itself when you leave
 home_sideloaded_count#one	%1$d sideloaded

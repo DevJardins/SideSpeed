@@ -124,7 +124,6 @@
     <string name="compile_launch_error_helper_refused">رفض المساعد الأمر</string>
     <string name="compile_home_title">شاشتك الرئيسية</string>
     <string name="compile_home_body">يتحقق هذا مما إذا كان التحسين الأسرع يفتح شاشتك الرئيسية بسرعة أكبر، ولا يُبقيه إلا إذا فعل ذلك.</string>
-    <string name="compile_home_hint">تنتقل شاشتك الرئيسية إلى تطبيق آخر أثناء التشغيل، ثم تعود.</string>
     <string name="compile_home_try_speed">جرّب speed</string>
     <string name="compile_home_kept">أبقى SideSpeed التحسين الأسرع.</string>
     <string name="compile_home_reverted">عادت الشاشة الرئيسية إلى تحسينها المعتاد.</string>

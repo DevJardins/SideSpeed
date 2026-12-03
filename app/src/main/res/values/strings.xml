@@ -261,8 +261,8 @@
     <string name="compile_home_title">Your home screen</string>
     <!-- Explains what the measurement does and when it keeps the result. -->
     <string name="compile_home_body">This checks whether the faster compile opens your home screen quicker, and only keeps it if it does.</string>
-    <!-- Caveat under the button: the default Home changes while the measurement runs. -->
-    <string name="compile_home_hint">Your home screen switches to another app while this runs, then comes back.</string>
+    <!-- Caveat under the button: a plain SideSpeed screen stands in as Home while the measurement runs. Keep: SideSpeed -->
+    <string name="compile_home_hint_placeholder">While this runs, a plain SideSpeed screen stands in as your home screen. Your home screen comes back after.</string>
     <!-- Button that measures the current home screen at the faster compile and keeps it only if it is faster. -->
     <string name="compile_home_try_speed">Try speed</string>
     <!-- Shown under a stored result that kept the faster compile (the verdict was faster). -->
@@ -285,6 +285,14 @@
     <string name="compile_home_error_revert">Couldn\'t revert the faster compile</string>
     <!-- Keep: SideSpeed -->
     <string name="compile_home_restore_error">The home screen was left switched; SideSpeed will switch it back.</string>
+    <!-- Title on the temporary SideSpeed home screen shown if the user presses Home while Try speed runs. -->
+    <string name="home_placeholder_title">Your home screen is being tested</string>
+    <!-- Body under home_placeholder_title on the temporary SideSpeed home screen. -->
+    <string name="home_placeholder_body">It comes back in a moment.</string>
+    <!-- Error on the temporary SideSpeed home screen when restoring the real home screen failed. Keep: SideSpeed -->
+    <string name="home_placeholder_failed">SideSpeed couldn\'t put your home screen back yet.</string>
+    <!-- Single safeguard button on the temporary SideSpeed home screen to stop the test and restore the real home screen. -->
+    <string name="home_placeholder_revert">Put my home screen back</string>
     <!-- Button that drops this app\'s compiled code. -->
     <string name="compile_reset">Reset</string>
     <!-- Shown before resetting one app. \'Compiled code\' is what SideSpeed made when it compiled the app. -->

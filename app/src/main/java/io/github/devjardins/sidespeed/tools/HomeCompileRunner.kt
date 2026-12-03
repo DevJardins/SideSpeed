@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToLong
 
@@ -35,15 +37,17 @@ private val HOME_RESTORE_ERROR: UiText = UiText.Res(R.string.compile_home_restor
 /**
  * Measures whether the faster compile helps the current home screen app, which Android 14+
  * keeps at speed-profile even when a speed compile is requested. The sequence times launches
- * first (while the app is still Home), moves the default Home aside so the speed compile
- * actually applies, verifies the badge really reads speed, times again, and keeps speed only
- * on a FASTER verdict; the original Home is restored last in every path. A [HomeCompilePending]
- * record is written ahead of each destructive step, so a crash or cancel undoes the experiment
- * per phase ([restorePending]). Single-flight: one sequence at a time; extra starts return null.
+ * first (while the app is still Home), moves the default Home to SideSpeed's own placeholder
+ * activity so the speed compile actually applies, verifies the badge really reads speed, times
+ * again, and keeps speed only on a FASTER verdict; the original Home is restored and the
+ * placeholder disabled last in every path. A [HomeCompilePending] record is written ahead of
+ * each destructive step, so a crash or cancel undoes the experiment per phase ([restorePending]).
+ * Single-flight: one sequence at a time; extra starts return null.
  */
 class HomeCompileRunner(
     private val commands: ToolsCommands,
     private val home: HomeSwitcher,
+    private val placeholder: HomePlaceholder,
     private val store: ToolsStore,
     private val prefs: Prefs,
     private val compile: CompileRunner,
@@ -82,7 +86,6 @@ class HomeCompileRunner(
         val fireOs: Boolean,
         val isCurrentHome: Boolean,
         val cls: String?,
-        val hasOtherLauncher: Boolean,
         val version: PkgVersion?,
         val stored: LaunchResult?,
     )
@@ -94,20 +97,23 @@ class HomeCompileRunner(
         HomePkg(
             fireOs = home.isFireOs,
             isCurrentHome = isHome,
-            cls = if (isHome) current!!.cls else null,
-            hasOtherLauncher = home.launchers().any { it.component.pkg != pkg },
+            cls = if (isHome) current.cls else null,
             version = versionOf(pkg),
             stored = store.launchResult(pkg).first(),
         )
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        HomePkg(fireOs = false, isCurrentHome = false, cls = null, hasOtherLauncher = false, version = null, stored = null)
+        HomePkg(fireOs = false, isCurrentHome = false, cls = null, version = null, stored = null)
     }
 
     fun clearError(pkg: String) {
         _progress.value = _progress.value.let { cur -> if (cur[pkg]?.busy == null) cur - pkg else cur }
     }
+
+    @Volatile
+    private var activeJob: Job? = null
+    private val restoreMutex = Mutex()
 
     /**
      * Times before and after a speed compile of the current Home holder, keeping speed only on
@@ -119,7 +125,7 @@ class HomeCompileRunner(
         setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_waiting_app))
         keepAlive()
         inFlight = null
-        return scope.launch {
+        val job = scope.launch {
             var failMsg: UiText? = null
             try {
                 failMsg = runHomeCompile(pkg, uiCompile)
@@ -127,32 +133,80 @@ class HomeCompileRunner(
                 withContext(NonCancellable) { finishSequence(pkg.value, failMsg) }
             }
         }
+        if (!job.isCompleted) {
+            activeJob = job
+            job.invokeOnCompletion { if (activeJob === job) activeJob = null }
+        }
+        return job
+    }
+
+    /**
+     * Cancels any active Try speed sequence, waits for it to stop, runs [restorePending], and
+     * returns true only when a non-placeholder Home is confirmed and the placeholder is disabled.
+     * Never throws except on scope cancellation.
+     */
+    suspend fun revertNow(): Boolean {
+        val job = activeJob
+        if (job != null) {
+            job.cancel()
+            try {
+                job.join()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+        restorePending()
+        return try {
+            if (store.homeCompilePending.first() != null) return false
+            if (placeholder.isEnabled()) return false
+            val current = home.currentWithFallback()
+            current != null && current.pkg != placeholder.component.pkg
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**
      * Undoes a pending record, if any: reverts to speed-profile when the package was left at
-     * speed without a keep decision (phase COMPILED), then restores the recorded Home. No-op
-     * when a sequence is running (its finally owns the restore) and when there is nothing
-     * pending. Never throws except on scope cancellation.
+     * speed without a keep decision (phase COMPILED), then restores the recorded Home and
+     * disables the placeholder. With no pending record, disables an idle placeholder whose
+     * component is not the current Home (healing a crash between restore and disable). No-op
+     * when a sequence is running (its finally owns the restore). Never throws except on scope
+     * cancellation.
      */
     suspend fun restorePending() {
-        try {
-            val pending = store.homeCompilePending.first() ?: return
-            if (!_measuring.compareAndSet(null, pending.pkg)) return
+        restoreMutex.withLock {
             try {
-                var ok = true
-                if (pending.phase == HomeCompilePhase.COMPILED) {
-                    PackageName.parse(pending.pkg)?.let { ok = quietCompile(it, CompileMode.SPEED_PROFILE) && ok }
+                val pending = store.homeCompilePending.first()
+                if (pending == null) {
+                    if (_measuring.value == null && placeholder.isEnabled()) {
+                        val current = home.currentWithFallback()
+                        if (current != null && current.pkg != placeholder.component.pkg) {
+                            placeholder.setEnabled(false)
+                        }
+                    }
+                    return
                 }
-                val homeOk = restoreHomeQuiet(HomeComponent(pending.pkg, pending.cls))
-                if (ok && homeOk) clearPendingQuietly()
-                else setProgress(pending.pkg, LaunchProgress(error = HOME_RESTORE_ERROR))
-            } finally {
-                _measuring.compareAndSet(pending.pkg, null)
+                if (!_measuring.compareAndSet(null, pending.pkg)) return
+                try {
+                    var ok = true
+                    if (pending.phase == HomeCompilePhase.COMPILED) {
+                        PackageName.parse(pending.pkg)?.let { ok = quietCompile(it, CompileMode.SPEED_PROFILE) && ok }
+                    }
+                    val homeOk = restoreHomeQuiet(HomeComponent(pending.pkg, pending.cls))
+                    if (homeOk) placeholder.setEnabled(false)
+                    if (ok && homeOk) clearPendingQuietly()
+                    else setProgress(pending.pkg, LaunchProgress(error = HOME_RESTORE_ERROR))
+                } finally {
+                    _measuring.compareAndSet(pending.pkg, null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
         }
     }
 
@@ -171,10 +225,6 @@ class HomeCompileRunner(
                 return UiText.Res(R.string.compile_home_error_not_current)
             }
             val ver = versionOf(pkg.value) ?: return UiText.Res(R.string.compile_launch_error_version)
-            // A different package: switching to another activity of the same package would not
-            // drop its HOME role, so it cannot free the speed compile.
-            val target = home.launchers().firstOrNull { it.component.pkg != pkg.value }
-                ?: return UiText.Res(R.string.tools_home_no_other)
             try {
                 awaitEngineIdle(pkg.value)
                 awaitSelfIdle()
@@ -201,7 +251,8 @@ class HomeCompileRunner(
             // restores. Best effort: if the write itself fails, the memory copy below still does.
             record(HomeCompilePending(pkg.value, current.cls, HomeCompilePhase.SWITCHED))
             setBusy(pkg.value, UiText.Res(R.string.compile_home_busy_switching))
-            when (val r = home.makeHome(target.component, recordOriginal = false)) {
+            placeholder.setEnabled(true)
+            when (val r = home.makePlaceholderHome(placeholder.component)) {
                 is HomeResult.Ok -> {}
                 else -> return homeErrorMessage(r)
             }
@@ -238,7 +289,7 @@ class HomeCompileRunner(
             // force speed-profile and clobber a kept-speed result or skew the after numbers.
             setBusy(pkg.value, UiText.Res(R.string.compile_home_busy_restoring))
             when (val r = home.restoreHome(current)) {
-                is HomeResult.Ok -> {}
+                is HomeResult.Ok -> placeholder.setEnabled(false)
                 else -> return homeErrorMessage(r)
             }
             val stored = LaunchResult(
@@ -321,6 +372,7 @@ class HomeCompileRunner(
             PackageName.parse(rec.pkg)?.let { ok = quietCompile(it, CompileMode.SPEED_PROFILE) && ok }
         }
         val homeOk = restoreHomeQuiet(HomeComponent(rec.pkg, rec.cls))
+        if (homeOk && placeholder.isEnabled()) placeholder.setEnabled(false)
         if (ok && homeOk) clearPendingQuietly()
         val error = when {
             ok && homeOk -> failMsg

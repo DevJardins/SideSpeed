@@ -11,6 +11,7 @@ import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.data.SelfCompile
+import io.github.devjardins.sidespeed.home.HomePlaceholderActivity
 import io.github.devjardins.sidespeed.status.StatusChecker
 import io.github.devjardins.sidespeed.testing.english
 import kotlinx.coroutines.CompletableDeferred
@@ -33,12 +34,15 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeCompileRunnerTest {
     private val pkg = PackageName.parse("com.nuvio.tv")!!
+    private val ownPkg = "io.github.devjardins.sidespeed"
+    private val placeholderCls = HomePlaceholderActivity::class.java.name
+    private val placeholderComponent = HomeComponent(ownPkg, placeholderCls)
     private val otherPkg = "com.other.home"
     private val launchCmd = "launch-time com.nuvio.tv com.nuvio.tv.Main"
     private val forceStopCmd = "force-stop com.nuvio.tv"
     private val bringBackCmd = "bring-back"
     private val roleCmd = "home-role"
-    private val switchAwayCmd = "set-home $otherPkg $otherPkg.Launcher"
+    private val switchAwayCmd = "set-home $ownPkg $placeholderCls"
     private val restoreHomeCmd = "set-home com.nuvio.tv com.nuvio.tv.Main"
     private val speedCmd = "pm compile -m speed -f com.nuvio.tv"
     private val profileCmd = "pm compile -m speed-profile -f com.nuvio.tv"
@@ -124,6 +128,22 @@ class HomeCompileRunnerTest {
         override suspend fun setBenchmarkPointerDone() { pointerDone.value = true }
     }
 
+    private class FakePlaceholder(
+        override val component: HomeComponent,
+        enabled: Boolean = false,
+        val events: MutableList<String> = mutableListOf(),
+    ) : HomePlaceholder {
+        var enabled: Boolean = enabled
+            private set
+        val calls = mutableListOf<Boolean>()
+        override fun isEnabled(): Boolean = enabled
+        override fun setEnabled(enabled: Boolean) {
+            this.enabled = enabled
+            calls += enabled
+            events += if (enabled) "placeholder-enable" else "placeholder-disable"
+        }
+    }
+
     private class ScriptRunner(
         val handler: (String, Int) -> Pair<List<String>, Int>,
         val events: MutableList<String> = mutableListOf(),
@@ -146,8 +166,11 @@ class HomeCompileRunnerTest {
     }
 
     /** Resolve is ambiguous once a second home app exists: the role holder decides. */
-    private class FakeHomeQueries(val launchers: List<Launcher>) : HomeQueries {
-        override fun currentHome(): HomeComponent? = null
+    private class FakeHomeQueries(
+        val launchers: List<Launcher>,
+        var current: HomeComponent? = null,
+    ) : HomeQueries {
+        override fun currentHome(): HomeComponent? = current
         override fun homeLaunchers(): List<Launcher> = launchers
         override fun isPackageDisabled(pkg: String): Boolean = false
     }
@@ -186,6 +209,7 @@ class HomeCompileRunnerTest {
         initialRole: String = "com.nuvio.tv",
         speedTakesEffect: Boolean = true,
         failSetHome: Boolean = false,
+        failRestoreHome: Boolean = false,
         initialFilter: String = "speed-profile",
         failSpeedCompile: Boolean = false,
     ): ScriptRunner {
@@ -197,12 +221,13 @@ class HomeCompileRunnerTest {
                 forceStopCmd, bringBackCmd -> emptyList<String>() to 0
                 roleCmd -> listOf(rolePkg) to 0
                 switchAwayCmd -> {
-                    if (!failSetHome) rolePkg = otherPkg
+                    if (!failSetHome) rolePkg = ownPkg
                     emptyList<String>() to (if (failSetHome) 1 else 0)
                 }
                 restoreHomeCmd -> {
-                    if (!failSetHome) rolePkg = "com.nuvio.tv"
-                    emptyList<String>() to (if (failSetHome) 1 else 0)
+                    val fail = failSetHome || failRestoreHome
+                    if (!fail) rolePkg = "com.nuvio.tv"
+                    emptyList<String>() to (if (fail) 1 else 0)
                 }
                 speedCmd -> {
                     if (failSpeedCompile) {
@@ -233,13 +258,16 @@ class HomeCompileRunnerTest {
         store: ToolsStore = FakeToolsStore(),
         scope: CoroutineScope,
         launchers: List<Launcher> = defaultLaunchers,
+        currentHome: HomeComponent? = null,
+        placeholder: FakePlaceholder = FakePlaceholder(placeholderComponent, events = script.events),
         awaitEngineIdle: suspend (String) -> Unit = {},
         awaitSelfIdle: suspend () -> Unit = {},
     ): HomeCompileRunner {
         val commands = ToolsCommands(script) { true }
         return HomeCompileRunner(
             commands = commands,
-            home = HomeSwitcher(FakeHomeQueries(launchers), commands, store, "io.github.devjardins.sidespeed"),
+            home = HomeSwitcher(FakeHomeQueries(launchers, currentHome), commands, store, ownPkg),
+            placeholder = placeholder,
             store = store,
             prefs = FakePrefs(),
             compile = CompileRunner(script),
@@ -254,6 +282,137 @@ class HomeCompileRunnerTest {
     /** The destructive skeleton of the run: timings, switch, compiles, restore. */
     private fun sequence(script: ScriptRunner): List<String> =
         script.commands.filter { it == launchCmd || it in setOf(switchAwayCmd, speedCmd, profileCmd, restoreHomeCmd) }
+
+    @Test fun trySpeedUsesPlaceholderWithNoOtherLauncher() = runTest(timeout = 10.seconds) {
+        val script = homeScript()
+        val store = FakeToolsStore(script.events)
+        val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, launchers = defaultLaunchers.take(1), placeholder = placeholder)
+        r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertEquals(
+            List(8) { launchCmd } + switchAwayCmd + speedCmd + List(8) { launchCmd } + restoreHomeCmd,
+            sequence(script),
+        )
+        val enableIdx = script.events.indexOf("placeholder-enable")
+        val switchIdx = script.events.indexOf(switchAwayCmd)
+        assertTrue("placeholder must be enabled before set-home", enableIdx >= 0 && switchIdx >= 0 && enableIdx < switchIdx)
+        assertEquals(1, store.saved.size)
+        assertFalse(placeholder.enabled)
+    }
+
+    @Test fun trySpeedSetsPlaceholderHomeRightAfterEnabling() = runTest(timeout = 10.seconds) {
+        val script = homeScript()
+        val store = FakeToolsStore(script.events)
+        val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, launchers = defaultLaunchers.take(1), placeholder = placeholder)
+        r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        val enableIdx = script.events.indexOf("placeholder-enable")
+        assertTrue("placeholder-enable must be recorded", enableIdx >= 0)
+        assertEquals(
+            "no other action may come between placeholder.setEnabled(true) and setHome(placeholder)",
+            switchAwayCmd,
+            script.events.getOrNull(enableIdx + 1),
+        )
+    }
+
+    @Test fun revertNowDuringRunRestoresOriginalAndDisablesPlaceholder() = runTest(timeout = 10.seconds) {
+        val script = homeScript().apply { hangAt[launchCmd] = 9 }
+        val store = FakeToolsStore(script.events)
+        val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, launchers = defaultLaunchers.take(1), placeholder = placeholder)
+        r.start(pkg) { p, m -> uiCompile(script, p, m) }!!
+        var guard = 0
+        while (script.commands.count { it == launchCmd } < 9 && guard++ < 200) runCurrent()
+        assertTrue("placeholder must be enabled mid-run", placeholder.enabled)
+        assertTrue(r.revertNow())
+        assertTrue("COMPILED phase must revert to speed-profile", profileCmd in script.commands)
+        assertTrue("original Home must be restored", restoreHomeCmd in script.commands)
+        assertTrue(script.commands.indexOf(profileCmd) < script.commands.indexOf(restoreHomeCmd))
+        assertFalse("placeholder must be disabled after restore", placeholder.enabled)
+        assertNull(store.homePending.value)
+        assertFalse(r.isBusy())
+    }
+
+    @Test fun revertNowWithNothingPendingIsSafe() = runTest(timeout = 10.seconds) {
+        val script = homeScript(initialRole = "com.nuvio.tv")
+        val store = FakeToolsStore()
+        val placeholder = FakePlaceholder(placeholderComponent, enabled = false, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
+        assertTrue(r.revertNow())
+        assertFalse(placeholder.enabled)
+        assertTrue(placeholder.calls.isEmpty())
+    }
+
+    @Test fun revertNowKeepsPlaceholderWhenRestoreFails() = runTest(timeout = 10.seconds) {
+        val script = homeScript(failRestoreHome = true).apply { hangs += speedCmd }
+        val store = FakeToolsStore(script.events)
+        val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
+        r.start(pkg) { p, m -> uiCompile(script, p, m) }!!
+        var guard = 0
+        while (switchAwayCmd !in script.commands && guard++ < 200) runCurrent()
+        assertFalse(r.revertNow())
+        assertTrue("placeholder must stay enabled when restore fails", placeholder.enabled)
+        assertEquals(HomeCompilePending("com.nuvio.tv", "com.nuvio.tv.Main", HomeCompilePhase.SWITCHED), store.homePending.value)
+    }
+
+    @Test fun trySpeedNeverEnablesOtherPackages() = runTest(timeout = 10.seconds) {
+        val script = homeScript()
+        val store = FakeToolsStore()
+        val r = runner(script, store, scope = backgroundScope)
+        r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertTrue(script.commands.none { it.startsWith("pm enable") })
+    }
+
+    @Test fun placeholderDisabledAfterHomeRestored() = runTest(timeout = 10.seconds) {
+        val script = homeScript()
+        val store = FakeToolsStore()
+        val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
+        r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        val setHomes = script.commands.filter { it.startsWith("set-home ") }
+        assertEquals(restoreHomeCmd, setHomes.last())
+        assertFalse(placeholder.enabled)
+        val restoreIdx = script.events.lastIndexOf(restoreHomeCmd)
+        val disableIdx = script.events.lastIndexOf("placeholder-disable")
+        assertTrue("placeholder must be disabled after Home is restored", restoreIdx >= 0 && disableIdx > restoreIdx)
+    }
+
+    @Test fun placeholderStaysEnabledWhenRestoreFails() = runTest(timeout = 10.seconds) {
+        val script = homeScript(failRestoreHome = true)
+        val store = FakeToolsStore()
+        val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
+        r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertTrue("placeholder must stay enabled when restore fails", placeholder.enabled)
+        assertEquals(HomeCompilePending("com.nuvio.tv", "com.nuvio.tv.Main", HomeCompilePhase.KEEP), store.homePending.value)
+    }
+
+    @Test fun restorePendingDisablesIdlePlaceholder() = runTest(timeout = 10.seconds) {
+        val script = homeScript(initialRole = "com.nuvio.tv")
+        val store = FakeToolsStore()
+        val placeholder = FakePlaceholder(placeholderComponent, enabled = true, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
+        r.restorePending()
+        assertFalse(placeholder.enabled)
+        assertEquals(listOf(false), placeholder.calls)
+    }
+
+    @Test fun restorePendingKeepsPlaceholderWhileItIsHome() = runTest(timeout = 10.seconds) {
+        val script = homeScript(initialRole = ownPkg)
+        val store = FakeToolsStore()
+        val placeholder = FakePlaceholder(placeholderComponent, enabled = true, events = script.events)
+        val r = runner(
+            script,
+            store,
+            scope = backgroundScope,
+            currentHome = placeholderComponent,
+            placeholder = placeholder,
+        )
+        r.restorePending()
+        assertTrue(placeholder.enabled)
+        assertTrue(placeholder.calls.isEmpty())
+    }
 
     @Test fun fasterVerdictKeepsSpeedAndRestoresHomeLast() = runTest(timeout = 10.seconds) {
         val script = homeScript()
@@ -317,24 +476,14 @@ class HomeCompileRunnerTest {
     @Test fun badgeStillSpeedProfileAfterCompileRestoresHome() = runTest(timeout = 10.seconds) {
         val script = homeScript(speedTakesEffect = false)
         val store = FakeToolsStore()
-        val r = runner(script, store, scope = backgroundScope)
+        val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
         r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
         assertEquals(List(8) { launchCmd } + switchAwayCmd + speedCmd + restoreHomeCmd, sequence(script))
         assertTrue(store.saved.isEmpty())
         assertNull(store.homePending.value)
+        assertFalse(placeholder.enabled)
         assertEquals("Android used speed-profile instead", r.progress.value["com.nuvio.tv"]?.error?.english())
-    }
-
-    @Test fun noOtherLauncherShowsRequirement() = runTest(timeout = 10.seconds) {
-        val script = homeScript()
-        val store = FakeToolsStore()
-        val r = runner(script, store, scope = backgroundScope, launchers = defaultLaunchers.take(1))
-        r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
-        assertEquals("Install another home screen app first, then come back here.", r.progress.value["com.nuvio.tv"]?.error?.english())
-        assertTrue(launchCmd !in script.commands)
-        assertTrue(switchAwayCmd !in script.commands)
-        assertTrue(speedCmd !in script.commands)
-        assertTrue(store.saved.isEmpty())
     }
 
     @Test fun notCurrentHomeShowsError() = runTest(timeout = 10.seconds) {
@@ -351,11 +500,13 @@ class HomeCompileRunnerTest {
     @Test fun compileFailureRestoresHome() = runTest(timeout = 10.seconds) {
         val script = homeScript(failSpeedCompile = true)
         val store = FakeToolsStore()
-        val r = runner(script, store, scope = backgroundScope)
+        val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
         r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
         assertEquals(List(8) { launchCmd } + switchAwayCmd + speedCmd + restoreHomeCmd, sequence(script))
         assertTrue(store.saved.isEmpty())
         assertNull(store.homePending.value)
+        assertFalse(placeholder.enabled)
         // The compile failure is shown by the main compile area; this section stays clean.
         assertTrue(r.progress.value.isEmpty())
     }
@@ -386,7 +537,8 @@ class HomeCompileRunnerTest {
     @Test fun cancelAfterSwitchRestoresHomeWithoutRecompile() = runTest(timeout = 10.seconds) {
         val script = homeScript().apply { hangs += speedCmd }
         val store = FakeToolsStore()
-        val r = runner(script, store, scope = backgroundScope)
+        val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
         val job = r.start(pkg) { p, m -> uiCompile(script, p, m) }!!
         var guard = 0
         while (switchAwayCmd !in script.commands && guard++ < 200) runCurrent()
@@ -396,6 +548,7 @@ class HomeCompileRunnerTest {
         runCurrent()
         assertTrue("cancelled sequence must still restore the home screen", restoreHomeCmd in script.commands)
         assertTrue("no recompile: nothing was compiled at speed", profileCmd !in script.commands)
+        assertFalse(placeholder.enabled)
         assertNull(store.homePending.value)
         assertTrue(r.progress.value.isEmpty())
         assertFalse(r.isBusy())
@@ -404,7 +557,8 @@ class HomeCompileRunnerTest {
     @Test fun cancelAfterCompiledRevertsAndRestores() = runTest(timeout = 10.seconds) {
         val script = homeScript().apply { hangAt[launchCmd] = 9 }
         val store = FakeToolsStore()
-        val r = runner(script, store, scope = backgroundScope)
+        val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
         val job = r.start(pkg) { p, m -> uiCompile(script, p, m) }!!
         var guard = 0
         while (script.commands.count { it == launchCmd } < 9 && guard++ < 200) runCurrent()
@@ -414,53 +568,62 @@ class HomeCompileRunnerTest {
         assertTrue("cancelled sequence must revert the speed compile", profileCmd in script.commands)
         assertTrue("and restore the home screen after it", restoreHomeCmd in script.commands)
         assertTrue(script.commands.indexOf(profileCmd) < script.commands.indexOf(restoreHomeCmd))
+        assertFalse(placeholder.enabled)
         assertNull(store.homePending.value)
         assertTrue(r.progress.value.isEmpty())
         assertFalse(r.isBusy())
     }
 
     @Test fun restorerRestoresHomeForSwitchedPhase() = runTest(timeout = 10.seconds) {
-        val script = homeScript(initialRole = otherPkg)
+        val script = homeScript(initialRole = ownPkg)
         val store = FakeToolsStore()
+        val placeholder = FakePlaceholder(placeholderComponent, enabled = true, events = script.events)
         store.setHomeCompilePending(HomeCompilePending("com.nuvio.tv", "com.nuvio.tv.Main", HomeCompilePhase.SWITCHED))
-        val r = runner(script, store, scope = backgroundScope)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
         r.restorePending()
         assertTrue(restoreHomeCmd in script.commands)
         assertTrue(speedCmd !in script.commands && profileCmd !in script.commands)
+        assertFalse(placeholder.enabled)
         assertNull(store.homePending.value)
     }
 
     @Test fun restorerRevertsSpeedForCompiledPhase() = runTest(timeout = 10.seconds) {
-        val script = homeScript(initialRole = otherPkg)
+        val script = homeScript(initialRole = ownPkg)
         val store = FakeToolsStore()
+        val placeholder = FakePlaceholder(placeholderComponent, enabled = true, events = script.events)
         store.setHomeCompilePending(HomeCompilePending("com.nuvio.tv", "com.nuvio.tv.Main", HomeCompilePhase.COMPILED))
-        val r = runner(script, store, scope = backgroundScope)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
         r.restorePending()
         assertTrue(profileCmd in script.commands)
         assertTrue(restoreHomeCmd in script.commands)
         assertTrue("revert before restore", script.commands.indexOf(profileCmd) < script.commands.indexOf(restoreHomeCmd))
+        assertFalse(placeholder.enabled)
         assertNull(store.homePending.value)
     }
 
     @Test fun restorerOnlyRestoresForKeepPhase() = runTest(timeout = 10.seconds) {
-        val script = homeScript(initialRole = otherPkg)
+        val script = homeScript(initialRole = ownPkg)
         val store = FakeToolsStore()
+        val placeholder = FakePlaceholder(placeholderComponent, enabled = true, events = script.events)
         store.setHomeCompilePending(HomeCompilePending("com.nuvio.tv", "com.nuvio.tv.Main", HomeCompilePhase.KEEP))
-        val r = runner(script, store, scope = backgroundScope)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
         r.restorePending()
         assertTrue(speedCmd !in script.commands && profileCmd !in script.commands)
         assertTrue(restoreHomeCmd in script.commands)
+        assertFalse(placeholder.enabled)
         assertNull(store.homePending.value)
     }
 
     @Test fun restorerKeepsRecordWhenRestoreFails() = runTest(timeout = 10.seconds) {
-        val script = homeScript(initialRole = otherPkg, failSetHome = true)
+        val script = homeScript(initialRole = ownPkg, failSetHome = true)
         val store = FakeToolsStore()
+        val placeholder = FakePlaceholder(placeholderComponent, enabled = true, events = script.events)
         val record = HomeCompilePending("com.nuvio.tv", "com.nuvio.tv.Main", HomeCompilePhase.SWITCHED)
         store.setHomeCompilePending(record)
-        val r = runner(script, store, scope = backgroundScope)
+        val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
         r.restorePending()
         assertEquals(record, store.homePending.value)
+        assertTrue(placeholder.enabled)
         assertEquals(
             "The home screen was left switched; SideSpeed will switch it back.",
             r.progress.value["com.nuvio.tv"]?.error?.english(),
@@ -529,7 +692,6 @@ class HomeCompileRunnerTest {
         assertFalse(d.fireOs)
         assertTrue(d.isCurrentHome)
         assertEquals("com.nuvio.tv.Main", d.cls)
-        assertTrue(d.hasOtherLauncher)
         assertEquals(PkgVersion(7, 100), d.version)
         val other = r.describe(otherPkg)
         assertFalse(other.isCurrentHome)

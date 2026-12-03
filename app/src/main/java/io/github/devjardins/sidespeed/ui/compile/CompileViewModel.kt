@@ -102,13 +102,12 @@ data class LaunchUiState(
 )
 
 /**
- * Home-compile state for one package on the Compile screen. [visible] is true only while the
- * package holds the HOME role and another home screen app exists to switch to; a stored result
- * from an older installed version is [stale].
+ * Home-compile state for one package on the Compile screen. [visible] is true while the
+ * package holds the HOME role (outside Fire OS); a stored result from an older installed
+ * version is [stale].
  */
 data class HomeUiState(
     val visible: Boolean = false,
-    val hasOtherLauncher: Boolean = true,
     val stored: LaunchResult? = null,
     val stale: Boolean = false,
     val busy: UiText? = null,
@@ -515,9 +514,9 @@ class CompileViewModel(
     }
 
     /**
-     * Loads the home-compile state for [pkg]: whether it holds the HOME role (and another home
-     * screen app exists to switch to), and its stored result. Call after [reset] when a package
-     * is opened; without a runner the section stays hidden.
+     * Loads the home-compile state for [pkg]: whether it holds the HOME role and its stored
+     * result. Call after [reset] when a package is opened; without a runner the section stays
+     * hidden.
      */
     fun loadHome(pkg: String) {
         val r = homeCompile ?: return
@@ -537,7 +536,6 @@ class CompileViewModel(
                     (stored.versionCode != d.version.versionCode || stored.lastUpdateTime != d.version.lastUpdateTime)
                 _home.value = _home.value.copy(
                     visible = d.isCurrentHome && !d.fireOs,
-                    hasOtherLauncher = d.hasOtherLauncher,
                     stored = stored,
                     stale = stale,
                 )

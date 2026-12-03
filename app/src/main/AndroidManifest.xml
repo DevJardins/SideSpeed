@@ -54,6 +54,22 @@
             </intent-filter>
         </activity>
 
+        <!-- Temporary Home placeholder while Try speed compiles the current home screen app. -->
+        <activity
+            android:name=".home.HomePlaceholderActivity"
+            android:enabled="false"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.SideSpeed">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- Live compile status for `adb shell content query` and remote compile triggers via
             `adb shell content call` (the Companion's TV card). Exported so ADB shell can reach it:
             queries require DUMP, insert/delete/update throw, and call() enforces callingUid == 2000 (shell). -->

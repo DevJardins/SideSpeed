@@ -35,9 +35,9 @@ import io.github.devjardins.sidespeed.ui.theme.SsType
 
 /**
  * Measured speed-compile for the current Home holder on the Compile screen. Android 14+ keeps
- * the HOME role holder at speed-profile, so this switches the default Home aside while it runs
- * and puts it back last. While a sequence is busy every action is disabled and the busy row
- * takes D-pad focus; with no other home screen app installed only the requirement line shows.
+ * the HOME role holder at speed-profile, so this switches the default Home to SideSpeed's
+ * placeholder while it runs and puts the original Home back last. While a sequence is busy
+ * every action is disabled and the busy row takes D-pad focus.
  */
 @Composable
 fun HomeCompileSection(
@@ -96,17 +96,13 @@ fun HomeCompileSection(
             home.note?.let { note ->
                 Text(note.resolve(), style = SsType.Body, color = SsColors.TextBody)
             }
-            if (home.hasOtherLauncher) {
-                SsButton(
-                    stringResource(R.string.compile_home_try_speed),
-                    onClick = onTrySpeed,
-                    enabled = home.busy == null,
-                    modifier = Modifier.focusRequester(tryFocus),
-                )
-                Text(stringResource(R.string.compile_home_hint), style = SsType.Caption, color = SsColors.TextSecondary)
-            } else {
-                Text(stringResource(R.string.tools_home_no_other), style = SsType.Body, color = SsColors.TextBody)
-            }
+            SsButton(
+                stringResource(R.string.compile_home_try_speed),
+                onClick = onTrySpeed,
+                enabled = home.busy == null,
+                modifier = Modifier.focusRequester(tryFocus),
+            )
+            Text(stringResource(R.string.compile_home_hint_placeholder), style = SsType.Caption, color = SsColors.TextSecondary)
             val busyText = home.busy
             if (busyText != null) {
                 Row(
