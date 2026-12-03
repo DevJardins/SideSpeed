@@ -174,7 +174,7 @@ The desktop installers are unsigned:
 
 ## Languages
 
-- **TV app:** English. Arabic is just under the 70% bar in this version.
+- **TV app:** English and Arabic.
 - **Companion:** English and Arabic.
 - Pick one in **About** on the TV, or **Settings** in the Companion.
 - A language ships once at least 70% of it is translated.
