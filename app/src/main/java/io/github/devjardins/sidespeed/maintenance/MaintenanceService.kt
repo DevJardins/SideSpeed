@@ -104,15 +104,19 @@ class MaintenanceService : Service() {
         }
 
         scope.launch {
+            val anyMeasuring = combine(
+                container.launchRunner.measuring,
+                container.homeCompileRunner.measuring,
+            ) { meas, homeMeas -> meas != null || homeMeas != null }
             combine(
                 engine.state,
                 container.maintenanceStore.maintained,
                 container.maintenanceStore.mode,
                 container.toolsStore.cleanupThreshold,
-                container.launchRunner.measuring,
-            ) { s, t, m, th, meas ->
+                anyMeasuring,
+            ) { s, t, m, th, measuring ->
                 val armed = isArmed(m, t)
-                val needed = isServiceNeeded(m, t, th, measuring = meas != null)
+                val needed = isServiceNeeded(m, t, th, measuring = measuring)
                 needed to if (needed) notificationText(s, armed, th) else null
             }.collect { (needed, text) ->
                 if (!needed || text == null) {
@@ -132,6 +136,7 @@ class MaintenanceService : Service() {
                 engine.scan()
                 runCatching { cleanup.maybeAuto() }
                 runCatching { launches.restorePending() }
+                runCatching { container.homeCompileRunner.restorePending() }
                 runCatching { container.rebootRecoveryController.runPendingRevokesIfNeeded(allowKill = true) }
                 runCatching { withContext(Dispatchers.IO) { container.appUpdateCheck.checkIfDue() } }
                 delay(6.hours)

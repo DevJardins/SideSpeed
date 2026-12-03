@@ -53,6 +53,8 @@ data class LaunchResult(
     val gainHighPct: Int? = null,
     /** Timed launches per side behind the verdict, or null for results measured before the engine. */
     val launchesEach: Int? = null,
+    /** True when this result came from the home-compile experiment, not a plain timed compile. */
+    val homeCompile: Boolean = false,
 )
 
 data class AnimationOriginals(val window: String?, val transition: String?, val animator: String?)
@@ -66,6 +68,24 @@ data class DisabledRecord(val pkg: String, val atMs: Long)
  */
 data class RestorePending(val pkg: String, val mode: CompileMode, val versionCode: Long)
 
+/** How far an interrupted measured Home compile got; recovery undoes it per phase. */
+enum class HomeCompilePhase {
+    /** The default Home was switched away; the package is still in its pre-experiment filter. */
+    SWITCHED,
+    /** The package was verified at speed but no keep decision was recorded yet. */
+    COMPILED,
+    /** A decision was recorded (speed kept or reverted); only the Home restore may be left. */
+    KEEP,
+}
+
+/**
+ * A Home package left mid-experiment by an interrupted measured compile: on the next
+ * start, service loop, or helper-up, undo it per [phase] — recompile back to
+ * speed-profile when it was left at speed without a keep decision, then restore the
+ * original Home ([pkg]/[cls]) last.
+ */
+data class HomeCompilePending(val pkg: String, val cls: String, val phase: HomeCompilePhase)
+
 interface ToolsStore {
     val cleanupThreshold: Flow<CleanupThreshold>
     suspend fun setCleanupThreshold(t: CleanupThreshold)
@@ -78,6 +98,9 @@ interface ToolsStore {
     suspend fun setAnimationOriginals(o: AnimationOriginals?)
     val restorePending: Flow<RestorePending?>
     suspend fun setRestorePending(r: RestorePending?)
+    /** A measured Home compile left mid-experiment by a crash or cancel; undone per its phase. */
+    val homeCompilePending: Flow<HomeCompilePending?>
+    suspend fun setHomeCompilePending(r: HomeCompilePending?)
     val updateDismissedVersion: Flow<String?>
     suspend fun setUpdateDismissedVersion(v: String)
     suspend fun clearUpdateDismissedVersion()
@@ -124,22 +147,24 @@ internal fun parseCleanupRecord(raw: String?): CleanupRecord? {
 
 /**
  * 5 fields, 6 with a mode arg, or 10 with the engine verdict appended as
- * `|<mode arg or empty>|<verdict name>|<low>|<high>|<launches each>|`. Old 5-
- * and 6-field records still parse; unknown verdict names decode as null.
+ * `|<mode arg or empty>|<verdict name>|<low>|<high>|<launches each>|`, and an
+ * 11th `h` field when the result came from the home-compile experiment. Old
+ * 5-, 6- and 10-field records still parse; unknown verdict names decode as null.
  */
 internal fun encodeLaunchResult(r: LaunchResult): String =
     "${r.versionCode}|${r.lastUpdateTime}|${r.beforeMs?.toString().orEmpty()}|${r.afterMs}|${r.atMs}" +
         if (r.verdict != null) {
             "|${r.benchmarkMode?.arg.orEmpty()}|${r.verdict.name}" +
                 "|${r.gainLowPct?.toString().orEmpty()}|${r.gainHighPct?.toString().orEmpty()}" +
-                "|${r.launchesEach?.toString().orEmpty()}"
+                "|${r.launchesEach?.toString().orEmpty()}" +
+                if (r.homeCompile) "|h" else ""
         } else {
             (r.benchmarkMode?.let { "|${it.arg}" } ?: "")
         }
 
 internal fun parseLaunchResult(pkg: String, raw: String?): LaunchResult? {
-    val parts = raw?.split("|", limit = 11)
-        ?.takeIf { it.size == 5 || it.size == 6 || it.size == 10 } ?: return null
+    val parts = raw?.split("|", limit = 12)
+        ?.takeIf { it.size == 5 || it.size == 6 || it.size == 10 || it.size == 11 } ?: return null
     return LaunchResult(
         pkg = pkg,
         versionCode = parts[0].toLongOrNull() ?: return null,
@@ -157,6 +182,7 @@ internal fun parseLaunchResult(pkg: String, raw: String?): LaunchResult? {
         gainLowPct = parts.getOrNull(7)?.ifEmpty { null }?.toIntOrNull(),
         gainHighPct = parts.getOrNull(8)?.ifEmpty { null }?.toIntOrNull(),
         launchesEach = parts.getOrNull(9)?.ifEmpty { null }?.toIntOrNull(),
+        homeCompile = parts.getOrNull(10) == "h",
     )
 }
 
@@ -170,6 +196,19 @@ internal fun parseRestorePending(raw: String?): RestorePending? {
         pkg = parts[0].takeIf { it.isNotEmpty() } ?: return null,
         mode = CompileMode.entries.firstOrNull { it.arg == parts[1] } ?: return null,
         versionCode = parts[2].toLongOrNull() ?: return null,
+    )
+}
+
+/** `"<pkg>|<cls>|<phase name>"`; unknown phases decode as null. */
+internal fun encodeHomeCompilePending(r: HomeCompilePending): String =
+    "${r.pkg}|${r.cls}|${r.phase.name}"
+
+internal fun parseHomeCompilePending(raw: String?): HomeCompilePending? {
+    val parts = raw?.split("|", limit = 3)?.takeIf { it.size == 3 } ?: return null
+    return HomeCompilePending(
+        pkg = parts[0].takeIf { it.isNotEmpty() } ?: return null,
+        cls = parts[1].takeIf { it.isNotEmpty() } ?: return null,
+        phase = HomeCompilePhase.entries.firstOrNull { it.name == parts[2] } ?: return null,
     )
 }
 
@@ -209,6 +248,7 @@ class DataStoreToolsStore(private val store: DataStore<Preferences>) : ToolsStor
 
     private val thresholdKey = stringPreferencesKey("cleanup_threshold")
     private val restorePendingKey = stringPreferencesKey("restore_pending")
+    private val homeCompilePendingKey = stringPreferencesKey("home_compile_pending")
     private val lastCleanupKey = stringPreferencesKey("last_cleanup")
     private val originalsKey = stringPreferencesKey("animation_originals")
     private val dismissedKey = stringPreferencesKey("update_dismissed_version")
@@ -276,6 +316,16 @@ class DataStoreToolsStore(private val store: DataStore<Preferences>) : ToolsStor
     override suspend fun setRestorePending(r: RestorePending?) {
         store.edit {
             if (r == null) it.remove(restorePendingKey) else it[restorePendingKey] = encodeRestorePending(r)
+        }
+    }
+
+    override val homeCompilePending: Flow<HomeCompilePending?> = store.data.map { prefs ->
+        prefs[homeCompilePendingKey]?.let(::parseHomeCompilePending)
+    }
+
+    override suspend fun setHomeCompilePending(r: HomeCompilePending?) {
+        store.edit {
+            if (r == null) it.remove(homeCompilePendingKey) else it[homeCompilePendingKey] = encodeHomeCompilePending(r)
         }
     }
 

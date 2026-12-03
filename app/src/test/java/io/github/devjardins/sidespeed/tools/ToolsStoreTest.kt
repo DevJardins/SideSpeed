@@ -90,6 +90,43 @@ class ToolsStoreTest {
         )
     }
 
+    @Test fun encodesAndParsesHomeCompileMarker() {
+        val faster = LaunchResult(
+            pkg = "com.x.y",
+            versionCode = 12,
+            lastUpdateTime = 345,
+            beforeMs = 1900,
+            afterMs = 1100,
+            atMs = 678,
+            benchmarkMode = CompileMode.SPEED,
+            verdict = Verdict.FASTER,
+            gainLowPct = 25,
+            gainHighPct = 34,
+            launchesEach = 7,
+        )
+        // The experiment marks its own result with an 11th field; plain results stay at 10.
+        assertEquals(
+            "12|345|1900|1100|678|speed|FASTER|25|34|7|h",
+            encodeLaunchResult(faster.copy(homeCompile = true)),
+        )
+        assertEquals(
+            "12|345|1900|1100|678|speed|FASTER|25|34|7",
+            encodeLaunchResult(faster),
+        )
+        val home = faster.copy(homeCompile = true)
+        assertEquals(home, parseLaunchResult("com.x.y", encodeLaunchResult(home)))
+        // A 10-field record is never a home-compile result.
+        assertEquals(
+            faster,
+            parseLaunchResult("com.x.y", "12|345|1900|1100|678|speed|FASTER|25|34|7"),
+        )
+        // A non-marker 11th field is ignored, not an error.
+        assertEquals(
+            faster,
+            parseLaunchResult("com.x.y", "12|345|1900|1100|678|speed|FASTER|25|34|7|x"),
+        )
+    }
+
     @Test fun parsesLegacyLaunchResult() {
         // 5-field records from 0.9.x have no mode and no verdict.
         assertEquals(
@@ -121,6 +158,23 @@ class ToolsStoreTest {
         assertNull(parseRestorePending(""))
         assertNull(parseRestorePending("com.x.y|speed"))
         assertNull(parseRestorePending("com.x.y|warp|12"))
+    }
+
+    @Test fun homeCompilePendingRoundTrip() {
+        for (phase in HomeCompilePhase.entries) {
+            val r = HomeCompilePending(pkg = "com.x.y", cls = "com.x.y.Main", phase = phase)
+            assertEquals(r, parseHomeCompilePending(encodeHomeCompilePending(r)))
+        }
+    }
+
+    @Test fun homeCompilePendingMalformedIsNull() {
+        assertNull(parseHomeCompilePending(null))
+        assertNull(parseHomeCompilePending(""))
+        assertNull(parseHomeCompilePending("com.x.y"))
+        assertNull(parseHomeCompilePending("com.x.y|com.x.y.Main"))
+        assertNull(parseHomeCompilePending("|com.x.y.Main|SWITCHED"))
+        assertNull(parseHomeCompilePending("com.x.y||SWITCHED"))
+        assertNull(parseHomeCompilePending("com.x.y|com.x.y.Main|BOGUS"))
     }
 
     @Test fun extrasDisabledRoundTrip() {

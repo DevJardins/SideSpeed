@@ -43,6 +43,8 @@ private class FakeToolsStore(threshold: CleanupThreshold = CleanupThreshold.OFF)
     override suspend fun setAnimationOriginals(o: AnimationOriginals?) {}
     override val restorePending: Flow<RestorePending?> = flowOf(null)
     override suspend fun setRestorePending(r: RestorePending?) {}
+    override val homeCompilePending: Flow<HomeCompilePending?> = flowOf(null)
+    override suspend fun setHomeCompilePending(r: HomeCompilePending?) {}
     override val updateDismissedVersion: Flow<String?> = flowOf(null)
     override suspend fun setUpdateDismissedVersion(v: String) {}
     override suspend fun clearUpdateDismissedVersion() {}

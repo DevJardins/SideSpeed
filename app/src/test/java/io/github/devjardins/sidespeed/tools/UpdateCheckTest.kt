@@ -33,6 +33,8 @@ class FakeUpdateStore : ToolsStore {
     override suspend fun setAnimationOriginals(o: AnimationOriginals?) { originals.value = o }
     override val restorePending: Flow<RestorePending?> = MutableStateFlow(null)
     override suspend fun setRestorePending(r: RestorePending?) {}
+    override val homeCompilePending: Flow<HomeCompilePending?> = MutableStateFlow(null)
+    override suspend fun setHomeCompilePending(r: HomeCompilePending?) {}
     override val updateDismissedVersion: Flow<String?> = dismissed
     override suspend fun setUpdateDismissedVersion(v: String) { dismissed.value = v }
     override suspend fun clearUpdateDismissedVersion() { dismissed.value = null }
