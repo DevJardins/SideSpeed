@@ -72,7 +72,7 @@ data class RestorePending(val pkg: String, val mode: CompileMode, val versionCod
 enum class HomeCompilePhase {
     /** The default Home was switched away; the package is still in its pre-experiment filter. */
     SWITCHED,
-    /** The package was verified at speed but no keep decision was recorded yet. */
+    /** The speed compile started (the package may be at speed) and no keep decision was recorded yet. */
     COMPILED,
     /** A decision was recorded (speed kept or reverted); only the Home restore may be left. */
     KEEP,
