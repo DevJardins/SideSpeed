@@ -92,15 +92,15 @@ fun formatLaunchResult(
 
 /**
  * The no-gain line under a stored launch result, or null for none: only when it has a before
- * time, is current (not stale), and the verdict is SLOWER or CANT_TELL. A left-alone app gets
- * the reset line; an unapplied compile (NEEDS_RECOMPILE) shows nothing; otherwise the plain line.
+ * time, is current (not stale), and the verdict is SLOWER or CANT_TELL. A left-alone app (reset by
+ * SideSpeed or by the person) gets the reset line; an unapplied compile (NEEDS_RECOMPILE) shows nothing; otherwise the plain line.
  */
 @StringRes
 fun noGainNote(stored: LaunchResult?, stale: Boolean, leftAlone: Boolean, badge: StatusBadge?): Int? {
     if (stored == null || stored.beforeMs == null || stale) return null
     if (stored.verdict != Verdict.SLOWER && stored.verdict != Verdict.CANT_TELL) return null
     return when {
-        leftAlone -> R.string.compile_launch_no_gain_reset
+        leftAlone -> R.string.compile_launch_no_gain_left_alone
         badge == StatusBadge.NEEDS_RECOMPILE -> null
         else -> R.string.compile_launch_no_gain
     }

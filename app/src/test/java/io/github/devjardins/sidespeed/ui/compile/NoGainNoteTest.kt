@@ -21,7 +21,7 @@ class NoGainNoteTest {
 
     @Test fun resetAppShowsResetLine() {
         assertEquals(
-            R.string.compile_launch_no_gain_reset,
+            R.string.compile_launch_no_gain_left_alone,
             noGainNote(result(Verdict.SLOWER), stale = false, leftAlone = true, badge = null),
         )
     }
