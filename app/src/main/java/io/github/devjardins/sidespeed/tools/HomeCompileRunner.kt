@@ -201,7 +201,7 @@ class HomeCompileRunner(
             // restores. Best effort: if the write itself fails, the memory copy below still does.
             record(HomeCompilePending(pkg.value, current.cls, HomeCompilePhase.SWITCHED))
             setBusy(pkg.value, UiText.Res(R.string.compile_home_busy_switching))
-            when (val r = home.makeHome(target.component)) {
+            when (val r = home.makeHome(target.component, recordOriginal = false)) {
                 is HomeResult.Ok -> {}
                 else -> return homeErrorMessage(r)
             }

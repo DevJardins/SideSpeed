@@ -96,8 +96,9 @@ class HomeCompileRunnerTest {
         override val updateLastCheckMs: Flow<Long> = MutableStateFlow(0L)
         override val updateLatestVersion: Flow<String?> = MutableStateFlow(null)
         override suspend fun setUpdateCheck(atMs: Long, latest: String?) {}
-        override val originalHome: Flow<String?> = MutableStateFlow(null)
-        override suspend fun setOriginalHome(v: String?) {}
+        val original = MutableStateFlow<String?>(null)
+        override val originalHome: Flow<String?> = original
+        override suspend fun setOriginalHome(v: String?) { original.value = v }
         override val extrasDisabled: Flow<List<DisabledRecord>> = MutableStateFlow(emptyList())
         override suspend fun addExtrasDisabled(record: DisabledRecord) {}
         override suspend fun removeExtrasDisabled(pkg: String) {}
@@ -271,6 +272,16 @@ class HomeCompileRunnerTest {
         assertEquals(Verdict.FASTER, saved.verdict)
         assertNull(store.homePending.value)
         assertTrue(r.progress.value.isEmpty())
+    }
+
+    @Test fun temporarySwitchLeavesNoOriginalHomeRecord() = runTest(timeout = 10.seconds) {
+        val script = homeScript()
+        val store = FakeToolsStore()
+        val r = runner(script, store, scope = backgroundScope)
+        r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        // Back to stock and the Tools card's drift note read this record; the experiment's
+        // own switch must never create one.
+        assertNull(store.original.value)
     }
 
     @Test fun nonFasterVerdictRevertsToSpeedProfile() = runTest(timeout = 10.seconds) {
