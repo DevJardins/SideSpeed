@@ -256,6 +256,9 @@ class HomeCompileRunner(
                 is HomeResult.Ok -> {}
                 else -> return homeErrorMessage(r)
             }
+            // Write-ahead again: once the compile starts the package may end up at speed even if
+            // this process dies (the helper finishes it), so a restore must revert it.
+            record(HomeCompilePending(pkg.value, current.cls, HomeCompilePhase.COMPILED))
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_compiling))
             val result = uiCompile(pkg, CompileMode.SPEED)
             // The screen shows the compile failure; the finally restores the Home.
@@ -266,7 +269,6 @@ class HomeCompileRunner(
             if (readBadge(pkg.value) != StatusBadge.SPEED_OK) {
                 return uiText(R.string.compile_result_android_used, UiText.Ltr(CompileMode.SPEED_PROFILE.arg))
             }
-            record(HomeCompilePending(pkg.value, current.cls, HomeCompilePhase.COMPILED))
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_timing_after))
             val afterSamples = when (val r = timer.samplesMs(pkg.value, current.cls, warmups)) {
                 is ToolResult.Ok -> r.value

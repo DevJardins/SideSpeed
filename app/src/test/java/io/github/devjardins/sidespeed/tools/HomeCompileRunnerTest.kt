@@ -353,7 +353,7 @@ class HomeCompileRunnerTest {
         while (switchAwayCmd !in script.commands && guard++ < 200) runCurrent()
         assertFalse(r.revertNow())
         assertTrue("placeholder must stay enabled when restore fails", placeholder.enabled)
-        assertEquals(HomeCompilePending("com.nuvio.tv", "com.nuvio.tv.Main", HomeCompilePhase.SWITCHED), store.homePending.value)
+        assertEquals(HomeCompilePending("com.nuvio.tv", "com.nuvio.tv.Main", HomeCompilePhase.COMPILED), store.homePending.value)
     }
 
     @Test fun trySpeedNeverEnablesOtherPackages() = runTest(timeout = 10.seconds) {
@@ -479,7 +479,7 @@ class HomeCompileRunnerTest {
         val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
         val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
         r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
-        assertEquals(List(8) { launchCmd } + switchAwayCmd + speedCmd + restoreHomeCmd, sequence(script))
+        assertEquals(List(8) { launchCmd } + switchAwayCmd + speedCmd + profileCmd + restoreHomeCmd, sequence(script))
         assertTrue(store.saved.isEmpty())
         assertNull(store.homePending.value)
         assertFalse(placeholder.enabled)
@@ -503,7 +503,7 @@ class HomeCompileRunnerTest {
         val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
         val r = runner(script, store, scope = backgroundScope, placeholder = placeholder)
         r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
-        assertEquals(List(8) { launchCmd } + switchAwayCmd + speedCmd + restoreHomeCmd, sequence(script))
+        assertEquals(List(8) { launchCmd } + switchAwayCmd + speedCmd + profileCmd + restoreHomeCmd, sequence(script))
         assertTrue(store.saved.isEmpty())
         assertNull(store.homePending.value)
         assertFalse(placeholder.enabled)
@@ -534,7 +534,7 @@ class HomeCompileRunnerTest {
         assertNull(r.progress.value["com.nuvio.tv"])
     }
 
-    @Test fun cancelAfterSwitchRestoresHomeWithoutRecompile() = runTest(timeout = 10.seconds) {
+    @Test fun cancelDuringSpeedCompileRevertsAndRestores() = runTest(timeout = 10.seconds) {
         val script = homeScript().apply { hangs += speedCmd }
         val store = FakeToolsStore()
         val placeholder = FakePlaceholder(placeholderComponent, events = script.events)
@@ -543,11 +543,12 @@ class HomeCompileRunnerTest {
         var guard = 0
         while (switchAwayCmd !in script.commands && guard++ < 200) runCurrent()
         assertTrue("the switch must have happened before the hang", switchAwayCmd in script.commands)
-        assertEquals(HomeCompilePending("com.nuvio.tv", "com.nuvio.tv.Main", HomeCompilePhase.SWITCHED), store.homePending.value)
+        assertEquals("the record must say the package may be at speed before the compile starts", HomeCompilePending("com.nuvio.tv", "com.nuvio.tv.Main", HomeCompilePhase.COMPILED), store.homePending.value)
         job.cancel()
         runCurrent()
         assertTrue("cancelled sequence must still restore the home screen", restoreHomeCmd in script.commands)
-        assertTrue("no recompile: nothing was compiled at speed", profileCmd !in script.commands)
+        assertTrue("a compile cut short may still finish at speed, so it is reverted", profileCmd in script.commands)
+        assertTrue(script.commands.indexOf(profileCmd) < script.commands.indexOf(restoreHomeCmd))
         assertFalse(placeholder.enabled)
         assertNull(store.homePending.value)
         assertTrue(r.progress.value.isEmpty())
