@@ -9,6 +9,10 @@ SideSpeed makes sideloaded apps on Android TV and Fire TV start and run faster. 
 
 Website and downloads: **[sidespeed.app](https://sidespeed.app)**
 
+## Latest release
+
+SideSpeed 0.9.2 measures app launch times to help choose compile settings, adds an explicit sharing choice, lets you reset compiled code when an app did not get faster, and can try speed on your home screen app. See [release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.2).
+
 ## Install
 
 1. On the TV, open **Downloader** and enter **3503400**. Or open **sidespeed.app/tv** in the TV's browser.
@@ -66,6 +70,8 @@ An app update throws away its compiled code. SideSpeed compiles it again, one ap
 - **History:** the last 20 automatic compiles, on the Auto-optimize screen.
 - **Mode:** **speed** (default) or **speed-profile**, on an app's screen. Remembered per app.
 - **Launch time:** times how long an app takes to open, before and after compiling. For example `1.9 s → 1.1 s (42% faster)`. **Measure** checks any app again.
+- **Reset:** removes SideSpeed's compiled code for one app, on its screen. Android goes back to how it set up the app, and SideSpeed leaves it alone until you compile it again. When a measured compile doesn't make an app open faster, SideSpeed resets it by itself.
+- **Your home screen:** Android 14 and later keep the home screen app at speed-profile. On its screen, **Try speed** switches your home screen to another app for a moment, compiles and times it, keeps speed only if it opens faster, then switches back. It needs another home screen app installed, and isn't offered on Fire TV.
 - **Community benchmarks:** **Share this result** sends one launch comparison after showing every field it sends. Shared results appear at [sidespeed.app/results](https://sidespeed.app/results).
 - **Launch times:** SideSpeed notes how long your apps take to open. If you agree, once a day it sends those times to `api.sidespeed.app` to pick better compile settings for this TV model. It sends the TV model, Android version, each app's package name and version, its compile setting and its launch times, with a random sharing ID. It never sends your name, accounts or what you watch. SideSpeed asks first: nothing is sent unless you answer **Share**, and **Share launch times** in About changes it any time. The data is never sold or given to anyone. **Remove my shared results** in About deletes everything this TV sent. SideSpeed uses these times, and the pooled times from TVs of the same model, to pick speed or speed-profile for each app; the app's screen says why, and your own choice always wins.
 
