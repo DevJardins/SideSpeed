@@ -25,6 +25,8 @@ import io.github.devjardins.sidespeed.launch.LaunchStore
 import io.github.devjardins.sidespeed.launch.LaunchSummaryClient
 import io.github.devjardins.sidespeed.launch.LaunchSummaryStore
 import io.github.devjardins.sidespeed.launch.LaunchUploader
+import io.github.devjardins.sidespeed.launch.OnScreenTracker
+import io.github.devjardins.sidespeed.launch.mayGrantReadLogs
 import io.github.devjardins.sidespeed.launch.summaryHttpGet
 import io.github.devjardins.sidespeed.tools.BenchmarkClient
 import io.github.devjardins.sidespeed.launch.runLaunchLogcat
@@ -126,6 +128,9 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
     val ownPackage: String = appContext.packageName
+
+    /** SideSpeed's started activities; registered by [SideSpeedApp]. */
+    val onScreen = OnScreenTracker()
 
     val adb: AdbBackend = LibAdbBackend(appContext, appContext.filesDir)
 
@@ -570,11 +575,13 @@ class AppContainer(context: Context) {
         }
     }
 
-    /** Starts reading again after a stop and grants when the helper is up; the poller tops up the grant while ungranted. */
+    /**
+     * Starts reading again after a stop. The grant is left to the poller, which asks only
+     * when no SideSpeed screen shows ([mayGrantReadLogs]): granting kills the app at once.
+     */
     suspend fun startLaunchReading() {
         launchReadingStore.setReadingOff(false)
         launchReadingStore.setPendingLogRevoke(false)
-        toolsCommands.grantReadLogs()
     }
 
     /** Polls real launch times; failures stay silent so compiles never block on a poll. */
@@ -610,7 +617,9 @@ class AppContainer(context: Context) {
             now = System::currentTimeMillis,
             reading = launchReadingStore,
             appLog = appLogReader,
-            canGrant = { true },
+            canGrant = {
+                mayGrantReadLogs(onScreen.count, launchRunner.measuring.value ?: homeCompileRunner.measuring.value)
+            },
             hasReadLogs = ::hasReadLogs,
         ).also { it.run(appScope) }
     }
