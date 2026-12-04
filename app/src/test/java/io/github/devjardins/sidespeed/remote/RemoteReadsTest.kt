@@ -133,6 +133,26 @@ class RemoteReadsTest {
             rowToMap(RemoteWire.homeColumns, fire.reads.homeRows().single())[RemoteWire.COL_STATE])
     }
 
+    @Test fun staleToolSamplesStayServedWhileTheyRefresh() = runTest {
+        // Samples go stale after 1 ms of real time, as after ten idle seconds on a real TV.
+        val fixture = RemoteToolsFixture(backgroundScope, refreshIntervalMs = 1L)
+        val reads = fixture.reads
+        reads.animationsRows()
+        reads.homeRows()
+        reads.extrasRows()
+        runCurrent()
+        repeat(3) {
+            Thread.sleep(5)
+            assertEquals(RemoteWire.ANIM_UNREADABLE,
+                rowToMap(RemoteWire.animationsColumns, reads.animationsRows().single())[RemoteWire.COL_LEVEL])
+            assertEquals(RemoteWire.HOME_STATE_READY,
+                rowToMap(RemoteWire.homeColumns, reads.homeRows().first())[RemoteWire.COL_STATE])
+            assertTrue(rowToMap(RemoteWire.extrasColumns, reads.extrasRows()!!.first())[RemoteWire.COL_MATCH] !=
+                RemoteWire.STATE_LOADING)
+            runCurrent()
+        }
+    }
+
     @Test fun extrasEncodesLabelsAndVariantsAndOmitsNotes() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         val reads = fixture.reads

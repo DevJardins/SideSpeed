@@ -45,6 +45,7 @@ internal class RemoteToolsFixture(
     scope: CoroutineScope,
     val fireOs: Boolean = false,
     suggested: Boolean = false,
+    refreshIntervalMs: Long = RemoteReads.HEALTH_REFRESH_MS,
 ) {
     val ownPackage = "com.example.sidespeed"
     val stock = HomeComponent("com.example.stock", "com.example.stock.Home")
@@ -360,6 +361,7 @@ internal class RemoteToolsFixture(
         toolsStore = toolsStore, animations = animations, homeSwitcher = home, extras = { extras },
         extrasIndex = { index }, device = device, recovery = recovery, recoveryStore = recoveryStore,
         io = Dispatchers.Unconfined,
+        refreshIntervalMs = refreshIntervalMs,
         appEntries = { appEntries.toList() },
         maintenanceStore = maintStore,
         maintenanceState = maintState,
