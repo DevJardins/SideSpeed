@@ -1,6 +1,11 @@
 package io.github.devjardins.sidespeed.tools
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class AnimationLevel(val value: String) {
     NORMAL("1"),
@@ -50,6 +55,28 @@ class Animations(
     private val store: ToolsStore,
     val isFireOs: Boolean = false,
 ) {
+    private val mutex = Mutex()
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private suspend fun <T> tracked(action: suspend () -> T): T {
+        _busy.value = true
+        try {
+            return action()
+        } finally {
+            _busy.value = false
+        }
+    }
+
+    private suspend fun <T> tryAction(action: suspend () -> T): T? {
+        if (!mutex.tryLock()) return null
+        try {
+            return tracked(action)
+        } finally {
+            mutex.unlock()
+        }
+    }
+
     /** Scales [apply] writes; Fire OS leaves the animator scale untouched. */
     private val applyKeys: List<AnimationKey> = if (isFireOs) {
         listOf(AnimationKey.WINDOW, AnimationKey.TRANSITION)
@@ -70,6 +97,17 @@ class Animations(
             }
         }
 
+    suspend fun apply(level: AnimationLevel): ToolResult<Unit> =
+        mutex.withLock { tracked { applyUnlocked(level) } }
+
+    suspend fun tryApply(level: AnimationLevel): ToolResult<Unit>? =
+        tryAction { applyUnlocked(level) }
+
+    suspend fun restore(): ToolResult<Unit> =
+        mutex.withLock { tracked { restoreUnlocked() } }
+
+    suspend fun tryRestore(): ToolResult<Unit>? = tryAction { restoreUnlocked() }
+
     /**
      * Sets the writable scales to [level] (all three off Fire OS, window+transition on
      * Fire OS). The current scales are snapshotted first; the snapshot
@@ -78,7 +116,7 @@ class Animations(
      * are rolled back to the snapshot (best effort): a fully restored device keeps no
      * originals, a partially stuck one keeps the snapshot so restore can finish the job.
      */
-    suspend fun apply(level: AnimationLevel): ToolResult<Unit> {
+    private suspend fun applyUnlocked(level: AnimationLevel): ToolResult<Unit> {
         val snapshot = when (val read = readAll()) {
             is ToolResult.Ok -> read.value
             is ToolResult.HelperDown -> return ToolResult.HelperDown
@@ -117,7 +155,7 @@ class Animations(
      * means nothing to do. A key that fails mid-restore is rolled back to the pre-restore
      * snapshot; the saved originals are kept so restore can be retried.
      */
-    suspend fun restore(): ToolResult<Unit> {
+    private suspend fun restoreUnlocked(): ToolResult<Unit> {
         val originals = store.animationOriginals.first() ?: return ToolResult.Ok(Unit)
         val snapshot = when (val read = readAll()) {
             is ToolResult.Ok -> read.value

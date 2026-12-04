@@ -574,6 +574,195 @@
     <!-- Byte count in gigabytes with one decimal. %1$s is the number in the current locale. Keep: GB -->
     <string name="tv_bytes_gb">%1$s GB</string>
 
+    <!-- Free up space card title. -->
+    <string name="tv_space_title">Free up space</string>
+    <!-- Free up space storage line. %1$s is free space, %2$s is total space, like 1.2 GB. -->
+    <string name="tv_space_free_of">%1$s free of %2$s</string>
+    <!-- Free up space button while a clean-up runs. -->
+    <string name="tv_space_cleaning">Cleaning…</string>
+    <!-- Automatic cleanup subheading. -->
+    <string name="tv_space_auto_title">Automatic cleanup</string>
+    <!-- Automatic cleanup threshold option: no automatic clean-ups. -->
+    <string name="tv_threshold_off">Off</string>
+    <!-- Automatic cleanup caption. Explains when caches are cleared. -->
+    <string name="tv_space_auto_caption">Clears app caches only when free space drops below this. Checked every few hours while the helper is running.</string>
+    <!-- Last cleanup freed part. %1$s is the freed space, like 1.2 GB. -->
+    <string name="tv_space_last_freed">freed %1$s</string>
+    <!-- Last cleanup line. %1$s is the weekday and time, %2$s is what it freed or why it skipped. -->
+    <string name="tv_space_last_cleanup">Last cleanup: %1$s · %2$s</string>
+    <!-- Last cleanup line when no clean-up has run yet. -->
+    <string name="tv_space_last_never">Last cleanup: never</string>
+
+    <!-- Animations card title. -->
+    <string name="tv_animations_title">Animations</string>
+    <!-- Animations card body. Keep the second sentence exactly: it states animations never speed up loading. -->
+    <string name="tv_animations_body">Makes menus and screen changes move faster. It does not make apps load faster. Off removes animations completely; a few apps may look odd.</string>
+    <!-- Animations card note when the TV's values could not be read. -->
+    <string name="tv_animations_unreadable">Current values couldn't be read — the helper may not be running.</string>
+    <!-- Animations level option: the TV's normal speed. Keep: (1×) -->
+    <string name="tv_animations_normal">Normal (1×)</string>
+    <!-- Animations level option: twice as fast. Keep: (0.5×) -->
+    <string name="tv_animations_faster">Faster (0.5×)</string>
+    <!-- Animations level option: no animations. -->
+    <string name="tv_animations_off">Off</string>
+    <!-- Animations card note on Fire TV. Keep: Fire TV, Settings -->
+    <string name="tv_animations_fire_tv_note">On Fire TV, app animations stay at normal speed so the Settings menu keeps working.</string>
+    <!-- Animations card note shown when the TV saved its original values. -->
+    <string name="tv_animations_restore_note">Restores the values from before SideSpeed changed them.</string>
+    <!-- Animations button restoring the saved original values. -->
+    <string name="tv_animations_restore">Restore original</string>
+    <!-- Animations notice when the helper refused the change. -->
+    <string name="tv_animations_refused">The helper refused this setting.</string>
+
+    <!-- Home screen card title. Keep: Home -->
+    <string name="tv_home_title">Home screen</string>
+    <!-- Home screen card on Fire TV. No switching is offered there. Keep: Fire TV -->
+    <string name="tv_home_fire_os">Fire TV doesn't allow other home screens.</string>
+    <!-- Home screen card when no other home screen app is installed. Never name any app. -->
+    <string name="tv_home_no_other">Install another home screen app first, then come back here.</string>
+    <!-- Home screen card note when the current Home changed back on its own. -->
+    <string name="tv_home_drifted">Your home screen changed back on its own. The first home screen is still saved below.</string>
+    <!-- Home screen current line. %1$s is the home screen name or package. Keep: Current Home -->
+    <string name="tv_home_current">Current Home: %1$s</string>
+    <!-- Home screen current line when the current Home is unknown. Keep: Current Home -->
+    <string name="tv_home_current_unknown">Current Home: unknown</string>
+    <!-- Home screen pill on the current home screen app. -->
+    <string name="tv_home_current_pill">Current</string>
+    <!-- Home screen button making one app the Home screen. Keep: Home -->
+    <string name="tv_home_make_home">Make this Home</string>
+    <!-- Home screen inline confirm making one app the Home screen. %1$s is the app name. Keep: Home -->
+    <string name="tv_home_confirm_make">Make %1$s your home screen?</string>
+    <!-- Home screen button going back to the first Home screen. -->
+    <string name="tv_home_back_to_stock">Back to stock</string>
+    <!-- Home screen inline confirm going back to the first Home screen. -->
+    <string name="tv_home_confirm_back">Go back to the home screen this TV had before SideSpeed changed it?</string>
+    <!-- Home screen notice after changing Home. Keep: Home -->
+    <string name="tv_home_changed">Home screen changed. Your remote's Home button may still open the previous home screen on some TVs.</string>
+    <!-- Home screen notice after going back to the first Home screen. -->
+    <string name="tv_home_restored">Back to your first home screen.</string>
+    <!-- Home screen notice when Google TV keeps its own home screen. Keep: Google TV, Turn off extras -->
+    <string name="tv_home_couldnt_change_google_tv">Google TV keeps its own home screen while it's turned on. Turn it off in Turn off extras first.</string>
+    <!-- Home screen notice when changing Home failed. -->
+    <string name="tv_home_couldnt_change">Couldn't change Home</string>
+    <!-- Home screen notice when no earlier home screen was saved. -->
+    <string name="tv_home_no_original">No earlier home screen was saved.</string>
+    <!-- Home screen notice when the first home screen was turned off elsewhere. -->
+    <string name="tv_home_stock_disabled_elsewhere">Your first home screen was turned off by something else, so SideSpeed can't turn it back on.</string>
+    <!-- Home screen notice when the helper refused the change. -->
+    <string name="tv_home_refused">The helper refused this change.</string>
+
+    <!-- Turn off extras card title. -->
+    <string name="tv_extras_title">Turn off extras</string>
+    <!-- Turn off extras card body on the Tools page. -->
+    <string name="tv_extras_card_body">Turn off apps your TV maker added that you don't use. You can turn them back on any time.</string>
+    <!-- Turn off extras page when no list matches this TV yet. -->
+    <string name="tv_extras_no_list">No list for this TV yet.</string>
+    <!-- Turn off extras page note about where lists come from. Keep: CleanYourTV -->
+    <string name="tv_extras_source_note">Lists come from the CleanYourTV project.</string>
+    <!-- Turn off extras page when more than one list matches this TV. -->
+    <string name="tv_extras_ambiguous">More than one list matches this TV.</string>
+    <!-- Turn off extras suggested-list prompt. %1$s is the suggested list name. -->
+    <string name="tv_extras_suggested_prompt">This list looks like your TV: %1$s. Check the model before turning anything off.</string>
+    <!-- Turn off extras button accepting the suggested list. -->
+    <string name="tv_extras_use_this_list">Use this list</string>
+    <!-- Turn off extras button dismissing the suggested list. -->
+    <string name="tv_extras_not_my_tv">Not my TV</string>
+    <!-- Turn off extras list credit. %1$s is the list version. Keep: CleanYourTV -->
+    <string name="tv_extras_list_credit">List from CleanYourTV, %1$s.</string>
+    <!-- Turn off extras banner when which apps are safe could not be checked. -->
+    <string name="tv_extras_protection_check_failed">Couldn't check which apps are safe to turn off. Try again.</string>
+    <!-- Turn off extras button turning off the ticked apps. -->
+    <string name="tv_extras_turn_off_selected">Turn off selected</string>
+    <!-- Turn off extras button turning the ticked apps back on. -->
+    <string name="tv_extras_turn_on_selected">Turn on selected</string>
+    <!-- Turn off extras button restoring everything it turned off. -->
+    <string name="tv_extras_restore_everything">Restore everything</string>
+    <!-- Fallback for the current home screen name in an inline confirm. -->
+    <string name="tv_extras_current_home_fallback">your current home screen</string>
+    <!-- Turn off extras confirm title before turning off a home screen app. -->
+    <string name="tv_extras_confirm_home_off_title">Turn off a home screen app?</string>
+    <!-- Turn off extras confirm body before turning off a home screen app. %1$s is the home screen name. -->
+    <string name="tv_extras_confirm_home_off_body">Your TV will keep using %1$s. You can turn it back on with Restore everything.</string>
+    <!-- Turn off extras confirm button turning off a home screen app. -->
+    <string name="tv_extras_turn_off">Turn off</string>
+    <!-- Turn off extras confirm title before turning on a home screen app. -->
+    <string name="tv_extras_confirm_home_on_title">Turn on a home screen app?</string>
+    <!-- Turn off extras confirm body before turning on a home screen app. %1$s is the app name. -->
+    <string name="tv_extras_confirm_home_on_body">Your TV may go back to %1$s as its home screen. You can pick your home screen in Tools → Home screen.</string>
+    <!-- Turn off extras confirm button turning on a home screen app. -->
+    <string name="tv_extras_turn_on">Turn on</string>
+    <!-- Turn off extras row caption for a home screen app. -->
+    <string name="tv_extras_row_home_caption">This is a home screen app.</string>
+    <!-- Turn off extras row caption when the row is blocked until another Home is picked. Keep: Tools, Home -->
+    <string name="tv_extras_row_home_blocked">Choose another home screen first in Tools → Home screen.</string>
+    <!-- Turn off extras row caption for an app that is safe to turn off. -->
+    <string name="tv_extras_row_safe_caption">Safe to turn off</string>
+    <!-- Turn off extras row caption for an optional app. -->
+    <string name="tv_extras_row_optional_caption">Optional</string>
+    <!-- Turn off extras row failure reason when the helper refused. -->
+    <string name="tv_extras_row_refused">refused</string>
+    <!-- Turn off extras row failure reason for any other failure. -->
+    <string name="tv_extras_row_failed_generic">failed</string>
+    <!-- Turn off extras row failure line. %1$s is the reason. -->
+    <string name="tv_extras_row_failed">Failed: %1$s</string>
+    <!-- Turn off extras pill for an app that is on. -->
+    <string name="tv_extras_pill_on">On</string>
+    <!-- Turn off extras pill for an app that is off. -->
+    <string name="tv_extras_pill_off">Off</string>
+    <!-- Turn off extras pill for an app that is not installed. -->
+    <string name="tv_extras_pill_not_installed">Not installed</string>
+    <!-- Turn off extras pill for an app the helper protects. -->
+    <string name="tv_extras_pill_protected">Protected</string>
+    <!-- Turn off extras notice counting turned-off apps. %1$d is the count. -->
+    <plurals name="tv_extras_turned_off">
+        <item quantity="one">Turned off %1$d.</item>
+        <item quantity="other">Turned off %1$d.</item>
+    </plurals>
+    <!-- Turn off extras notice counting turned-on apps. %1$d is the count. -->
+    <plurals name="tv_extras_turned_on">
+        <item quantity="one">Turned on %1$d.</item>
+        <item quantity="other">Turned on %1$d.</item>
+    </plurals>
+    <!-- Turn off extras notice counting restored apps. %1$d is the count. -->
+    <plurals name="tv_extras_turned_back_on">
+        <item quantity="one">Turned back on %1$d.</item>
+        <item quantity="other">Turned back on %1$d.</item>
+    </plurals>
+    <!-- Turn off extras notice counting failed apps. %1$d is the count. -->
+    <plurals name="tv_extras_failed_count">
+        <item quantity="one">Failed %1$d.</item>
+        <item quantity="other">Failed %1$d.</item>
+    </plurals>
+    <!-- Turn off extras combined outcome. %1$s is what changed, %2$s is what failed. -->
+    <string name="tv_extras_outcome_with_failed">%1$s %2$s</string>
+    <!-- Turn off extras banner when the helper is not running. -->
+    <string name="tv_tools_helper_down">Helper not running. Start the helper, then try again.</string>
+
+    <!-- After a restart card title. -->
+    <string name="tv_reboot_title">After a restart</string>
+    <!-- After a restart toggle. -->
+    <string name="tv_reboot_switch">Start the helper again after the TV restarts</string>
+    <!-- After a restart permission caveat. Explains what SideSpeed gets and how it is used. Keep: SideSpeed, Wi-Fi -->
+    <string name="tv_reboot_caveat">SideSpeed gets permission to change system settings and to see which Wi-Fi network you're on. It only uses them to turn wireless debugging back on, on a network you allowed. It doesn't track where you are. Turn this off to take both back.</string>
+    <!-- After a restart button turning it on. -->
+    <string name="tv_reboot_turn_on">Turn on</string>
+    <!-- After a restart note when the permissions go back on the next helper start. -->
+    <string name="tv_reboot_pending_revoke">The permissions go back the next time the helper starts.</string>
+    <!-- After a restart note when the TV cannot support it. Keep: Wi-Fi, Android -->
+    <string name="tv_reboot_need_wifi">Needs Wi-Fi and Android 11 or later.</string>
+    <!-- After a restart notice when SideSpeed still needs to pair with this TV. Keep: SideSpeed -->
+    <string name="tv_reboot_pair_first">SideSpeed needs to pair with this TV first.</string>
+    <!-- After a restart notice when the permission could not be got. -->
+    <string name="tv_reboot_grant_failed">Couldn't get the permission.</string>
+    <!-- After a restart notice when location is off on the TV. -->
+    <string name="tv_reboot_location_off">Turn on location in the TV's settings so SideSpeed can tell which network it's on.</string>
+    <!-- After a restart notice prompting the always-allow tick. -->
+    <string name="tv_reboot_always_allow_prompt">Tick “Always allow on this network”, then press Allow.</string>
+    <!-- After a restart notice when the network is not set to always allow. -->
+    <string name="tv_reboot_always_allow_toggle">This network isn't set to always allow. Turn wireless debugging off and on in the TV's settings, tick “Always allow on this network”, then come back.</string>
+    <!-- Check-up recovery effect linking to After a restart. -->
+    <string name="tv_checkup_recovery_effect">Opens its settings so you can see why.</string>
+
     <!-- Notifications and desktop tray -->
     <!-- Notification body shown when background upkeep restarts the helper on a TV. %1$s is the TV name. Keep: SideSpeed -->
     <string name="notif_restarted">SideSpeed restarted on %1$s</string>

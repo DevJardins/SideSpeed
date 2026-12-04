@@ -60,7 +60,7 @@ fun RebootRecoverySlot(
     val enabled by store.enabled.collectAsState(initial = false)
     val pendingRevokes by store.pendingRevokes.collectAsState(initial = false)
     var canEnable by remember { mutableStateOf(controller.canEnable()) }
-    var busy by remember { mutableStateOf(false) }
+    val busy by controller.busy.collectAsState()
     var notice by remember { mutableStateOf<RecoveryNotice?>(null) }
     var pendingSecureRevoke by remember { mutableStateOf(controller.hasPendingSecureSettingsRevoke()) }
     val scope = rememberCoroutineScope()
@@ -79,25 +79,20 @@ fun RebootRecoverySlot(
     LaunchedEffect(pendingEnableAfterConfirm) {
         if (!pendingEnableAfterConfirm) return@LaunchedEffect
         onConsumePendingEnable()
-        busy = true
         scope.launch {
-            try {
-                val result = controller.enable()
-                notice = when (result) {
-                    EnableResult.Enabled -> null
-                    EnableResult.NeedsPairing -> {
-                        onRequestPairing()
-                        null
-                    }
-                    EnableResult.NeedsLocationSetting -> RecoveryNotice.NEEDS_LOCATION_SETTING
-                    EnableResult.NeedsAlwaysAllowPrompt -> RecoveryNotice.NEEDS_ALWAYS_ALLOW_PROMPT
-                    EnableResult.NeedsAlwaysAllowToggle -> RecoveryNotice.NEEDS_ALWAYS_ALLOW_TOGGLE
-                    EnableResult.NoWifiOrOldAndroid -> RecoveryNotice.NEEDS_WIFI_OR_ANDROID_11
-                    EnableResult.HelperDown -> RecoveryNotice.HELPER_DOWN
-                    EnableResult.GrantFailed -> RecoveryNotice.GRANT_FAILED
+            val result = controller.tryEnable() ?: return@launch
+            notice = when (result) {
+                EnableResult.Enabled -> null
+                EnableResult.NeedsPairing -> {
+                    onRequestPairing()
+                    null
                 }
-            } finally {
-                busy = false
+                EnableResult.NeedsLocationSetting -> RecoveryNotice.NEEDS_LOCATION_SETTING
+                EnableResult.NeedsAlwaysAllowPrompt -> RecoveryNotice.NEEDS_ALWAYS_ALLOW_PROMPT
+                EnableResult.NeedsAlwaysAllowToggle -> RecoveryNotice.NEEDS_ALWAYS_ALLOW_TOGGLE
+                EnableResult.NoWifiOrOldAndroid -> RecoveryNotice.NEEDS_WIFI_OR_ANDROID_11
+                EnableResult.HelperDown -> RecoveryNotice.HELPER_DOWN
+                EnableResult.GrantFailed -> RecoveryNotice.GRANT_FAILED
             }
         }
     }
@@ -128,10 +123,8 @@ fun RebootRecoverySlot(
         onToggle = {
             if (busy) return@RebootRecoveryCard
             if (enabled) {
-                busy = true
                 scope.launch {
-                    controller.disable()
-                    busy = false
+                    controller.tryDisable() ?: return@launch
                     notice = null
                 }
             } else {

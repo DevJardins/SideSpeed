@@ -1,0 +1,311 @@
+package io.github.devjardins.sidespeed.remote
+
+import io.github.devjardins.sidespeed.adb.CommandRunner
+import io.github.devjardins.sidespeed.adb.ShellEvent
+import io.github.devjardins.sidespeed.data.LastCompile
+import io.github.devjardins.sidespeed.data.Prefs
+import io.github.devjardins.sidespeed.data.SelfCompile
+import io.github.devjardins.sidespeed.maintenance.BssidState
+import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
+import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
+import io.github.devjardins.sidespeed.tools.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.*
+import org.junit.Test
+
+internal class RemoteToolsFixture(
+    scope: CoroutineScope,
+    val fireOs: Boolean = false,
+    suggested: Boolean = false,
+) {
+    val ownPackage = "com.example.sidespeed"
+    val stock = HomeComponent("com.example.stock", "com.example.stock.Home")
+    val alternate = HomeComponent("com.example.alt", "com.example.alt.Home\$Nested")
+    var currentHome = stock
+    var confirmHome = true
+    var homeCompileBusy = false
+    val launchers = mutableListOf(Launcher(stock, "Stock, TV"), Launcher(alternate, "Other; Home"))
+    val scales = mutableMapOf<AnimationKey, String?>()
+    val events = mutableListOf<String>()
+    val refusedPkg = "com.example.refused"
+    val optionalPkg = "com.example.optional"
+    val disabled = mutableSetOf<String>()
+    private val recorded = MutableStateFlow<List<DisabledRecord>>(emptyList())
+    private val original = MutableStateFlow<String?>(null)
+    private val accepted = MutableStateFlow(emptySet<String>())
+    private val dismissed = MutableStateFlow(emptySet<String>())
+    val toolsStore = object : ToolsStore by FakeUpdateStore() {
+        override val originalHome = original
+        override suspend fun setOriginalHome(v: String?) { original.value = v }
+        override val extrasDisabled = recorded
+        override suspend fun addExtrasDisabled(record: DisabledRecord) {
+            recorded.value = recorded.value.filterNot { it.pkg == record.pkg } + record
+        }
+        override suspend fun removeExtrasDisabled(pkg: String) {
+            recorded.value = recorded.value.filterNot { it.pkg == pkg }
+        }
+        override val extrasAcceptedSuggestions = accepted
+        override val extrasDismissedSuggestions = dismissed
+        override suspend fun addExtrasAcceptedSuggestion(folderId: String) { accepted.value += folderId }
+        override suspend fun addExtrasDismissedSuggestion(folderId: String) { dismissed.value += folderId }
+    }
+
+    private val commands = ToolsCommands(
+        runner = object : CommandRunner {
+            override fun shell(command: String) = flow {
+                when {
+                    command.startsWith("settings get global ") -> {
+                        val key = AnimationKey.entries.single { it.key == command.substringAfterLast(' ') }
+                        emit(ShellEvent.Line(scales[key] ?: "null"))
+                    }
+                    command.startsWith("settings put global ") -> {
+                        val key = AnimationKey.entries.single { it.key == command.split(' ')[3] }
+                        scales[key] = command.substringAfterLast(' ')
+                    }
+                    command.startsWith("pm trim-caches ") -> events += "trim"
+                    else -> error("Unexpected command: $command")
+                }
+                emit(ShellEvent.Exit(0))
+            }
+        },
+        helperUp = { true },
+    )
+
+    private val home = HomeSwitcher(
+        queries = object : HomeQueries {
+            override fun currentHome() = this@RemoteToolsFixture.currentHome
+            override fun homeLaunchers() = launchers.toList()
+            override fun isPackageDisabled(pkg: String) = false
+        },
+        commands = object : HomeCommands {
+            override suspend fun setHome(pkg: String, cls: String): ToolResult<Unit> {
+                events += "home"
+                if (confirmHome) currentHome = HomeComponent(pkg, cls)
+                return ToolResult.Ok(Unit)
+            }
+            override suspend fun enablePackage(pkg: String) = ToolResult.Ok(Unit)
+            override suspend fun homeRoleHolder() = ToolResult.Ok(currentHome.pkg)
+        },
+        store = toolsStore,
+        ownPackage = ownPackage,
+        isFireOs = fireOs,
+    )
+
+    private val device = if (suggested) DeviceMatch("other", "Box", "TV") else DeviceMatch("vendor", "model", "device")
+    private val entries = listOf(
+        ExtrasEntry(refusedPkg, "private note", home = false, setup = false, optional = false),
+        ExtrasEntry(optionalPkg, "", home = false, setup = false, optional = true),
+        ExtrasEntry(stock.pkg, "", home = true, setup = false, optional = false),
+        ExtrasEntry(alternate.pkg, "", home = true, setup = false, optional = false),
+    )
+    private val index = ExtrasIndex(
+        "abcdef123456",
+        listOf("default", "keep-cast").map {
+            ExtrasListMeta("box", it, "list.json", "Box, TV (long)", "Android=14", "vendor", if (suggested) null else device)
+        },
+    )
+    val extras = Extras(
+        index = index,
+        loadEntries = { entries },
+        queries = object : ExtrasQueries {
+            override fun labelOf(pkg: String) = "Label; $pkg"
+            override fun isInstalled(pkg: String) = true
+            override fun settingsHandlerPackages() = emptySet<String>()
+            override fun tvInputHardwarePackages() = emptySet<String>()
+            override fun activeKeyboardPackage() = "com.example.keyboard"
+            override fun activeWebViewPackage() = "com.example.webview"
+        },
+        commands = object : ExtrasDisableCommands {
+            override suspend fun disablePackage(pkg: String): ToolResult<Unit> {
+                events += "disable $pkg"
+                if (pkg == refusedPkg) return ToolResult.Refused
+                disabled += pkg
+                return ToolResult.Ok(Unit)
+            }
+            override suspend fun enablePackage(pkg: String): ToolResult<Unit> {
+                events += "enable $pkg"
+                if (pkg == refusedPkg) return ToolResult.Refused
+                disabled -= pkg
+                return ToolResult.Ok(Unit)
+            }
+            override suspend fun disabledPackages() = ToolResult.Ok(disabled.toSet())
+        },
+        store = toolsStore,
+        homeCurrent = home::currentWithFallback,
+        ownPackage = ownPackage,
+        ioDispatcher = Dispatchers.Unconfined,
+    )
+
+    val enabled = MutableStateFlow(false)
+    val pending = MutableStateFlow(false)
+    val hashes = MutableStateFlow(emptySet<String>())
+    var bssid: BssidState = BssidState.LocationOff
+    var secureGranted = false
+    var hasWifi = true
+    val recoveryStore: RebootRecoveryStore = object : RebootRecoveryStore {
+        override val enabled = this@RemoteToolsFixture.enabled
+        override val pendingRevokes = pending
+        override val allowedBssidHashes = hashes
+        override val lastRecovery = MutableStateFlow<RecoveryOutcome?>(null)
+        override val dailyRefreshFailed = MutableStateFlow(false)
+        override suspend fun setEnabled(v: Boolean) { enabled.value = v }
+        override suspend fun setPendingRevokes(v: Boolean) { pending.value = v }
+        override suspend fun replaceAllowedBssidHashes(hashes: Set<String>) { this@RemoteToolsFixture.hashes.value = hashes }
+        override suspend fun clearAllowedBssidHashes() { hashes.value = emptySet() }
+        override suspend fun setLastRecovery(v: RecoveryOutcome?) { lastRecovery.value = v }
+        override suspend fun setDailyRefreshFailed(v: Boolean) { dailyRefreshFailed.value = v }
+    }
+    val recovery = RebootRecoveryController(
+        commands = object : RebootRecoveryCommands {
+            override suspend fun grantRebootRecovery(): ToolResult<Unit> {
+                secureGranted = true
+                return ToolResult.Ok(Unit)
+            }
+            override suspend fun revokeSecureSettings(): ToolResult<Unit> {
+                assertFalse(enabled.value)
+                assertTrue(pending.value)
+                assertTrue(hashes.value.isEmpty())
+                assertTrue("cancel recovery" in events)
+                secureGranted = false
+                return ToolResult.Ok(Unit)
+            }
+            override suspend fun revokeRebootRecovery() = error("Unexpected process-killing revoke")
+            override suspend fun adbTrustedNetworks() = ToolResult.Ok(emptyList<String>())
+        },
+        store = recoveryStore,
+        prefs = object : Prefs {
+            override val lanWarningAcked = MutableStateFlow(true)
+            override val pairedTls = MutableStateFlow(true)
+            override val onBoxAdbRefusedBuild = MutableStateFlow<String?>(null)
+            override val selfCompile = MutableStateFlow<SelfCompile?>(null)
+            override fun lastCompile(pkg: String) = MutableStateFlow<LastCompile?>(null)
+            override fun lastCompiles() = MutableStateFlow(emptyMap<String, LastCompile>())
+            override suspend fun setLanWarningAcked(v: Boolean) {}
+            override suspend fun setPairedTls(v: Boolean) {}
+            override suspend fun setOnBoxAdbRefusedBuild(build: String?) {}
+            override suspend fun setSelfCompile(v: SelfCompile) {}
+            override suspend fun setLastCompile(pkg: String, value: LastCompile) {}
+            override suspend fun clearLastCompile(pkg: String) {}
+        },
+        bssidReader = { bssid },
+        settings = { 1 },
+        secureWriter = { error("Pairing already done") },
+        permissions = object : RecoveryPermissions {
+            override fun hasAll() = secureGranted
+            override fun hasAny() = true
+            override fun hasSecureSettings() = secureGranted
+            override fun revokeLocationOnKill() {}
+        },
+        jobs = object : RecoveryJobScheduler {
+            override fun scheduleDaily() {}
+            override fun cancelAll() { events += "cancel recovery" }
+        },
+        isFireOs = fireOs,
+        sdkInt = 34,
+        isWifiConnected = { hasWifi },
+    )
+    private val info = object : DeviceInfo {
+        override fun storage() = StorageInfo(100L, 1_000L)
+        override fun memory() = MemoryInfo(100L, 1_000L)
+        override fun summary() = DeviceSummary("Box", "14", 34)
+    }
+    val jobs = RemoteJobs(scope)
+    private val cleanup = Cleanup(commands, info, toolsStore)
+    private val animations = Animations(commands, toolsStore, fireOs)
+    val checkup = CheckupSource(
+        gather = {
+            Snapshot(
+                freeBytes = 100L, totalBytes = 1_000L, badgesReadable = true,
+                gaveUpApps = emptyList(), optimizationLost = emptyList(),
+                restorePendingLabel = null, updateCount = 0, recoveryFailed = false,
+            )
+        },
+        clean = cleanup::tryCleanNow,
+        optimizeNow = { 0 },
+        retry = {},
+        gaveUpPackages = { emptySet() },
+        restore = {},
+        helperUp = { true },
+        io = Dispatchers.Unconfined,
+    )
+    val reads = RemoteReads(
+        checkup, jobs, info, "vendor", { "Box" }, { true }, enabled,
+        recoveryStore.lastRecovery, recoveryStore.dailyRefreshFailed, scope,
+        toolsStore = toolsStore, animations = animations, homeSwitcher = home, extras = { extras },
+        extrasIndex = { index }, device = device, recovery = recovery, recoveryStore = recoveryStore,
+        io = Dispatchers.Unconfined,
+    )
+    val calls = RemoteCalls(
+        checkup, jobs, reads, cleanup, animations, home, { homeCompileBusy }, { extras },
+        recovery, device, toolsStore::setCleanupThreshold, ownPackage,
+    )
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RemoteCallsTest {
+    @Test fun failedHomeSwitchDistinguishesGoogleTvStockHome() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope).apply { confirmHome = false }
+        val cases = listOf(
+            fixture.stock.pkg to RemoteWire.CODE_COULDNT_CHANGE,
+            GoogleTvStockLauncherPkgs.first() to RemoteWire.CODE_COULDNT_CHANGE_GOOGLE_TV,
+        )
+        for ((pkg, code) in cases) {
+            fixture.currentHome = HomeComponent(pkg, "$pkg.Home")
+            assertEquals(RemoteWire.TOPIC_HOME, fixture.calls.call(RemoteWire.METHOD_HOME_MAKE, fixture.alternate.flattened).job)
+            runCurrent()
+            assertEquals(code, fixture.jobs.snapshot().single().code)
+        }
+    }
+
+    @Test fun extrasActionsReportPartialCountsAndSafeRowFailures() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val args = "${fixture.optionalPkg};${fixture.refusedPkg}"
+        for (method in listOf(RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON, RemoteWire.METHOD_EXTRAS_RESTORE_ALL)) {
+            if (method != RemoteWire.METHOD_EXTRAS_OFF) {
+                for (pkg in args.split(';')) {
+                    fixture.disabled += pkg
+                    fixture.toolsStore.addExtrasDisabled(DisabledRecord(pkg, 0L))
+                }
+            }
+            val result = if (method == RemoteWire.METHOD_EXTRAS_RESTORE_ALL) {
+                fixture.calls.call(method, null)
+            } else {
+                fixture.calls.call(method, args, mapOf(RemoteWire.EXTRA_VARIANT to "keep-cast"))
+            }
+            assertEquals(method, RemoteWire.TOPIC_EXTRAS, result.job)
+            runCurrent()
+            val done = fixture.jobs.snapshot().single()
+            assertEquals(method, 1, done.count)
+            assertEquals(method, 1, done.failedCount)
+            val rows = fixture.reads.extrasRows(
+                if (method == RemoteWire.METHOD_EXTRAS_RESTORE_ALL) null else "keep-cast",
+            )!!
+            val refused = rows.single { it[RemoteWire.extrasColumns.indexOf(RemoteWire.COL_PKG)] == fixture.refusedPkg }
+            assertEquals(RemoteWire.CODE_REFUSED, refused[RemoteWire.extrasColumns.indexOf(RemoteWire.COL_FAILED)])
+            assertEquals("1", fixture.reads.jobsRows().single()[RemoteWire.jobsColumns.indexOf(RemoteWire.COL_FAILED_COUNT)])
+        }
+    }
+
+    @Test fun recoveryOffAcknowledgesPersistedIntentEvenAfterEligibilityLoss() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.enabled.value = true
+        fixture.secureGranted = true
+        fixture.hasWifi = false
+        fixture.hashes.value = setOf("hash")
+
+        val result = fixture.calls.call(RemoteWire.METHOD_RECOVERY_OFF, null)
+        assertTrue(result.ok)
+        assertNull(result.job)
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+        assertFalse(fixture.recoveryStore.enabled.first())
+        assertTrue(fixture.recoveryStore.pendingRevokes.first())
+        assertTrue(fixture.hashes.value.isEmpty())
+    }
+}

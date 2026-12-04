@@ -11,6 +11,52 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RemoteJobsTest {
+    @Test fun sharedEffectsBlockInBothDirectionsUntilTheJobFinishes() = runTest {
+        val jobs = RemoteJobs(backgroundScope)
+        val checkup = RemoteWire.TOPIC_CHECKUP
+        val space = RemoteWire.TOPIC_SPACE
+        val effects = setOf(checkup, space)
+        fun done(topic: String) = JobSlot(topic, "", false, startedMs = 0L, failedCount = 2)
+
+        for (fix in listOf(RemoteWire.FIX_CLEAN_UP, RemoteWire.ACTION_FIX_ALL)) {
+            val gate = CompletableDeferred<Unit>()
+            assertTrue(jobs.start(checkup, fix, effects) { gate.await(); done(checkup) })
+            assertFalse(jobs.start(space, RemoteWire.ACTION_CLEANUP_NOW) { done(space) })
+            assertTrue(jobs.start(RemoteWire.TOPIC_ANIMATIONS, RemoteWire.ACTION_ANIMATIONS_SET) {
+                gate.await()
+                done(RemoteWire.TOPIC_ANIMATIONS)
+            })
+            assertTrue(jobs.start(RemoteWire.TOPIC_HOME, RemoteWire.ACTION_HOME_BACK) {
+                gate.await()
+                done(RemoteWire.TOPIC_HOME)
+            })
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(2, jobs.snapshot().single { it.topic == checkup }.failedCount)
+            assertFalse(jobs.anyRunning.value)
+
+            val cleanupGate = CompletableDeferred<Unit>()
+            assertTrue(jobs.start(space, RemoteWire.ACTION_CLEANUP_NOW) { cleanupGate.await(); done(space) })
+            assertFalse(jobs.start(checkup, fix, effects) { done(checkup) })
+            cleanupGate.complete(Unit)
+            runCurrent()
+        }
+    }
+
+    @Test fun cancellationBeforeJobBodyReleasesItsEffects() = runTest {
+        val scope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.test.StandardTestDispatcher(testScheduler) + kotlinx.coroutines.Job(),
+        )
+        val jobs = RemoteJobs(scope)
+        assertTrue(jobs.start(RemoteWire.TOPIC_SPACE, RemoteWire.ACTION_CLEANUP_NOW) {
+            error("cancelled before entry")
+        })
+        scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+        runCurrent()
+        assertFalse(jobs.anyRunning.value)
+        assertEquals(RemoteWire.CODE_FAILED, jobs.snapshot().single().code)
+    }
+
     @Test fun startRejectsSecondInSameTopic() = runTest {
         val gate = CompletableDeferred<Unit>()
         var now = 1_000L

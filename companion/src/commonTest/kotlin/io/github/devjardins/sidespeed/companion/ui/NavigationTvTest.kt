@@ -12,6 +12,27 @@ private val testSaverScope = object : SaverScope {
 class NavigationTvTest {
     @Test fun tvPageUpIsHome() = assertEquals(Page.HOME, Page.TV.up())
 
+    @Test fun tvExtrasUpIsTv() = assertEquals(Page.TV, Page.TV_EXTRAS.up())
+
+    @Test fun saverRoundTripsTvExtras() {
+        val nav = CompanionNav(Page.TV_EXTRAS, tvId = "tv-1")
+        val saved = with(CompanionNav.Saver) { testSaverScope.save(nav) }!!
+        assertEquals(listOf("TV_EXTRAS", false, false, "tv-1"), saved)
+        val restored = CompanionNav.Saver.restore(saved)!!
+        assertEquals(Page.TV_EXTRAS, restored.page)
+        assertEquals("tv-1", restored.tvId)
+    }
+
+    @Test fun openTvExtrasKeepsTvId() {
+        val nav = CompanionNav(Page.TV, tvId = "tv-9")
+        nav.openTvExtras()
+        assertEquals(Page.TV_EXTRAS, nav.page)
+        assertEquals("tv-9", nav.tvId)
+        nav.goUp()
+        assertEquals(Page.TV, nav.page)
+        assertEquals("tv-9", nav.tvId)
+    }
+
     @Test fun saverRestoresOldThreeItemList() {
         val restored = CompanionNav.Saver.restore(listOf("HOME", false, false))!!
         assertEquals(Page.HOME, restored.page)

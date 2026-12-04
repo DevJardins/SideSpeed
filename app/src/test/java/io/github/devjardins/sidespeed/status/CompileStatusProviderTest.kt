@@ -14,6 +14,7 @@ import io.github.devjardins.sidespeed.maintenance.MaintenanceEngine
 import io.github.devjardins.sidespeed.remote.RemoteCalls
 import io.github.devjardins.sidespeed.remote.RemoteJobs
 import io.github.devjardins.sidespeed.remote.RemoteWire
+import io.github.devjardins.sidespeed.remote.RemoteToolsFixture
 import io.github.devjardins.sidespeed.testing.EnglishStrings
 import io.github.devjardins.sidespeed.tools.CheckupSource
 import io.github.devjardins.sidespeed.tools.CleanupRecord
@@ -29,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -227,12 +229,12 @@ class CompileStatusProviderTest {
             }
 
             val ex1 = assertThrows(SecurityException::class.java) {
-                provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app", true)
+                provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app", extras = mapOf(CompileStatusProvider.EXTRA_KEEP to true))
             }
             assertEquals("Shell only", ex1.message)
 
             val ex2 = assertThrows(SecurityException::class.java) {
-                provider.dispatchCall("anything", null, false)
+                provider.dispatchCall("anything", null)
             }
             assertEquals("Shell only", ex2.message)
 
@@ -256,31 +258,31 @@ class CompileStatusProviderTest {
                 refreshSource = { h.status.snapshot().toWireMap() }
             }
 
-            val invalid = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "../bad", true)
+            val invalid = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "../bad", extras = mapOf(CompileStatusProvider.EXTRA_KEEP to true))
             assertFalse(invalid.ok)
             assertEquals("invalid_package", invalid.error)
             assertEquals(0, h.workerStarts)
             assertEquals("0", provider.currentRows().toMap()["req_seq"])
 
-            val missing = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.missing", true)
+            val missing = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.missing", extras = mapOf(CompileStatusProvider.EXTRA_KEEP to true))
             assertFalse(missing.ok)
             assertEquals("not_installed", missing.error)
             assertEquals(0, h.workerStarts)
             assertEquals("0", provider.currentRows().toMap()["req_seq"])
 
-            val own = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, h.ownPackage, true)
+            val own = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, h.ownPackage, extras = mapOf(CompileStatusProvider.EXTRA_KEEP to true))
             assertTrue(own.ok)
             assertEquals(0, own.queued)
             assertEquals(0L, own.reqSeq)
             assertEquals(0, h.workerStarts)
 
-            val oneShot = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.other", false)
+            val oneShot = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.other")
             assertEquals(RemoteCallResult(ok = true, queued = 1, reqSeq = 1L, error = null), oneShot)
             assertEquals(1, h.workerStarts)
             assertFalse("com.example.other" in h.store.maintainedFlow.value)
             assertEquals("1", provider.currentRows().toMap()["req_seq"])
 
-            val valid = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app", true)
+            val valid = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app", extras = mapOf(CompileStatusProvider.EXTRA_KEEP to true))
             assertEquals(RemoteCallResult(ok = true, queued = 1, reqSeq = 2L, error = null), valid)
             assertEquals(2, h.workerStarts)
             assertTrue("com.example.app" in h.store.maintainedFlow.value)
@@ -306,7 +308,7 @@ class CompileStatusProviderTest {
                 refreshSource = { h.status.snapshot().toWireMap() }
             }
 
-            val result = provider.dispatchCall(CompileStatusProvider.METHOD_OPTIMIZE_NOW, null, false)
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_OPTIMIZE_NOW, null)
             assertEquals(RemoteCallResult(ok = true, queued = 3, reqSeq = 2L, error = null), result)
             assertEquals(1, h.workerStarts)
             assertEquals("2", provider.currentRows().toMap()["req_seq"])
@@ -324,7 +326,7 @@ class CompileStatusProviderTest {
                 refreshSource = { h.status.snapshot().toWireMap() }
             }
 
-            val result = provider.dispatchCall(CompileStatusProvider.METHOD_OPTIMIZE_NOW, null, false)
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_OPTIMIZE_NOW, null)
             assertEquals(RemoteCallResult(ok = true, queued = 0, reqSeq = 1L, error = null), result)
             assertEquals(0, h.workerStarts)
             assertEquals("1", provider.currentRows().toMap()["req_seq"])
@@ -349,7 +351,7 @@ class CompileStatusProviderTest {
         }
 
         val before = provider.currentRows()
-        val result = provider.dispatchCall("bogus", null, false)
+        val result = provider.dispatchCall("bogus", null)
         assertEquals(RemoteCallResult(ok = false, queued = 0, reqSeq = 0L, error = "unknown_method"), result)
         assertNull(result.error?.takeIf { it != "unknown_method" })
         assertEquals(0, targetLookups)
@@ -368,7 +370,7 @@ class CompileStatusProviderTest {
                 refreshSource = { h.status.snapshot().toWireMap() }
             }
 
-            val result = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app", false)
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app")
             assertEquals(RemoteCallResult(ok = true, queued = 0, reqSeq = 0L, error = null), result)
             assertEquals(0, h.workerStarts)
         } finally {
@@ -388,7 +390,7 @@ class CompileStatusProviderTest {
             }
 
             val ex = assertThrows(SecurityException::class.java) {
-                provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.app", false)
+                provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.app")
             }
             assertEquals("Shell only", ex.message)
             assertEquals(0, handlerCalls)
@@ -405,7 +407,7 @@ class CompileStatusProviderTest {
                 refreshSource = { h.status.snapshot().toWireMap() }
             }
 
-            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.app", false)
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.app")
             assertEquals(RemoteCallResult(ok = true, queued = 0, reqSeq = 0L, error = null), result)
             assertEquals(listOf("com.example.app"), h.resetRequests)
         } finally {
@@ -422,7 +424,7 @@ class CompileStatusProviderTest {
                 refreshSource = { h.status.snapshot().toWireMap() }
             }
 
-            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "../bad", false)
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "../bad")
             assertFalse(result.ok)
             assertEquals("invalid_package", result.error)
             assertTrue(h.resetRequests.isEmpty())
@@ -440,7 +442,7 @@ class CompileStatusProviderTest {
                 refreshSource = { h.status.snapshot().toWireMap() }
             }
 
-            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, h.ownPackage, false)
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, h.ownPackage)
             assertFalse(result.ok)
             assertEquals("own_package", result.error)
             assertTrue(h.resetRequests.isEmpty())
@@ -458,7 +460,7 @@ class CompileStatusProviderTest {
                 refreshSource = { h.status.snapshot().toWireMap() }
             }
 
-            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.missing", false)
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.missing")
             assertFalse(result.ok)
             assertEquals("not_installed", result.error)
             assertTrue(h.resetRequests.isEmpty())
@@ -478,7 +480,7 @@ class CompileStatusProviderTest {
                 refreshSource = { h.status.snapshot().toWireMap() }
             }
 
-            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.app", false)
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_RESET_PACKAGE, "com.example.app")
             assertFalse(result.ok)
             assertEquals("reset_failed", result.error)
             assertEquals(listOf("com.example.app"), h.resetRequests)
@@ -491,7 +493,7 @@ class CompileStatusProviderTest {
         for (uid in listOf(10042, 0)) {
             val provider = CompileStatusProvider().apply { callingUid = { uid } }
             assertThrows(SecurityException::class.java) {
-                provider.dispatchCall(CompileStatusProvider.METHOD_ADD_LAUNCHES, "1796187943402 a.b 736 1", false)
+                provider.dispatchCall(CompileStatusProvider.METHOD_ADD_LAUNCHES, "1796187943402 a.b 736 1")
             }
         }
     }
@@ -512,7 +514,7 @@ class CompileStatusProviderTest {
                 (1..51).joinToString(";") { "1796187943402 a.b 736 1" },
             )
             for (arg in bad) {
-                val result = provider.dispatchCall(CompileStatusProvider.METHOD_ADD_LAUNCHES, arg, false)
+                val result = provider.dispatchCall(CompileStatusProvider.METHOD_ADD_LAUNCHES, arg)
                 assertFalse(result.ok)
                 assertEquals("invalid_launches", result.error)
             }
@@ -535,7 +537,7 @@ class CompileStatusProviderTest {
                 LaunchTuple(1_796_187_943_500L, "a.b", 500, false),
             )
             val arg = tuples.joinToString(";") { "${it.epochMs} ${it.pkg} ${it.ms} ${if (it.cold) 1 else 0}" }
-            val result = provider.dispatchCall(CompileStatusProvider.METHOD_ADD_LAUNCHES, arg, false)
+            val result = provider.dispatchCall(CompileStatusProvider.METHOD_ADD_LAUNCHES, arg)
             assertEquals(RemoteCallResult(ok = true, queued = 2, reqSeq = 0L, error = null), result)
             assertEquals(tuples, h.addedLaunches)
         } finally {
@@ -558,7 +560,7 @@ class CompileStatusProviderTest {
             }
         }
 
-        val result = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app", false)
+        val result = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app")
         assertEquals(RemoteCallResult(ok = false, queued = 0, reqSeq = 0L, error = "timeout"), result)
         assertEquals(0, refreshCalls)
     }
@@ -588,7 +590,7 @@ class CompileStatusProviderTest {
             }
         }
 
-        val result = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app", true)
+        val result = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app", extras = mapOf(CompileStatusProvider.EXTRA_KEEP to true))
         assertEquals(RemoteCallResult(ok = true, queued = 1, reqSeq = 7L), result)
         assertEquals("7", provider.currentRows().toMap()["req_seq"])
     }
@@ -635,6 +637,42 @@ class CompileStatusProviderTest {
         }
     }
 
+    @Test fun queryRefusesUnexpectedParametersAndChecksUidFirst() {
+        val provider = CompileStatusProvider().apply { callingUid = { CompileStatusProvider.SHELL_UID } }
+        val variant = RemoteWire.QUERY_PARAM_VARIANT to "keep-cast"
+        for (topic in (RemoteWire.TOPICS - RemoteWire.TOPIC_EXTRAS) + RemoteWire.PATH_NOW) {
+            assertNull(provider.dispatchQuery(topic, listOf(variant)))
+        }
+        for (params in listOf(listOf(variant, variant), listOf("other" to "ok"), listOf("variant" to "../bad"))) {
+            assertNull(provider.dispatchQuery(RemoteWire.TOPIC_EXTRAS, params))
+        }
+        for (uid in listOf(0, 10123)) {
+            provider.callingUid = { uid }
+            assertThrows(SecurityException::class.java) {
+                provider.dispatchQuery(RemoteWire.TOPIC_EXTRAS, listOf(variant))
+            }
+        }
+    }
+
+    @Test fun callRefusesUnexpectedOrMistypedExtrasBeforeGettingTarget() {
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            callTarget = { error("legacy target read before validation") }
+            remoteCalls = { error("remote target read before validation") }
+        }
+        val cases = mapOf(
+            RemoteWire.METHOD_CLEANUP_NOW to mapOf("keep" to false),
+            RemoteWire.METHOD_EXTRAS_OFF to mapOf("variant" to 1),
+            RemoteWire.METHOD_EXTRAS_ON to mapOf("variant" to "default", "extra" to "bad"),
+            CompileStatusProvider.METHOD_COMPILE_PACKAGE to mapOf("keep" to "true"),
+            CompileStatusProvider.METHOD_RESET_PACKAGE to mapOf("keep" to false),
+        )
+        for ((method, extras) in cases) {
+            val result = provider.dispatchCall(method, "com.example.app", extras = extras)
+            assertEquals(method, RemoteWire.ERR_INVALID_ARG, result.error)
+        }
+    }
+
     @Test fun nowQueryStillWorksForNonShell() {
         for (uid in listOf(10123, 0)) {
             val provider = CompileStatusProvider().apply { callingUid = { uid } }
@@ -665,6 +703,150 @@ class CompileStatusProviderTest {
         assertNull(shellProvider.dispatchQuery(null))
     }
 
+    @Test fun toolsRefuseBadArgumentsBeforeLookingUpATarget() {
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteCalls = { error("target read before validation") }
+        }
+        val invalid = mapOf(
+            RemoteWire.METHOD_CLEANUP_NOW to "now",
+            RemoteWire.METHOD_CLEANUP_THRESHOLD to "GB_1",
+            RemoteWire.METHOD_ANIMATIONS_SET to "custom",
+            RemoteWire.METHOD_ANIMATIONS_RESTORE to "normal",
+            RemoteWire.METHOD_HOME_MAKE to "com.example.app/../Home",
+            RemoteWire.METHOD_HOME_BACK to "stock",
+            RemoteWire.METHOD_EXTRAS_OFF to "com.example.app",
+            RemoteWire.METHOD_EXTRAS_ON to "com.example.app",
+            RemoteWire.METHOD_EXTRAS_RESTORE_ALL to "everything",
+            RemoteWire.METHOD_EXTRAS_SUGGESTION to "accept:../box",
+            RemoteWire.METHOD_RECOVERY_ON to "true",
+            RemoteWire.METHOD_RECOVERY_OFF to "false",
+        )
+        for ((method, arg) in invalid) {
+            assertEquals(method, RemoteWire.ERR_INVALID_ARG, provider.dispatchCall(method, arg).error)
+        }
+        val variant = mapOf(RemoteWire.EXTRA_VARIANT to "default")
+        val batches = listOf("com.example.app;com.example.app", "com.example.app;", "../bad",
+            (1..101).joinToString(";") { "com.example.app$it" })
+        for (method in listOf(RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON)) {
+            for (batch in batches) {
+                assertEquals(method, RemoteWire.ERR_INVALID_ARG, provider.dispatchCall(method, batch, extras = variant).error)
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun shellToolsCallsRouteJobsAndSynchronousActions() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val provider = toolsProvider(fixture)
+
+        fun runJob(method: String, topic: String, arg: String? = null, extras: Map<String, Any?> = emptyMap()) {
+            val response = provider.dispatchCall(method, arg, extras = extras)
+            assertTrue(method, response.ok)
+            assertEquals(method, topic, response.job)
+            runCurrent()
+            val slot = fixture.jobs.snapshot().single { it.topic == topic }
+            assertFalse(method, slot.running)
+            assertTrue(method, slot.code in setOf(
+                RemoteWire.CODE_OK, RemoteWire.CODE_FREED, RemoteWire.CODE_NEEDS_LOCATION_SETTING,
+            ))
+        }
+
+        val threshold = provider.dispatchCall(RemoteWire.METHOD_CLEANUP_THRESHOLD, RemoteWire.THRESHOLD_GB_2)
+        assertTrue(threshold.ok)
+        assertNull(threshold.job)
+        assertEquals("gb_2", provider.dispatchQuery(RemoteWire.TOPIC_SPACE)!!.rows.single()[2])
+        runJob(RemoteWire.METHOD_CLEANUP_NOW, RemoteWire.TOPIC_SPACE)
+        assertTrue("trim" in fixture.events)
+        runJob(RemoteWire.METHOD_ANIMATIONS_SET, RemoteWire.TOPIC_ANIMATIONS, RemoteWire.ANIM_FASTER)
+        assertTrue(fixture.scales.values.all { it == "0.5" })
+        runJob(RemoteWire.METHOD_ANIMATIONS_RESTORE, RemoteWire.TOPIC_ANIMATIONS)
+        assertTrue(fixture.scales.values.all { it == "1" })
+
+        val excluded = "${fixture.ownPackage}/${fixture.ownPackage}.Home"
+        val absent = "com.example.missing/com.example.missing.Home"
+        for (component in listOf(excluded, absent)) {
+            assertEquals(RemoteWire.ERR_INVALID_ARG, provider.dispatchCall(RemoteWire.METHOD_HOME_MAKE, component).error)
+        }
+        fixture.homeCompileBusy = true
+        assertEquals(RemoteWire.ERR_BUSY, provider.dispatchCall(RemoteWire.METHOD_HOME_BACK, null).error)
+        fixture.homeCompileBusy = false
+        runJob(RemoteWire.METHOD_HOME_MAKE, RemoteWire.TOPIC_HOME, fixture.alternate.flattened)
+        assertEquals(fixture.alternate, fixture.currentHome)
+        runJob(RemoteWire.METHOD_HOME_BACK, RemoteWire.TOPIC_HOME)
+        assertEquals(fixture.stock, fixture.currentHome)
+
+        val valid = mapOf(RemoteWire.EXTRA_VARIANT to "keep-cast")
+        val stale = mapOf(RemoteWire.EXTRA_VARIANT to "no-longer-listed")
+        for (method in listOf(RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON)) {
+            assertEquals(RemoteWire.ERR_NOT_SHOWING, provider.dispatchCall(method, fixture.optionalPkg, extras = stale).error)
+        }
+        val selection = listOf(RemoteWire.QUERY_PARAM_VARIANT to "keep-cast")
+        provider.dispatchQuery(RemoteWire.TOPIC_EXTRAS, selection)
+        runCurrent()
+        assertNotNull(provider.dispatchQuery(RemoteWire.TOPIC_EXTRAS, selection))
+        assertNull(provider.dispatchQuery(RemoteWire.TOPIC_EXTRAS, stale.toList()))
+        runJob(RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.TOPIC_EXTRAS, fixture.optionalPkg, valid)
+        assertTrue(fixture.optionalPkg in fixture.disabled)
+        runJob(RemoteWire.METHOD_EXTRAS_ON, RemoteWire.TOPIC_EXTRAS, fixture.optionalPkg, valid)
+        assertFalse(fixture.optionalPkg in fixture.disabled)
+        runJob(RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.TOPIC_EXTRAS, fixture.optionalPkg, valid)
+        runJob(RemoteWire.METHOD_EXTRAS_RESTORE_ALL, RemoteWire.TOPIC_EXTRAS)
+        assertTrue(fixture.disabled.isEmpty())
+
+        runJob(RemoteWire.METHOD_RECOVERY_ON, RemoteWire.TOPIC_RECOVERY)
+        assertTrue(fixture.enabled.value)
+        val off = provider.dispatchCall(RemoteWire.METHOD_RECOVERY_OFF, null)
+        assertTrue(off.ok)
+        assertNull(off.job)
+        assertFalse(fixture.enabled.value)
+        assertEquals(RemoteWire.ACTION_RECOVERY_ON, fixture.jobs.snapshot().single { it.topic == RemoteWire.TOPIC_RECOVERY }.action)
+    }
+
+    @Test fun homeAndRecoveryMutationsRefuseFireOs() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope, fireOs = true)
+        val provider = toolsProvider(fixture)
+        val calls = mapOf(
+            RemoteWire.METHOD_HOME_MAKE to fixture.alternate.flattened,
+            RemoteWire.METHOD_HOME_BACK to null,
+            RemoteWire.METHOD_RECOVERY_ON to null,
+            RemoteWire.METHOD_RECOVERY_OFF to null,
+        )
+        for ((method, arg) in calls) {
+            assertEquals(RemoteWire.CODE_FIRE_OS, provider.dispatchCall(method, arg).error)
+        }
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+        assertTrue(fixture.events.isEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun suggestionMustStillBeVisibleAndInvalidatesTheCachedMatch() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope, suggested = true)
+        val provider = toolsProvider(fixture)
+        fun match() = provider.dispatchQuery(RemoteWire.TOPIC_EXTRAS)!!.rows.first()[2]
+
+        assertEquals(RemoteWire.STATE_LOADING, match())
+        runCurrent()
+        assertEquals(RemoteWire.EXTRAS_MATCH_SUGGESTED, match())
+        val stale = provider.dispatchCall(RemoteWire.METHOD_EXTRAS_SUGGESTION, "accept:wrong")
+        assertEquals(RemoteWire.ERR_NOT_SHOWING, stale.error)
+        val accept = provider.dispatchCall(RemoteWire.METHOD_EXTRAS_SUGGESTION, "accept:box")
+        assertTrue(accept.ok)
+        assertNull(accept.job)
+        assertEquals(RemoteWire.STATE_LOADING, match())
+        runCurrent()
+        assertEquals(RemoteWire.EXTRAS_MATCH_MATCHED, match())
+        assertEquals(setOf("box"), fixture.toolsStore.extrasAcceptedSuggestions.first())
+        val repeated = provider.dispatchCall(RemoteWire.METHOD_EXTRAS_SUGGESTION, "dismiss:box")
+        assertEquals(RemoteWire.ERR_NOT_SHOWING, repeated.error)
+    }
+
+    private fun toolsProvider(fixture: RemoteToolsFixture) = CompileStatusProvider().apply {
+        callingUid = { CompileStatusProvider.SHELL_UID }
+        remoteCalls = { fixture.calls }
+        remoteReads = { fixture.reads }
+    }
+
     @Test fun checkupFixRefusesBadArg() = runTest {
         val checkup = testCheckupSource()
         checkup.refresh()
@@ -683,7 +865,7 @@ class CompileStatusProviderTest {
             "a".repeat(300),
         )
         for (bad in badArgs) {
-            val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, bad, false)
+            val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, bad)
             assertFalse("expected refusal for $bad", res.ok)
             assertEquals(RemoteWire.ERR_INVALID_ARG, res.error)
         }
@@ -697,13 +879,13 @@ class CompileStatusProviderTest {
             remoteCalls = { calls }
         }
         // Cold (result == null): not_showing.
-        val coldRes = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_CLEAN_UP, false)
+        val coldRes = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_CLEAN_UP)
         assertFalse(coldRes.ok)
         assertEquals(RemoteWire.ERR_NOT_SHOWING, coldRes.error)
 
         // Refreshed with only storage_low + optimize_lost: restore_app is not showing.
         cold.refresh()
-        val missingRes = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_RESTORE_APP, false)
+        val missingRes = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_RESTORE_APP)
         assertFalse(missingRes.ok)
         assertEquals(RemoteWire.ERR_NOT_SHOWING, missingRes.error)
     }
@@ -719,7 +901,7 @@ class CompileStatusProviderTest {
             remoteCalls = { calls }
         }
 
-        val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_CLEAN_UP, false)
+        val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_CLEAN_UP)
         assertTrue(res.ok)
         assertEquals(RemoteWire.TOPIC_CHECKUP, res.job)
         assertNull(res.error)
@@ -748,15 +930,15 @@ class CompileStatusProviderTest {
             remoteCalls = { calls }
         }
 
-        val first = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_CLEAN_UP, false)
+        val first = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_CLEAN_UP)
         assertTrue(first.ok)
         assertEquals(RemoteWire.TOPIC_CHECKUP, first.job)
 
-        val second = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_OPTIMIZE_NOW, false)
+        val second = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_OPTIMIZE_NOW)
         assertFalse(second.ok)
         assertEquals(RemoteWire.ERR_BUSY, second.error)
 
-        val refreshWhileBusy = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_REFRESH, null, false)
+        val refreshWhileBusy = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_REFRESH, null)
         assertFalse(refreshWhileBusy.ok)
         assertEquals(RemoteWire.ERR_BUSY, refreshWhileBusy.error)
 
@@ -771,22 +953,24 @@ class CompileStatusProviderTest {
             callingUid = { CompileStatusProvider.SHELL_UID }
             remoteCalls = { calls }
         }
-        val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_REFRESH, "force", false)
+        val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_REFRESH, "force")
         assertFalse(res.ok)
         assertEquals(RemoteWire.ERR_INVALID_ARG, res.error)
 
-        val fixAllBad = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX_ALL, "extra", false)
+        val fixAllBad = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX_ALL, "extra")
         assertFalse(fixAllBad.ok)
         assertEquals(RemoteWire.ERR_INVALID_ARG, fixAllBad.error)
     }
 
-    @Test fun callRefusesRoot() {
-        val provider = CompileStatusProvider().apply { callingUid = { 0 } }
-        for (method in RemoteWire.METHODS) {
-            val ex = assertThrows(SecurityException::class.java) {
-                provider.dispatchCall(method, null, false)
+    @Test fun remoteCallsRefuseNonShellBeforeArgumentAndExtrasValidation() {
+        for (uid in listOf(0, 10123)) {
+            val provider = CompileStatusProvider().apply { callingUid = { uid } }
+            for (method in RemoteWire.METHODS + "unknown") {
+                val ex = assertThrows(SecurityException::class.java) {
+                    provider.dispatchCall(method, "bad arg", extras = mapOf("unexpected" to 42))
+                }
+                assertEquals("Shell only", ex.message)
             }
-            assertEquals("Shell only", ex.message)
         }
     }
 
@@ -800,7 +984,7 @@ class CompileStatusProviderTest {
             remoteCalls = { calls }
         }
 
-        val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX_ALL, null, false)
+        val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX_ALL, null)
         assertTrue(res.ok)
         assertEquals(RemoteWire.TOPIC_CHECKUP, res.job)
 

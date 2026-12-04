@@ -222,9 +222,17 @@ fun SsCheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+/** A small status pill: tinted fill, short label, no interaction. */
+@Composable
+fun SsPill(text: String, bg: Color, fg: Color) {
+    Box(Modifier.background(bg, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+        SsText(text, Ss.caption.copy(color = fg), maxLines = 1)
+    }
+}
+
 /** Label on the left, an animated pill switch on the right. */
 @Composable
-fun SsSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SsSwitchRow(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val hovered by source.collectIsHoveredAsState()
@@ -234,11 +242,12 @@ fun SsSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val rowShape = RoundedCornerShape(12.dp)
     Row(
         Modifier.fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.5f)
             .background(if (hovered) Ss.focusButton.copy(alpha = 0.5f) else Color.Transparent, rowShape)
             .border(2.dp, ring, rowShape)
             .hoverable(source)
-            .clickable(interactionSource = source, indication = null) { onChange(!checked) }
-            .focusable(true, source)
+            .clickable(interactionSource = source, indication = null, enabled = enabled) { onChange(!checked) }
+            .focusable(enabled, source)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -251,9 +260,9 @@ fun SsSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 
 /** A row of options with one selected; the choice is shown by an accent-tinted pill. */
 @Composable
-fun SsSegmented(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+fun SsSegmented(options: List<String>, selectedIndex: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
     Row(
-        Modifier.background(Ss.button, RoundedCornerShape(12.dp)).padding(4.dp),
+        Modifier.background(Ss.button, RoundedCornerShape(12.dp)).alpha(if (enabled) 1f else 0.5f).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { i, label ->
@@ -269,8 +278,8 @@ fun SsSegmented(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Un
             Box(
                 Modifier.background(fill, shape).border(2.dp, ring, shape)
                     .hoverable(source)
-                    .clickable(interactionSource = source, indication = null) { onSelect(i) }
-                    .focusable(true, source)
+                    .clickable(interactionSource = source, indication = null, enabled = enabled) { onSelect(i) }
+                    .focusable(enabled, source)
                     .padding(horizontal = 16.dp, vertical = 9.dp),
             ) { SsText(label, Ss.body.copy(color = if (on) Ss.accent else Ss.textSecondary)) }
         }

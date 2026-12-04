@@ -12,6 +12,7 @@ import io.github.devjardins.sidespeed.maintenance.sha256HexLower
 import io.github.devjardins.sidespeed.ui.setup.SettingsReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,7 +91,7 @@ class RebootRecoveryControllerTest {
         var revokeSecureResult: ToolResult<Unit> = ToolResult.Ok(Unit),
         var revokeAllResult: ToolResult<Unit> = ToolResult.Ok(Unit),
         var trustedResult: ToolResult<List<String>> = ToolResult.Ok(listOf(BSSID_1)),
-        var onRevokeCall: (() -> Unit)? = null,
+        var onRevokeCall: (suspend () -> Unit)? = null,
         private val beforeGrantCompletes: suspend () -> Unit = {},
     ) : RebootRecoveryCommands {
         val calls = mutableListOf<String>()
@@ -486,7 +487,7 @@ class RebootRecoveryControllerTest {
         assertTrue(commands.calls.isEmpty())
     }
 
-    @Test fun disableWorksWhileOnEthernetWithSwitchOn() = runTest {
+    @Test fun recoveryOffWorksAfterEligibilityLoss() = runTest {
         val perms = FakePermissions(secureSettings = true, location = true)
         val commands = FakeCommands(perms)
         val store = FakeStore(initialEnabled = true, initialHashes = setOf(sha256HexLower(BSSID_1)))
@@ -504,7 +505,8 @@ class RebootRecoveryControllerTest {
             sdkInt = 34,
             isWifiConnected = { false },
         )
-        val res = ctrl.disable()
+        assertFalse(ctrl.canEnable())
+        val res = ctrl.tryDisable()
         assertEquals(DisableResult.Deferred, res)
         assertFalse(store.enabled.first())
         assertEquals(emptySet<String>(), store.allowedBssidHashes.first())
@@ -630,21 +632,17 @@ class RebootRecoveryControllerTest {
         assertEquals(0, writes)
     }
 
-    @Test fun disablePersistsStateAndCancelsJobsBeforeHelperCall() = runTest {
+    @Test fun recoveryOffPersistsBeforeExpectedRestart() = runTest {
         val perms = FakePermissions(secureSettings = true, location = true)
         val store = FakeStore(initialEnabled = true, initialHashes = setOf(sha256HexLower(BSSID_1)))
         val jobs = FakeJobs()
-        var enabledAtHelperCall: Boolean? = null
-        var pendingAtHelperCall: Boolean? = null
-        var hashesAtHelperCall: Set<String>? = null
-        var cancelsAtHelperCall: Int? = null
+        val revokeStarted = CompletableDeferred<Unit>()
+        val finishRevoke = CompletableDeferred<Unit>()
         val commands = FakeCommands(
             perms,
             onRevokeCall = {
-                enabledAtHelperCall = store.enabledFlow.value
-                pendingAtHelperCall = store.pendingFlow.value
-                hashesAtHelperCall = store.hashesFlow.value
-                cancelsAtHelperCall = jobs.cancelAllCalls
+                revokeStarted.complete(Unit)
+                finishRevoke.await()
             },
         )
         val ctrl = RebootRecoveryController(
@@ -660,11 +658,19 @@ class RebootRecoveryControllerTest {
             sdkInt = 35,
             isWifiConnected = { true },
         )
-        ctrl.disable()
-        assertEquals(false, enabledAtHelperCall)
-        assertEquals(true, pendingAtHelperCall)
-        assertEquals(emptySet<String>(), hashesAtHelperCall)
-        assertEquals(1, cancelsAtHelperCall)
+        val disable = async { ctrl.tryDisable() }
+        revokeStarted.await()
+        assertFalse(store.enabled.first())
+        assertTrue(store.pendingRevokes.first())
+        assertTrue(store.allowedBssidHashes.first().isEmpty())
+        assertEquals(1, jobs.cancelAllCalls)
+        assertTrue(ctrl.busy.value)
+        assertNull(ctrl.tryEnable())
+        assertEquals(listOf("revoke-secure"), commands.calls)
+        finishRevoke.complete(Unit)
+        assertEquals(DisableResult.Deferred, disable.await())
+        assertFalse(ctrl.busy.value)
+        assertEquals(1, perms.revokeOnKillCalls)
     }
 
     @Test fun disableWithHelperDownDefersRevokes() = runTest {

@@ -198,6 +198,16 @@ tray_open	Open SideSpeed Companion
 tray_pause	Pause checks
 tray_quit	Quit
 tray_resume	Resume checks
+tv_animations_body	Makes menus and screen changes move faster. It does not make apps load faster. Off removes animations completely; a few apps may look odd.
+tv_animations_faster	Faster (0.5×)
+tv_animations_fire_tv_note	On Fire TV, app animations stay at normal speed so the Settings menu keeps working.
+tv_animations_normal	Normal (1×)
+tv_animations_off	Off
+tv_animations_refused	The helper refused this setting.
+tv_animations_restore	Restore original
+tv_animations_restore_note	Restores the values from before SideSpeed changed them.
+tv_animations_title	Animations
+tv_animations_unreadable	Current values couldn't be read — the helper may not be running.
 tv_bytes_gb	%1$s GB
 tv_bytes_mb	%1$s MB
 tv_checkup_all_good	Nothing needs attention.
@@ -224,6 +234,7 @@ tv_checkup_loading	Checking…
 tv_checkup_lost_effect	Compiles them again. This can take a few minutes.
 tv_checkup_lost_title#one	%1$d app lost its optimization
 tv_checkup_lost_title#other	%1$d apps lost their optimization
+tv_checkup_recovery_effect	Opens its settings so you can see why.
 tv_checkup_recovery_evidence	The last attempt didn't start the helper.
 tv_checkup_recovery_title	After a restart isn't working
 tv_checkup_restore_effect	Compiles it again the way it was.
@@ -237,6 +248,46 @@ tv_checkup_title	Check-up
 tv_checkup_updates_evidence	Listed in My Apps.
 tv_checkup_updates_title#one	%1$d app update available
 tv_checkup_updates_title#other	%1$d app updates available
+tv_extras_ambiguous	More than one list matches this TV.
+tv_extras_card_body	Turn off apps your TV maker added that you don't use. You can turn them back on any time.
+tv_extras_confirm_home_off_body	Your TV will keep using %1$s. You can turn it back on with Restore everything.
+tv_extras_confirm_home_off_title	Turn off a home screen app?
+tv_extras_confirm_home_on_body	Your TV may go back to %1$s as its home screen. You can pick your home screen in Tools → Home screen.
+tv_extras_confirm_home_on_title	Turn on a home screen app?
+tv_extras_current_home_fallback	your current home screen
+tv_extras_failed_count#one	Failed %1$d.
+tv_extras_failed_count#other	Failed %1$d.
+tv_extras_list_credit	List from CleanYourTV, %1$s.
+tv_extras_no_list	No list for this TV yet.
+tv_extras_not_my_tv	Not my TV
+tv_extras_outcome_with_failed	%1$s %2$s
+tv_extras_pill_not_installed	Not installed
+tv_extras_pill_off	Off
+tv_extras_pill_on	On
+tv_extras_pill_protected	Protected
+tv_extras_protection_check_failed	Couldn't check which apps are safe to turn off. Try again.
+tv_extras_restore_everything	Restore everything
+tv_extras_row_failed	Failed: %1$s
+tv_extras_row_failed_generic	failed
+tv_extras_row_home_blocked	Choose another home screen first in Tools → Home screen.
+tv_extras_row_home_caption	This is a home screen app.
+tv_extras_row_optional_caption	Optional
+tv_extras_row_refused	refused
+tv_extras_row_safe_caption	Safe to turn off
+tv_extras_source_note	Lists come from the CleanYourTV project.
+tv_extras_suggested_prompt	This list looks like your TV: %1$s. Check the model before turning anything off.
+tv_extras_title	Turn off extras
+tv_extras_turn_off	Turn off
+tv_extras_turn_off_selected	Turn off selected
+tv_extras_turn_on	Turn on
+tv_extras_turn_on_selected	Turn on selected
+tv_extras_turned_back_on#one	Turned back on %1$d.
+tv_extras_turned_back_on#other	Turned back on %1$d.
+tv_extras_turned_off#one	Turned off %1$d.
+tv_extras_turned_off#other	Turned off %1$d.
+tv_extras_turned_on#one	Turned on %1$d.
+tv_extras_turned_on#other	Turned on %1$d.
+tv_extras_use_this_list	Use this list
 tv_health_android	Android %1$s
 tv_health_daily_refresh_failed	SideSpeed couldn't reach wireless debugging today.
 tv_health_device_line	%1$s · %2$s
@@ -251,6 +302,24 @@ tv_health_last_restart_started	After the last restart: Started again
 tv_health_ram	%1$s free of %2$s RAM
 tv_health_storage	%1$s free of %2$s storage
 tv_health_title	Box health
+tv_home_back_to_stock	Back to stock
+tv_home_changed	Home screen changed. Your remote's Home button may still open the previous home screen on some TVs.
+tv_home_confirm_back	Go back to the home screen this TV had before SideSpeed changed it?
+tv_home_confirm_make	Make %1$s your home screen?
+tv_home_couldnt_change	Couldn't change Home
+tv_home_couldnt_change_google_tv	Google TV keeps its own home screen while it's turned on. Turn it off in Turn off extras first.
+tv_home_current	Current Home: %1$s
+tv_home_current_pill	Current
+tv_home_current_unknown	Current Home: unknown
+tv_home_drifted	Your home screen changed back on its own. The first home screen is still saved below.
+tv_home_fire_os	Fire TV doesn't allow other home screens.
+tv_home_make_home	Make this Home
+tv_home_no_original	No earlier home screen was saved.
+tv_home_no_other	Install another home screen app first, then come back here.
+tv_home_refused	The helper refused this change.
+tv_home_restored	Back to your first home screen.
+tv_home_stock_disabled_elsewhere	Your first home screen was turned off by something else, so SideSpeed can't turn it back on.
+tv_home_title	Home screen
 tv_page_busy	Already running on your TV.
 tv_page_cant_reach	Couldn't reach this TV.
 tv_page_failed	Couldn't do that on your TV.
@@ -259,6 +328,27 @@ tv_page_needs_update	Update SideSpeed on your TV to use this from here.
 tv_page_refresh	Refresh
 tv_page_restarted	SideSpeed on your TV restarted. Check the result there.
 tv_page_tools	Tools
+tv_reboot_always_allow_prompt	Tick “Always allow on this network”, then press Allow.
+tv_reboot_always_allow_toggle	This network isn't set to always allow. Turn wireless debugging off and on in the TV's settings, tick “Always allow on this network”, then come back.
+tv_reboot_caveat	SideSpeed gets permission to change system settings and to see which Wi-Fi network you're on. It only uses them to turn wireless debugging back on, on a network you allowed. It doesn't track where you are. Turn this off to take both back.
+tv_reboot_grant_failed	Couldn't get the permission.
+tv_reboot_location_off	Turn on location in the TV's settings so SideSpeed can tell which network it's on.
+tv_reboot_need_wifi	Needs Wi-Fi and Android 11 or later.
+tv_reboot_pair_first	SideSpeed needs to pair with this TV first.
+tv_reboot_pending_revoke	The permissions go back the next time the helper starts.
+tv_reboot_switch	Start the helper again after the TV restarts
+tv_reboot_title	After a restart
+tv_reboot_turn_on	Turn on
+tv_space_auto_caption	Clears app caches only when free space drops below this. Checked every few hours while the helper is running.
+tv_space_auto_title	Automatic cleanup
+tv_space_cleaning	Cleaning…
+tv_space_free_of	%1$s free of %2$s
+tv_space_last_cleanup	Last cleanup: %1$s · %2$s
+tv_space_last_freed	freed %1$s
+tv_space_last_never	Last cleanup: never
+tv_space_title	Free up space
+tv_threshold_off	Off
+tv_tools_helper_down	Helper not running. Start the helper, then try again.
 update_allow_install	Allow SideSpeed Companion to install apps, then try again.
 update_apk_unreadable	Could not read the downloaded APK.
 update_cancelled	Update cancelled.

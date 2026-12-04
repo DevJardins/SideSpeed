@@ -16,6 +16,7 @@ sealed interface FixOutcome {
     data class Queued(val count: Int) : FixOutcome
     data object Restored : FixOutcome
     data object Opened : FixOutcome
+    data object Busy : FixOutcome
     data object HelperDown : FixOutcome
     data class Failed(val reason: UiText, val code: String = "FAILED") : FixOutcome
 }
@@ -31,7 +32,7 @@ sealed interface FixOutcome {
  */
 class CheckupSource(
     private val gather: suspend () -> Snapshot,
-    private val clean: suspend () -> CleanupRecord,
+    private val clean: suspend () -> CleanupRecord?,
     private val optimizeNow: suspend () -> Int,
     private val retry: (String) -> Unit,
     private val gaveUpPackages: () -> Set<String>,
@@ -82,11 +83,11 @@ class CheckupSource(
         fixUnlocked(action)
     }
 
-    /** Null when a fix, Fix all or refresh is already running (from the TV or the phone). */
+    /** Null when Check-up or the requested action is already running. */
     suspend fun tryFix(action: FixAction): FixOutcome? {
         if (!mutex.tryLock()) return null
         try {
-            return fixUnlocked(action)
+            return fixUnlocked(action).takeUnless { it == FixOutcome.Busy }
         } finally {
             mutex.unlock()
         }
@@ -134,7 +135,7 @@ class CheckupSource(
         _busy.value = action
         try {
             val outcome = runFix(action)
-            refreshUnlocked(force = true)
+            if (outcome != FixOutcome.Busy) refreshUnlocked(force = true)
             return outcome
         } finally {
             _busy.value = null
@@ -170,7 +171,9 @@ class CheckupSource(
     private suspend fun runFix(action: FixAction): FixOutcome = when (action) {
         FixAction.CLEAN_UP -> {
             val record = clean()
-            if (record.skipped == SkipReason.HELPER_DOWN.name) {
+            if (record == null) {
+                FixOutcome.Busy
+            } else if (record.skipped == SkipReason.HELPER_DOWN.name) {
                 FixOutcome.HelperDown
             } else if (record.skipped != null) {
                 val code = SkipReason.entries.firstOrNull { it.name == record.skipped }?.name ?: "FAILED"

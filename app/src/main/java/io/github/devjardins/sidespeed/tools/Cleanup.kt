@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Free-up-space actions over [ToolsCommands.trimCaches]. Every run is persisted to
@@ -19,6 +21,7 @@ class Cleanup(
     private val playing: () -> Boolean = { false },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private val mutex = Mutex()
     private val _running = MutableStateFlow(false)
 
     /** True while a cleanup run is in flight. */
@@ -33,28 +36,44 @@ class Cleanup(
         }
     }
 
-    /** Clears all caches the helper can and records freed = free-after − free-before (clamped ≥ 0). */
-    suspend fun cleanNow(): CleanupRecord = tracked {
-        val before = deviceInfo.storage().freeBytes
-        val record = recordFor(before, commands.trimCaches(CLEAN_NOW_TARGET_BYTES))
-        store.setLastCleanup(record)
-        record
+    /** Clears all caches the helper can and records the amount freed. */
+    suspend fun cleanNow(): CleanupRecord = mutex.withLock { cleanNowUnlocked() }
+
+    /** Runs manual cleanup unless another cleanup already holds the lock. */
+    suspend fun tryCleanNow(): CleanupRecord? {
+        if (!mutex.tryLock()) return null
+        try {
+            return cleanNowUnlocked()
+        } finally {
+            mutex.unlock()
+        }
+    }
+
+    private suspend fun cleanNowUnlocked(): CleanupRecord = tracked {
+        trimAndRecord(deviceInfo.storage().freeBytes, CLEAN_NOW_TARGET_BYTES)
     }
 
     /**
-     * One automatic-cleanup pass for the 6 h loop: null (no call, no record) when the setting is
-     * off, playback is active, or free space is at/above the threshold. Otherwise trims to the threshold.
+     * One automatic-cleanup pass for the 6 h loop. Skips during playback, when cleanup is
+     * already running, or when free space meets the threshold (including when it is off).
      */
     suspend fun maybeAuto(): CleanupRecord? {
         val thresholdBytes = store.cleanupThreshold.first().bytes ?: return null
-        if (playing()) return null
-        val before = deviceInfo.storage().freeBytes
-        if (before >= thresholdBytes) return null
-        return tracked {
-            val record = recordFor(before, commands.trimCaches(thresholdBytes))
-            store.setLastCleanup(record)
-            record
+        if (playing() || !mutex.tryLock()) return null
+        try {
+            if (playing()) return null
+            val before = deviceInfo.storage().freeBytes
+            if (before >= thresholdBytes) return null
+            return tracked { trimAndRecord(before, thresholdBytes) }
+        } finally {
+            mutex.unlock()
         }
+    }
+
+    private suspend fun trimAndRecord(before: Long, target: Long): CleanupRecord {
+        val record = recordFor(before, commands.trimCaches(target))
+        store.setLastCleanup(record)
+        return record
     }
 
     private fun recordFor(before: Long, result: ToolResult<Unit>): CleanupRecord = when (result) {

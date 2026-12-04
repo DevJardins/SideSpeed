@@ -31,14 +31,12 @@ import io.github.devjardins.sidespeed.launch.answerShareQuestion
 import androidx.lifecycle.lifecycleScope
 import io.github.devjardins.sidespeed.l10n.AppLanguage
 import io.github.devjardins.sidespeed.maintenance.MaintenanceService
-import io.github.devjardins.sidespeed.maintenance.isServiceNeeded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.devjardins.sidespeed.status.TvAddress
-import io.github.devjardins.sidespeed.tools.Animations
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.githubReleaseFetch
 import io.github.devjardins.sidespeed.updates.pickVariant
@@ -175,7 +173,7 @@ class MainActivity : ComponentActivity() {
         })
         lifecycleScope.launch {
             val c = (application as SideSpeedApp).container
-            if (isServiceNeeded(c.maintenanceStore, c.toolsStore, measuring = c.remoteJobs.anyRunning.value)) MaintenanceService.start(applicationContext)
+            c.startServiceIfNeeded()
             // Retry restores left pending by an interrupted sequence (no-ops when none).
             runCatching { c.launchRunner.restorePending() }
             runCatching { c.homeCompileRunner.restorePending() }
@@ -336,7 +334,7 @@ class MainActivity : ComponentActivity() {
                     showTools && showExtras && app == null -> {
                         val c = (application as SideSpeedApp).container
                         ExtrasScreen(
-                            extras = c.extras(forcedExtrasListId),
+                            extras = remember(c, forcedExtrasListId) { c.extras(forcedExtrasListId) },
                             index = c.extrasIndex(),
                             homeSwitcher = c.homeSwitcher,
                             onBack = { showExtras = false },
@@ -408,17 +406,13 @@ class MainActivity : ComponentActivity() {
                                 store = c.toolsStore,
                                 deviceInfo = c.deviceInfo,
                                 cleanup = c.cleanup,
-                                onThresholdChanged = {
-                                    lifecycleScope.launch {
-                                        if (isServiceNeeded(c.maintenanceStore, c.toolsStore, measuring = c.remoteJobs.anyRunning.value)) MaintenanceService.start(applicationContext)
-                                    }
-                                },
+                                setCleanupThreshold = c::setCleanupThreshold,
                             )
                         },
                         animations = {
                             val tools = (application as SideSpeedApp).container
                             AnimationsCard(
-                                Animations(tools.toolsCommands, tools.toolsStore, isFireOs = tools.isFireOs),
+                                tools.animations,
                                 tools.toolsStore,
                             )
                         },
@@ -433,7 +427,8 @@ class MainActivity : ComponentActivity() {
                         },
                         home = {
                             val c = (application as SideSpeedApp).container
-                            HomeCard(c.homeSwitcher, icons)
+                            val homeCompilePackage by c.homeCompileRunner.measuring.collectAsState()
+                            HomeCard(c.homeSwitcher, icons, homeCompileBusy = homeCompilePackage != null)
                         },
                         onBack = {
                             showTools = false
@@ -503,7 +498,7 @@ class MainActivity : ComponentActivity() {
                             lifecycleScope.launch {
                                 val c = (application as SideSpeedApp).container
                                 c.maintenanceStore.setMode(chosen)
-                                if (isServiceNeeded(c.maintenanceStore, c.toolsStore, measuring = c.remoteJobs.anyRunning.value)) MaintenanceService.start(applicationContext)
+                                c.startServiceIfNeeded()
                             }
                         },
                         history = (application as SideSpeedApp).container.maintenanceStore.history,
@@ -521,7 +516,7 @@ class MainActivity : ComponentActivity() {
                             lifecycleScope.launch {
                                 val c = (application as SideSpeedApp).container
                                 c.maintenanceStore.setMaintained(pkg, on)
-                                if (isServiceNeeded(c.maintenanceStore, c.toolsStore, measuring = c.remoteJobs.anyRunning.value)) MaintenanceService.start(applicationContext)
+                                c.startServiceIfNeeded()
                             }
                         },
                         onSelect = { a, m ->

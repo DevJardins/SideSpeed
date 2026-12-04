@@ -63,7 +63,7 @@ fun outcomeText(outcome: FixOutcome): UiText = when (outcome) {
     is FixOutcome.Freed -> uiText(R.string.tools_space_freed, formatBytes(outcome.bytes))
     is FixOutcome.Queued -> UiText.Plural(R.plurals.checkup_done_queued, outcome.count, listOf(outcome.count))
     FixOutcome.Restored -> uiText(R.string.checkup_done_restored)
-    FixOutcome.Opened -> UiText.Raw("")
+    FixOutcome.Opened, FixOutcome.Busy -> UiText.Raw("")
     FixOutcome.HelperDown -> uiText(R.string.tools_skip_helper_down)
     is FixOutcome.Failed -> outcome.reason
 }
@@ -117,6 +117,7 @@ fun CheckupCard(
         if (busy != null || fixAllBusy) return
         scope.launch {
             val outcome = runCatching { fix(action) }.getOrNull() ?: return@launch
+            if (outcome == FixOutcome.Busy) return@launch
             if (outcome != FixOutcome.Opened) {
                 flashes = flashes + (action to outcomeText(outcome))
                 launch {

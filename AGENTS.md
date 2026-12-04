@@ -259,7 +259,40 @@ Keep it true when you change anything below.
   exactly the same IPv4 DNS servers, ignoring IPv6 and Tailscale's
   100.64.0.0/10. A recorded hardware address is never changed.
 - `bench-lab` validates every value it passes to `adb shell` (`requireSafe`) and refuses devices not in its git-ignored `lab-devices.json`.
-- `CompileStatusProvider.call()` exposes only `compile_package`, `optimize_now`, `reset_package`, `add_launches`, `checkup_refresh`, `checkup_fix`, and `checkup_fix_all` and throws `SecurityException` unless `Binder.getCallingUid() == 2000` (shell). The check is the first statement of `call()`, `dispatchCall()`, and of `query()`/`dispatchQuery()` for every path except `now` (including `checkup`, `health`, `jobs`, and unknown paths) (`app/.../status/CompileStatusProvider.kt`), before any argument or state is read. Non-shell callers, including apps and root (uid 0), are refused. The shell command is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method <method> --arg <pkg> --extra keep:b:<true|false>` built by `TvCommands.kt`; `compile_package` runs in the verified install session from `TvSessions.openForInstall` (120 s install timeout); `optimize_now` runs in a normal verified session from `TvSessions.open`. `reset_package` is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method reset_package --arg <pkg>` built by `TvCommands.kt`, run in a normal verified session from `TvSessions.open`, and it refuses SideSpeed's own package. `add_launches` is the fixed `--method add_launches --arg '<lines>'` (up to 50 `;`-joined `LaunchLog.format` tuples, one bad line refuses the whole call) built by `TvCommands.kt`, run in the same verified session as the status card at most every 15 minutes per TV and only when the status row's `helper` column reads `down` (missing reads as up). `query()` serves `checkup`, `health`, and `jobs` read-only from in-memory snapshots (`RemoteReads`), and `checkup_refresh`, `checkup_fix <clean_up|optimize_now|retry_failed|restore_app>` (refused unless the current check-up shows that fix), and `checkup_fix_all` run the TV's `CheckupSource` through `RemoteCalls` and `RemoteJobs`.
+- `CompileStatusProvider` requires shell uid 2000 as the first check of
+  `call()`, `dispatchCall()`, `query()`, and `dispatchQuery()` before reading
+  arguments, query parameters, or state. Only the status query `/now` (or the
+  empty path) uses the existing DUMP permission instead. Root (uid 0) is refused
+  on all shell-only paths.
+- `RemoteReads` serves eight shell-only topics from in-memory snapshots:
+  `/checkup`, `/health`, `/jobs`, `/space`, `/animations`, `/home`, `/extras`,
+  and `/recovery`. Only `/extras` permits a single optional `?variant=<id>`, with
+  exact ID syntax and membership in the TV's effective list. Unknown paths and
+  malformed parameters return no cursor. Read failures and job outcomes use codes.
+- `RemoteCalls` accepts fifteen methods: `checkup_refresh`, `checkup_fix`,
+  `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
+  `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
+  `extras_restore_all`, `extras_suggestion`, `recovery_on`, and `recovery_off`.
+  `checkup_fix` accepts only a runnable fix currently shown on the TV. Home
+  changes require an eligible installed component or the recorded original, and
+  Fire OS refuses Home and recovery changes. Extras changes check the current
+  list, eligibility, and a batch of at most 100 distinct valid package names.
+  Only `extras_off` and `extras_on` accept the typed `variant` string extra.
+  Jobs share effect locks, including the space lock for manual cleanup,
+  Check-up's clean-up fix, and Fix all. `recovery_off` acknowledges persisted Off
+  without creating a job. `SECURITY.md` lists each method's argument and effects.
+- The provider also accepts the legacy methods `compile_package`, `optimize_now`,
+  `reset_package`, and `add_launches`. `TvCommands.kt` builds their fixed
+  `content call` forms at `content://io.github.devjardins.sidespeed.status/now`.
+  Only `compile_package` accepts the optional boolean `keep` extra. It runs
+  in the verified install session from `TvSessions.openForInstall` with a
+  120 s install timeout. `optimize_now` and `reset_package` run in normal
+  verified sessions from `TvSessions.open`. `reset_package` refuses SideSpeed's
+  own package. `add_launches` accepts up to 50 semicolon-joined
+  `LaunchLog.format` tuples and refuses the whole batch on a bad line. Companion
+  sends it in the same verified session as the status card at most every
+  15 minutes per TV, only when the status row's `helper` column reads `down`.
+  A missing helper column reads as up.
 
 ## 6. Versions and releases
 

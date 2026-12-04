@@ -1,25 +1,57 @@
 package io.github.devjardins.sidespeed.companion.remote
 
+import io.github.devjardins.sidespeed.adb.AdbConnectionLost
 import io.github.devjardins.sidespeed.companion.resources.Res
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_done_freed
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_protection_check_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_busy
 import io.github.devjardins.sidespeed.companion.resources.tv_page_cant_reach
+import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
 import io.github.devjardins.sidespeed.companion.resources.tv_page_restarted
+import io.github.devjardins.sidespeed.companion.resources.tv_reboot_grant_failed
+import io.github.devjardins.sidespeed.companion.resources.tv_reboot_location_off
+import io.github.devjardins.sidespeed.companion.resources.tv_reboot_need_wifi
 import io.github.devjardins.sidespeed.companion.testing.english
 import io.github.devjardins.sidespeed.companion.tv.FakeTvSession
 import io.github.devjardins.sidespeed.companion.tv.TvCommands
+import io.github.devjardins.sidespeed.companion.tv.TvSession
 import io.github.devjardins.sidespeed.companion.tv.TvUnreachable
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
+import io.github.devjardins.sidespeed.remote.RemoteWire
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+
+/** A TV whose answer to one command waits on a gate, so a test can interleave two sessions. */
+private class GatedSession(
+    val outputs: Map<String, String>,
+    val gateOn: String? = null,
+    val gate: CompletableDeferred<Unit>? = null,
+) : TvSession {
+    override var tlsNegotiated: Boolean = true
+    val sent = mutableListOf<String>()
+    var closed = false
+        private set
+
+    override suspend fun run(command: String): String {
+        if (closed) throw AdbConnectionLost("session closed")
+        sent += command
+        if (command == gateOn) gate?.await()
+        return outputs[command] ?: throw AssertionError("Unscripted command sent to TV: $command")
+    }
+
+    override fun close() {
+        closed = true
+    }
+}
 
 class TvRemoteControllerTest {
     private fun statusRow(api: String? = "1"): String = buildString {
@@ -45,9 +77,20 @@ class TvRemoteControllerTest {
             "recovery_on=1, recovery_last=started_again, recovery_refresh_failed=0, " +
             "state=, checked_ms=, incomplete=, id=, severity=, fix=, safe_for_all=, count=, labels=, more="
 
-    private fun jobsRow(action: String, running: Boolean, code: String = "", bytes: String = "") =
-        "Row: 0 v=1, kind=item, topic=checkup, action=$action, state=${if (running) "running" else "done"}, " +
-            "code=$code, bytes=$bytes, count=, started_ms=100, finished_ms="
+    private fun jobsRow(
+        action: String,
+        running: Boolean,
+        code: String = "",
+        bytes: String = "",
+        topic: String = "checkup",
+        count: String = "",
+        failed: String = "",
+    ): String {
+        var row = "Row: 0 v=1, kind=item, topic=$topic, action=$action, state=${if (running) "running" else "done"}, " +
+            "code=$code, bytes=$bytes, count=$count, started_ms=100, finished_ms="
+        if (failed.isNotEmpty()) row += ", failed_count=$failed"
+        return row
+    }
 
     private fun fullFake(extra: Map<String, String> = emptyMap()) = FakeTvSession(
         mapOf(
@@ -95,8 +138,9 @@ class TvRemoteControllerTest {
         ctrl.fix("clean_up")
         runCurrent()
         val state = ctrl.state.value!!
-        assertEquals(UiText.Res(Res.string.tv_page_busy), state.notices["clean_up"])
-        assertTrue("clean_up" !in state.running)
+        val key = remoteJobKey(RemoteWire.TOPIC_CHECKUP, "clean_up")
+        assertEquals(UiText.Res(Res.string.tv_page_busy), state.notices[key])
+        assertTrue(key !in state.running)
     }
 
     @Test fun fixPollsJobsUntilDone() = runTest(UnconfinedTestDispatcher()) {
@@ -111,17 +155,18 @@ class TvRemoteControllerTest {
         runCurrent()
         ctrl.fix("clean_up")
         runCurrent()
-        assertEquals(setOf("clean_up"), ctrl.state.value!!.running)
+        val key = remoteJobKey(RemoteWire.TOPIC_CHECKUP, "clean_up")
+        assertEquals(setOf(key), ctrl.state.value!!.running)
         advanceTimeBy(3_000L)
         runCurrent()
-        assertEquals(setOf("clean_up"), ctrl.state.value!!.running)
+        assertEquals(setOf(key), ctrl.state.value!!.running)
         advanceTimeBy(3_000L)
         runCurrent()
         val state = ctrl.state.value!!
-        assertTrue("clean_up" !in state.running)
+        assertTrue(key !in state.running)
         val expected = UiText.Res(Res.string.tv_checkup_done_freed, listOf(remoteBytes(1_200_000_000L)))
-        assertEquals(expected, state.notices["clean_up"])
-        assertEquals("Freed 1.2 GB", state.notices["clean_up"]!!.english())
+        assertEquals(expected, state.notices[key])
+        assertEquals("Freed 1.2 GB", state.notices[key]!!.english())
         // The done job re-reads both topics.
         assertTrue(fake.sent.count { it == TvCommands.QUERY_CHECKUP } >= 2)
         assertTrue(fake.sent.count { it == TvCommands.QUERY_HEALTH } >= 2)
@@ -144,8 +189,9 @@ class TvRemoteControllerTest {
         advanceTimeBy(3_000L)
         runCurrent()
         val state = ctrl.state.value!!
-        assertEquals(UiText.Res(Res.string.tv_page_restarted), state.notices["clean_up"])
-        assertTrue("clean_up" !in state.running)
+        val key = remoteJobKey(RemoteWire.TOPIC_CHECKUP, "clean_up")
+        assertEquals(UiText.Res(Res.string.tv_page_restarted), state.notices[key])
+        assertTrue(key !in state.running)
     }
 
     @Test fun hideClosesSession() = runTest(UnconfinedTestDispatcher()) {
@@ -232,6 +278,25 @@ class TvRemoteControllerTest {
         assertEquals(UiText.Res(Res.string.tv_page_cant_reach), ctrl.state.value!!.error)
     }
 
+    @Test fun phaseOneTvRetainsCheckupAndHealth() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFake()
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertNull(state.error)
+        assertEquals(1, state.api)
+        assertTrue(state.checkup is RemoteCheckup.Findings)
+        assertTrue(state.health != null)
+        assertFalse(TvCommands.QUERY_SPACE in fake.sent)
+        assertFalse(TvCommands.QUERY_ANIMATIONS in fake.sent)
+        assertFalse(TvCommands.QUERY_HOME in fake.sent)
+        assertFalse(TvCommands.QUERY_EXTRAS in fake.sent)
+        assertFalse(TvCommands.QUERY_RECOVERY in fake.sent)
+    }
+
     @Test fun coldHealthRetriesBeforeCantReach() = runTest(UnconfinedTestDispatcher()) {
         val fake = FakeTvSession(
             mapOf(
@@ -253,5 +318,475 @@ class TvRemoteControllerTest {
         }
         assertEquals(6, fake.sent.count { it == TvCommands.QUERY_HEALTH })
         assertTrue(ctrl.state.value!!.error != null)
+    }
+
+    private fun spaceRows(threshold: String = "gb_1") =
+        "Row: 0 v=1, kind=head, threshold=$threshold, last_at_ms=1731000000000, " +
+            "last_freed=500000000, last_skipped="
+
+    private fun animationsRows(level: String = "faster") =
+        "Row: 0 v=1, kind=head, level=$level, has_originals=1, fire_os=0"
+
+    private fun homeOutput(state: String = "ready") =
+        "Row: 0 v=1, kind=head, state=$state, " +
+            "current=com.example.home/com.example.home.MainActivity, original=, drifted=0, component=, label=\n" +
+            "Row: 1 v=1, kind=item, state=, current=, original=, drifted=, " +
+            "component=com.example.home/com.example.home.MainActivity, label=My%20Home"
+
+    private fun recoveryRows(enabled: String = "0", notice: String = "") =
+        "Row: 0 v=1, kind=head, can_enable=1, enabled=$enabled, pending_revoke=0, fire_os=0, notice=$notice"
+
+    private fun extrasMatchedOutput(variant: String = "abc123"): String =
+        "Row: 0 v=1, kind=head, match=matched, folder=google-tv, variant=$variant, variants=$variant, " +
+            "header=Apps%20for%20TV, commit=abc1234, suggested=, helper_block=, protection_failed=0, " +
+            "recorded=1, current_home_label=, pkg=, label=, row_kind=, selectable=, optional=, " +
+            "home_flag=, home_blocked=, failed=\n" +
+            "Row: 1 v=1, kind=item, match=, folder=, variant=, variants=, header=, commit=, suggested=, " +
+            "helper_block=, protection_failed=, recorded=, current_home_label=, pkg=com.example.one, " +
+            "label=First%20App, row_kind=on, selectable=1, optional=0, home_flag=0, home_blocked=0, failed="
+
+    private fun fullFakeApi2(extra: Map<String, String> = emptyMap()) = FakeTvSession(
+        mapOf(
+            TvCommands.STATUS_QUERY to statusRow("2"),
+            TvCommands.QUERY_CHECKUP to "${checkupHead("findings")}\n${checkupStorageItem()}",
+            TvCommands.QUERY_HEALTH to healthRow(),
+            TvCommands.QUERY_SPACE to spaceRows(),
+            TvCommands.QUERY_ANIMATIONS to animationsRows(),
+            TvCommands.QUERY_HOME to homeOutput(),
+            TvCommands.QUERY_RECOVERY to recoveryRows(),
+        ) + extra,
+    )
+
+    private fun okExtrasJob() = "Bundle[{ok=true, job=extras, req_seq=0}]"
+
+    @Test fun pollMatchesTopicAndAction() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi2(mapOf(TvCommands.callCheckupFix("clean_up") to okJob()))
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(
+                // A same-action slot on another topic, old or new style, never satisfies this poll.
+                jobsRow("off", running = true, topic = "extras", failed = "0") + "\n" +
+                    jobsRow("clean_up", running = false, code = "freed", bytes = "1200000000"),
+            ),
+        )
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.fix("clean_up")
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        val state = ctrl.state.value!!
+        val key = remoteJobKey(RemoteWire.TOPIC_CHECKUP, "clean_up")
+        assertTrue(key !in state.running)
+        val expected = UiText.Res(Res.string.tv_checkup_done_freed, listOf(remoteBytes(1_200_000_000L)))
+        assertEquals(expected, state.notices[key])
+    }
+
+    @Test fun extrasDoneMapsFailedCount() = runTest(UnconfinedTestDispatcher()) {
+        val variant = "abc123"
+        val off = TvCommands.callExtrasOff(listOf("com.example.one"), variant)
+        val fake = fullFakeApi2(
+            mapOf(
+                TvCommands.queryExtras(null) to extrasMatchedOutput(),
+                off to okExtrasJob(),
+            ),
+        )
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(jobsRow("off", running = false, code = "ok", topic = "extras", count = "3", failed = "1")),
+        )
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showExtras()
+        runCurrent()
+        assertEquals(variant, ctrl.state.value!!.extras!!.variant)
+        ctrl.extrasTurnOff(listOf("com.example.one"), variant)
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        val state = ctrl.state.value!!
+        val key = remoteJobKey(RemoteWire.TOPIC_EXTRAS, "off")
+        assertTrue(key !in state.running)
+        assertEquals("Turned off 3. Failed 1.", state.notices[key]!!.english())
+        // The Extras batch re-reads Extras and Home.
+        assertTrue(fake.sent.count { it == TvCommands.queryExtras(null) } >= 2)
+        assertTrue(fake.sent.count { it == TvCommands.QUERY_HOME } >= 2)
+    }
+
+    @Test fun malformedToolDoesNotHideCheckup() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi2(
+            mapOf(
+                TvCommands.QUERY_SPACE to
+                    "Row: 0 v=1, kind=head, threshold=bogus, last_at_ms=, last_freed=, last_skipped=",
+            ),
+        )
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertNull(state.error)
+        assertTrue(state.checkup is RemoteCheckup.Findings)
+        assertTrue(state.health != null)
+        assertNull(state.space)
+        assertTrue(state.animations != null)
+        assertTrue(state.home != null)
+        assertTrue(state.recovery != null)
+    }
+
+    @Test fun backgroundClosesToolsSession() = runTest(UnconfinedTestDispatcher()) {
+        val outputs = mapOf(
+            TvCommands.STATUS_QUERY to statusRow("2"),
+            TvCommands.QUERY_CHECKUP to checkupHead(),
+            TvCommands.QUERY_HEALTH to healthRow(),
+            TvCommands.QUERY_SPACE to spaceRows(),
+            TvCommands.QUERY_ANIMATIONS to animationsRows(),
+            TvCommands.QUERY_HOME to homeOutput(),
+            TvCommands.QUERY_RECOVERY to recoveryRows(),
+        )
+        val opened = mutableListOf<FakeTvSession>()
+        val ctrl = TvRemoteController(
+            this,
+            open = { FakeTvSession(outputs).also { opened += it } },
+            io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertEquals(2, ctrl.state.value!!.api)
+        assertTrue(opened.single().sent.contains(TvCommands.QUERY_SPACE))
+        ctrl.setForeground(false)
+        runCurrent()
+        assertTrue(opened.single().closed)
+        assertEquals("tv-1", ctrl.state.value!!.tvId)
+        ctrl.setForeground(true)
+        runCurrent()
+        assertEquals(2, opened.size)
+        assertTrue(opened[1].sent.contains(TvCommands.QUERY_SPACE))
+        assertNull(ctrl.state.value!!.error)
+    }
+
+    @Test fun showExtrasOnApiOneSendsNothing() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFake()
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showExtras()
+        runCurrent()
+        ctrl.refreshExtras()
+        runCurrent()
+        assertFalse(TvCommands.QUERY_EXTRAS in fake.sent)
+    }
+
+    @Test fun invalidatedVariantRefreshesDefault() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi2(
+            mapOf(
+                TvCommands.queryExtras(null) to extrasMatchedOutput(),
+                TvCommands.queryExtras("zz9") to "",
+            ),
+        )
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showExtras("zz9")
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertNull(state.selectedExtrasVariant)
+        assertEquals("abc123", state.extras!!.variant)
+        assertFalse(state.extrasLoading)
+        assertTrue(TvCommands.queryExtras("zz9") in fake.sent)
+        assertTrue(fake.sent.count { it == TvCommands.queryExtras(null) } >= 1)
+    }
+
+    @Test fun extrasNotShowingResetsViewWithoutRetrying() = runTest(UnconfinedTestDispatcher()) {
+        val variant = "abc123"
+        val off = TvCommands.callExtrasOff(listOf("com.example.one"), variant)
+        val fake = fullFakeApi2(
+            mapOf(
+                TvCommands.queryExtras(null) to extrasMatchedOutput(),
+                TvCommands.queryExtras(variant) to extrasMatchedOutput(variant),
+                off to "Bundle[{ok=false, error=not_showing}]",
+            ),
+        )
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showExtras(variant)
+        runCurrent()
+        assertEquals(variant, ctrl.state.value!!.selectedExtrasVariant)
+        ctrl.extrasTurnOff(listOf("com.example.one"), variant)
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertNull(state.selectedExtrasVariant)
+        assertEquals("abc123", state.extras!!.variant)
+        assertEquals(1, fake.sent.count { it == off })
+    }
+
+    @Test fun recoveryOnMapsFinishOnTvReason() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi2(mapOf(TvCommands.CALL_RECOVERY_ON to "Bundle[{ok=true, job=recovery, req_seq=0}]"))
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(
+                jobsRow("on", running = true, topic = "recovery"),
+                jobsRow("on", running = false, code = "needs_location_setting", topic = "recovery"),
+            ),
+        )
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.recoveryOn()
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        val state = ctrl.state.value!!
+        val key = remoteJobKey(RemoteWire.TOPIC_RECOVERY, "on")
+        assertTrue(key !in state.running)
+        assertEquals(
+            UiText.Res(Res.string.tv_reboot_location_off),
+            state.notices[key],
+        )
+    }
+
+    @Test fun recoveryOffRereadsStateAfterRestart() = runTest(UnconfinedTestDispatcher()) {
+        val session1 = FakeTvSession(
+            mapOf(
+                TvCommands.STATUS_QUERY to statusRow("2"),
+                TvCommands.QUERY_CHECKUP to checkupHead(),
+                TvCommands.QUERY_HEALTH to healthRow(),
+                TvCommands.QUERY_SPACE to spaceRows(),
+                TvCommands.QUERY_ANIMATIONS to animationsRows(),
+                TvCommands.QUERY_HOME to homeOutput(),
+                TvCommands.QUERY_RECOVERY to recoveryRows(enabled = "1"),
+                TvCommands.CALL_RECOVERY_OFF to "Bundle[{ok=true, req_seq=2}]",
+            ),
+        )
+        val session2 = FakeTvSession(
+            mapOf(
+                TvCommands.QUERY_CHECKUP to checkupHead(),
+                TvCommands.QUERY_HEALTH to healthRow(),
+                TvCommands.QUERY_SPACE to spaceRows(),
+                TvCommands.QUERY_ANIMATIONS to animationsRows(),
+                TvCommands.QUERY_HOME to homeOutput(),
+                TvCommands.QUERY_RECOVERY to recoveryRows(enabled = "0"),
+            ),
+        )
+        var opens = 0
+        val ctrl = TvRemoteController(
+            this,
+            open = {
+                opens++
+                if (opens == 1) session1 else session2
+            },
+            io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertTrue(ctrl.state.value!!.recovery!!.enabled)
+        session1.loseConnectionOn = TvCommands.QUERY_CHECKUP
+        ctrl.recoveryOff()
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertEquals(2, opens)
+        assertEquals(false, state.recovery!!.enabled)
+        val key = remoteJobKey(RemoteWire.TOPIC_RECOVERY, "off")
+        assertTrue(key !in state.notices)
+        assertFalse(state.notices.values.contains(UiText.Res(Res.string.tv_page_restarted)))
+        assertNull(state.error)
+        assertTrue(TvCommands.QUERY_RECOVERY in session2.sent)
+    }
+
+    @Test fun staleToolReplyDoesNotChangeSelectedTv() = runTest(UnconfinedTestDispatcher()) {
+        val gate = CompletableDeferred<Unit>()
+        val tv1 = GatedSession(
+            mapOf(
+                TvCommands.STATUS_QUERY to statusRow("2"),
+                TvCommands.QUERY_CHECKUP to checkupHead(),
+                TvCommands.QUERY_HEALTH to healthRow(),
+                TvCommands.QUERY_SPACE to spaceRows("gb_1"),
+                TvCommands.QUERY_ANIMATIONS to animationsRows(),
+                TvCommands.QUERY_HOME to homeOutput(),
+                TvCommands.QUERY_RECOVERY to recoveryRows(),
+            ),
+            gateOn = TvCommands.QUERY_SPACE,
+            gate = gate,
+        )
+        val tv2 = GatedSession(
+            mapOf(
+                TvCommands.STATUS_QUERY to statusRow("2"),
+                TvCommands.QUERY_CHECKUP to checkupHead(),
+                TvCommands.QUERY_HEALTH to healthRow(),
+                TvCommands.QUERY_SPACE to spaceRows("off"),
+                TvCommands.QUERY_ANIMATIONS to animationsRows(),
+                TvCommands.QUERY_HOME to homeOutput(),
+                TvCommands.QUERY_RECOVERY to recoveryRows(),
+            ),
+        )
+        val ctrl = TvRemoteController(
+            this,
+            open = { if (it == "tv-1") tv1 else tv2 },
+            io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "One")
+        runCurrent()
+        ctrl.show("tv-2", "Two")
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertEquals("tv-2", state.tvId)
+        assertEquals("off", state.space!!.threshold)
+    }
+
+    @Test fun extrasSuggestionRereadsPastLoading() = runTest(UnconfinedTestDispatcher()) {
+        val suggested =
+            "Row: 0 v=1, kind=head, match=suggested, folder=google-tv, variant=, variants=, header=, commit=, " +
+                "suggested=Test%20TV, helper_block=, protection_failed=, recorded=, current_home_label=, " +
+                "pkg=, label=, row_kind=, selectable=, optional=, home_flag=, home_blocked=, failed="
+        val loading =
+            "Row: 0 v=1, kind=head, match=loading, folder=, variant=, variants=, header=, commit=, " +
+                "suggested=, helper_block=, protection_failed=, recorded=, current_home_label=, " +
+                "pkg=, label=, row_kind=, selectable=, optional=, home_flag=, home_blocked=, failed="
+        val suggest = TvCommands.callExtrasSuggestion(true, "google-tv")
+        val fake = fullFakeApi2(
+            mapOf(
+                TvCommands.queryExtras(null) to extrasMatchedOutput(),
+                suggest to "Bundle[{ok=true, req_seq=0}]",
+            ),
+        )
+        fake.nextAnswers[TvCommands.queryExtras(null)] = ArrayDeque(listOf(suggested, loading))
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showExtras()
+        runCurrent()
+        assertEquals(RemoteWire.EXTRAS_MATCH_SUGGESTED, ctrl.state.value!!.extras!!.match)
+        ctrl.extrasDecideSuggestion(true, "google-tv")
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        assertEquals(RemoteWire.EXTRAS_MATCH_MATCHED, ctrl.state.value!!.extras!!.match)
+    }
+
+    @Test fun refreshRetriesLoadingAnimationsAndHome() = runTest(UnconfinedTestDispatcher()) {
+        val loadingHome =
+            "Row: 0 v=1, kind=head, state=loading, current=, original=, drifted=0, component=, label="
+        val fake = fullFakeApi2(mapOf(TvCommands.CALL_CHECKUP_REFRESH to okJob()))
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(jobsRow(RemoteWire.ACTION_REFRESH, running = false, code = RemoteWire.CODE_OK)),
+        )
+        fake.nextAnswers[TvCommands.QUERY_ANIMATIONS] = ArrayDeque(listOf(animationsRows(RemoteWire.ANIM_LOADING)))
+        fake.nextAnswers[TvCommands.QUERY_HOME] = ArrayDeque(listOf(loadingHome))
+        ctrl.refresh()
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertEquals(RemoteWire.ANIM_FASTER, state.animations!!.level)
+        assertEquals(RemoteWire.HOME_STATE_READY, state.home!!.state)
+    }
+
+    @Test fun doneNoticeMapsRecoveryGrantFailedAndExtrasProtectionFailedAndGenericFailed() = runTest(UnconfinedTestDispatcher()) {
+        val variant = "alt"
+        val off = TvCommands.callExtrasOff(listOf("com.example.one"), variant)
+        val setAnim = TvCommands.callAnimationsSet(RemoteWire.ANIM_FASTER)
+        val fake = fullFakeApi2(
+            mapOf(
+                TvCommands.CALL_RECOVERY_ON to "Bundle[{ok=true, job=recovery, req_seq=0}]",
+                off to okExtrasJob(),
+                setAnim to "Bundle[{ok=true, job=animations, req_seq=0}]",
+                TvCommands.queryExtras(null) to extrasMatchedOutput("abc123"),
+                TvCommands.queryExtras(variant) to extrasMatchedOutput(variant),
+            ),
+        )
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(jobsRow(RemoteWire.ACTION_RECOVERY_ON, running = false, code = RemoteWire.CODE_GRANT_FAILED, topic = RemoteWire.TOPIC_RECOVERY)),
+        )
+        ctrl.recoveryOn()
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        assertEquals(
+            UiText.Res(Res.string.tv_reboot_grant_failed),
+            ctrl.state.value!!.notices[remoteJobKey(RemoteWire.TOPIC_RECOVERY, RemoteWire.ACTION_RECOVERY_ON)],
+        )
+
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(jobsRow(RemoteWire.ACTION_RECOVERY_ON, running = false, code = RemoteWire.CODE_NO_WIFI_OR_OLD_ANDROID, topic = RemoteWire.TOPIC_RECOVERY)),
+        )
+        ctrl.recoveryOn()
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        assertEquals(
+            UiText.Res(Res.string.tv_reboot_need_wifi),
+            ctrl.state.value!!.notices[remoteJobKey(RemoteWire.TOPIC_RECOVERY, RemoteWire.ACTION_RECOVERY_ON)],
+        )
+
+        ctrl.showExtras(variant)
+        runCurrent()
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(jobsRow(RemoteWire.ACTION_EXTRAS_OFF, running = false, code = RemoteWire.CODE_PROTECTION_FAILED, topic = RemoteWire.TOPIC_EXTRAS)),
+        )
+        ctrl.extrasTurnOff(listOf("com.example.one"), variant)
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        assertEquals(
+            UiText.Res(Res.string.tv_extras_protection_check_failed),
+            ctrl.state.value!!.notices[remoteJobKey(RemoteWire.TOPIC_EXTRAS, RemoteWire.ACTION_EXTRAS_OFF)],
+        )
+
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(jobsRow(RemoteWire.ACTION_ANIMATIONS_SET, running = false, code = RemoteWire.CODE_FAILED, topic = RemoteWire.TOPIC_ANIMATIONS)),
+        )
+        ctrl.setAnimations(RemoteWire.ANIM_FASTER)
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        assertEquals(
+            UiText.Res(Res.string.tv_page_failed),
+            ctrl.state.value!!.notices[remoteJobKey(RemoteWire.TOPIC_ANIMATIONS, RemoteWire.ACTION_ANIMATIONS_SET)],
+        )
+
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(jobsRow(RemoteWire.ACTION_EXTRAS_OFF, running = false, code = RemoteWire.ERR_NOT_SHOWING, topic = RemoteWire.TOPIC_EXTRAS)),
+        )
+        ctrl.extrasTurnOff(listOf("com.example.one"), variant)
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        assertNull(ctrl.state.value!!.selectedExtrasVariant)
+        assertEquals("abc123", ctrl.state.value!!.extras!!.variant)
     }
 }

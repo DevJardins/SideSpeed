@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.compile
 
+import io.github.devjardins.sidespeed.helper.ActivityClassNames
 import io.github.devjardins.sidespeed.helper.PackageNames
 
 enum class CompileMode(val arg: String) {
@@ -31,12 +32,10 @@ value class PackageName private constructor(val value: String) {
 @JvmInline
 value class ActivityClassName private constructor(val value: String) {
     companion object {
-        const val MAX_LENGTH = 255
-        private const val IDENT = "[A-Za-z_][A-Za-z0-9_]*"
-        private val PATTERN = Regex("^" + IDENT + "([$]" + IDENT + ")*(\\." + IDENT + "([$]" + IDENT + ")*)+$")
+        const val MAX_LENGTH = ActivityClassNames.MAX_LENGTH
 
         fun parse(raw: String): ActivityClassName? =
-            raw.takeIf { it.length in 1..MAX_LENGTH && PATTERN.matches(it) }?.let(::ActivityClassName)
+            raw.takeIf(ActivityClassNames::isValid)?.let(::ActivityClassName)
     }
 }
 

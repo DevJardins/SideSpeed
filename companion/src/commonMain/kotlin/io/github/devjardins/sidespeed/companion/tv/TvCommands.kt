@@ -39,6 +39,21 @@ object TvCommands {
     const val QUERY_CHECKUP = "content query --uri $STATUS_BASE/checkup"
     const val QUERY_HEALTH = "content query --uri $STATUS_BASE/health"
     const val QUERY_JOBS = "content query --uri $STATUS_BASE/jobs"
+    const val QUERY_SPACE = "content query --uri $STATUS_BASE/space"
+    const val QUERY_ANIMATIONS = "content query --uri $STATUS_BASE/animations"
+    const val QUERY_HOME = "content query --uri $STATUS_BASE/home"
+    const val QUERY_EXTRAS = "content query --uri $STATUS_BASE/extras"
+    const val QUERY_RECOVERY = "content query --uri $STATUS_BASE/recovery"
+
+    /**
+     * Reads the Extras topic. Without a variant this is the fixed default view; with one it reads
+     * `/extras?variant=<id>`, single-quoted because `?` is a shell glob metacharacter.
+     */
+    fun queryExtras(variant: String? = null): String {
+        if (variant == null) return QUERY_EXTRAS
+        require(RemoteWire.isValidExtrasVariant(variant)) { "unknown extras variant: $variant" }
+        return "content query --uri '$STATUS_BASE/extras?${RemoteWire.QUERY_PARAM_VARIANT}=$variant'"
+    }
 
     /** Starts a Check-up refresh on the TV; the job is then polled through [QUERY_JOBS]. */
     const val CALL_CHECKUP_REFRESH = "content call --uri $STATUS_URI --method checkup_refresh"
@@ -171,6 +186,80 @@ object TvCommands {
     fun parseSdkLevel(output: String): Int? = output.trim().toIntOrNull()?.takeIf { it > 0 }
 
     const val CALL_OPTIMIZE_NOW = "content call --uri $STATUS_URI --method optimize_now"
+
+    /** Starts a Free up space run now; the job is polled through [QUERY_JOBS]. */
+    const val CALL_CLEANUP_NOW = "content call --uri $STATUS_URI --method cleanup_now"
+
+    /** Restores the TV's animation scales; the job is polled through [QUERY_JOBS]. */
+    const val CALL_ANIMATIONS_RESTORE = "content call --uri $STATUS_URI --method animations_restore"
+
+    /** Returns the TV to its recorded Home screen; the job is polled through [QUERY_JOBS]. */
+    const val CALL_HOME_BACK = "content call --uri $STATUS_URI --method home_back"
+
+    /** Restores everything Turn off extras changed; the job is polled through [QUERY_JOBS]. */
+    const val CALL_EXTRAS_RESTORE_ALL = "content call --uri $STATUS_URI --method extras_restore_all"
+
+    /** Turns After a restart on. */
+    const val CALL_RECOVERY_ON = "content call --uri $STATUS_URI --method recovery_on"
+
+    /** Turns After a restart off (acknowledges the persisted intent). */
+    const val CALL_RECOVERY_OFF = "content call --uri $STATUS_URI --method recovery_off"
+
+    /** Sets the Automatic cleanup threshold; only the exact threshold tokens are accepted. */
+    fun callCleanupThreshold(threshold: String): String {
+        require(threshold in RemoteWire.CLEANUP_THRESHOLDS) { "unknown cleanup threshold: $threshold" }
+        return capped("content call --uri $STATUS_URI --method cleanup_threshold --arg $threshold")
+    }
+
+    /** Sets the TV's animation level; only the levels the TV can apply are accepted. */
+    fun callAnimationsSet(level: String): String {
+        require(level in RemoteWire.SET_ANIMATION_LEVELS) { "animation level is not settable here: $level" }
+        return capped("content call --uri $STATUS_URI --method animations_set --arg $level")
+    }
+
+    /**
+     * Makes `<pkg>/<cls>` the TV's Home screen. The component is single-quoted: the class may hold
+     * `$` (nested classes) and the package separator `/` must not be re-split.
+     */
+    fun callHomeMake(component: String): String {
+        require(RemoteWire.isValidHomeComponent(component)) { "invalid home component" }
+        return capped("content call --uri $STATUS_URI --method home_make --arg '$component'")
+    }
+
+    /**
+     * Turns one Extras batch off or on: a nonempty duplicate-free package list (at most
+     * [RemoteWire.MAX_EXTRAS_PACKAGES]) plus the list variant it was read from. The batch is
+     * single-quoted because `;` separates entries.
+     */
+    fun callExtrasOff(packages: List<String>, variant: String): String =
+        callExtrasBatch(RemoteWire.METHOD_EXTRAS_OFF, packages, variant)
+
+    fun callExtrasOn(packages: List<String>, variant: String): String =
+        callExtrasBatch(RemoteWire.METHOD_EXTRAS_ON, packages, variant)
+
+    private fun callExtrasBatch(method: String, packages: List<String>, variant: String): String {
+        require(packages.size in 1..RemoteWire.MAX_EXTRAS_PACKAGES) { "extras batch must hold 1-100 packages" }
+        require(packages.toSet().size == packages.size) { "extras batch holds a duplicate package" }
+        require(packages.all(PackageNames::isValid)) { "invalid package in extras batch" }
+        require(RemoteWire.isValidExtrasVariant(variant)) { "unknown extras variant: $variant" }
+        return capped(
+            "content call --uri $STATUS_URI --method $method " +
+                "--arg '${packages.joinToString(";")}' --extra ${RemoteWire.EXTRA_VARIANT}:s:$variant",
+        )
+    }
+
+    /** Accepts or dismisses the currently shown Extras suggestion folder. */
+    fun callExtrasSuggestion(accept: Boolean, folder: String): String {
+        require(RemoteWire.isValidExtrasFolder(folder)) { "unknown extras folder: $folder" }
+        val prefix = if (accept) RemoteWire.SUGGESTION_ACCEPT_PREFIX else RemoteWire.SUGGESTION_DISMISS_PREFIX
+        return capped("content call --uri $STATUS_URI --method extras_suggestion --arg '$prefix$folder'")
+    }
+
+    /** Every parameterized Tools command fits the TV provider's read cap. */
+    private fun capped(command: String): String {
+        require(command.length <= RemoteWire.MAX_COMMAND_BYTES) { "command is too long" }
+        return command
+    }
 
     private val SESSION_ID = Regex("^[0-9]{1,10}$")
 
