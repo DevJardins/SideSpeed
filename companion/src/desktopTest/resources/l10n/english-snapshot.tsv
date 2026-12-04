@@ -208,6 +208,36 @@ tv_animations_restore	Restore original
 tv_animations_restore_note	Restores the values from before SideSpeed changed them.
 tv_animations_title	Animations
 tv_animations_unreadable	Current values couldn't be read — the helper may not be running.
+tv_app_compile	Start compile
+tv_app_mode_speed	speed
+tv_app_mode_speed_profile	speed-profile
+tv_app_reset	Reset
+tv_app_reset_confirm	Remove SideSpeed's compiled code for this app? Android goes back to how it set up the app. SideSpeed leaves it alone until you compile it again here.
+tv_app_reset_done	Reset. SideSpeed will leave this app alone until you compile it again.
+tv_app_reset_failed	Couldn't reset this app.
+tv_apps_all	All
+tv_apps_compiled	compiled %1$s
+tv_apps_empty	No apps found.
+tv_apps_keep	Keep this app optimized
+tv_apps_locked	Kept optimized by Auto-optimize (%1$s). Change it on the Auto-optimize screen.
+tv_apps_pill_checking	Checking…
+tv_apps_pill_not_compiled	Not compiled
+tv_apps_pill_optimized	Optimized
+tv_apps_pill_optimizing	Optimizing…
+tv_apps_pill_retry	Retry
+tv_apps_pill_speed	speed ✓
+tv_apps_pill_speed_profile	speed-profile
+tv_apps_pill_waiting	Waiting
+tv_apps_sideloaded	Sideloaded
+tv_apps_title	My Apps
+tv_auto_all_desc	Every app you installed, from a store or not, is compiled to speed and kept there after updates. Preinstalled apps are left alone unless you pick them.
+tv_auto_all_title	All apps
+tv_auto_button	Auto-optimize: %1$s
+tv_auto_selected_desc	Only the apps you pick. Open an app and choose “Keep this app optimized” to add it.
+tv_auto_selected_title	Selected apps
+tv_auto_sideloaded_desc	Only apps that did not come from a store are kept optimized. Apps you pick yourself are included too.
+tv_auto_sideloaded_title	Sideloaded only
+tv_auto_title	Auto-optimize
 tv_bytes_gb	%1$s GB
 tv_bytes_mb	%1$s MB
 tv_checkup_all_good	Nothing needs attention.
@@ -226,6 +256,7 @@ tv_checkup_failed_title#one	Couldn't optimize %1$d app
 tv_checkup_failed_title#other	Couldn't optimize %1$d apps
 tv_checkup_fix_all	Fix all
 tv_checkup_fix_clean	Clean up now
+tv_checkup_fix_open_my_apps	Open My Apps
 tv_checkup_fix_optimize	Optimize now
 tv_checkup_fix_restore	Restore
 tv_checkup_fix_retry	Try again
@@ -302,6 +333,18 @@ tv_health_last_restart_started	After the last restart: Started again
 tv_health_ram	%1$s free of %2$s RAM
 tv_health_storage	%1$s free of %2$s storage
 tv_health_title	Box health
+tv_history_connection_lost	Connection lost
+tv_history_empty	Nothing has been optimized automatically yet.
+tv_history_error	Error
+tv_history_failed	Failed: %1$s
+tv_history_failure	Failure
+tv_history_low_storage	Skipped: not enough free space
+tv_history_not_applied	Android kept the old version
+tv_history_optimized	Optimized
+tv_history_other	Finished.
+tv_history_success	Success
+tv_history_success_unchecked	Done, couldn't confirm
+tv_history_title	History
 tv_home_back_to_stock	Back to stock
 tv_home_changed	Home screen changed. Your remote's Home button may still open the previous home screen on some TVs.
 tv_home_confirm_back	Go back to the home screen this TV had before SideSpeed changed it?
@@ -320,6 +363,23 @@ tv_home_refused	The helper refused this change.
 tv_home_restored	Back to your first home screen.
 tv_home_stock_disabled_elsewhere	Your first home screen was turned off by something else, so SideSpeed can't turn it back on.
 tv_home_title	Home screen
+tv_launch_caveat	Opens the app on your TV %1$d times.
+tv_launch_measure	Measure now
+tv_launch_not_launchable	This app can't be opened from SideSpeed
+tv_launch_result_pair	Launch: %1$s → %2$s (%3$s)
+tv_launch_result_single	Launch: %1$s
+tv_launch_result_stale	%1$s · from an older version
+tv_launch_seconds	%1$s s
+tv_launch_settings_title	Launch times
+tv_launch_timed	Time the launch before and after
+tv_launch_timed_hint	Opens the app on screen while timing.
+tv_launch_title	Launch time
+tv_launch_verdict_faster	faster by %1$d%
+tv_launch_verdict_faster_range	faster by %1$d–%2$d%
+tv_launch_verdict_same	about the same
+tv_launch_verdict_slower	no faster
+tv_launch_verdict_slower_range	slower by %1$d–%2$d%
+tv_launch_verdict_unclear	no clear difference
 tv_page_busy	Already running on your TV.
 tv_page_cant_reach	Couldn't reach this TV.
 tv_page_failed	Couldn't do that on your TV.
@@ -328,6 +388,8 @@ tv_page_needs_update	Update SideSpeed on your TV to use this from here.
 tv_page_refresh	Refresh
 tv_page_restarted	SideSpeed on your TV restarted. Check the result there.
 tv_page_tools	Tools
+tv_reading_start	Read launch times
+tv_reading_stop	Stop reading launch times
 tv_reboot_always_allow_prompt	Tick “Always allow on this network”, then press Allow.
 tv_reboot_always_allow_toggle	This network isn't set to always allow. Turn wireless debugging off and on in the TV's settings, tick “Always allow on this network”, then come back.
 tv_reboot_caveat	SideSpeed gets permission to change system settings and to see which Wi-Fi network you're on. It only uses them to turn wireless debugging back on, on a network you allowed. It doesn't track where you are. Turn this off to take both back.
@@ -339,6 +401,15 @@ tv_reboot_pending_revoke	The permissions go back the next time the helper starts
 tv_reboot_switch	Start the helper again after the TV restarts
 tv_reboot_title	After a restart
 tv_reboot_turn_on	Turn on
+tv_remove_shared	Remove my shared results
+tv_remove_shared_confirm	This removes every result this TV shared, including published ones.
+tv_remove_shared_done	Removed.
+tv_remove_shared_failed	Couldn't remove. Check the TV's internet connection.
+tv_remove_shared_yes	Remove
+tv_share_button	Share this result
+tv_share_failed	Couldn't send. Check the TV's internet connection.
+tv_share_launches_title	Share launch times
+tv_share_sent	Shared
 tv_space_auto_caption	Clears app caches only when free space drops below this. Checked every few hours while the helper is running.
 tv_space_auto_title	Automatic cleanup
 tv_space_cleaning	Cleaning…
@@ -349,6 +420,13 @@ tv_space_last_never	Last cleanup: never
 tv_space_title	Free up space
 tv_threshold_off	Off
 tv_tools_helper_down	Helper not running. Start the helper, then try again.
+tv_try_body	This checks whether the faster compile opens your home screen quicker, and only keeps it if it does.
+tv_try_caveat	Switches your TV to a placeholder home screen for a moment.
+tv_try_hint	While this runs, a plain SideSpeed screen stands in as your home screen. Your home screen comes back after.
+tv_try_kept	SideSpeed kept the faster compile.
+tv_try_reverted	The home screen is back at its usual compile.
+tv_try_speed	Try speed
+tv_try_title	Your home screen
 update_allow_install	Allow SideSpeed Companion to install apps, then try again.
 update_apk_unreadable	Could not read the downloaded APK.
 update_cancelled	Update cancelled.

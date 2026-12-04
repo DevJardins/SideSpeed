@@ -412,4 +412,140 @@ class RemoteModelsTest {
         assertEquals(RemoteRecovery(false, true, false, true, ""), parsed)
         assertNull(parseRecovery(emptyList()))
     }
+
+    private fun appsHead(mode: String) = head(
+        "mode" to mode,
+        "pkg" to "",
+        "label" to "",
+        "sideloaded" to "",
+        "box" to "",
+        "phase" to "",
+        "last_ms" to "",
+        "last_mode" to "",
+        "badge" to "",
+    )
+
+    private fun appItem(pkg: String, label: String = "App") = item(
+        "mode" to "",
+        "pkg" to pkg,
+        "label" to label,
+        "sideloaded" to "1",
+        "box" to "1",
+        "phase" to "waiting",
+        "last_ms" to "7000",
+        "last_mode" to "speed",
+        "badge" to "speed_ok",
+    )
+
+    @Test fun appsRowsParseKeepAndBadge() {
+        val parsed = parseApps(
+            listOf(
+                appsHead("sideloaded"),
+                appItem("com.example.one", "One%3B 1"),
+                // A row with an invalid package or phase is dropped, like a bad finding.
+                item("pkg" to "not a package!", "phase" to "waiting"),
+                item("pkg" to "com.example.bad", "phase" to "turbo"),
+            ),
+        )
+        assertEquals(
+            RemoteApps(
+                mode = "sideloaded",
+                rows = listOf(
+                    RemoteAppRow(
+                        pkg = "com.example.one",
+                        label = "One; 1",
+                        sideloaded = true,
+                        kept = true,
+                        phase = "waiting",
+                        lastMs = 7000L,
+                        lastMode = "speed",
+                        badge = "speed_ok",
+                    ),
+                ),
+            ),
+            parsed,
+        )
+        assertNull(parseApps(listOf(appsHead("everything"))))
+        assertNull(parseApps(emptyList()))
+    }
+
+    @Test fun historyOtherCodeShowsGenericLine() {
+        val parsed = parseHistory(
+            listOf(
+                item(
+                    "pkg" to "com.example.one",
+                    "label" to "One",
+                    "ms" to "8000",
+                    "ok" to "1",
+                    "code" to "other",
+                ),
+                item(
+                    "pkg" to "com.example.two",
+                    "label" to "Two",
+                    "ms" to "9000",
+                    "ok" to "0",
+                    "code" to "not_applied",
+                ),
+            ),
+        )
+        // Unknown codes stay raw; the page maps anything outside the known codes to one generic line.
+        assertEquals(
+            listOf(
+                RemoteHistoryItem("com.example.one", "One", 8000L, true, "other"),
+                RemoteHistoryItem("com.example.two", "Two", 9000L, false, "not_applied"),
+            ),
+            parsed,
+        )
+        assertNull(parseHistory(listOf(item("pkg" to "com.example.one", "ms" to "soon"))))
+    }
+
+    @Test fun appDetailRoundTrip() {
+        val parsed = parseAppDetail(
+            listOf(
+                head(
+                    "badge" to "speed_profile",
+                    "kept" to "1",
+                    "left_alone" to "0",
+                    "before_ms" to "1200",
+                    "after_ms" to "900",
+                    "runs" to "7",
+                    "verdict" to "faster",
+                    "gain_low" to "20",
+                    "gain_high" to "30",
+                    "stale" to "0",
+                    "launchable" to "1",
+                    "home_section" to "1",
+                    "share" to "ready",
+                ),
+            ),
+        )
+        assertEquals(
+            RemoteAppDetail(
+                badge = "speed_profile",
+                kept = true,
+                leftAlone = false,
+                beforeMs = 1200L,
+                afterMs = 900L,
+                runs = 7,
+                verdict = "faster",
+                gainLow = 20,
+                gainHigh = 30,
+                stale = false,
+                launchable = true,
+                homeSection = true,
+                share = "ready",
+            ),
+            parsed,
+        )
+        assertNull(parseAppDetail(listOf(head("share" to "eventually"))))
+        assertNull(parseAppDetail(listOf(head("verdict" to "eventually"))))
+    }
+
+    @Test fun aboutRoundTrip() {
+        assertEquals(
+            RemoteAbout(readingOff = true, shareLaunches = false),
+            parseAbout(listOf(head("reading_off" to "1", "share_launches" to "0"))),
+        )
+        assertNull(parseAbout(emptyList()))
+    }
 }

@@ -763,6 +763,159 @@
     <!-- Check-up recovery effect linking to After a restart. -->
     <string name="tv_checkup_recovery_effect">Opens its settings so you can see why.</string>
 
+    <!-- My Apps -->
+    <!-- Screen title for the TV's installed apps list. -->
+    <string name="tv_apps_title">My Apps</string>
+    <!-- Filter chip showing all installed apps. -->
+    <string name="tv_apps_all">All</string>
+    <!-- Filter chip showing only sideloaded apps. -->
+    <string name="tv_apps_sideloaded">Sideloaded</string>
+    <!-- Empty state when the active filter matches no apps. -->
+    <string name="tv_apps_empty">No apps found.</string>
+    <!-- Keep-box switch keeping one app optimized. -->
+    <string name="tv_apps_keep">Keep this app optimized</string>
+    <!-- Note under a mode-covered but unticked row. %1$s is the mode title. -->
+    <string name="tv_apps_locked">Kept optimized by Auto-optimize (%1$s). Change it on the Auto-optimize screen.</string>
+    <!-- Secondary line under an app row when it has been compiled. %1$s is a formatted date. -->
+    <string name="tv_apps_compiled">compiled %1$s</string>
+    <!-- Status pill for an app compiled with the "speed" filter. Keep "speed". -->
+    <string name="tv_apps_pill_speed">speed ✓</string>
+    <!-- Status pill for an app compiled with the "speed-profile" filter. Keep "speed-profile". -->
+    <string name="tv_apps_pill_speed_profile">speed-profile</string>
+    <!-- Status pill for an app whose filter is worse than speed-profile. -->
+    <string name="tv_apps_pill_not_compiled">Not compiled</string>
+    <!-- Status pill shown while compiler status is being read. -->
+    <string name="tv_apps_pill_checking">Checking…</string>
+    <!-- Status pill while Auto-optimize is compiling the app. -->
+    <string name="tv_apps_pill_optimizing">Optimizing…</string>
+    <!-- Status pill while the app waits in the Auto-optimize queue. -->
+    <string name="tv_apps_pill_waiting">Waiting</string>
+    <!-- Status pill when Auto-optimize failed and will retry. -->
+    <string name="tv_apps_pill_retry">Retry</string>
+    <!-- Status pill when Auto-optimize has the app up to date. -->
+    <string name="tv_apps_pill_optimized">Optimized</string>
+    <!-- Auto-optimize section title. -->
+    <string name="tv_auto_title">Auto-optimize</string>
+    <!-- Auto-optimize mode title covering all user-installed apps. -->
+    <string name="tv_auto_all_title">All apps</string>
+    <!-- Auto-optimize mode description for All apps. -->
+    <string name="tv_auto_all_desc">Every app you installed, from a store or not, is compiled to speed and kept there after updates. Preinstalled apps are left alone unless you pick them.</string>
+    <!-- Auto-optimize mode title covering only sideloaded apps. -->
+    <string name="tv_auto_sideloaded_title">Sideloaded only</string>
+    <!-- Auto-optimize mode description for Sideloaded only. -->
+    <string name="tv_auto_sideloaded_desc">Only apps that did not come from a store are kept optimized. Apps you pick yourself are included too.</string>
+    <!-- Auto-optimize mode title covering only manually selected apps. -->
+    <string name="tv_auto_selected_title">Selected apps</string>
+    <!-- Auto-optimize mode description for Selected apps. -->
+    <string name="tv_auto_selected_desc">Only the apps you pick. Open an app and choose “Keep this app optimized” to add it.</string>
+    <!-- Button label showing the active Auto-optimize mode. %1$s is the mode title. -->
+    <string name="tv_auto_button">Auto-optimize: %1$s</string>
+    <!-- Auto-optimize history title. -->
+    <string name="tv_history_title">History</string>
+    <!-- History empty state. -->
+    <string name="tv_history_empty">Nothing has been optimized automatically yet.</string>
+    <!-- History line for an optimized app. -->
+    <string name="tv_history_optimized">Optimized</string>
+    <!-- History line for a failed app. %1$s is the reason. -->
+    <string name="tv_history_failed">Failed: %1$s</string>
+    <!-- History reasons, one per Auto-optimize outcome. -->
+    <string name="tv_history_success">Success</string>
+    <string name="tv_history_failure">Failure</string>
+    <string name="tv_history_connection_lost">Connection lost</string>
+    <string name="tv_history_error">Error</string>
+    <string name="tv_history_success_unchecked">Done, couldn't confirm</string>
+    <string name="tv_history_not_applied">Android kept the old version</string>
+    <string name="tv_history_low_storage">Skipped: not enough free space</string>
+    <!-- History reason when the TV's reason has no line here. -->
+    <string name="tv_history_other">Finished.</string>
+    <!-- Check-up fix opening the Apps section. -->
+    <string name="tv_checkup_fix_open_my_apps">Open My Apps</string>
+
+    <!-- One app's page -->
+    <!-- Compile button starting one compile. -->
+    <string name="tv_app_compile">Start compile</string>
+    <!-- Compile mode option for the "speed" filter. Keep "speed". -->
+    <string name="tv_app_mode_speed">speed</string>
+    <!-- Compile mode option for the "speed-profile" filter. Keep "speed-profile". -->
+    <string name="tv_app_mode_speed_profile">speed-profile</string>
+    <!-- Reset button dropping the app's compiled code. -->
+    <string name="tv_app_reset">Reset</string>
+    <!-- Reset confirm body. -->
+    <string name="tv_app_reset_confirm">Remove SideSpeed's compiled code for this app? Android goes back to how it set up the app. SideSpeed leaves it alone until you compile it again here.</string>
+    <!-- Shown after a successful reset, below the buttons. -->
+    <string name="tv_app_reset_done">Reset. SideSpeed will leave this app alone until you compile it again.</string>
+    <!-- Shown when the reset failed, below the buttons. -->
+    <string name="tv_app_reset_failed">Couldn't reset this app.</string>
+    <!-- Launch-time section title. -->
+    <string name="tv_launch_title">Launch time</string>
+    <!-- Button measuring the launch now. -->
+    <string name="tv_launch_measure">Measure now</string>
+    <!-- Button timing the launch before and after a compile. -->
+    <string name="tv_launch_timed">Time the launch before and after</string>
+    <!-- Hint under the timed-compile button. -->
+    <string name="tv_launch_timed_hint">Opens the app on screen while timing.</string>
+    <!-- Caveat under the launch buttons. %1$d is the TV's per-side run count. -->
+    <string name="tv_launch_caveat">Opens the app on your TV %1$d times.</string>
+    <!-- Shown when SideSpeed cannot open the app. -->
+    <string name="tv_launch_not_launchable">This app can't be opened from SideSpeed</string>
+    <!-- Stored result with only an after time. %1$s is the formatted seconds. -->
+    <string name="tv_launch_result_single">Launch: %1$s</string>
+    <!-- Stored before/after result. %1$s and %2$s are formatted seconds, %3$s the verdict. -->
+    <string name="tv_launch_result_pair">Launch: %1$s → %2$s (%3$s)</string>
+    <!-- Stored result line when the app updated since. %1$s is the result line. -->
+    <string name="tv_launch_result_stale">%1$s · from an older version</string>
+    <!-- Verdicts over the timed launches, with a trailing percent. %1$d is a percent. -->
+    <string name="tv_launch_verdict_faster">faster by %1$d%</string>
+    <string name="tv_launch_verdict_slower">no faster</string>
+    <string name="tv_launch_verdict_unclear">no clear difference</string>
+    <!-- Verdict of an older result without the range, when the difference is under 5%. -->
+    <string name="tv_launch_verdict_same">about the same</string>
+    <!-- Shown engine range for a faster result. %1$d and %2$d are percents. -->
+    <string name="tv_launch_verdict_faster_range">faster by %1$d–%2$d%</string>
+    <!-- Shown engine range for a slower result. %1$d and %2$d are percents. -->
+    <string name="tv_launch_verdict_slower_range">slower by %1$d–%2$d%</string>
+    <!-- Launch time in seconds. %1$s is a one-decimal number. -->
+    <string name="tv_launch_seconds">%1$s s</string>
+    <!-- Try-speed section title: the current Home screen. -->
+    <string name="tv_try_title">Your home screen</string>
+    <!-- What the measurement does and when it keeps the result. -->
+    <string name="tv_try_body">This checks whether the faster compile opens your home screen quicker, and only keeps it if it does.</string>
+    <!-- Caveat under the Try speed button. -->
+    <string name="tv_try_caveat">Switches your TV to a placeholder home screen for a moment.</string>
+    <!-- Hint while Try speed can run. -->
+    <string name="tv_try_hint">While this runs, a plain SideSpeed screen stands in as your home screen. Your home screen comes back after.</string>
+    <!-- Button running the measured speed experiment. -->
+    <string name="tv_try_speed">Try speed</string>
+    <!-- Try-speed result lines. -->
+    <string name="tv_try_kept">SideSpeed kept the faster compile.</string>
+    <string name="tv_try_reverted">The home screen is back at its usual compile.</string>
+    <!-- Share button sending the stored launch result. -->
+    <string name="tv_share_button">Share this result</string>
+    <!-- The launch result was shared; the button stays disabled for that result. -->
+    <string name="tv_share_sent">Shared</string>
+    <!-- The launch result could not be sent. -->
+    <string name="tv_share_failed">Couldn't send. Check the TV's internet connection.</string>
+
+    <!-- Launch settings -->
+    <!-- Section title for the TV's launch reading and sharing rows. -->
+    <string name="tv_launch_settings_title">Launch times</string>
+    <!-- Button stopping launch-time reads. -->
+    <string name="tv_reading_stop">Stop reading launch times</string>
+    <!-- Button starting launch-time reads. -->
+    <string name="tv_reading_start">Read launch times</string>
+    <!-- Switch sharing launch times daily. -->
+    <string name="tv_share_launches_title">Share launch times</string>
+    <!-- Button removing every result this TV shared. -->
+    <string name="tv_remove_shared">Remove my shared results</string>
+    <!-- Removal confirm body. -->
+    <string name="tv_remove_shared_confirm">This removes every result this TV shared, including published ones.</string>
+    <!-- Removal confirm button. -->
+    <string name="tv_remove_shared_yes">Remove</string>
+    <!-- The last removal finished. -->
+    <string name="tv_remove_shared_done">Removed.</string>
+    <!-- The last removal failed. -->
+    <string name="tv_remove_shared_failed">Couldn't remove. Check the TV's internet connection.</string>
+
     <!-- Notifications and desktop tray -->
     <!-- Notification body shown when background upkeep restarts the helper on a TV. %1$s is the TV name. Keep: SideSpeed -->
     <string name="notif_restarted">SideSpeed restarted on %1$s</string>

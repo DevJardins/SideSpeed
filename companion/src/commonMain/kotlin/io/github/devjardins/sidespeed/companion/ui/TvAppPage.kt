@@ -1,0 +1,306 @@
+package io.github.devjardins.sidespeed.companion.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.devjardins.sidespeed.companion.remote.RemoteAppDetail
+import io.github.devjardins.sidespeed.companion.remote.TvPageState
+import io.github.devjardins.sidespeed.companion.remote.TvRemoteController
+import io.github.devjardins.sidespeed.companion.remote.formatMediumDate
+import io.github.devjardins.sidespeed.companion.remote.remoteJobKey
+import io.github.devjardins.sidespeed.companion.resources.Res
+import io.github.devjardins.sidespeed.companion.resources.common_cancel
+import io.github.devjardins.sidespeed.companion.resources.tv_app_compile
+import io.github.devjardins.sidespeed.companion.resources.tv_app_mode_speed
+import io.github.devjardins.sidespeed.companion.resources.tv_app_mode_speed_profile
+import io.github.devjardins.sidespeed.companion.resources.tv_app_reset
+import io.github.devjardins.sidespeed.companion.resources.tv_app_reset_confirm
+import io.github.devjardins.sidespeed.companion.resources.tv_checkup_loading
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_caveat
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_measure
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_not_launchable
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_result_pair
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_result_single
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_result_stale
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_seconds
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_timed
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_timed_hint
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_title
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_verdict_faster
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_verdict_faster_range
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_verdict_same
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_verdict_slower
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_verdict_slower_range
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_verdict_unclear
+import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
+import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
+import io.github.devjardins.sidespeed.companion.resources.tv_page_refresh
+import io.github.devjardins.sidespeed.companion.resources.tv_share_button
+import io.github.devjardins.sidespeed.companion.resources.tv_share_sent
+import io.github.devjardins.sidespeed.companion.resources.tv_try_body
+import io.github.devjardins.sidespeed.companion.resources.tv_try_caveat
+import io.github.devjardins.sidespeed.companion.resources.tv_try_hint
+import io.github.devjardins.sidespeed.companion.resources.tv_try_kept
+import io.github.devjardins.sidespeed.companion.resources.tv_try_reverted
+import io.github.devjardins.sidespeed.companion.resources.tv_try_speed
+import io.github.devjardins.sidespeed.companion.resources.tv_try_title
+import io.github.devjardins.sidespeed.companion.ui.text.UiText
+import io.github.devjardins.sidespeed.companion.ui.text.resolve
+import io.github.devjardins.sidespeed.remote.RemoteWire
+import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * One app's page: compile, reset, launch timing, Try speed and share, run through the TV app
+ * on the same verified session as the per-TV page.
+ */
+@Composable
+fun TvAppPage(
+    tvId: String,
+    tvName: String,
+    pkg: String,
+    controller: TvRemoteController,
+    onBack: () -> Unit,
+) {
+    LaunchedEffect(tvId, pkg) { controller.openApp(pkg) }
+    DisposableEffect(tvId, pkg) { onDispose { controller.closeApp() } }
+    val state by controller.state.collectAsState()
+    val s = state
+    val label = s?.apps?.rows?.firstOrNull { it.pkg == pkg }?.label?.takeIf { it.isNotEmpty() } ?: pkg
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Header(label, onBack = onBack) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (s?.loading == true) SsSpinner()
+                SsButton(stringResource(Res.string.tv_page_refresh), { controller.refreshApps() })
+            }
+        }
+        if (s == null) {
+            SsCard { SsText(stringResource(Res.string.tv_checkup_loading), Ss.body) }
+            return@Column
+        }
+        s.error?.let {
+            SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText))
+        }
+        if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_APPS) {
+            SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
+            return@Column
+        }
+        val detail = s.appDetail
+        if (detail == null) {
+            SsCard { SsText(stringResource(Res.string.tv_checkup_loading), Ss.body) }
+            return@Column
+        }
+        CompileCard(pkg, s, controller)
+        ResetCard(pkg, s, controller)
+        LaunchCard(pkg, detail, s, controller)
+        if (detail.homeSection) {
+            TrySpeedCard(pkg, s, controller)
+        }
+        ShareCard(pkg, detail, s, controller)
+    }
+}
+
+@Composable
+private fun CompileCard(pkg: String, s: TvPageState, controller: TvRemoteController) {
+    var speedProfile by remember { mutableStateOf(false) }
+    val key = remoteJobKey(RemoteWire.TOPIC_APP, TvRemoteController.ACTION_COMPILE)
+    SsCard {
+        SsSegmented(
+            options = listOf(
+                stringResource(Res.string.tv_app_mode_speed),
+                stringResource(Res.string.tv_app_mode_speed_profile),
+            ),
+            selectedIndex = if (speedProfile) 1 else 0,
+            onSelect = { speedProfile = it == 1 },
+        )
+        SsButton(
+            stringResource(Res.string.tv_app_compile),
+            {
+                controller.compileApp(
+                    pkg,
+                    if (speedProfile) RemoteWire.TIMED_MODE_SPEED_PROFILE else RemoteWire.TIMED_MODE_SPEED,
+                )
+            },
+        )
+        s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
+    }
+}
+
+@Composable
+private fun ResetCard(pkg: String, s: TvPageState, controller: TvRemoteController) {
+    var confirm by remember { mutableStateOf(false) }
+    val key = remoteJobKey(RemoteWire.TOPIC_APP, TvRemoteController.ACTION_RESET)
+    SsCard {
+        if (!confirm) {
+            SsButton(stringResource(Res.string.tv_app_reset), { confirm = true })
+        } else {
+            SsText(stringResource(Res.string.tv_app_reset_confirm), Ss.caption)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SsButton(
+                    stringResource(Res.string.tv_app_reset),
+                    { confirm = false; controller.resetApp(pkg) },
+                )
+                SsButton(stringResource(Res.string.common_cancel), { confirm = false })
+            }
+        }
+        s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
+    }
+}
+
+@Composable
+private fun LaunchCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, controller: TvRemoteController) {
+    var speedProfile by remember { mutableStateOf(false) }
+    val measureKey = remoteJobKey(RemoteWire.JOB_TOPIC_LAUNCH, RemoteWire.ACTION_LAUNCH_MEASURE)
+    val timedKey = remoteJobKey(RemoteWire.JOB_TOPIC_LAUNCH, RemoteWire.ACTION_LAUNCH_TIMED)
+    val busy = measureKey in s.running || timedKey in s.running
+    SsCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SsText(stringResource(Res.string.tv_launch_title), Ss.heading, Modifier.weight(1f))
+            if (busy) SsSpinner()
+        }
+        if (!detail.launchable) {
+            SsText(stringResource(Res.string.tv_launch_not_launchable), Ss.body)
+            return@SsCard
+        }
+        launchResult(detail)?.let { SsText(it.resolve(), Ss.body) }
+        SsButton(
+            stringResource(Res.string.tv_launch_measure),
+            { controller.measureLaunch(pkg) },
+            enabled = !busy,
+        )
+        s.notices[measureKey]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
+        SsSegmented(
+            options = listOf(
+                stringResource(Res.string.tv_app_mode_speed),
+                stringResource(Res.string.tv_app_mode_speed_profile),
+            ),
+            selectedIndex = if (speedProfile) 1 else 0,
+            onSelect = { speedProfile = it == 1 },
+            enabled = !busy,
+        )
+        SsButton(
+            stringResource(Res.string.tv_launch_timed),
+            {
+                controller.timedCompile(
+                    pkg,
+                    if (speedProfile) RemoteWire.TIMED_MODE_SPEED_PROFILE else RemoteWire.TIMED_MODE_SPEED,
+                )
+            },
+            enabled = !busy,
+        )
+        SsText(stringResource(Res.string.tv_launch_timed_hint), Ss.caption)
+        SsText(
+            UiText.Res(Res.string.tv_launch_caveat, listOf(detail.runs ?: 7)).resolve(),
+            Ss.caption,
+        )
+        s.notices[timedKey]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
+    }
+}
+
+/**
+ * The stored launch result as one line, like the TV's screen: after only, or before and after
+ * with the verdict ("x–y% faster", "about the same", "no faster", "no clear difference"),
+ * plus the older-version suffix when the app updated since.
+ */
+private fun launchResult(detail: RemoteAppDetail): UiText? {
+    val after = detail.afterMs ?: return null
+    val base = if (detail.beforeMs == null) {
+        UiText.Res(Res.string.tv_launch_result_single, listOf(launchSeconds(after)))
+    } else {
+        UiText.Res(
+            Res.string.tv_launch_result_pair,
+            listOf(launchSeconds(detail.beforeMs), launchSeconds(after), verdictText(detail)),
+        )
+    }
+    return if (detail.stale) {
+        UiText.Res(Res.string.tv_launch_result_stale, listOf(base))
+    } else {
+        base
+    }
+}
+
+private fun verdictText(detail: RemoteAppDetail): UiText {
+    val before = detail.beforeMs ?: return UiText.Res(Res.string.tv_launch_verdict_unclear)
+    val after = detail.afterMs ?: return UiText.Res(Res.string.tv_launch_verdict_unclear)
+    return when (detail.verdict) {
+        RemoteWire.VERDICT_FASTER -> UiText.Res(
+            Res.string.tv_launch_verdict_faster_range,
+            listOf(detail.gainLow ?: 0, detail.gainHigh ?: 0),
+        )
+        RemoteWire.VERDICT_SLOWER -> UiText.Res(
+            Res.string.tv_launch_verdict_slower_range,
+            listOf(detail.gainLow ?: 0, detail.gainHigh ?: 0),
+        )
+        RemoteWire.VERDICT_UNCLEAR -> UiText.Res(Res.string.tv_launch_verdict_unclear)
+        else -> {
+            val pct = if (before > 0) (before - after) * 100.0 / before else 0.0
+            when {
+                (before / 100.0).roundToInt() == (after / 100.0).roundToInt() ->
+                    UiText.Res(Res.string.tv_launch_verdict_same)
+                pct >= 5.0 -> UiText.Res(Res.string.tv_launch_verdict_faster, listOf(pct.roundToInt()))
+                pct <= -5.0 -> UiText.Res(Res.string.tv_launch_verdict_slower)
+                else -> UiText.Res(Res.string.tv_launch_verdict_same)
+            }
+        }
+    }
+}
+
+private fun launchSeconds(ms: Long): UiText =
+    UiText.Res(Res.string.tv_launch_seconds, listOf(UiText.Decimal(ms / 1000.0, 1)))
+
+@Composable
+private fun TrySpeedCard(pkg: String, s: TvPageState, controller: TvRemoteController) {
+    val key = remoteJobKey(RemoteWire.JOB_TOPIC_LAUNCH, RemoteWire.ACTION_TRY_SPEED)
+    SsCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SsText(stringResource(Res.string.tv_try_title), Ss.heading, Modifier.weight(1f))
+            if (key in s.running) SsSpinner()
+        }
+        SsText(stringResource(Res.string.tv_try_body), Ss.body)
+        SsText(stringResource(Res.string.tv_try_hint), Ss.caption)
+        SsButton(
+            stringResource(Res.string.tv_try_speed),
+            { controller.trySpeed(pkg) },
+            enabled = key !in s.running,
+        )
+        SsText(stringResource(Res.string.tv_try_caveat), Ss.caption)
+        s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+    }
+}
+
+@Composable
+private fun ShareCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, controller: TvRemoteController) {
+    if (detail.share == RemoteWire.SHARE_NONE) return
+    val key = remoteJobKey(RemoteWire.JOB_TOPIC_SHARE, RemoteWire.ACTION_SHARE_SEND)
+    val sent = detail.share == RemoteWire.SHARE_SENT
+    SsCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (key in s.running) SsSpinner()
+            SsButton(
+                label = if (sent) {
+                    stringResource(Res.string.tv_share_sent)
+                } else {
+                    stringResource(Res.string.tv_share_button)
+                },
+                onClick = { controller.shareLaunch(pkg) },
+                enabled = !sent && key !in s.running,
+            )
+        }
+        s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
+    }
+}
