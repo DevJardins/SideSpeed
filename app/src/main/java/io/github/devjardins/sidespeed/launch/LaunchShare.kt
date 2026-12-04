@@ -25,7 +25,7 @@ private const val MAX_ROWS = 200
 
 /**
  * Groups [samples] by (package, versionCode, filter) into server rows.
- * Only groups with at least 3 samples are kept; quartiles come from
+ * Every group is kept, even a single launch; quartiles come from
  * [BenchStats.quantile]. Groups whose quartile values fall outside
  * 50..60000 are dropped so one bad group never refuses the whole batch.
  * Ordered by newest sample first, at most 200 rows.
@@ -41,7 +41,6 @@ fun launchRows(
     if (model.isEmpty()) return emptyList()
     return samples.groupBy { Triple(it.pkg, it.versionCode, it.filter) }
         .values
-        .filter { it.size >= 3 }
         .mapNotNull { group ->
             val sorted = group.map { it.ms.toLong() }.sorted()
             val median = BenchStats.quantile(sorted, 0.5).roundToInt()
