@@ -209,4 +209,207 @@ class RemoteModelsTest {
         assertEquals("1.2 GB", remoteBytes(1_200_000_000L).english())
         assertEquals("800 MB", remoteBytes(800_000_000L).english())
     }
+
+    @Test fun spaceRoundTrip() {
+        val parsed = parseSpace(
+            listOf(
+                head(
+                    "threshold" to "gb_1", "last_at_ms" to "1731000000000",
+                    "last_freed" to "500000000", "last_skipped" to "helper_down",
+                ),
+            ),
+        )
+        assertEquals(
+            RemoteSpace(
+                threshold = "gb_1",
+                lastAtMs = 1731000000000L,
+                lastFreedBytes = 500000000L,
+                lastSkipped = "helper_down",
+            ),
+            parsed,
+        )
+    }
+
+    @Test fun spaceEmptySkipReadsNull() {
+        val parsed = parseSpace(
+            listOf(head("threshold" to "off", "last_at_ms" to "", "last_freed" to "", "last_skipped" to "")),
+        )
+        assertEquals(RemoteSpace("off", null, null, null), parsed)
+    }
+
+    @Test fun spaceUnknownSkipReadsFailed() {
+        val parsed = parseSpace(
+            listOf(head("threshold" to "mb_500", "last_at_ms" to "1", "last_freed" to "", "last_skipped" to "teleport")),
+        )
+        assertEquals(RemoteSpace("mb_500", 1L, null, "failed"), parsed)
+    }
+
+    @Test fun spaceRejectsBadHead() {
+        assertNull(parseSpace(emptyList()))
+        assertNull(parseSpace(listOf(head("threshold" to "lots", "last_at_ms" to "", "last_freed" to ""))))
+        assertNull(parseSpace(listOf(head("threshold" to "gb_1", "last_at_ms" to "soon", "last_freed" to ""))))
+        assertNull(parseSpace(listOf(head("threshold" to "gb_1", "last_at_ms" to "", "last_freed" to "-5"))))
+    }
+
+    @Test fun animationsRoundTrip() {
+        assertEquals(
+            RemoteAnimations(level = "faster", hasOriginals = true, fireOs = false),
+            parseAnimations(listOf(head("level" to "faster", "has_originals" to "1", "fire_os" to "0"))),
+        )
+        assertEquals(
+            RemoteAnimations(level = "loading", hasOriginals = false, fireOs = true),
+            parseAnimations(listOf(head("level" to "loading", "has_originals" to "", "fire_os" to "1"))),
+        )
+    }
+
+    @Test fun animationsRejectsBadLevel() {
+        assertNull(parseAnimations(emptyList()))
+        assertNull(parseAnimations(listOf(head("level" to "turbo", "has_originals" to "0", "fire_os" to "0"))))
+        assertNull(parseAnimations(listOf(head("has_originals" to "0"))))
+    }
+
+    private fun homeHead(state: String, current: String = "", original: String = "") =
+        head("state" to state, "current" to current, "original" to original, "drifted" to "0")
+
+    private fun launcherItem(component: String, label: String) =
+        item("component" to component, "label" to label)
+
+    @Test fun homeRoundTrip() {
+        val parsed = parseHome(
+            listOf(
+                homeHead(
+                    state = "ready",
+                    current = "com.example.home/com.example.home.MainActivity",
+                    original = "com.stock.home/com.stock.home.HomeActivity",
+                ),
+                launcherItem("com.example.home/com.example.home.MainActivity", "My%20Home"),
+                launcherItem("bogus", "Bad"),
+            ),
+        )
+        assertEquals(
+            RemoteHome(
+                state = "ready",
+                current = "com.example.home/com.example.home.MainActivity",
+                original = "com.stock.home/com.stock.home.HomeActivity",
+                drifted = false,
+                launchers = listOf(
+                    RemoteLauncher("com.example.home/com.example.home.MainActivity", "My Home"),
+                ),
+            ),
+            parsed,
+        )
+    }
+
+    @Test fun homeEmptyCurrentAndOriginalReadNull() {
+        val parsed = parseHome(listOf(homeHead(state = "no_other")))
+        assertEquals(RemoteHome("no_other", null, null, false, emptyList()), parsed)
+    }
+
+    @Test fun homeRejectsBadHead() {
+        assertNull(parseHome(emptyList()))
+        assertNull(parseHome(listOf(homeHead(state = "cozy"))))
+        assertNull(parseHome(listOf(homeHead(state = "ready", current = "not a component"))))
+        assertNull(parseHome(listOf(homeHead(state = "ready", original = "not a component"))))
+    }
+
+    private fun extrasHead(
+        match: String = "matched",
+        variant: String = "abc123",
+        variants: String = "abc123;def456",
+        recorded: String = "2",
+    ) = head(
+        "match" to match,
+        "folder" to "google-tv",
+        "variant" to variant,
+        "variants" to variants,
+        "header" to "Apps%20for%20Test%20TV",
+        "commit" to "abc1234",
+        "suggested" to "",
+        "helper_block" to "",
+        "protection_failed" to "0",
+        "recorded" to recorded,
+        "current_home_label" to "Test%20Home",
+    )
+
+    private fun extrasItem(pkg: String, kind: String, label: String = "App") = item(
+        "pkg" to pkg,
+        "label" to label,
+        "row_kind" to kind,
+        "selectable" to "1",
+        "optional" to "0",
+        "home_flag" to "0",
+        "home_blocked" to "0",
+        "failed" to "",
+    )
+
+    @Test fun extrasRoundTrip() {
+        val parsed = parseExtras(
+            listOf(
+                extrasHead(),
+                extrasItem("com.example.one", "on", "First%20App"),
+                extrasItem("not a package", "off"),
+                extrasItem("com.example.two", "bogus"),
+            ),
+        )
+        assertEquals("matched", parsed!!.match)
+        assertEquals("abc123", parsed.variant)
+        assertEquals(listOf("abc123", "def456"), parsed.variants)
+        assertEquals("Apps for Test TV", parsed.header)
+        assertEquals("abc1234", parsed.commit)
+        assertEquals(2, parsed.recorded)
+        assertEquals("Test Home", parsed.currentHomeLabel)
+        assertEquals(
+            listOf(RemoteExtrasRow("com.example.one", "First App", "on", true, false, false, false, "")),
+            parsed.rows,
+        )
+    }
+
+    @Test fun extrasRejectsBadHead() {
+        assertNull(parseExtras(emptyList()))
+        assertNull(parseExtras(listOf(extrasHead(match = "confused"))))
+        assertNull(parseExtras(listOf(extrasHead(variant = "has space"))))
+        assertNull(parseExtras(listOf(extrasHead(variants = "good-one;bad one"))))
+        assertNull(parseExtras(listOf(extrasHead(recorded = "many"))))
+    }
+
+    @Test fun recoveryRoundTrip() {
+        assertEquals(
+            RemoteRecovery(
+                canEnable = true,
+                enabled = false,
+                pendingRevoke = true,
+                fireOs = false,
+                notice = "needs_location_setting",
+            ),
+            parseExtrasRecoveryForTest(),
+        )
+    }
+
+    private fun parseExtrasRecoveryForTest(): RemoteRecovery? = parseRecovery(
+        listOf(
+            head(
+                "can_enable" to "1",
+                "enabled" to "0",
+                "pending_revoke" to "1",
+                "fire_os" to "0",
+                "notice" to "needs_location_setting",
+            ),
+        ),
+    )
+
+    @Test fun recoveryUnknownNoticeDegradesToEmpty() {
+        val parsed = parseRecovery(
+            listOf(
+                head(
+                    "can_enable" to "0",
+                    "enabled" to "1",
+                    "pending_revoke" to "0",
+                    "fire_os" to "1",
+                    "notice" to "teleport",
+                ),
+            ),
+        )
+        assertEquals(RemoteRecovery(false, true, false, true, ""), parsed)
+        assertNull(parseRecovery(emptyList()))
+    }
 }

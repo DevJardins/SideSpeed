@@ -1,17 +1,34 @@
 package io.github.devjardins.sidespeed.companion.remote
 
 import io.github.devjardins.sidespeed.companion.resources.Res
+import io.github.devjardins.sidespeed.companion.resources.tv_animations_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_done_freed
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_done_helper_down
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_done_helper_outdated
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_done_queued
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_done_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_done_restored
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_failed_count
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_outcome_with_failed
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_turned_back_on
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_turned_off
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_turned_on
+import io.github.devjardins.sidespeed.companion.resources.tv_home_changed
+import io.github.devjardins.sidespeed.companion.resources.tv_home_couldnt_change
+import io.github.devjardins.sidespeed.companion.resources.tv_home_couldnt_change_google_tv
+import io.github.devjardins.sidespeed.companion.resources.tv_home_no_original
+import io.github.devjardins.sidespeed.companion.resources.tv_home_refused
+import io.github.devjardins.sidespeed.companion.resources.tv_home_restored
+import io.github.devjardins.sidespeed.companion.resources.tv_home_stock_disabled_elsewhere
 import io.github.devjardins.sidespeed.companion.resources.tv_page_busy
 import io.github.devjardins.sidespeed.companion.resources.tv_page_cant_reach
 import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
 import io.github.devjardins.sidespeed.companion.resources.tv_page_restarted
+import io.github.devjardins.sidespeed.companion.resources.tv_reboot_always_allow_prompt
+import io.github.devjardins.sidespeed.companion.resources.tv_reboot_always_allow_toggle
+import io.github.devjardins.sidespeed.companion.resources.tv_reboot_location_off
+import io.github.devjardins.sidespeed.companion.resources.tv_reboot_pair_first
 import io.github.devjardins.sidespeed.companion.tv.ContentCallResult
 import io.github.devjardins.sidespeed.companion.tv.TvCommands
 import io.github.devjardins.sidespeed.companion.tv.TvSession
@@ -36,20 +53,22 @@ private const val NOTICE_MS = 4_000L
 /** How often a running job is re-read from the TV's jobs topic. */
 private const val JOB_POLL_MS = 3_000L
 
-/** How long a still-loading check-up waits before re-reading. */
+/** How long a still-loading topic waits before being re-read. */
 private const val LOADING_RETRY_MS = 3_000L
 
-/** How many times a loading check-up is re-read before the page stops. */
+/** How many times a loading topic is re-read before the page stops. */
 private const val MAX_LOADING_RETRIES = 5
 
 /**
  * Drives one per-TV page: one verified ADB session (opened through the view model's trusted-TV
- * gate) for status, Check-up and Box health reads plus Check-up actions. No remote logic lives in
- * the view model beyond building this with its gate.
+ * gate) for status, Check-up and Box health reads, Check-up actions, and the five Tools
+ * (After a restart, Free up space, Animations, Turn off extras, Home screen). No remote logic
+ * lives in the view model beyond building this with its gate.
  *
  * Jobs outlive the call that starts them, so after `ok job=<topic>` the action polls `jobs` until
- * its slot stops running, then shows the result code as a notice and re-reads both topics. A slot
- * the phone saw running that is gone reads as a TV restart, not as idle.
+ * its slot stops running, then shows the result code as a notice and re-reads the topics that
+ * action touches. A slot the phone saw running that is gone reads as a TV restart, except for
+ * After a restart off, whose synchronous acknowledgment is re-read cleanly instead.
  */
 class TvRemoteController(
     private val scope: CoroutineScope,
@@ -65,17 +84,30 @@ class TvRemoteController(
     private val active = mutableListOf<Job>()
     private var session: TvSession? = null
 
-    /** Opens the session and reads status, Check-up and Box health; a failure reopens once. */
+    /** Bumps on every show, hide and backgrounding, so a late reply never mutates another state. */
+    private var generation = 0L
+
+    private fun isCurrent(gen: Long, tvId: String): Boolean =
+        gen == generation && shown?.first == tvId && _state.value?.tvId == tvId
+
+    private inline fun updateFor(tvId: String, transform: (TvPageState) -> TvPageState) {
+        _state.update { if (it?.tvId == tvId) transform(it) else it }
+    }
+
+    /** Opens the session and reads status, Check-up, Box health and the fast Tools; a failure reopens once. */
     fun show(tvId: String, tvName: String) {
+        generation++
         cancelActive()
         shown = tvId to tvName
         _state.value = TvPageState(tvId = tvId, tvName = tvName, loading = true)
         if (!foreground) return
-        active += scope.launch { load() }
+        val gen = generation
+        active += scope.launch { load(gen) }
     }
 
     /** Closes the session and stops polling; the page reopens it through [show] on return. */
     fun hide() {
+        generation++
         shown = null
         cancelActive()
         _state.value = null
@@ -89,12 +121,14 @@ class TvRemoteController(
         if (foreground == inForeground) return
         foreground = inForeground
         if (!inForeground) {
+            generation++
             cancelActive()
             return
         }
         val (tvId, tvName) = shown ?: return
         _state.value = TvPageState(tvId = tvId, tvName = tvName, loading = true)
-        active += scope.launch { load() }
+        val gen = generation
+        active += scope.launch { load(gen) }
     }
 
     /** Starts a Check-up refresh job, or reloads the page when there is no session. */
@@ -104,19 +138,194 @@ class TvRemoteController(
             show(current.tvId, current.tvName)
             return
         }
-        runAction(TvCommands.CALL_CHECKUP_REFRESH, RemoteWire.ACTION_REFRESH)
+        runJob(RemoteWire.TOPIC_CHECKUP, TvCommands.CALL_CHECKUP_REFRESH, RemoteWire.ACTION_REFRESH)
     }
 
     /** Starts one Check-up fix job. */
     fun fix(fix: String) {
         if (session == null) return
-        runAction(TvCommands.callCheckupFix(fix), fix)
+        runJob(RemoteWire.TOPIC_CHECKUP, TvCommands.callCheckupFix(fix), fix)
     }
 
     /** Starts Fix all. */
     fun fixAll() {
         if (session == null) return
-        runAction(TvCommands.CALL_CHECKUP_FIX_ALL, RemoteWire.ACTION_FIX_ALL)
+        runJob(RemoteWire.TOPIC_CHECKUP, TvCommands.CALL_CHECKUP_FIX_ALL, RemoteWire.ACTION_FIX_ALL)
+    }
+
+    /**
+     * Reads the Turn off extras list: the TV's default view, or one variant. Never runs on
+     * an api 1 TV, which has no Extras topic.
+     */
+    fun showExtras(variant: String? = null) {
+        val tvId = shown?.first ?: return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_TOOLS) return
+        if (variant != null) updateFor(tvId) { it.copy(selectedExtrasVariant = variant) }
+        val gen = generation
+        active += scope.launch { readExtrasIntoState(variant, gen, tvId, clearInvalidated = variant != null) }
+    }
+
+    /** Re-reads Turn off extras only, without running Check-up refresh. */
+    fun refreshExtras() {
+        val tvId = shown?.first ?: return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_TOOLS) return
+        val gen = generation
+        active += scope.launch {
+            readExtrasIntoState(_state.value?.selectedExtrasVariant, gen, tvId, clearInvalidated = false)
+        }
+    }
+
+    /** Starts a Free up space run now. */
+    fun cleanupNow() {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_SPACE, TvCommands.CALL_CLEANUP_NOW, RemoteWire.ACTION_CLEANUP_NOW)
+    }
+
+    /** Sets the Automatic cleanup threshold. */
+    fun setCleanupThreshold(threshold: String) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_SPACE, TvCommands.callCleanupThreshold(threshold), threshold)
+    }
+
+    /** Sets the TV's animation level. */
+    fun setAnimations(level: String) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_ANIMATIONS, TvCommands.callAnimationsSet(level), RemoteWire.ACTION_ANIMATIONS_SET)
+    }
+
+    /** Restores the TV's animation scales. */
+    fun restoreAnimations() {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_ANIMATIONS, TvCommands.CALL_ANIMATIONS_RESTORE, RemoteWire.ACTION_ANIMATIONS_RESTORE)
+    }
+
+    /** Makes one launcher the TV's Home screen. */
+    fun makeHome(component: String) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_HOME, TvCommands.callHomeMake(component), RemoteWire.ACTION_HOME_MAKE)
+    }
+
+    /** Returns the TV to its first Home screen. */
+    fun backToStockHome() {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_HOME, TvCommands.CALL_HOME_BACK, RemoteWire.ACTION_HOME_BACK)
+    }
+
+    /** Turns one Extras batch off; an invalidated variant resets the view instead of retrying. */
+    fun extrasTurnOff(packages: List<String>, variant: String) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_EXTRAS, TvCommands.callExtrasOff(packages, variant), RemoteWire.ACTION_EXTRAS_OFF)
+    }
+
+    /** Turns one Extras batch on; an invalidated variant resets the view instead of retrying. */
+    fun extrasTurnOn(packages: List<String>, variant: String) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_EXTRAS, TvCommands.callExtrasOn(packages, variant), RemoteWire.ACTION_EXTRAS_ON)
+    }
+
+    /** Restores everything Turn off extras changed. */
+    fun extrasRestoreAll() {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_EXTRAS, TvCommands.CALL_EXTRAS_RESTORE_ALL, RemoteWire.ACTION_EXTRAS_RESTORE_ALL)
+    }
+
+    /** Accepts or dismisses the currently shown Extras suggestion folder. */
+    fun extrasDecideSuggestion(accept: Boolean, folder: String) {
+        if (session == null) return
+        runJob(
+            RemoteWire.TOPIC_EXTRAS,
+            TvCommands.callExtrasSuggestion(accept, folder),
+            RemoteWire.METHOD_EXTRAS_SUGGESTION,
+        )
+    }
+
+    /** Turns After a restart on. */
+    fun recoveryOn() {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_RECOVERY, TvCommands.CALL_RECOVERY_ON, RemoteWire.ACTION_RECOVERY_ON)
+    }
+
+    /**
+     * Turns After a restart off. The TV acknowledges synchronously (no job slot), so this
+     * re-reads recovery itself and never shows a restart notice: when the TV process restarts
+     * right after acknowledging OFF, the session reopens once and re-reads cleanly.
+     */
+    fun recoveryOff() {
+        val tvId = shown?.first ?: return
+        val gen = generation
+        val key = remoteJobKey(RemoteWire.TOPIC_RECOVERY, RemoteWire.ACTION_RECOVERY_OFF)
+        active += scope.launch {
+            val peer = session ?: return@launch
+            val result = try {
+                withContext(io) { TvCommands.parseContentCallResult(peer.run(TvCommands.CALL_RECOVERY_OFF)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            when (result) {
+                is ContentCallResult.Unsupported -> updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
+                is ContentCallResult.Error -> when (result.error) {
+                    RemoteWire.ERR_UNKNOWN_METHOD ->
+                        updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
+                    RemoteWire.ERR_BUSY -> showNotice(key, UiText.Res(Res.string.tv_page_busy), gen, tvId)
+                    else -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+                }
+                is ContentCallResult.Ok -> {
+                    val clean = try {
+                        rereadStrict(
+                            refreshNamesFor(
+                                RemoteWire.TOPIC_RECOVERY,
+                                RemoteWire.ACTION_RECOVERY_OFF,
+                                _state.value?.api ?: 0,
+                            ),
+                            gen,
+                            tvId,
+                        )
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (!clean) {
+                        cancelSessionOnly()
+                        val reopened = try {
+                            shown?.let { withContext(io) { open(it.first) } }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (reopened == null || !isCurrent(gen, tvId)) {
+                            if (isCurrent(gen, tvId)) {
+                                updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
+                            }
+                            return@launch
+                        }
+                        session = reopened
+                        try {
+                            rereadStrict(
+                                refreshNamesFor(
+                                    RemoteWire.TOPIC_RECOVERY,
+                                    RemoteWire.ACTION_RECOVERY_OFF,
+                                    _state.value?.api ?: 0,
+                                ),
+                                gen,
+                                tvId,
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            if (isCurrent(gen, tvId)) {
+                                updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
+                            }
+                        }
+                    }
+                }
+                null -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+            }
+        }
     }
 
     private fun cancelActive() {
@@ -126,22 +335,22 @@ class TvRemoteController(
         session = null
     }
 
-    private suspend fun load() {
+    private suspend fun load(gen: Long) {
         val (tvId, _) = shown ?: return
         try {
-            loadOnce(tvId)
+            loadOnce(tvId, gen)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // One reopen, like the Home poll's single retry, then the page says what is true.
             cancelSessionOnly()
             try {
-                loadOnce(tvId)
+                loadOnce(tvId, gen)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 cancelSessionOnly()
-                updateError(UiText.Res(Res.string.tv_page_cant_reach))
+                updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
             }
         }
     }
@@ -151,34 +360,89 @@ class TvRemoteController(
         session = null
     }
 
-    private suspend fun loadOnce(tvId: String) {
+    private suspend fun loadOnce(tvId: String, gen: Long) {
         val peer = withContext(io) { open(tvId) }
         if (peer == null) {
-            updateError(UiText.Res(Res.string.tv_page_cant_reach))
+            updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
             return
         }
         session = peer
         val activity = parseActivityRow(withContext(io) { peer.run(TvCommands.STATUS_QUERY) })
         if (activity == null) {
             cancelSessionOnly()
-            updateError(UiText.Res(Res.string.tv_page_cant_reach))
+            updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
             return
         }
         if (activity.api < RemoteWire.API_LEVEL_CHECKUP) {
             cancelSessionOnly()
-            _state.update { it?.copy(api = activity.api, loading = false, error = UiText.Res(Res.string.tv_page_needs_update)) }
+            if (!isCurrent(gen, tvId)) return
+            updateFor(tvId) {
+                it.copy(api = activity.api, loading = false, error = UiText.Res(Res.string.tv_page_needs_update))
+            }
             return
         }
-        _state.update { it?.copy(api = activity.api) }
-        val checkup = readCheckup(peer)
+        if (!isCurrent(gen, tvId)) return
+        updateFor(tvId) { it.copy(api = activity.api) }
+        val checkup = readCheckup(peer, tvId)
+        if (!isCurrent(gen, tvId)) return
         val health = readHealth(peer)
-        _state.update {
-            it?.copy(
+        if (!isCurrent(gen, tvId)) return
+        if (activity.api < RemoteWire.API_LEVEL_TOOLS) {
+            // An api 1 TV has no Tools topics: keep its session, load only Check-up and health,
+            // and never send a Tools query.
+            updateFor(tvId) {
+                it.copy(
+                    checkup = checkup ?: it.checkup,
+                    health = health,
+                    loading = false,
+                    error = if (health == null) UiText.Res(Res.string.tv_page_cant_reach) else it.error,
+                )
+            }
+            return
+        }
+        val space = readTool(peer, TvCommands.QUERY_SPACE, ::parseSpace)
+        val animations = readTool(peer, TvCommands.QUERY_ANIMATIONS, ::parseAnimations)
+        val home = readTool(peer, TvCommands.QUERY_HOME, ::parseHome)
+        val recovery = readTool(peer, TvCommands.QUERY_RECOVERY, ::parseRecovery)
+        if (!isCurrent(gen, tvId)) return
+        updateFor(tvId) {
+            it.copy(
                 checkup = checkup ?: it.checkup,
                 health = health,
+                space = space ?: it.space,
+                animations = animations ?: it.animations,
+                home = home ?: it.home,
+                recovery = recovery ?: it.recovery,
                 loading = false,
                 error = if (health == null) UiText.Res(Res.string.tv_page_cant_reach) else it.error,
             )
+        }
+        retryLoadingTools(peer, gen, tvId)
+    }
+
+    /**
+     * A cold TV may still report a loading tool while it starts: re-read those topics without
+     * ever failing the page. A malformed or failed topic stays null instead and never blanks
+     * Check-up, Box health, or the other tools.
+     */
+    private suspend fun retryLoadingTools(peer: TvSession, gen: Long, tvId: String) {
+        repeat(MAX_LOADING_RETRIES) {
+            val current = _state.value
+            if (current?.tvId != tvId) return
+            val needAnimations = current.animations?.level == RemoteWire.ANIM_LOADING
+            val needHome = current.home?.state == RemoteWire.STATE_LOADING
+            if (!needAnimations && !needHome) return
+            delay(LOADING_RETRY_MS)
+            if (!isCurrent(gen, tvId)) return
+            val animations = if (needAnimations) readTool(peer, TvCommands.QUERY_ANIMATIONS, ::parseAnimations) else null
+            val home = if (needHome) readTool(peer, TvCommands.QUERY_HOME, ::parseHome) else null
+            if (!isCurrent(gen, tvId)) return
+            updateFor(tvId) {
+                it.copy(
+                    animations = animations ?: it.animations,
+                    home = home ?: it.home,
+                )
+            }
         }
     }
 
@@ -195,17 +459,108 @@ class TvRemoteController(
         return null
     }
 
-    private suspend fun readCheckup(peer: TvSession): RemoteCheckup? {
+    private suspend fun readCheckup(peer: TvSession, tvId: String): RemoteCheckup? {
         repeat(MAX_LOADING_RETRIES + 1) { attempt ->
             val parsed = parseCheckup(parseRemoteRows(withContext(io) { peer.run(TvCommands.QUERY_CHECKUP) }) ?: emptyList())
             if (parsed != RemoteCheckup.Loading) return parsed
-            _state.update { it?.copy(checkup = RemoteCheckup.Loading) }
+            updateFor(tvId) { it.copy(checkup = RemoteCheckup.Loading) }
             if (attempt < MAX_LOADING_RETRIES) delay(LOADING_RETRY_MS)
         }
         return RemoteCheckup.Loading
     }
 
-    private fun runAction(command: String, action: String) {
+    /** Reads one Tools topic in isolation: transport or parse failure reads as null, never fatal. */
+    private suspend fun <T> readTool(
+        peer: TvSession,
+        query: String,
+        parse: (List<Map<String, String>>) -> T?,
+    ): T? {
+        return try {
+            val rows = parseRemoteRows(withContext(io) { peer.run(query) }) ?: return null
+            parse(rows)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun readCheckupOnce(peer: TvSession): RemoteCheckup? {
+        return try {
+            parseCheckup(parseRemoteRows(withContext(io) { peer.run(TvCommands.QUERY_CHECKUP) }) ?: emptyList())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun readHealthOnce(peer: TvSession): RemoteHealth? {
+        return try {
+            parseHealth(parseRemoteRows(withContext(io) { peer.run(TvCommands.QUERY_HEALTH) }) ?: emptyList())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Reads the Extras list into state. A null or unparseable answer to a non-null variant means
+     * the TV rejected that invalidated variant: clear it, re-read the default view, and never
+     * retry a write. A transport error keeps the previous list and stops loading.
+     */
+    private suspend fun readExtrasIntoState(queryVariant: String?, gen: Long, tvId: String, clearInvalidated: Boolean) {
+        if (!isCurrent(gen, tvId)) return
+        updateFor(tvId) { it.copy(extrasLoading = true) }
+        val peer = session
+        if (peer == null) {
+            if (isCurrent(gen, tvId)) updateFor(tvId) { it.copy(extrasLoading = false) }
+            return
+        }
+        val output = try {
+            withContext(io) { peer.run(TvCommands.queryExtras(queryVariant)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (isCurrent(gen, tvId)) updateFor(tvId) { it.copy(extrasLoading = false) }
+            return
+        }
+        val parsed = parseRemoteRows(output)?.let(::parseExtras)
+        if (!isCurrent(gen, tvId)) return
+        if (parsed == null) {
+            if (clearInvalidated) {
+                updateFor(tvId) { it.copy(selectedExtrasVariant = null) }
+                readExtrasIntoState(null, gen, tvId, clearInvalidated = false)
+            } else {
+                updateFor(tvId) { it.copy(extrasLoading = false) }
+            }
+            return
+        }
+        updateFor(tvId) { it.copy(extras = parsed, extrasLoading = false) }
+        if (parsed.match == RemoteWire.STATE_LOADING) {
+            repeat(MAX_LOADING_RETRIES) {
+                delay(LOADING_RETRY_MS)
+                if (!isCurrent(gen, tvId)) return
+                val again = try {
+                    withContext(io) { session?.run(TvCommands.queryExtras(queryVariant)) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                val reread = again?.let { parseRemoteRows(it) }?.let(::parseExtras) ?: return
+                if (!isCurrent(gen, tvId)) return
+                updateFor(tvId) { it.copy(extras = reread) }
+                if (reread.match != RemoteWire.STATE_LOADING) return
+            }
+        }
+    }
+
+    private fun runJob(topic: String, command: String, action: String) {
+        val gen = generation
+        val tvId = shown?.first ?: return
+        val key = remoteJobKey(topic, action)
         active += scope.launch {
             val peer = session ?: return@launch
             val result = try {
@@ -216,27 +571,38 @@ class TvRemoteController(
                 null
             }
             when (result) {
-                is ContentCallResult.Unsupported -> updateError(UiText.Res(Res.string.tv_page_needs_update))
+                is ContentCallResult.Unsupported -> updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
                 is ContentCallResult.Error -> when (result.error) {
-                    RemoteWire.ERR_UNKNOWN_METHOD -> updateError(UiText.Res(Res.string.tv_page_needs_update))
-                    RemoteWire.ERR_BUSY -> showNotice(action, UiText.Res(Res.string.tv_page_busy))
-                    RemoteWire.ERR_NOT_SHOWING -> rereadTopics()
-                    else -> showNotice(action, UiText.Res(Res.string.tv_page_failed))
+                    RemoteWire.ERR_UNKNOWN_METHOD ->
+                        updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
+                    RemoteWire.ERR_BUSY -> showNotice(key, UiText.Res(Res.string.tv_page_busy), gen, tvId)
+                    RemoteWire.ERR_NOT_SHOWING -> onNotShowing(topic, action, gen, tvId)
+                    else -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
                 }
                 is ContentCallResult.Ok -> {
                     if (result.job == null) {
-                        rereadTopics()
+                        rereadFor(topic, action, gen, tvId)
                     } else {
-                        _state.update { it?.copy(running = it.running + action) }
-                        pollJob(peer, action)
+                        updateFor(tvId) { it.copy(running = it.running + key) }
+                        pollJob(peer, topic, action, gen, tvId)
                     }
                 }
-                null -> showNotice(action, UiText.Res(Res.string.tv_page_failed))
+                null -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
             }
         }
     }
 
-    private suspend fun pollJob(peer: TvSession, action: String) {
+    private suspend fun onNotShowing(topic: String, action: String, gen: Long, tvId: String) {
+        if (topic == RemoteWire.TOPIC_EXTRAS) {
+            updateFor(tvId) { it.copy(selectedExtrasVariant = null) }
+            readExtrasIntoState(null, gen, tvId, clearInvalidated = false)
+        } else {
+            rereadFor(topic, action, gen, tvId)
+        }
+    }
+
+    private suspend fun pollJob(peer: TvSession, topic: String, action: String, gen: Long, tvId: String) {
+        val key = remoteJobKey(topic, action)
         while (true) {
             delay(JOB_POLL_MS)
             val rows = try {
@@ -248,68 +614,236 @@ class TvRemoteController(
             } catch (_: Exception) {
                 null
             } ?: continue
-            val slot = rows.firstOrNull { it.action == action }
+            val slot = rows.firstOrNull { it.topic == topic && it.action == action }
             if (slot == null) {
-                // The phone saw this job running (its call returned ok job), so a gone slot means
-                // the process restarted and the result with it.
-                _state.update { it?.copy(running = it.running - action) }
-                showNotice(action, UiText.Res(Res.string.tv_page_restarted))
-                rereadTopics()
+                if (!isCurrent(gen, tvId)) return
+                updateFor(tvId) { it.copy(running = it.running - key) }
+                if (topic == RemoteWire.TOPIC_RECOVERY && action == RemoteWire.ACTION_RECOVERY_OFF) {
+                    rereadFor(topic, action, gen, tvId)
+                } else {
+                    // The phone saw this job running (its call returned ok job), so a gone slot means
+                    // the process restarted and the result with it.
+                    showNotice(key, UiText.Res(Res.string.tv_page_restarted), gen, tvId)
+                    rereadFor(topic, action, gen, tvId)
+                }
                 return
             }
             if (!slot.running) {
-                _state.update { it?.copy(running = it.running - action) }
-                doneNotice(slot.code, slot.bytes, slot.count)?.let { showNotice(action, it) }
-                rereadTopics()
+                if (!isCurrent(gen, tvId)) return
+                updateFor(tvId) { it.copy(running = it.running - key) }
+                doneNotice(topic, action, slot.code, slot.bytes, slot.count, slot.failedCount)
+                    ?.let { showNotice(key, it, gen, tvId) }
+                rereadFor(topic, action, gen, tvId)
                 return
             }
         }
     }
 
-    private fun doneNotice(code: String, bytes: Long?, count: Int?): UiText? = when (code) {
-        RemoteWire.CODE_FREED -> UiText.Res(Res.string.tv_checkup_done_freed, listOf(remoteBytes(bytes ?: 0L)))
-        RemoteWire.CODE_QUEUED -> UiText.Plural(Res.plurals.tv_checkup_done_queued, count ?: 0, listOf(count ?: 0))
-        RemoteWire.CODE_RESTORED -> UiText.Res(Res.string.tv_checkup_done_restored)
-        RemoteWire.CODE_HELPER_DOWN -> UiText.Res(Res.string.tv_checkup_done_helper_down)
-        RemoteWire.CODE_HELPER_OUTDATED -> UiText.Res(Res.string.tv_checkup_done_helper_outdated)
-        RemoteWire.CODE_REFUSED -> UiText.Res(Res.string.tv_checkup_done_refused)
-        RemoteWire.ERR_BUSY -> UiText.Res(Res.string.tv_page_busy)
-        else -> null
+    private fun doneNotice(
+        topic: String,
+        action: String,
+        code: String,
+        bytes: Long?,
+        count: Int?,
+        failedCount: Int?,
+    ): UiText? {
+        if (topic == RemoteWire.TOPIC_EXTRAS && code == RemoteWire.CODE_OK &&
+            (action == RemoteWire.ACTION_EXTRAS_OFF ||
+                action == RemoteWire.ACTION_EXTRAS_ON ||
+                action == RemoteWire.ACTION_EXTRAS_RESTORE_ALL)
+        ) {
+            return extrasDoneNotice(action, count, failedCount)
+        }
+        if (topic == RemoteWire.TOPIC_HOME) {
+            when (code) {
+                RemoteWire.CODE_OK -> return if (action == RemoteWire.ACTION_HOME_BACK) {
+                    UiText.Res(Res.string.tv_home_restored)
+                } else {
+                    UiText.Res(Res.string.tv_home_changed)
+                }
+                RemoteWire.CODE_COULDNT_CHANGE_GOOGLE_TV ->
+                    return UiText.Res(Res.string.tv_home_couldnt_change_google_tv)
+                RemoteWire.CODE_COULDNT_CHANGE -> return UiText.Res(Res.string.tv_home_couldnt_change)
+                RemoteWire.CODE_NO_ORIGINAL -> return UiText.Res(Res.string.tv_home_no_original)
+                RemoteWire.CODE_STOCK_DISABLED_ELSEWHERE ->
+                    return UiText.Res(Res.string.tv_home_stock_disabled_elsewhere)
+                RemoteWire.CODE_REFUSED -> return UiText.Res(Res.string.tv_home_refused)
+            }
+        }
+        if (topic == RemoteWire.TOPIC_ANIMATIONS && code == RemoteWire.CODE_REFUSED) {
+            return UiText.Res(Res.string.tv_animations_refused)
+        }
+        if (topic == RemoteWire.TOPIC_RECOVERY && action == RemoteWire.ACTION_RECOVERY_ON) {
+            when (code) {
+                RemoteWire.CODE_NEEDS_PAIRING -> return UiText.Res(Res.string.tv_reboot_pair_first)
+                RemoteWire.CODE_NEEDS_LOCATION_SETTING -> return UiText.Res(Res.string.tv_reboot_location_off)
+                RemoteWire.CODE_NEEDS_ALWAYS_ALLOW_PROMPT ->
+                    return UiText.Res(Res.string.tv_reboot_always_allow_prompt)
+                RemoteWire.CODE_NEEDS_ALWAYS_ALLOW_TOGGLE ->
+                    return UiText.Res(Res.string.tv_reboot_always_allow_toggle)
+            }
+        }
+        return when (code) {
+            RemoteWire.CODE_FREED -> UiText.Res(Res.string.tv_checkup_done_freed, listOf(remoteBytes(bytes ?: 0L)))
+            RemoteWire.CODE_QUEUED -> UiText.Plural(Res.plurals.tv_checkup_done_queued, count ?: 0, listOf(count ?: 0))
+            RemoteWire.CODE_RESTORED -> UiText.Res(Res.string.tv_checkup_done_restored)
+            RemoteWire.CODE_HELPER_DOWN -> UiText.Res(Res.string.tv_checkup_done_helper_down)
+            RemoteWire.CODE_HELPER_OUTDATED -> UiText.Res(Res.string.tv_checkup_done_helper_outdated)
+            RemoteWire.CODE_REFUSED -> UiText.Res(Res.string.tv_checkup_done_refused)
+            RemoteWire.ERR_BUSY -> UiText.Res(Res.string.tv_page_busy)
+            else -> null
+        }
     }
 
-    private suspend fun rereadTopics() {
+    private fun extrasDoneNotice(action: String, count: Int?, failedCount: Int?): UiText {
+        val done = count ?: 0
+        val base = when (action) {
+            RemoteWire.ACTION_EXTRAS_ON -> UiText.Plural(Res.plurals.tv_extras_turned_on, done, listOf(done))
+            RemoteWire.ACTION_EXTRAS_RESTORE_ALL ->
+                UiText.Plural(Res.plurals.tv_extras_turned_back_on, done, listOf(done))
+            else -> UiText.Plural(Res.plurals.tv_extras_turned_off, done, listOf(done))
+        }
+        val failed = failedCount ?: 0
+        if (failed <= 0) return base
+        return UiText.Res(
+            Res.string.tv_extras_outcome_with_failed,
+            listOf(base, UiText.Plural(Res.plurals.tv_extras_failed_count, failed, listOf(failed))),
+        )
+    }
+
+    /**
+     * Re-reads the topics one action touches. Check-up refresh also re-reads the fast Tools;
+     * Extras is only ever re-read through [showExtras] / [refreshExtras], so the page stays fast.
+     */
+    private fun refreshNamesFor(topic: String, action: String, api: Int): Set<String> = when (topic) {
+        RemoteWire.TOPIC_CHECKUP ->
+            if (action == RemoteWire.ACTION_REFRESH && api >= RemoteWire.API_LEVEL_TOOLS) {
+                setOf(
+                    RemoteWire.TOPIC_CHECKUP,
+                    RemoteWire.TOPIC_HEALTH,
+                    RemoteWire.TOPIC_SPACE,
+                    RemoteWire.TOPIC_ANIMATIONS,
+                    RemoteWire.TOPIC_HOME,
+                    RemoteWire.TOPIC_RECOVERY,
+                )
+            } else {
+                setOf(RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH)
+            }
+        RemoteWire.TOPIC_SPACE ->
+            if (action == RemoteWire.ACTION_CLEANUP_NOW) {
+                setOf(RemoteWire.TOPIC_SPACE, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_CHECKUP)
+            } else {
+                setOf(RemoteWire.TOPIC_SPACE)
+            }
+        RemoteWire.TOPIC_ANIMATIONS -> setOf(RemoteWire.TOPIC_ANIMATIONS)
+        RemoteWire.TOPIC_HOME -> setOf(RemoteWire.TOPIC_HOME)
+        RemoteWire.TOPIC_EXTRAS -> setOf(RemoteWire.TOPIC_EXTRAS, RemoteWire.TOPIC_HOME)
+        RemoteWire.TOPIC_RECOVERY ->
+            setOf(RemoteWire.TOPIC_RECOVERY, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_CHECKUP)
+        else -> setOf(RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH)
+    }
+
+    private fun queryFor(topic: String): String = when (topic) {
+        RemoteWire.TOPIC_CHECKUP -> TvCommands.QUERY_CHECKUP
+        RemoteWire.TOPIC_HEALTH -> TvCommands.QUERY_HEALTH
+        RemoteWire.TOPIC_SPACE -> TvCommands.QUERY_SPACE
+        RemoteWire.TOPIC_ANIMATIONS -> TvCommands.QUERY_ANIMATIONS
+        RemoteWire.TOPIC_HOME -> TvCommands.QUERY_HOME
+        RemoteWire.TOPIC_RECOVERY -> TvCommands.QUERY_RECOVERY
+        else -> TvCommands.queryExtras(_state.value?.selectedExtrasVariant)
+    }
+
+    private suspend fun rereadFor(topic: String, action: String, gen: Long, tvId: String) {
+        val names = refreshNamesFor(topic, action, _state.value?.api ?: 0)
+        rereadNames(names, gen, tvId)
+        if (topic == RemoteWire.TOPIC_HOME && _state.value?.extras != null) {
+            readExtrasIntoState(_state.value?.selectedExtrasVariant, gen, tvId, clearInvalidated = false)
+        }
+    }
+
+    private suspend fun rereadNames(names: Set<String>, gen: Long, tvId: String) {
         val peer = session ?: return
-        val checkup = try {
-            parseCheckup(parseRemoteRows(withContext(io) { peer.run(TvCommands.QUERY_CHECKUP) }) ?: emptyList())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        val health = try {
-            parseHealth(parseRemoteRows(withContext(io) { peer.run(TvCommands.QUERY_HEALTH) }) ?: emptyList())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        _state.update {
-            it?.copy(
+        val checkup = if (RemoteWire.TOPIC_CHECKUP in names) readCheckupOnce(peer) else null
+        val health = if (RemoteWire.TOPIC_HEALTH in names) readHealthOnce(peer) else null
+        val space = if (RemoteWire.TOPIC_SPACE in names) readTool(peer, TvCommands.QUERY_SPACE, ::parseSpace) else null
+        val animations =
+            if (RemoteWire.TOPIC_ANIMATIONS in names) readTool(peer, TvCommands.QUERY_ANIMATIONS, ::parseAnimations) else null
+        val home = if (RemoteWire.TOPIC_HOME in names) readTool(peer, TvCommands.QUERY_HOME, ::parseHome) else null
+        val recovery =
+            if (RemoteWire.TOPIC_RECOVERY in names) readTool(peer, TvCommands.QUERY_RECOVERY, ::parseRecovery) else null
+        val extras = if (RemoteWire.TOPIC_EXTRAS in names) {
+            try {
+                val output = withContext(io) { peer.run(TvCommands.queryExtras(_state.value?.selectedExtrasVariant)) }
+                parseRemoteRows(output)?.let(::parseExtras)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+        if (!isCurrent(gen, tvId)) return
+        updateFor(tvId) {
+            it.copy(
                 checkup = checkup ?: it.checkup,
                 health = health ?: it.health,
+                space = space ?: it.space,
+                animations = animations ?: it.animations,
+                home = home ?: it.home,
+                recovery = recovery ?: it.recovery,
+                extras = extras ?: it.extras,
             )
         }
     }
 
-    private fun showNotice(action: String, notice: UiText) {
-        _state.update { it?.copy(notices = it.notices + (action to notice)) }
-        active += scope.launch {
-            delay(NOTICE_MS)
-            _state.update { it?.copy(notices = it.notices - action) }
+    /**
+     * Re-reads topics with strict transport: a dead session throws, so After a restart off can
+     * reopen once and re-read cleanly. Unparseable rows still read as null and keep the previous
+     * value, like the lenient re-read.
+     */
+    private suspend fun rereadStrict(names: Set<String>, gen: Long, tvId: String) {
+        val peer = session ?: throw IllegalStateException()
+        val outputs = LinkedHashMap<String, String>()
+        for (name in names) {
+            val query = try {
+                queryFor(name)
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            outputs[name] = withContext(io) { peer.run(query) }
+        }
+        if (!isCurrent(gen, tvId)) return
+        updateFor(tvId) {
+            it.copy(
+                checkup = outputs[RemoteWire.TOPIC_CHECKUP]?.let { parseRemoteRows(it) }?.let(::parseCheckup)
+                    ?: it.checkup,
+                health = outputs[RemoteWire.TOPIC_HEALTH]?.let { parseRemoteRows(it) }?.let(::parseHealth)
+                    ?: it.health,
+                space = outputs[RemoteWire.TOPIC_SPACE]?.let { parseRemoteRows(it) }?.let(::parseSpace)
+                    ?: it.space,
+                animations = outputs[RemoteWire.TOPIC_ANIMATIONS]?.let { parseRemoteRows(it) }?.let(::parseAnimations)
+                    ?: it.animations,
+                home = outputs[RemoteWire.TOPIC_HOME]?.let { parseRemoteRows(it) }?.let(::parseHome)
+                    ?: it.home,
+                recovery = outputs[RemoteWire.TOPIC_RECOVERY]?.let { parseRemoteRows(it) }?.let(::parseRecovery)
+                    ?: it.recovery,
+                extras = outputs[RemoteWire.TOPIC_EXTRAS]?.let { parseRemoteRows(it) }?.let(::parseExtras)
+                    ?: it.extras,
+            )
         }
     }
 
-    private fun updateError(error: UiText) {
-        _state.update { it?.copy(loading = false, error = error) }
+    private fun showNotice(actionKey: String, notice: UiText, gen: Long = generation, tvId: String? = shown?.first) {
+        if (tvId == null || !isCurrent(gen, tvId)) return
+        updateFor(tvId) { it.copy(notices = it.notices + (actionKey to notice)) }
+        active += scope.launch {
+            delay(NOTICE_MS)
+            if (!isCurrent(gen, tvId)) return@launch
+            updateFor(tvId) { it.copy(notices = it.notices - actionKey) }
+        }
+    }
+
+    private fun updateError(error: UiText, gen: Long = generation, tvId: String? = shown?.first) {
+        if (tvId == null || !isCurrent(gen, tvId)) return
+        updateFor(tvId) { it.copy(loading = false, error = error) }
     }
 }

@@ -4,7 +4,11 @@ import io.github.devjardins.sidespeed.companion.resources.Res
 import io.github.devjardins.sidespeed.companion.resources.tv_bytes_gb
 import io.github.devjardins.sidespeed.companion.resources.tv_bytes_mb
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
+import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.remote.RemoteWire
+
+/** Keys an in-flight action or its notice, so actions on different topics never collide. */
+fun remoteJobKey(topic: String, action: String): String = "$topic:$action"
 
 /** One Check-up finding from the TV: numbers and app labels for its evidence lines. */
 data class RemoteFinding(
@@ -65,13 +69,88 @@ data class TvPageState(
     val api: Int? = null,
     val checkup: RemoteCheckup? = null,
     val health: RemoteHealth? = null,
-    /** Actions running: "refresh", "fix_all", fix tokens. */
+    val space: RemoteSpace? = null,
+    val animations: RemoteAnimations? = null,
+    val home: RemoteHome? = null,
+    val extras: RemoteExtras? = null,
+    /** The Extras list variant the page asked for; null is the TV's default view. */
+    val selectedExtrasVariant: String? = null,
+    val extrasLoading: Boolean = false,
+    val recovery: RemoteRecovery? = null,
+    /** Actions running, keyed by [remoteJobKey]. */
     val running: Set<String> = emptySet(),
-    /** Per action, shown under its button for 4 s. */
+    /** Per action key, shown under its button for 4 s. */
     val notices: Map<String, UiText> = emptyMap(),
     val loading: Boolean = false,
     /** Can't reach / not trusted / needs update. */
     val error: UiText? = null,
+)
+
+/** The TV's Free up space state: its Automatic cleanup threshold and last run. */
+data class RemoteSpace(
+    val threshold: String,
+    val lastAtMs: Long?,
+    val lastFreedBytes: Long?,
+    val lastSkipped: String?,
+)
+
+/** The TV's animation scale level and whether its original values are still saved. */
+data class RemoteAnimations(
+    val level: String,
+    val hasOriginals: Boolean,
+    val fireOs: Boolean,
+)
+
+/** One home screen app the TV offers, with the label decoded for display. */
+data class RemoteLauncher(
+    val component: String,
+    val label: String,
+)
+
+/** The TV's Home screen state: its current and first Home plus every launcher. */
+data class RemoteHome(
+    val state: String,
+    val current: String?,
+    val original: String?,
+    val drifted: Boolean,
+    val launchers: List<RemoteLauncher>,
+)
+
+/** One Turn off extras row: its package, decoded label, kind and home/optional flags. */
+data class RemoteExtrasRow(
+    val pkg: String,
+    val label: String,
+    val kind: String,
+    val selectable: Boolean,
+    val optional: Boolean,
+    val homeFlag: Boolean,
+    val homeBlocked: Boolean,
+    val failed: String,
+)
+
+/** The TV's Turn off extras list: its match state, variant, decoded header and rows. */
+data class RemoteExtras(
+    val match: String,
+    val folder: String,
+    val variant: String,
+    val variants: List<String>,
+    val header: String,
+    val commit: String,
+    val suggested: String,
+    val helperBlock: String,
+    val protectionFailed: Boolean,
+    val recorded: Int,
+    val currentHomeLabel: String,
+    val rows: List<RemoteExtrasRow>,
+)
+
+/** The TV's After a restart state: whether it can run and why it last failed. */
+data class RemoteRecovery(
+    val canEnable: Boolean,
+    val enabled: Boolean,
+    val pendingRevoke: Boolean,
+    val fireOs: Boolean,
+    val notice: String,
 )
 
 private fun headOf(rows: List<Map<String, String>>): Map<String, String>? =
@@ -174,6 +253,140 @@ fun parseHealth(rows: List<Map<String, String>>): RemoteHealth? {
 }
 
 /**
+ * Parses `space` rows (head only). Unknown thresholds fail the parse; an unknown non-empty
+ * skip reason reads as failed, so the page never shows a code it cannot explain.
+ */
+fun parseSpace(rows: List<Map<String, String>>): RemoteSpace? {
+    val head = headOf(rows) ?: return null
+    val threshold = head[RemoteWire.COL_THRESHOLD]?.takeIf { it in RemoteWire.CLEANUP_THRESHOLDS } ?: return null
+    val lastAtMs = head.optLong(RemoteWire.COL_LAST_AT_MS) ?: return null
+    val lastFreedBytes = head.optLong(RemoteWire.COL_LAST_FREED) ?: return null
+    val skippedRaw = head[RemoteWire.COL_LAST_SKIPPED] ?: ""
+    val lastSkipped = when {
+        skippedRaw.isEmpty() -> null
+        skippedRaw in RemoteWire.CLEANUP_SKIP_CODES -> skippedRaw
+        else -> RemoteWire.CODE_FAILED
+    }
+    return RemoteSpace(
+        threshold = threshold,
+        lastAtMs = lastAtMs.value,
+        lastFreedBytes = lastFreedBytes.value,
+        lastSkipped = lastSkipped,
+    )
+}
+
+/** Parses `animations` rows (head only); an unknown level fails the parse. */
+fun parseAnimations(rows: List<Map<String, String>>): RemoteAnimations? {
+    val head = headOf(rows) ?: return null
+    val level = head[RemoteWire.COL_LEVEL]?.takeIf { it in RemoteWire.ALL_ANIMATION_LEVELS } ?: return null
+    return RemoteAnimations(
+        level = level,
+        hasOriginals = head[RemoteWire.COL_HAS_ORIGINALS] == "1",
+        fireOs = head[RemoteWire.COL_FIRE_OS] == "1",
+    )
+}
+
+/**
+ * Parses `home` rows: one head plus one item per launcher. A bad head or an invalid
+ * non-empty current/first component fails the parse; a launcher item with an invalid
+ * component is dropped, like a bad Check-up finding.
+ */
+fun parseHome(rows: List<Map<String, String>>): RemoteHome? {
+    val head = headOf(rows) ?: return null
+    val state = head[RemoteWire.COL_STATE]?.takeIf { it in RemoteWire.HOME_STATES } ?: return null
+    val current = head.validHomeComponent(RemoteWire.COL_CURRENT) ?: return null
+    val original = head.validHomeComponent(RemoteWire.COL_ORIGINAL) ?: return null
+    return RemoteHome(
+        state = state,
+        current = current.value,
+        original = original.value,
+        drifted = head[RemoteWire.COL_DRIFTED] == "1",
+        launchers = itemsOf(rows).mapNotNull(::parseLauncher),
+    )
+}
+
+private fun parseLauncher(row: Map<String, String>): RemoteLauncher? {
+    val component = row[RemoteWire.COL_COMPONENT]
+        ?.takeIf { it.isNotEmpty() && RemoteWire.isValidHomeComponent(it) } ?: return null
+    return RemoteLauncher(
+        component = component,
+        label = RemoteWire.decodeText(row[RemoteWire.COL_LABEL] ?: ""),
+    )
+}
+
+/** Empty reads as missing (null value); present-but-invalid fails the parse (null result). */
+private fun Map<String, String>.validHomeComponent(key: String): Opt<String>? {
+    val raw = this[key]
+    if (raw.isNullOrEmpty()) return Opt(null)
+    if (!RemoteWire.isValidHomeComponent(raw)) return null
+    return Opt(raw)
+}
+
+/**
+ * Parses `extras` rows: one head plus one item per app. A bad head (unknown match, invalid
+ * variant list, bad recorded count) fails the parse; an app row with an invalid package or
+ * kind is dropped, like a bad Check-up finding.
+ */
+fun parseExtras(rows: List<Map<String, String>>): RemoteExtras? {
+    val head = headOf(rows) ?: return null
+    val match = head[RemoteWire.COL_MATCH]?.takeIf { it in RemoteWire.EXTRAS_MATCHES } ?: return null
+    val variant = head[RemoteWire.COL_VARIANT] ?: ""
+    if (variant.isNotEmpty() && !RemoteWire.isValidExtrasVariant(variant)) return null
+    val variants = RemoteWire.decodeList(head[RemoteWire.COL_VARIANTS] ?: "")
+    if (variants.any { !RemoteWire.isValidExtrasVariant(it) }) return null
+    val recordedRaw = head[RemoteWire.COL_RECORDED]
+    val recorded = when {
+        recordedRaw.isNullOrEmpty() -> 0
+        else -> recordedRaw.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+    }
+    return RemoteExtras(
+        match = match,
+        folder = head[RemoteWire.COL_FOLDER] ?: "",
+        variant = variant,
+        variants = variants,
+        header = RemoteWire.decodeText(head[RemoteWire.COL_HEADER] ?: ""),
+        commit = head[RemoteWire.COL_COMMIT] ?: "",
+        suggested = RemoteWire.decodeText(head[RemoteWire.COL_SUGGESTED] ?: ""),
+        helperBlock = head[RemoteWire.COL_HELPER_BLOCK] ?: "",
+        protectionFailed = head[RemoteWire.COL_PROTECTION_FAILED] == "1",
+        recorded = recorded,
+        currentHomeLabel = RemoteWire.decodeText(head[RemoteWire.COL_CURRENT_HOME_LABEL] ?: ""),
+        rows = itemsOf(rows).mapNotNull(::parseExtrasRow),
+    )
+}
+
+private fun parseExtrasRow(row: Map<String, String>): RemoteExtrasRow? {
+    val pkg = row[RemoteWire.COL_PKG]?.takeIf { PackageNames.isValid(it) } ?: return null
+    val kind = row[RemoteWire.COL_ROW_KIND]?.takeIf { it in RemoteWire.EXTRAS_ROW_KINDS } ?: return null
+    return RemoteExtrasRow(
+        pkg = pkg,
+        label = RemoteWire.decodeText(row[RemoteWire.COL_LABEL] ?: ""),
+        kind = kind,
+        selectable = row[RemoteWire.COL_SELECTABLE] == "1",
+        optional = row[RemoteWire.COL_OPTIONAL] == "1",
+        homeFlag = row[RemoteWire.COL_HOME_FLAG] == "1",
+        homeBlocked = row[RemoteWire.COL_HOME_BLOCKED] == "1",
+        failed = row[RemoteWire.COL_FAILED] ?: "",
+    )
+}
+
+/**
+ * Parses `recovery` rows (head only). An unknown non-empty notice degrades to empty, so the
+ * page shows nothing rather than a code it cannot explain.
+ */
+fun parseRecovery(rows: List<Map<String, String>>): RemoteRecovery? {
+    val head = headOf(rows) ?: return null
+    val noticeRaw = head[RemoteWire.COL_NOTICE] ?: ""
+    return RemoteRecovery(
+        canEnable = head[RemoteWire.COL_CAN_ENABLE] == "1",
+        enabled = head[RemoteWire.COL_ENABLED] == "1",
+        pendingRevoke = head[RemoteWire.COL_PENDING_REVOKE] == "1",
+        fireOs = head[RemoteWire.COL_FIRE_OS] == "1",
+        notice = noticeRaw.takeIf { it in RemoteWire.RECOVERY_NOTICES } ?: "",
+    )
+}
+
+/**
  * Parses `jobs` rows (items only): one entry per remote-visible job slot. Null when a row is
  * malformed; an empty list means idle (no row without a prior running means idle).
  * `failed_count` is a phase 2 column: missing or empty reads as null, non-numeric fails the row.
@@ -212,3 +425,6 @@ fun remoteBytes(bytes: Long): UiText {
 
 /** The clock time the Check-up card stamps its result with ("14:05"), like the TV's card. */
 expect fun formatClockTime(epochMs: Long): String
+
+/** The weekday and clock time the Free up space card stamps its last run with. */
+expect fun formatWeekdayClockTime(epochMs: Long): String
