@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.devjardins.sidespeed.BuildConfig
 import io.github.devjardins.sidespeed.bench.Verdict
+import io.github.devjardins.sidespeed.compile.AppCompile
 import io.github.devjardins.sidespeed.compile.CompileEvent
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.CompileOutcome
@@ -141,7 +142,12 @@ class CompileViewModel(
     private val beforeCompile: suspend () -> Unit = {},
     /** Records the person's compile choice as a manual pick, or clears it when it matches the automatic pick. */
     private val recordChoice: suspend (pkg: String, mode: CompileMode) -> Unit = { _, _ -> },
+    /** The shared compile pipeline remote runs use; built from the screen's deps when absent. */
+    appCompile: AppCompile? = null,
 ) : ViewModel() {
+    private val compileActions: AppCompile =
+        appCompile ?: AppCompile(runner, prefs, store, status, helperUp, clock, beforeCompile, recordChoice)
+
     private val _state = MutableStateFlow(CompileUiState())
     val state: StateFlow<CompileUiState> = _state.asStateFlow()
 
@@ -179,62 +185,25 @@ class CompileViewModel(
         if (_state.value.running || sequencesBusy()) return
         _state.value = CompileUiState(running = true, startedAtMs = clock())
         viewModelScope.launch(dispatcher) {
-            record(pkg.value, mode)
-            beforeCompile()
+            compileActions.record(pkg.value, mode)
+            compileActions.pollBeforeCompile()
             doCompile(pkg, mode, label)
         }
     }
 
-    /** Records the choice, ignoring failures; cancellation propagates. */
-    private suspend fun record(pkg: String, mode: CompileMode) {
-        try {
-            recordChoice(pkg, mode)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
-    }
-
     /**
-     * Runs the compile pipeline, updates [_state], and returns the outcome. The single choke point
-     * for every screen-initiated compile (manual, timed, measure): reports exactly one
-     * onStart/onFinish pair per compile here so no path is missed and none double-reports.
+     * Runs the shared compile pipeline, updates [_state], and returns the outcome. The single
+     * choke point for every screen-initiated compile (manual, timed, measure): reports exactly
+     * one onStart/onFinish pair per compile here so no path is missed and none double-reports.
      */
     private suspend fun doCompile(pkg: PackageName, mode: CompileMode, label: String): CompileEvent.Finished {
         // Sequences reach here without going through start(), so stamp the start here too.
         _state.value = _state.value.copy(startedAtMs = clock())
-        // Compiling from this screen ends "left alone": maintenance may pick it up again.
-        store?.setLeftAlone(pkg.value, false)
         _state.value = _state.value.copy(leftAlone = false)
-        status?.onStart(pkg.value, label, mode.arg)
-        var finished: CompileEvent.Finished? = null
-        try {
-            runner.run(pkg, mode).collect { e ->
-                when (e) {
-                    is CompileEvent.Attempt -> append("$ ${e.command}")
-                    is CompileEvent.Output -> append(e.line)
-                    is CompileEvent.Finished -> finished = e
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            finished = CompileEvent.Finished(false, false, CompileOutcome.Error(e.message))
-        }
-        val result = finished ?: CompileEvent.Finished(false, false, CompileOutcome.Failure)
-        if (result.success) status?.onFinish(pkg.value, label, true)
-        else if (!helperUp()) status?.onHelperLost()
-        else status?.onFinish(pkg.value, label, false)
+        val result = compileActions.compile(pkg, mode, label, ::append)
         val finishedAt = clock()
         var badge: StatusBadge? = null
         if (result.success) {
-            try {
-                prefs.setLastCompile(pkg.value, LastCompile(clock(), mode))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // best effort: never leave running = true
-            }
             badge = try {
                 DexoptParser.badge(checker.check(pkg.value))
             } catch (e: CancellationException) {
@@ -485,7 +454,7 @@ class CompileViewModel(
         }
         if (_state.value.running || sequencesBusy()) return null
         val job = r.startTimed(pkg, mode) { p, m ->
-            record(p.value, m)
+            compileActions.record(p.value, m)
             doCompile(p, m, label)
         } ?: return null
         viewModelScope.launch(dispatcher) {
