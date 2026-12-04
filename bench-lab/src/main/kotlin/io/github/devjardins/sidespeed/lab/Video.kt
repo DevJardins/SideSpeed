@@ -2,6 +2,9 @@ package io.github.devjardins.sidespeed.lab
 
 import io.github.devjardins.sidespeed.theme.SsTokens
 import java.io.File
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.TimeUnit
 
 private const val RECORD_WIDTH = "1280x720"
@@ -149,10 +152,34 @@ internal fun titleBar(labelA: String, labelB: String): java.io.File {
     g.drawString(labelA, 32, y)
     g.drawString(labelB, width - 32 - metrics.stringWidth(labelB), y)
     g.dispose()
-    val file = java.io.File.createTempFile("sslab-title-$labelA-vs-$labelB-", ".png")
+    val file = ownerOnlyTempFile("sslab-title-$labelA-vs-$labelB-", ".png")
     javax.imageio.ImageIO.write(image, "png", file)
+    // ImageIO may replace the file, which drops the permissions createTempFile set.
+    restrictOwnerOnly(file)
     return file
 }
+
+/** A temp file only the owner can read or write. POSIX gets `rw-------`; other systems get the JDK default. */
+internal fun ownerOnlyTempFile(prefix: String, suffix: String): File {
+    val path = if (posixSupported()) {
+        Files.createTempFile(
+            prefix,
+            suffix,
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
+        )
+    } else {
+        Files.createTempFile(prefix, suffix)
+    }
+    return path.toFile()
+}
+
+internal fun restrictOwnerOnly(file: File) {
+    if (!posixSupported()) return
+    Files.setPosixFilePermissions(file.toPath(), PosixFilePermissions.fromString("rw-------"))
+}
+
+private fun posixSupported(): Boolean =
+    "posix" in FileSystems.getDefault().supportedFileAttributeViews()
 
 /**
  * Where the recording really ended. `screenrecord` writes frames only when the screen

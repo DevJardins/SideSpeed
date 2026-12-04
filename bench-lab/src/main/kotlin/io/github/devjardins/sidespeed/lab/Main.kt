@@ -759,11 +759,19 @@ private fun apkSha256(adb: Adb, pkg: String): String? = try {
     null
 }
 
-private fun defaultGitSha(): String? = try {
-    val process = ProcessBuilder("git", "rev-parse", "--short", "HEAD").start()
-    val finished = process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)
-    if (!finished || process.exitValue() != 0) null
-    else process.inputStream.bufferedReader().readText().trim().ifBlank { null }
-} catch (_: Exception) {
-    null
+private fun defaultGitSha(): String? {
+    val git = try {
+        resolveExecutable("git")
+    } catch (e: IllegalStateException) {
+        System.err.println(e.message)
+        return null
+    }
+    return try {
+        val process = ProcessBuilder(git.absolutePath, "rev-parse", "--short", "HEAD").start()
+        val finished = process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)
+        if (!finished || process.exitValue() != 0) null
+        else process.inputStream.bufferedReader().readText().trim().ifBlank { null }
+    } catch (_: Exception) {
+        null
+    }
 }

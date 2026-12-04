@@ -31,7 +31,7 @@ class TvIdentityTest {
 
     private fun proveCommand() = TvCommands.proveSecret(companionId, nonce)
 
-    private fun goodLine() = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+    private fun goodLine() = "${TvProof.expected(secret, nonce)}  -"
 
     @Test fun proofRunsFirstAndAWrongAnswerSendsNothingElse() = runBlocking {
         val prove = proveCommand()

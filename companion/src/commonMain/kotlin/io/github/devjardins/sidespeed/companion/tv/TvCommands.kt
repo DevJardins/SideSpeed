@@ -105,16 +105,31 @@ object TvCommands {
     }
 
     /**
-     * Prints the hash of this companion's secret file followed by [nonceHex]. Uses `sha256sum` when the TV
-     * has it, otherwise `sha1sum`. The answer's length says which one ran.
+     * Prints the SHA-256 of this companion's secret file followed by [nonceHex], in toybox's
+     * `<hex>  -` form. Uses `sha256sum` when the TV has it, otherwise `toybox sha256sum`.
+     * Android 7 has neither (it has `sha1sum` only), so that branch writes [Sha256Hasher] and runs it
+     * with `app_process`, the same way the platform `content` command runs. The program calls the
+     * TV's own SHA-256. The secret is not printed.
      */
-    fun proveSecret(companionId: String, nonceHex: String): String {
+    fun proveSecret(companionId: String, nonceHex: String): String =
+        proveSecretAt(IDENTITY_DIR, companionId, nonceHex)
+
+    /** [identityDir] is a fixed absolute path in production. Tests pass a temp directory of the same shape. */
+    internal fun proveSecretAt(identityDir: String, companionId: String, nonceHex: String): String {
+        require(isSafeAbsolutePath(identityDir)) { "unsafe identity dir" }
         requireHex(companionId, 16)
         requireHex(nonceHex, 64)
-        val file = "$IDENTITY_DIR/$companionId"
-        return "if command -v sha256sum >/dev/null 2>&1; then h=sha256sum; else h=sha1sum; fi; " +
-            "{ cat $file && printf '%s' $nonceHex; } | \$h"
+        val file = "$identityDir/$companionId"
+        val jar = "$identityDir/${Sha256Hasher.JAR_NAME}"
+        val read = "{ cat $file && printf '%s' $nonceHex; }"
+        return "umask 077; if command -v sha256sum >/dev/null 2>&1; then $read | sha256sum; " +
+            "elif toybox sha256sum </dev/null >/dev/null 2>&1; then $read | toybox sha256sum; " +
+            "else mkdir -p $identityDir && printf '%s' '${Sha256Hasher.JAR_BASE64}' | base64 -d > $jar && " +
+            "chmod 600 $jar && $read | CLASSPATH=$jar app_process /system/bin ${Sha256Hasher.CLASS_NAME}; fi"
     }
+
+    private fun isSafeAbsolutePath(path: String): Boolean =
+        path.startsWith("/") && ".." !in path && path.all { it.isLetterOrDigit() || it in "/._-" }
 
     /** Removes this companion's secret file. Other companions' files in the directory are left alone. */
     fun forgetSecret(companionId: String): String {

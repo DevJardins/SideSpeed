@@ -15,16 +15,16 @@ class TvProofTest {
     }
 
     @Test fun sha256AnswerMatchesAndADifferentAnswerDoesNot() {
-        val line = toybox(TvProof.expected(secret, nonce, sha256 = true))
+        val line = toybox(TvProof.expected(secret, nonce))
         assertTrue(TvProof.accepts(secret, nonce, line))
         assertFalse(TvProof.accepts(secret, nonce, toybox("ff".repeat(32))))
     }
 
-    @Test fun sha1AnswerMatchesWhenThatIsTheLengthTheTvReturned() {
-        val sha1 = TvProof.expected(secret, nonce, sha256 = false)
-        assertEquals(40, sha1.length)
-        assertTrue(TvProof.accepts(secret, nonce, toybox(sha1)))
-        assertFalse(TvProof.accepts(secret, nonce, toybox(TvProof.expected(secret, "ee".repeat(32), sha256 = false))))
+    @Test fun aSha1LengthLineIsNotAnAnswer() {
+        val sha1Sized = "ab".repeat(20)
+        assertEquals(40, sha1Sized.length)
+        assertNull(TvProof.parse(toybox(sha1Sized)))
+        assertFalse(TvProof.accepts(secret, nonce, toybox(sha1Sized)))
     }
 
     @Test fun emptyOutputCatErrorTextAndTheWrongLengthAreNotAnswers() {

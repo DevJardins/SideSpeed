@@ -2,9 +2,16 @@ package io.github.devjardins.sidespeed.companion.tv
 
 import io.github.devjardins.sidespeed.launch.LaunchLog
 import io.github.devjardins.sidespeed.launch.LaunchTuple
+import java.io.File
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.zip.ZipInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class TvCommandsTest {
     private val id = "0123456789abcdef"
@@ -18,11 +25,20 @@ class TvCommandsTest {
                 "mv -f /data/local/tmp/.sidespeed-id/$id.tmp /data/local/tmp/.sidespeed-id/$id",
             TvCommands.writeSecret(id, secret),
         )
-        assertEquals(
-            "if command -v sha256sum >/dev/null 2>&1; then h=sha256sum; else h=sha1sum; fi; " +
-                "{ cat /data/local/tmp/.sidespeed-id/$id && printf '%s' $nonce; } | \$h",
-            TvCommands.proveSecret(id, nonce),
+        val prove = TvCommands.proveSecret(id, nonce)
+        val read = "{ cat /data/local/tmp/.sidespeed-id/$id && printf '%s' $nonce; }"
+        assertFalse(prove.contains("sha1"))
+        assertTrue(prove.startsWith("umask 077; "))
+        assertTrue(prove.contains("if command -v sha256sum >/dev/null 2>&1; then $read | sha256sum; "))
+        assertTrue(prove.contains("elif toybox sha256sum </dev/null >/dev/null 2>&1; then $read | toybox sha256sum; "))
+        assertTrue(
+            prove.contains(
+                "CLASSPATH=/data/local/tmp/.sidespeed-id/${Sha256Hasher.JAR_NAME} " +
+                    "app_process /system/bin ${Sha256Hasher.CLASS_NAME}",
+            ),
         )
+        assertTrue(prove.contains(Sha256Hasher.JAR_BASE64))
+        assertEquals(prove, TvCommands.proveSecret(id, nonce))
         assertEquals(
             "rm -f /data/local/tmp/.sidespeed-id/$id",
             TvCommands.forgetSecret(id),
@@ -282,5 +298,116 @@ class TvCommandsTest {
         )
         assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasSuggestion(true, "Bad_Folder") }
         assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasSuggestion(true, "a/b") }
+    }
+
+    @Test fun embeddedHasherJarIsTheDexOfSsSha256() {
+        val raw = Base64.getDecoder().decode(Sha256Hasher.JAR_BASE64)
+        val digest = MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") { "%02x".format(it) }
+        assertEquals("e7d3d699dcf4a59826af6071453ed7fb3784acd502abc98a82b367a69f247871", digest)
+        ZipInputStream(raw.inputStream()).use { zip ->
+            val entry = zip.nextEntry
+            assertEquals("classes.dex", entry?.name)
+            val dex = zip.readBytes()
+            assertEquals("dex\n", dex.decodeToString(0, 4))
+            val text = dex.toString(Charsets.ISO_8859_1)
+            assertTrue(text.contains("Lio/github/devjardins/sidespeed/tvsha/SsSha256;"))
+            assertTrue(text.contains("SHA-256"))
+            assertEquals(null, zip.nextEntry)
+        }
+    }
+
+    @Test fun proveSecretRefusesAnUnsafeDirectory() {
+        assertFailsWith<IllegalArgumentException> { TvCommands.proveSecretAt("/tmp/../etc", id, nonce) }
+        assertFailsWith<IllegalArgumentException> { TvCommands.proveSecretAt("/tmp/has space", id, nonce) }
+        assertFailsWith<IllegalArgumentException> { TvCommands.proveSecretAt("relative/dir", id, nonce) }
+    }
+
+    @Test fun proveScriptUsesSha256sumWhenTheDeviceHasIt() {
+        val sh = File("/bin/sh")
+        if (!sh.canExecute() || !File("/usr/bin/sha256sum").canExecute()) return
+        val dir = Files.createTempDirectory("ssproof").toFile()
+        try {
+            val secretFile = File(dir, id)
+            secretFile.writeText(secret)
+            val out = runProof(dir, path = null)
+            assertEquals("${TvProof.expected(secret, nonce)}  -", out.trim())
+            assertFalse(File(dir, Sha256Hasher.JAR_NAME).exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun proveScriptUsesToyboxSha256WhenTheSymlinkIsMissing() {
+        val sh = File("/bin/sh")
+        val real = File("/usr/bin/sha256sum")
+        if (!sh.canExecute() || !real.canExecute()) return
+        val dir = Files.createTempDirectory("ssproof").toFile()
+        val bin = Files.createTempDirectory("ssbin").toFile()
+        try {
+            File(dir, id).writeText(secret)
+            linkTools(bin, "cat")
+            File(bin, "toybox").writeText("#!/bin/sh\nif [ \"\$1\" = sha256sum ]; then shift; exec ${real.absolutePath} \"\$@\"; fi\nexit 1\n")
+            File(bin, "toybox").setExecutable(true)
+            val out = runProof(dir, path = bin.absolutePath)
+            assertEquals("${TvProof.expected(secret, nonce)}  -", out.trim())
+        } finally {
+            dir.deleteRecursively()
+            bin.deleteRecursively()
+        }
+    }
+
+    @Test fun proveScriptOnAndroid7WritesTheHasherAndPipesTheSecretToIt() {
+        val sh = File("/bin/sh")
+        if (!sh.canExecute() || !File("/usr/bin/base64").canExecute()) return
+        val dir = Files.createTempDirectory("ssproof").toFile()
+        val bin = Files.createTempDirectory("ssbin").toFile()
+        val record = Files.createTempDirectory("ssrec").toFile()
+        try {
+            File(dir, id).writeText(secret)
+            linkTools(bin, "cat", "mkdir", "chmod", "base64")
+            File(bin, "toybox").writeText("#!/bin/sh\nexit 1\n")
+            File(bin, "toybox").setExecutable(true)
+            File(bin, "app_process").writeText(
+                "#!/bin/sh\nprintf '%s' \"\$CLASSPATH\" > ${record.absolutePath}/classpath\n" +
+                    "printf '%s' \"\$*\" > ${record.absolutePath}/args\n" +
+                    "cat > ${record.absolutePath}/stdin\nprintf 'ran\\n'\n",
+            )
+            File(bin, "app_process").setExecutable(true)
+            val out = runProof(dir, path = bin.absolutePath)
+            assertEquals("ran", out.trim())
+            val jar = File(dir, Sha256Hasher.JAR_NAME)
+            assertTrue(jar.isFile)
+            val mode = Files.getPosixFilePermissions(jar.toPath())
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(mode))
+            assertEquals(jar.absolutePath, File(record, "classpath").readText())
+            assertEquals("/system/bin ${Sha256Hasher.CLASS_NAME}", File(record, "args").readText())
+            assertEquals(secret + nonce, File(record, "stdin").readText())
+            ZipInputStream(jar.inputStream()).use { zip ->
+                assertEquals("classes.dex", zip.nextEntry?.name)
+            }
+        } finally {
+            dir.deleteRecursively()
+            bin.deleteRecursively()
+            record.deleteRecursively()
+        }
+    }
+
+    private fun linkTools(bin: File, vararg names: String) {
+        for (name in names) {
+            val source = File("/usr/bin/$name").takeIf { it.canExecute() } ?: File("/bin/$name")
+            Files.createSymbolicLink(File(bin, name).toPath(), source.toPath())
+        }
+    }
+
+    private fun runProof(dir: File, path: String?): String {
+        val command = TvCommands.proveSecretAt(dir.absolutePath, id, nonce)
+        val process = ProcessBuilder("/bin/sh", "-c", command)
+        if (path != null) process.environment()["PATH"] = path
+        process.redirectError(ProcessBuilder.Redirect.DISCARD)
+        val started = process.start()
+        val out = started.inputStream.bufferedReader().readText()
+        val finished = started.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(finished, "proof script did not finish")
+        return out
     }
 }

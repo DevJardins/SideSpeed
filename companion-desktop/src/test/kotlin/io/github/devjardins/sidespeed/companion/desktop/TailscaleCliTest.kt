@@ -9,6 +9,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 
 class TailscaleCliTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -50,6 +53,21 @@ class TailscaleCliTest {
     @Test fun allNonJsonGivesNull() = runBlocking {
         val cli = TailscaleCli(listOf(script("echo 'The Tailscale GUI failed to start.'")), timeoutSeconds = 5)
         assertNull(cli.statusJson())
+    }
+
+    @Test fun statusFileIsOwnerOnly() {
+        val file = TailscaleCli.ownerOnlyTempFile("te-tailscale", ".json")
+        try {
+            if ("posix" in FileSystems.getDefault().supportedFileAttributeViews()) {
+                assertEquals(
+                    "rw-------",
+                    PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())),
+                )
+            }
+            assertTrue(file.isFile)
+        } finally {
+            file.delete()
+        }
     }
 
     @Test fun jsonWithLeadingWhitespaceIsAccepted() = runBlocking {

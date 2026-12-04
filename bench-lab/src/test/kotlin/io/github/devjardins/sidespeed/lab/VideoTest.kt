@@ -1,7 +1,9 @@
 package io.github.devjardins.sidespeed.lab
 
 import java.io.File
+import java.nio.file.FileSystems
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -96,6 +98,24 @@ class VideoTest {
         // its last change even though recording ran the full time limit.
         assertEquals(12.0, recordingEndSec(3.2))
         assertEquals(1.8, visuallyCompleteFromTimestamps(listOf(1.2, 3.0), videoEndSec = recordingEndSec(3.2))!!, 1e-9)
+    }
+
+    @Test
+    fun titleBarFileIsOwnerOnly() {
+        val file = titleBar("verify", "speed")
+        try {
+            assertTrue(file.isFile)
+            if ("posix" in FileSystems.getDefault().supportedFileAttributeViews()) {
+                assertEquals(
+                    "rw-------",
+                    PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())),
+                )
+            }
+            val image = javax.imageio.ImageIO.read(file)
+            assertEquals(1280 * 2, image.width)
+        } finally {
+            file.delete()
+        }
     }
 
     @Test

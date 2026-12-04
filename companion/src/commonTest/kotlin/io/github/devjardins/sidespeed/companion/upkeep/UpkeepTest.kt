@@ -772,7 +772,7 @@ class UpkeepTest {
         val nonce = "cd".repeat(32)
         val prove = TvCommands.proveSecret(id, nonce)
         val write = TvCommands.writeSecret(id, secret)
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = runningTv("SER-a").also {
             it.outputs[write] = ""
             it.outputs[prove] = line
@@ -807,7 +807,7 @@ class UpkeepTest {
         val nonce = "cd".repeat(32)
         val prove = TvCommands.proveSecret(id, nonce)
         val write = TvCommands.writeSecret(id, secret)
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val found = runningTv("SER-a").also {
             it.outputs[write] = ""
             it.outputs[prove] = line
@@ -833,7 +833,7 @@ class UpkeepTest {
         val nonce = "cd".repeat(32)
         val found = runningTv("SER-a").also {
             it.outputs[TvCommands.writeSecret(id, secret)] = ""
-            it.outputs[TvCommands.proveSecret(id, nonce)] = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+            it.outputs[TvCommands.proveSecret(id, nonce)] = "${TvProof.expected(secret, nonce)}  -"
         }
         val store = InMemoryCompanionStore(
             listOf(tv("a", "192.168.5.50").copy(link = TvLink.Encrypted(37_000))),
@@ -885,7 +885,7 @@ class UpkeepTest {
         val nonce = "cd".repeat(32)
         val id = "0123456789abcdef"
         val prove = TvCommands.proveSecret(id, nonce)
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val stranger = FakeTvSession(mapOf(TvCommands.SERIAL to "OTHER"))
         val missing = FakeTvSession(mapOf(TvCommands.SERIAL to "SER-a", prove to ""))
         val store = InMemoryCompanionStore(listOf(offlineTv().copy(identitySecret = secret)), listOf(homeNet))

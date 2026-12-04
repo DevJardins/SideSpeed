@@ -88,7 +88,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun addWritesThenProvesAndAFailedProofIsNotSaved() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val ok = scripted(line)
         val store = InMemoryCompanionStore(networks = listOf(TrustedNetwork("home", "Living room", home)))
         val vm = model(ok, store)
@@ -108,7 +108,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun removeForgetsWhenTheTvAnswersAndStillRemovesWhenItDoesNot() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = scripted(line)
         val store = InMemoryCompanionStore(
             tvs = listOf(savedTv().copy(identitySecret = secret)),
@@ -132,7 +132,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun removeOnAnotherNetworkSendsNothing() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = scripted(line)
         val store = InMemoryCompanionStore(
             tvs = listOf(savedTv().copy(identitySecret = secret)),
@@ -161,7 +161,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun anEncryptedPortThatIsNotTlsIsNotRead() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = scripted(line).also { it.tlsNegotiated = false }
         val store = InMemoryCompanionStore(networks = listOf(TrustedNetwork("home", "Living room", home)))
         val vm = model(fake, store, random = { nonce.hexToBytes() })
@@ -174,7 +174,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun openingAndPollingDoNotContactASavedTvThatHasNoSecret() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = scripted(line)
         val store = InMemoryCompanionStore(
             tvs = listOf(savedTv().copy(status = TvStatus.RUNNING)),
@@ -195,7 +195,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun confirmOnHomeEnrollsWhenTheSerialMatches() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = scripted(line)
         val store = InMemoryCompanionStore(
             tvs = listOf(savedTv()),
@@ -218,7 +218,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun confirmOnHomeWritesNothingWhenTheSerialDiffers() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = scripted(line).also { it.outputs[TvCommands.SERIAL] = "OTHER" }
         val store = InMemoryCompanionStore(
             tvs = listOf(savedTv()),
@@ -235,7 +235,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun classicAckEnrollsOnceAndDoesNotAskAgain() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = scripted(line)
         val store = InMemoryCompanionStore(
             tvs = listOf(savedTv().copy(link = TvLink.Classic(ackAtEpochMs = null))),
@@ -255,7 +255,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun aTvWithASecretIsStillProvedBeforeThePoll() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = scripted(line).also { it.outputs[TvCommands.STATUS_QUERY] = "" }
         val store = InMemoryCompanionStore(
             tvs = listOf(savedTv().copy(identitySecret = secret, status = TvStatus.RUNNING)),
@@ -378,7 +378,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun confirmThenASuccessfulCheckIsGreenAndRunning() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val store = InMemoryCompanionStore(
             tvs = listOf(
                 savedTv().copy(status = TvStatus.NEEDS_ATTENTION, reach = Reach.UNREACHABLE, lastCheckedEpochMs = 1L),
@@ -398,7 +398,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun acknowledgeThenASuccessfulCheckIsGreenAndRunning() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val store = InMemoryCompanionStore(
             tvs = listOf(
                 savedTv().copy(
@@ -468,7 +468,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun rePairingASavedTvProvesFirstAndKeepsTheOldSecret() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = scripted(line)
         val store = InMemoryCompanionStore(
             tvs = listOf(savedTv().copy(identitySecret = secret)),
@@ -520,7 +520,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun aLegacyTvEnrollsOnlyAfterItsSerialMatches() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val fake = scripted(line)
         val store = InMemoryCompanionStore(
             tvs = listOf(savedTv()),
@@ -563,7 +563,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun aRePairWithAWrongFirstSerialShowsDifferentDeviceAndSavesNothing() = runTest(UnconfinedTestDispatcher()) {
-        val line = "${TvProof.expected(secret, nonce, sha256 = true)}  -"
+        val line = "${TvProof.expected(secret, nonce)}  -"
         val mismatch = scripted(line)
         mismatch.nextAnswers[TvCommands.SERIAL] = ArrayDeque(listOf("OTHER"))
         val kept = savedTv()
@@ -588,7 +588,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun aPollDoesNotContactATvThatStillNeedsConfirming() = runTest(UnconfinedTestDispatcher()) {
-        val fake = scripted("${TvProof.expected(secret, nonce, sha256 = true)}  -")
+        val fake = scripted("${TvProof.expected(secret, nonce)}  -")
         fake.nextAnswers[TvCommands.SERIAL] = ArrayDeque(listOf("OTHER"))
         fake.outputs[TvCommands.STATUS_QUERY] = "Row: 0 v=1, state=compiling, pkg=com.example.app, label=Example, mode=speed, started_ms=1, queue=0, last_pkg=, last_label=, last_result=, last_ms=0, self=optimized, version=0.2.1"
         val store = InMemoryCompanionStore(
@@ -607,7 +607,7 @@ class TvIdentityViewModelTest {
     }
 
     @Test fun anActionOnAParkedTvSendsNoCommand() = runTest(UnconfinedTestDispatcher()) {
-        val fake = scripted("${TvProof.expected(secret, nonce, sha256 = true)}  -")
+        val fake = scripted("${TvProof.expected(secret, nonce)}  -")
         val store = InMemoryCompanionStore(
             tvs = listOf(
                 savedTv().copy(

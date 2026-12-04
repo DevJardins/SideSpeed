@@ -54,14 +54,16 @@ data class RemoteCallResult(
  * helper api` (`helper` is `up` or `down`, `api` is [RemoteWire.API_LEVEL]). Labels are
  * percent-encoded ([encodeStatusLabel]); see [StatusRow.toWireMap].
  *
- * The provider is exported so ADB shell can reach it:
- * - [query] on `/now` (or empty path) is gated by `android.permission.DUMP` (the shell holds DUMP,
- *   normal third-party apps cannot get it).
+ * The provider is exported so ADB shell can reach it. The shell is not this app, so
+ * `exported="false"` would hide it from `content`. The manifest sets both read and write
+ * permission to `android.permission.DUMP` (the shell holds DUMP; a normal app cannot, and a
+ * signature permission would block the shell):
+ * - [query] on `/now` (or empty path) is gated by that read permission.
  * - [query] on every other path and all [call] requests enforce
  *   `Binder.getCallingUid() == SHELL_UID` before reading parameters or touching state.
  *   This refuses non-shell callers, including apps and root.
- * - [insert], [delete], and [update] always throw [UnsupportedOperationException] so the status
- *   row can never be forged through ContentValues writes.
+ * - [insert], [delete], and [update] require the write permission and always throw
+ *   [UnsupportedOperationException], so the status row cannot be forged through ContentValues.
  *
  * The row normally comes from the in-process [CompileStatus] (which restored the
  * persisted in-progress compile as interrupted at startup). Before the app container
