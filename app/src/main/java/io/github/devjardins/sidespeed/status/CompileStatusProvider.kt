@@ -57,13 +57,9 @@ data class RemoteCallResult(
  * The provider is exported so ADB shell can reach it:
  * - [query] on `/now` (or empty path) is gated by `android.permission.DUMP` (the shell holds DUMP,
  *   normal third-party apps cannot get it).
- * - [query] on `/checkup`, `/health`, `/jobs` (and any unknown path) enforces
- *   `Binder.getCallingUid() == SHELL_UID` (`2000`) as its first check, rejecting non-shell callers
- *   (including apps and root) with [SecurityException].
- * - [call] accepts `compile_package`, `optimize_now`, `reset_package`, `add_launches`,
- *   `checkup_refresh`, `checkup_fix`, and `checkup_fix_all` requests and enforces
- *   `Binder.getCallingUid() == SHELL_UID` (`2000`) as its first check before reading arguments or
- *   touching state, rejecting non-shell callers (including apps and root) with [SecurityException].
+ * - [query] on every other path and all [call] requests enforce
+ *   `Binder.getCallingUid() == SHELL_UID` before reading parameters or touching state.
+ *   This refuses non-shell callers, including apps and root.
  * - [insert], [delete], and [update] always throw [UnsupportedOperationException] so the status
  *   row can never be forged through ContentValues writes.
  *
@@ -129,16 +125,13 @@ class CompileStatusProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor? {
-        val segments = uri.pathSegments
-        val segment = when (segments.size) {
-            0 -> ""
-            1 -> segments[0]
-            else -> null
-        }
-        if (segment != "" && segment != RemoteWire.PATH_NOW && callingUid() != SHELL_UID) {
+        if (callingUid() != SHELL_UID && !isNow(querySegment(uri))) {
             throw SecurityException("Shell only")
         }
-        val table = dispatchQuery(segment) ?: return null
+        val params = uri.encodedQuery?.split('&')?.map {
+            it.substringBefore('=') to it.substringAfter('=', missingDelimiterValue = "")
+        }.orEmpty()
+        val table = dispatchQuery(querySegment(uri), params) ?: return null
         return MatrixCursor(table.columns.toTypedArray()).apply {
             for (row in table.rows) {
                 addRow(row.toTypedArray())
@@ -146,9 +139,24 @@ class CompileStatusProvider : ContentProvider() {
         }
     }
 
-    internal fun dispatchQuery(segment: String?): QueryTable? {
-        if (segment != "" && segment != RemoteWire.PATH_NOW && callingUid() != SHELL_UID) {
-            throw SecurityException("Shell only")
+    private fun querySegment(uri: Uri): String? {
+        val path = uri.encodedPath.orEmpty()
+        if (path.isEmpty()) return ""
+        return path.removePrefix("/").takeUnless { '/' in it }
+    }
+
+    private fun isNow(segment: String?): Boolean = segment == "" || segment == RemoteWire.PATH_NOW
+
+    internal fun dispatchQuery(
+        segment: String?,
+        queryParams: List<Pair<String, String>> = emptyList(),
+    ): QueryTable? {
+        if (callingUid() != SHELL_UID && !isNow(segment)) throw SecurityException("Shell only")
+        val variant = if (queryParams.isEmpty()) null else {
+            if (segment != RemoteWire.TOPIC_EXTRAS) return null
+            val (key, value) = queryParams.singleOrNull() ?: return null
+            if (key != RemoteWire.QUERY_PARAM_VARIANT || !RemoteWire.isValidExtrasVariant(value)) return null
+            value
         }
         return when (segment) {
             "", RemoteWire.PATH_NOW -> {
@@ -172,24 +180,65 @@ class CompileStatusProvider : ContentProvider() {
                 val rows = remoteReadsTarget()?.jobsRows().orEmpty()
                 QueryTable(RemoteWire.jobsColumns, rows)
             }
+            RemoteWire.TOPIC_SPACE ->
+                QueryTable(RemoteWire.spaceColumns, remoteReadsTarget()?.spaceRows() ?: return null)
+            RemoteWire.TOPIC_ANIMATIONS ->
+                QueryTable(RemoteWire.animationsColumns, remoteReadsTarget()?.animationsRows() ?: return null)
+            RemoteWire.TOPIC_HOME ->
+                QueryTable(RemoteWire.homeColumns, remoteReadsTarget()?.homeRows() ?: return null)
+            RemoteWire.TOPIC_EXTRAS ->
+                QueryTable(RemoteWire.extrasColumns, remoteReadsTarget()?.extrasRows(variant) ?: return null)
+            RemoteWire.TOPIC_RECOVERY ->
+                QueryTable(RemoteWire.recoveryColumns, remoteReadsTarget()?.recoveryRows() ?: return null)
             else -> null
         }
     }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         if (callingUid() != SHELL_UID) throw SecurityException("Shell only")
-        val keep = extras?.getBoolean(EXTRA_KEEP, false) ?: false
-        return dispatchCall(method, arg, keep).toBundle()
+        val parsed = try {
+            val allowedKey = when (method) {
+                METHOD_COMPILE_PACKAGE -> EXTRA_KEEP
+                RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON -> RemoteWire.EXTRA_VARIANT
+                else -> null
+            }
+            @Suppress("DEPRECATION")
+            extras?.let { bundle ->
+                val keys = bundle.keySet()
+                if (keys.any { it != allowedKey }) {
+                    return RemoteCallResult(ok = false, error = RemoteWire.ERR_INVALID_ARG).toBundle()
+                }
+                keys.associateWith { bundle.get(it) }
+            }.orEmpty()
+        } catch (_: Exception) {
+            return RemoteCallResult(ok = false, error = RemoteWire.ERR_INVALID_ARG).toBundle()
+        }
+        return dispatchCall(method, arg, extras = parsed).toBundle()
     }
 
-    internal fun dispatchCall(method: String, arg: String?, keep: Boolean): RemoteCallResult {
+    internal fun dispatchCall(
+        method: String,
+        arg: String?,
+        extras: Map<String, Any?> = emptyMap(),
+    ): RemoteCallResult {
         if (callingUid() != SHELL_UID) throw SecurityException("Shell only")
+        val error = when (method) {
+            in RemoteWire.METHODS -> RemoteCalls.validateCall(method, arg, extras)
+            METHOD_COMPILE_PACKAGE -> {
+                if (extras.any { (key, value) -> key != EXTRA_KEEP || value !is Boolean }) {
+                    RemoteWire.ERR_INVALID_ARG
+                } else null
+            }
+            else -> if (extras.isEmpty()) null else RemoteWire.ERR_INVALID_ARG
+        }
+        if (error != null) return RemoteCallResult(ok = false, error = error)
+        val keepOptimized = extras[EXTRA_KEEP] as? Boolean ?: false
         return try {
             runBlocking(Dispatchers.Default) {
                 withTimeout(callTimeoutMs) {
-                    val handler = callHandler ?: { m, a, k -> defaultCall(m, a, k) }
-                    val result = handler(method, arg, keep)
-                    if (result.ok) refreshOnce()
+                    val result = callHandler?.invoke(method, arg, keepOptimized)
+                        ?: defaultCall(method, arg, keepOptimized, extras)
+                    if (result.ok && method !in RemoteWire.METHODS) refreshOnce()
                     result
                 }
             }
@@ -203,7 +252,12 @@ class CompileStatusProvider : ContentProvider() {
         }
     }
 
-    private suspend fun defaultCall(method: String, arg: String?, keep: Boolean): RemoteCallResult = when (method) {
+    private suspend fun defaultCall(
+        method: String,
+        arg: String?,
+        keep: Boolean,
+        extras: Map<String, Any?>,
+    ): RemoteCallResult = when (method) {
         METHOD_COMPILE_PACKAGE -> {
             val pkg = PackageName.parse(arg ?: "")?.value
                 ?: return RemoteCallResult(ok = false, error = "invalid_package")
@@ -254,12 +308,9 @@ class CompileStatusProvider : ContentProvider() {
             RemoteCallResult(ok = true, queued = added, reqSeq = target.currentReqSeq())
         }
         in RemoteWire.METHODS -> {
-            RemoteCalls.validateArg(method, arg)?.let { err ->
-                return RemoteCallResult(ok = false, error = err)
-            }
             val remote = remoteCalls?.invoke() ?: appRemoteCalls()
                 ?: return RemoteCallResult(ok = false, error = RemoteWire.ERR_NOT_READY)
-            remote.call(method, arg)
+            remote.call(method, arg, extras)
         }
         else -> RemoteCallResult(ok = false, error = "unknown_method")
     }
