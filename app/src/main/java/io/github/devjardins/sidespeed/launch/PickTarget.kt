@@ -60,8 +60,8 @@ fun pickTarget(
 /** Each side of the own-data comparison needs this many samples on the installed version. */
 private const val OWN_MIN_SAMPLES = 5
 
-/** Each side of the model comparison needs this many TVs. */
-private const val MODEL_MIN_TVS = 5
+/** Each side of the model comparison needs this many TVs. The server already drops groups that may not be used (older app versions need five TVs). */
+private const val MODEL_MIN_TVS = 1
 
 /** The faster median must beat the slower one by more than this factor. */
 private const val MODEL_MIN_GAIN = 1.05
@@ -90,11 +90,18 @@ class CompileTargets(
     suspend fun current(pkg: String, versionCode: Long): Pick {
         ensureSeeded()
         val manual = maintenance.manualModes.first()[pkg]
+        if (!maintenance.learnedPicks.first()) return pickTarget(manual, emptyList(), versionCode, emptyList())
         return pickTarget(manual, ownSamples(pkg), versionCode, modelGroups(pkg))
     }
 
-    suspend fun auto(pkg: String, versionCode: Long): Pick =
-        pickTarget(null, ownSamples(pkg), versionCode, modelGroups(pkg))
+    suspend fun auto(pkg: String, versionCode: Long): Pick {
+        if (!maintenance.learnedPicks.first()) return pickTarget(null, emptyList(), versionCode, emptyList())
+        return pickTarget(null, ownSamples(pkg), versionCode, modelGroups(pkg))
+    }
+
+    /** True when [pkg] has learned data (this TV's samples or its model's groups). Ignores the switch. */
+    suspend fun hasLearned(pkg: String, versionCode: Long): Boolean =
+        pickTarget(null, ownSamples(pkg), versionCode, modelGroups(pkg)).reason in setOf(PickReason.OWN, PickReason.MODEL)
 
     /** Called when the person starts a compile from the Compile screen. */
     suspend fun recordChoice(pkg: String, versionCode: Long, mode: CompileMode) {

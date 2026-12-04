@@ -96,7 +96,8 @@ class MainActivity : ComponentActivity() {
         val c = (application as SideSpeedApp).container
         ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = AppsViewModel(c.installedApps, c.statusChecker) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                AppsViewModel(c.installedApps, c.statusChecker, maintenance = c.maintenanceStore, targets = c.compileTargets) as T
         })[AppsViewModel::class.java]
     }
 
@@ -499,6 +500,14 @@ class MainActivity : ComponentActivity() {
                             lifecycleScope.launch {
                                 val c = (application as SideSpeedApp).container
                                 c.setAutoModeAndStart(chosen)
+                            }
+                        },
+                        learnedPicks = appsVm.learnedPicks,
+                        learnedAvailable = appsVm.learnedAvailable,
+                        onLearned = { on ->
+                            lifecycleScope.launch {
+                                val c = (application as SideSpeedApp).container
+                                c.setLearnedPicksAndStart(on)
                             }
                         },
                         history = (application as SideSpeedApp).container.maintenanceStore.history,

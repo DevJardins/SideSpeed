@@ -158,6 +158,7 @@ It can also install apps and trigger compiles over the same ADB link:
 - `recovery_off` (no argument) acknowledges the persisted Off choice synchronously. The TV clears trusted network hashes and cancels recovery work before revoking permissions. Fire OS refuses it.
 - `keep_set <pkg>` takes the `keep` boolean extra and ticks or unticks that app's keep box through the same setter as My Apps, refusing SideSpeed's own package and unknown packages.
 - `auto_mode <selected|sideloaded|all>` sets the Auto-optimize mode through the same setter as the TV's screen.
+- `auto_learned <on|off>` turns learned compile picks on or off; refused with `no_learned` when no listed app has learned data.
 - `launch_measure <pkg>` measures one app's launch time using the same runner as the Compile screen's Measure now, refusing SideSpeed's own package, unknown packages, and apps SideSpeed cannot open.
 - `launch_compile_timed <pkg>` takes the `mode` string extra (`speed` or `speed_profile`) and times the launch before and after a compile, with the same refusals as `launch_measure`.
 - `try_speed <pkg>` runs the measured speed experiment for the current Home holder through the same runner as the Compile screen, refused unless the package is the current Home. Fire OS refuses it.

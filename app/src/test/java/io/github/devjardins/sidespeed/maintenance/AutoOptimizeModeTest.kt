@@ -70,4 +70,13 @@ class DataStoreMaintenanceStoreTest {
         AutoOptimizeMode.entries.forEach { store.setMode(it) }
         assertEquals(setOf("a.b"), store.maintained.first())
     }
+
+    @Test fun learnedPicksDefaultsOnAndPersists() = runTest {
+        val store = DataStoreMaintenanceStore(dataStore())
+        assertEquals(true, store.learnedPicks.first())
+        store.setLearnedPicks(false)
+        assertEquals(false, store.learnedPicks.first())
+        store.setLearnedPicks(true)
+        assertEquals(true, store.learnedPicks.first())
+    }
 }

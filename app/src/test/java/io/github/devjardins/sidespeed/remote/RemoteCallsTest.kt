@@ -251,6 +251,7 @@ internal class RemoteToolsFixture(
     )
     val maintStore = FakeMaintenanceStore()
     val maintState = MutableStateFlow(MaintenanceState())
+    var learnedDataAvailable = false
     val lastCompiles = MutableStateFlow<Map<String, LastCompile>>(emptyMap())
     val launchPrefs = object : Prefs by fakePrefs() {
         override fun lastCompile(pkg: String) = MutableStateFlow(lastCompiles.value[pkg])
@@ -365,6 +366,7 @@ internal class RemoteToolsFixture(
         appEntries = { appEntries.toList() },
         maintenanceStore = maintStore,
         maintenanceState = maintState,
+        hasLearnedData = { learnedDataAvailable },
         lastCompiles = lastCompiles,
         badgeSource = badgeSource,
         launchActivityOf = { pkg -> appEntries.find { it.packageName == pkg }?.let { "Main" } },
@@ -389,6 +391,11 @@ internal class RemoteToolsFixture(
             maintStore.setMode(mode)
             events += "service"
         },
+        setLearnedPicks = { on ->
+            maintStore.setLearnedPicks(on)
+            events += "service"
+        },
+        hasLearnedData = { learnedDataAvailable },
         launchRunner = launchRunner,
         homeCompileRunner = homeCompileRunner,
         appCompile = appCompile,
@@ -510,6 +517,37 @@ class RemoteCallsTest {
         assertNull(ok.job)
         assertEquals(AutoOptimizeMode.SIDELOADED, fixture.maintStore.mode.first())
         assertTrue("service" in fixture.events)
+    }
+
+    @Test fun autoLearnedRejectsBadArg() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val bad = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, "maybe")
+        assertFalse(bad.ok)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, bad.error)
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+    }
+
+    @Test fun autoLearnedRefusedWithoutData() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.learnedDataAvailable = false
+        val refused = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, RemoteWire.AUTO_LEARNED_OFF)
+        assertFalse(refused.ok)
+        assertEquals(RemoteWire.CODE_NO_LEARNED, refused.error)
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+        assertTrue(fixture.maintStore.learnedPicks.first())
+    }
+
+    @Test fun autoLearnedSetsStore() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.learnedDataAvailable = true
+        val off = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, RemoteWire.AUTO_LEARNED_OFF)
+        assertTrue(off.ok)
+        assertNull(off.job)
+        assertFalse(fixture.maintStore.learnedPicks.first())
+        assertTrue("service" in fixture.events)
+        val on = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, RemoteWire.AUTO_LEARNED_ON)
+        assertTrue(on.ok)
+        assertTrue(fixture.maintStore.learnedPicks.first())
     }
 
     @Test fun launchMeasureRefusesOwnAndUnknownPackage() = runTest {

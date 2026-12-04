@@ -310,6 +310,9 @@ maint_job_low_storage	Skipped: not enough free space
 maint_job_not_applied	Android kept the old version
 maint_job_success	Success
 maint_job_success_unchecked	Done, couldn\\'t confirm
+maint_learned_body	Picks the faster setting for each app from launch times on this TV and TVs of the same model. When off, apps use Speed unless you chose a setting.
+maint_learned_none	No launch data for your apps yet.
+maint_learned_title	Auto
 maint_mode_selected	✓ %1$s
 maint_notif_free_space	Keeping free space above %1$s
 maint_notif_keeping#one	Keeping %1$d app optimized

@@ -469,6 +469,45 @@ class RemoteModelsTest {
         assertNull(parseApps(emptyList()))
     }
 
+    @Test fun appsHeadParsesLearnedColumns() {
+        val parsed = parseApps(
+            listOf(
+                head(
+                    "mode" to "selected",
+                    "learned" to "off",
+                    "learned_available" to "yes",
+                ),
+                appItem("com.example.one"),
+            ),
+        )
+        assertEquals(false, parsed?.learned)
+        assertEquals(true, parsed?.learnedAvailable)
+        val on = parseApps(
+            listOf(
+                head(
+                    "mode" to "selected",
+                    "learned" to "on",
+                    "learned_available" to "no",
+                ),
+                appItem("com.example.one"),
+            ),
+        )
+        assertEquals(true, on?.learned)
+        assertEquals(false, on?.learnedAvailable)
+    }
+
+    @Test fun appsHeadWithoutLearnedColumnsHidesRow() {
+        val parsed = parseApps(
+            listOf(
+                appsHead("selected"),
+                appItem("com.example.one"),
+            ),
+        )
+        assertNull(parsed?.learned)
+        assertNull(parsed?.learnedAvailable)
+        assertEquals("selected", parsed?.mode)
+    }
+
     @Test fun historyOtherCodeShowsGenericLine() {
         val parsed = parseHistory(
             listOf(

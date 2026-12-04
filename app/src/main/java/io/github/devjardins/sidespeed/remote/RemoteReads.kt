@@ -133,6 +133,7 @@ class RemoteReads(
     private val appEntries: (() -> List<AppEntry>)? = null,
     private val maintenanceStore: MaintenanceStore? = null,
     private val maintenanceState: StateFlow<MaintenanceState>? = null,
+    private val hasLearnedData: (suspend () -> Boolean)? = null,
     private val lastCompiles: Flow<Map<String, LastCompile>>? = null,
     private val badgeSource: BadgeSource? = null,
     private val launchActivityOf: ((String) -> String?)? = null,
@@ -696,7 +697,13 @@ class RemoteReads(
         }
         val home = withContext(io) { homeSwitcher?.currentWithFallback() }
         val fireOs = homeSwitcher?.isFireOs == true
-        val head = wireRow(RemoteWire.appsColumns, RemoteWire.COL_MODE to mode.name.lowercase())
+        val head = wireRow(
+            RemoteWire.appsColumns,
+            RemoteWire.COL_MODE to mode.name.lowercase(),
+            RemoteWire.COL_LEARNED to
+                if (store.learnedPicks.first()) RemoteWire.AUTO_LEARNED_ON else RemoteWire.AUTO_LEARNED_OFF,
+            RemoteWire.COL_LEARNED_AVAILABLE to if (hasLearnedData?.invoke() == true) "yes" else "no",
+        )
         val rows = apps.map { app ->
             val lastCompile = last[app.packageName]
             wireRow(

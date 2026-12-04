@@ -61,6 +61,8 @@ class RemoteCalls(
     // Phase 3 (Apps): the same actions the TV's My Apps, Compile and About screens run.
     private val setKeep: (suspend (pkg: String, on: Boolean) -> Unit)? = null,
     private val setAutoMode: (suspend (AutoOptimizeMode) -> Unit)? = null,
+    private val setLearnedPicks: (suspend (on: Boolean) -> Unit)? = null,
+    private val hasLearnedData: (suspend () -> Boolean)? = null,
     private val launchRunner: LaunchRunner? = null,
     private val homeCompileRunner: HomeCompileRunner? = null,
     private val appCompile: AppCompile? = null,
@@ -96,6 +98,7 @@ class RemoteCalls(
             RemoteWire.METHOD_RECOVERY_OFF -> disableRecovery()
             RemoteWire.METHOD_KEEP_SET -> changeKeep(arg!!, extras[RemoteWire.EXTRA_KEEP] as Boolean)
             RemoteWire.METHOD_AUTO_MODE -> changeAutoMode(arg!!)
+            RemoteWire.METHOD_AUTO_LEARNED -> changeAutoLearned(arg!!)
             RemoteWire.METHOD_LAUNCH_MEASURE -> startMeasure(arg!!)
             RemoteWire.METHOD_LAUNCH_COMPILE_TIMED -> startTimed(arg!!, extras[RemoteWire.EXTRA_MODE] as String)
             RemoteWire.METHOD_TRY_SPEED -> startTrySpeed(arg!!)
@@ -350,6 +353,15 @@ class RemoteCalls(
         return RemoteCallResult(ok = true)
     }
 
+    /** Turns learned compile picks on or off, like the TV's Auto-optimize switch. Quick. */
+    private suspend fun changeAutoLearned(token: String): RemoteCallResult {
+        val set = setLearnedPicks ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (hasLearnedData?.invoke() != true) return refuse(RemoteWire.CODE_NO_LEARNED)
+        set(token == RemoteWire.AUTO_LEARNED_ON)
+        sampleAfterAction { reads?.refreshApps() }
+        return RemoteCallResult(ok = true)
+    }
+
     /** The compile the runners report through: the same record-and-compile the TV screen passes. */
     private fun uiCompile(): UiCompile? {
         val compile = appCompile ?: return null
@@ -553,6 +565,7 @@ class RemoteCalls(
                     PackageNames.isValid(arg)
                 }
                 RemoteWire.METHOD_AUTO_MODE -> arg in RemoteWire.APPS_MODES
+                RemoteWire.METHOD_AUTO_LEARNED -> arg in RemoteWire.AUTO_LEARNED_ARGS
                 RemoteWire.METHOD_LAUNCH_MEASURE, RemoteWire.METHOD_TRY_SPEED, RemoteWire.METHOD_SHARE_LAUNCH ->
                     arg != null && PackageNames.isValid(arg)
                 RemoteWire.METHOD_LAUNCH_COMPILE_TIMED -> {

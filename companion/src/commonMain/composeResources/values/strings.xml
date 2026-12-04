@@ -810,6 +810,12 @@
     <string name="tv_auto_selected_desc">Only the apps you pick. Open an app and choose “Keep this app optimized” to add it.</string>
     <!-- Button label showing the active Auto-optimize mode. %1$s is the mode title. -->
     <string name="tv_auto_button">Auto-optimize: %1$s</string>
+    <!-- Title of the Auto switch: whether compiles use learned picks. Short on purpose. -->
+    <string name="tv_learned_title">Auto</string>
+    <!-- Body under the Auto switch. Explains that launch times pick the faster setting, and that off means Speed unless chosen by hand. -->
+    <string name="tv_learned_body">Picks the faster setting for each app from launch times on this TV and TVs of the same model. When off, apps use Speed unless you chose a setting.</string>
+    <!-- Body under the Auto switch when no listed app has learned data yet, replacing the normal body. -->
+    <string name="tv_learned_none">No launch data for your apps yet.</string>
     <!-- Auto-optimize history title. -->
     <string name="tv_history_title">History</string>
     <!-- History empty state. -->

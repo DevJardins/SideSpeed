@@ -536,6 +536,23 @@ class RemoteReadsTest {
         assertEquals("", rows[4][RemoteWire.COL_BADGE])
     }
 
+    @Test fun appsHeadCarriesLearnedColumns() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        fixture.reads.refreshApps()
+        val rows = reads.appsRows()!!.map { rowToMap(RemoteWire.appsColumns, it) }
+        assertEquals(RemoteWire.AUTO_LEARNED_ON, rows.first()[RemoteWire.COL_LEARNED])
+        assertEquals("no", rows.first()[RemoteWire.COL_LEARNED_AVAILABLE])
+        assertTrue(rows.drop(1).all { it[RemoteWire.COL_LEARNED].isNullOrEmpty() })
+        assertTrue(rows.drop(1).all { it[RemoteWire.COL_LEARNED_AVAILABLE].isNullOrEmpty() })
+        fixture.learnedDataAvailable = true
+        fixture.maintStore.setLearnedPicks(false)
+        reads.refreshApps()
+        val again = reads.appsRows()!!.map { rowToMap(RemoteWire.appsColumns, it) }
+        assertEquals(RemoteWire.AUTO_LEARNED_OFF, again.first()[RemoteWire.COL_LEARNED])
+        assertEquals("yes", again.first()[RemoteWire.COL_LEARNED_AVAILABLE])
+    }
+
     @Test fun historyRowsMapCodesWithoutFreeText() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         fixture.maintStore.addHistory(

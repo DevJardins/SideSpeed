@@ -176,6 +176,10 @@ data class RemoteAppRow(
 data class RemoteApps(
     val mode: String,
     val rows: List<RemoteAppRow>,
+    /** Whether the TV's learned picks are on; null when an older TV sends no learned columns. */
+    val learned: Boolean? = null,
+    /** Whether any listed app has learned data; null when an older TV sends no learned columns. */
+    val learnedAvailable: Boolean? = null,
 )
 
 /** One Auto-optimize history record: its result as a code, newest first. */
@@ -454,7 +458,8 @@ fun parseRecovery(rows: List<Map<String, String>>): RemoteRecovery? {
 /**
  * Parses `apps` rows: one head with the Auto-optimize mode plus one item per app. Null when
  * the head is missing or its mode is unknown (a cold TV reads as loading and is read again);
- * an app row with an invalid package is dropped, like a bad Check-up finding.
+ * an app row with an invalid package is dropped, like a bad Check-up finding. The head's
+ * learned columns are null when an older TV does not send them; the page then hides the row.
  */
 fun parseApps(rows: List<Map<String, String>>): RemoteApps? {
     val head = headOf(rows) ?: return null
@@ -462,6 +467,16 @@ fun parseApps(rows: List<Map<String, String>>): RemoteApps? {
     return RemoteApps(
         mode = mode,
         rows = itemsOf(rows).mapNotNull(::parseAppRow),
+        learned = when (head[RemoteWire.COL_LEARNED]) {
+            RemoteWire.AUTO_LEARNED_ON -> true
+            RemoteWire.AUTO_LEARNED_OFF -> false
+            else -> null
+        },
+        learnedAvailable = when (head[RemoteWire.COL_LEARNED_AVAILABLE]) {
+            "yes" -> true
+            "no" -> false
+            else -> null
+        },
     )
 }
 

@@ -26,6 +26,12 @@
     <string name="maint_notif_free_space">Keeping free space above %1$s</string>
     <!-- Headline for the Auto-optimize screen. -->
     <string name="maint_auto_optimize_title">Auto-optimize</string>
+    <!-- Title of the Auto switch: whether compiles use learned picks. Short on purpose. -->
+    <string name="maint_learned_title">Auto</string>
+    <!-- Body under the Auto switch. Explains that launch times pick the faster setting, and that off means Speed unless chosen by hand. -->
+    <string name="maint_learned_body">Picks the faster setting for each app from launch times on this TV and TVs of the same model. When off, apps use Speed unless you chose a setting.</string>
+    <!-- Body under the Auto switch when no listed app has learned data yet, replacing the normal body. -->
+    <string name="maint_learned_none">No launch data for your apps yet.</string>
     <!-- Headline for the Auto-optimize history screen. -->
     <string name="maint_history_title">Auto-optimize history</string>
     <!-- Button label for the currently selected auto-optimize mode. %1$s is the mode title. -->
