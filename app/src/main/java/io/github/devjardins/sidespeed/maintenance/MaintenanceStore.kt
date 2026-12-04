@@ -70,6 +70,10 @@ interface MaintenanceStore {
     suspend fun setManualMode(pkg: String, mode: CompileMode)
     suspend fun clearManualMode(pkg: String)
 
+    /** Whether compiles use learned picks; on by default. */
+    val learnedPicks: Flow<Boolean>
+    suspend fun setLearnedPicks(on: Boolean)
+
     /** True once the one-time seed from last compiles has run. */
     val manualModesSeeded: Flow<Boolean>
 
@@ -109,6 +113,7 @@ class DataStoreMaintenanceStore(private val store: DataStore<Preferences>) : Mai
 
     private val manualModesKey = stringSetPreferencesKey("manual_modes")
     private val manualModesSeededKey = booleanPreferencesKey("manual_modes_seeded")
+    private val learnedPicksKey = booleanPreferencesKey("learned_picks")
 
     override val manualModes: Flow<Map<String, CompileMode>> = store.data.map { prefs ->
         (prefs[manualModesKey] ?: emptySet()).mapNotNull { entry ->
@@ -131,6 +136,10 @@ class DataStoreMaintenanceStore(private val store: DataStore<Preferences>) : Mai
                 .filterNot { it.substringBefore("=") == pkg }.toSet()
         }
     }
+
+    override val learnedPicks: Flow<Boolean> = store.data.map { it[learnedPicksKey] ?: true }
+
+    override suspend fun setLearnedPicks(on: Boolean) { store.edit { it[learnedPicksKey] = on } }
 
     override val manualModesSeeded: Flow<Boolean> = store.data.map { it[manualModesSeededKey] ?: false }
 

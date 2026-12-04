@@ -10,9 +10,11 @@ import io.github.devjardins.sidespeed.apps.sortForPicker
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.data.SelfCompile
+import io.github.devjardins.sidespeed.launch.CompileTargets
 import io.github.devjardins.sidespeed.maintenance.JobPhase
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.MaintenanceState
+import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
 import io.github.devjardins.sidespeed.status.BadgeSource
 import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.ui.compile.androidChangedFilter
@@ -22,8 +24,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
@@ -110,10 +114,27 @@ class AppsViewModel(
     private val source: AppSource,
     private val badgeSource: BadgeSource,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val maintenance: MaintenanceStore? = null,
+    private val targets: CompileTargets? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AppsUiState())
     val state: StateFlow<AppsUiState> = _state.asStateFlow()
     private var loadJob: Job? = null
+
+    /** Whether compiles use learned picks; on when no store is wired (tests and previews). */
+    val learnedPicks: StateFlow<Boolean> =
+        maintenance?.learnedPicks?.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+            ?: MutableStateFlow(true).asStateFlow()
+
+    private val _learnedAvailable = MutableStateFlow(false)
+
+    /** True when any listed app has learned data, using each app's installed version. */
+    val learnedAvailable: StateFlow<Boolean> = _learnedAvailable.asStateFlow()
+
+    /** Turns learned compile picks on or off. */
+    fun setLearnedPicks(on: Boolean) {
+        viewModelScope.launch { maintenance?.setLearnedPicks(on) }
+    }
 
     /**
      * Loads the app list on the injected IO dispatcher, never on Main, then fills every row's status from
@@ -124,6 +145,9 @@ class AppsViewModel(
         loadJob = viewModelScope.launch(ioDispatcher) {
             val apps = sortForPicker(source.list())
             _state.update { it.copy(apps = apps, loading = false, statusLoading = true) }
+            _learnedAvailable.value = targets?.let { t ->
+                apps.any { app -> t.hasLearned(app.packageName, app.versionCode) }
+            } == true
             val statuses = try {
                 badgeSource.badges(apps.map { it.packageName })
             } catch (e: CancellationException) {

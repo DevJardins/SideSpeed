@@ -1,14 +1,21 @@
 package io.github.devjardins.sidespeed.remote
 
+import io.github.devjardins.sidespeed.bench.Verdict
+import io.github.devjardins.sidespeed.compile.CompileMode
+import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.maintenance.BssidState
+import io.github.devjardins.sidespeed.maintenance.JobPhase
+import io.github.devjardins.sidespeed.maintenance.JobRecord
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
+import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.tools.AnimationKey
 import io.github.devjardins.sidespeed.tools.CheckupSource
 import io.github.devjardins.sidespeed.tools.CleanupRecord
 import io.github.devjardins.sidespeed.tools.CleanupThreshold
 import io.github.devjardins.sidespeed.tools.DeviceInfo
 import io.github.devjardins.sidespeed.tools.DeviceSummary
+import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.MemoryInfo
 import io.github.devjardins.sidespeed.tools.Snapshot
 import io.github.devjardins.sidespeed.tools.StorageInfo
@@ -124,6 +131,26 @@ class RemoteReadsTest {
         fire.reads.refreshHome()
         assertEquals(RemoteWire.HOME_STATE_FIRE_OS,
             rowToMap(RemoteWire.homeColumns, fire.reads.homeRows().single())[RemoteWire.COL_STATE])
+    }
+
+    @Test fun staleToolSamplesStayServedWhileTheyRefresh() = runTest {
+        // Samples go stale after 1 ms of real time, as after ten idle seconds on a real TV.
+        val fixture = RemoteToolsFixture(backgroundScope, refreshIntervalMs = 1L)
+        val reads = fixture.reads
+        reads.animationsRows()
+        reads.homeRows()
+        reads.extrasRows()
+        runCurrent()
+        repeat(3) {
+            Thread.sleep(5)
+            assertEquals(RemoteWire.ANIM_UNREADABLE,
+                rowToMap(RemoteWire.animationsColumns, reads.animationsRows().single())[RemoteWire.COL_LEVEL])
+            assertEquals(RemoteWire.HOME_STATE_READY,
+                rowToMap(RemoteWire.homeColumns, reads.homeRows().first())[RemoteWire.COL_STATE])
+            assertTrue(rowToMap(RemoteWire.extrasColumns, reads.extrasRows()!!.first())[RemoteWire.COL_MATCH] !=
+                RemoteWire.STATE_LOADING)
+            runCurrent()
+        }
     }
 
     @Test fun extrasEncodesLabelsAndVariantsAndOmitsNotes() = runTest {
@@ -473,5 +500,157 @@ class RemoteReadsTest {
         assertEquals(RemoteWire.THRESHOLD_GB_1, spaceRow[RemoteWire.COL_THRESHOLD])
         val recoveryRow = rowToMap(RemoteWire.recoveryColumns, fixture.reads.recoveryRows().single())
         assertEquals("1", recoveryRow[RemoteWire.COL_PENDING_REVOKE])
+    }
+
+    @Test fun appsRowsServeTvListWithFiltersAndPhases() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        fixture.maintStore.setMaintained("com.example.two", true)
+        fixture.maintState.value = fixture.maintState.value.copy(
+            phases = mapOf("com.example.one" to JobPhase.RUNNING),
+            gaveUp = setOf("com.example.two"),
+        )
+        fixture.badges["com.example.one"] = StatusBadge.SPEED_OK
+        fixture.lastCompiles.value = mapOf(
+            "com.example.one" to LastCompile(7_000L, CompileMode.SPEED),
+        )
+        reads.refreshApps()
+        val rows = reads.appsRows()!!.map { rowToMap(RemoteWire.appsColumns, it) }
+        assertEquals(RemoteWire.APPS_MODE_SELECTED, rows.first()[RemoteWire.COL_MODE])
+        // Sideloaded first, then by label, like the TV's My Apps.
+        assertEquals(
+            listOf("com.example.one", "com.example.alt", "com.example.stock", "com.example.two"),
+            rows.drop(1).map { it[RemoteWire.COL_PKG] },
+        )
+        assertEquals("One%3B 1", rows[1][RemoteWire.COL_LABEL])
+        assertEquals("1", rows[1][RemoteWire.COL_SIDELOADED])
+        assertEquals("0", rows[4][RemoteWire.COL_SIDELOADED])
+        assertEquals("0", rows[1][RemoteWire.COL_BOX])
+        assertEquals("1", rows[4][RemoteWire.COL_BOX])
+        assertEquals(RemoteWire.APPS_PHASE_RUNNING, rows[1][RemoteWire.COL_PHASE])
+        assertEquals(RemoteWire.APPS_PHASE_GAVE_UP, rows[4][RemoteWire.COL_PHASE])
+        assertEquals("7000", rows[1][RemoteWire.COL_LAST_MS])
+        assertEquals(CompileMode.SPEED.arg, rows[1][RemoteWire.COL_LAST_MODE])
+        assertEquals("", rows[4][RemoteWire.COL_LAST_MS])
+        assertEquals(RemoteWire.BADGE_SPEED_OK, rows[1][RemoteWire.COL_BADGE])
+        assertEquals("", rows[4][RemoteWire.COL_BADGE])
+    }
+
+    @Test fun appsHeadCarriesLearnedColumns() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        fixture.reads.refreshApps()
+        val rows = reads.appsRows()!!.map { rowToMap(RemoteWire.appsColumns, it) }
+        assertEquals(RemoteWire.AUTO_LEARNED_ON, rows.first()[RemoteWire.COL_LEARNED])
+        assertEquals("no", rows.first()[RemoteWire.COL_LEARNED_AVAILABLE])
+        assertTrue(rows.drop(1).all { it[RemoteWire.COL_LEARNED].isNullOrEmpty() })
+        assertTrue(rows.drop(1).all { it[RemoteWire.COL_LEARNED_AVAILABLE].isNullOrEmpty() })
+        fixture.learnedDataAvailable = true
+        fixture.maintStore.setLearnedPicks(false)
+        reads.refreshApps()
+        val again = reads.appsRows()!!.map { rowToMap(RemoteWire.appsColumns, it) }
+        assertEquals(RemoteWire.AUTO_LEARNED_OFF, again.first()[RemoteWire.COL_LEARNED])
+        assertEquals("yes", again.first()[RemoteWire.COL_LEARNED_AVAILABLE])
+    }
+
+    @Test fun historyRowsMapCodesWithoutFreeText() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.maintStore.addHistory(
+            JobRecord(
+                pkg = "com.example.one", label = "One; 1", epochMs = 8_000L, success = true,
+                message = "free text never crosses", messageKey = "SUCCESS",
+            ),
+        )
+        fixture.maintStore.addHistory(
+            JobRecord(
+                pkg = "com.example.two", label = "Two", epochMs = 9_000L, success = false,
+                message = "other free text", messageKey = "weird key",
+            ),
+        )
+        fixture.reads.historyRows()
+        runCurrent()
+        val rows = fixture.reads.historyRows().map { rowToMap(RemoteWire.historyColumns, it) }
+        assertEquals(2, rows.size)
+        // Newest first.
+        assertEquals("com.example.two", rows[0][RemoteWire.COL_PKG])
+        assertEquals("0", rows[0][RemoteWire.COL_OK])
+        assertEquals(RemoteWire.CODE_OTHER, rows[0][RemoteWire.COL_CODE])
+        assertEquals("com.example.one", rows[1][RemoteWire.COL_PKG])
+        assertEquals("1", rows[1][RemoteWire.COL_OK])
+        assertEquals("success", rows[1][RemoteWire.COL_CODE])
+        assertEquals("One%3B 1", rows[1][RemoteWire.COL_LABEL])
+    }
+
+    @Test fun appRowRefusesUnknownPackageAndServesDetail() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertNull(fixture.reads.appRow("com.example.unknown"))
+        assertNull(fixture.reads.appRow("not a package!"))
+        fixture.maintStore.setMaintained("com.example.one", true)
+        fixture.maintStore.setLeftAlone("com.example.two", true)
+        fixture.toolsStore.setLaunchResult(
+            LaunchResult(
+                pkg = "com.example.one", versionCode = 7L, lastUpdateTime = 1000L,
+                beforeMs = 1200L, afterMs = 900L, atMs = 5_000L,
+                benchmarkMode = CompileMode.SPEED, verdict = Verdict.FASTER,
+                gainLowPct = 20, gainHighPct = 30, launchesEach = 1,
+                beforeFilter = "verify", afterFilter = "speed",
+            ),
+        )
+        fixture.reads.refreshApps()
+        val row = rowToMap(RemoteWire.appColumns, fixture.reads.appRow("com.example.one")!!.single())
+        assertEquals("1", row[RemoteWire.COL_KEPT])
+        assertEquals("0", row[RemoteWire.COL_LEFT_ALONE])
+        assertEquals("1200", row[RemoteWire.COL_BEFORE_MS])
+        assertEquals("900", row[RemoteWire.COL_AFTER_MS])
+        assertEquals("1", row[RemoteWire.COL_RUNS])
+        assertEquals("verify", row[RemoteWire.COL_BEFORE_FILTER])
+        assertEquals("speed", row[RemoteWire.COL_AFTER_FILTER])
+        assertEquals("0", row[RemoteWire.COL_STALE])
+        assertEquals("1", row[RemoteWire.COL_LAUNCHABLE])
+        assertEquals("0", row[RemoteWire.COL_HOME_SECTION])
+        // Sharing is off in the fixture, so a current unshared result reads as off.
+        assertEquals(RemoteWire.SHARE_OFF, row[RemoteWire.COL_SHARE])
+        val two = rowToMap(RemoteWire.appColumns, fixture.reads.appRow("com.example.two")!!.single())
+        assertEquals("0", two[RemoteWire.COL_KEPT])
+        assertEquals("1", two[RemoteWire.COL_LEFT_ALONE])
+        assertEquals(RemoteWire.SHARE_NONE, two[RemoteWire.COL_SHARE])
+        // The fixture's home holder gets its Try speed section.
+        val home = rowToMap(RemoteWire.appColumns, fixture.reads.appRow(fixture.currentHome.pkg)!!.single())
+        assertEquals("1", home[RemoteWire.COL_HOME_SECTION])
+    }
+
+    @Test fun appRowFiltersAreKnownTokensOnly() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.toolsStore.setLaunchResult(
+            LaunchResult(
+                pkg = "com.example.one", versionCode = 7L, lastUpdateTime = 1000L,
+                beforeMs = 1200L, afterMs = 900L, atMs = 5_000L,
+                benchmarkMode = CompileMode.SPEED, verdict = Verdict.FASTER,
+                gainLowPct = 20, gainHighPct = 30, launchesEach = 1,
+                beforeFilter = "mystery-filter", afterFilter = "speed",
+            ),
+        )
+        fixture.reads.refreshApps()
+        val row = rowToMap(RemoteWire.appColumns, fixture.reads.appRow("com.example.one")!!.single())
+        // Unknown filters are sent empty, never across the wire; without a known pair
+        // the TV's own check refuses the send and the row reads as nothing to share.
+        assertEquals("", row[RemoteWire.COL_BEFORE_FILTER])
+        assertEquals("speed", row[RemoteWire.COL_AFTER_FILTER])
+        assertEquals(RemoteWire.SHARE_NONE, row[RemoteWire.COL_SHARE])
+    }
+
+    @Test fun aboutRowsReflectSettings() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        reads.aboutRows()
+        runCurrent()
+        fun row() = rowToMap(RemoteWire.aboutColumns, reads.aboutRows()!!.single())
+        assertEquals("0", row()[RemoteWire.COL_READING_OFF])
+        assertEquals("0", row()[RemoteWire.COL_SHARE_LAUNCHES])
+        fixture.readingOff.value = true
+        fixture.shareOn.value = true
+        runCurrent()
+        assertEquals("1", row()[RemoteWire.COL_READING_OFF])
+        assertEquals("1", row()[RemoteWire.COL_SHARE_LAUNCHES])
     }
 }

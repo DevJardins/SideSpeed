@@ -252,8 +252,6 @@ Keep it true when you change anything below.
   an action the person started (`mayEnroll`); a wrong serial
   closes the session (`TvWrongDevice`). A failed proof
   closes the session and is not retried in the background.
-  The proof is SHA-256 of the secret and a fresh nonce, computed on the TV
-  (`sha256sum`, or the TV's own SHA-256 when the device has no `sha256sum`).
 - A Trusted Network matches on router address and subnet, then
   (`TrustMatcher` in `companion/.../net/TrustedNetworks.kt`): with a recorded
   router hardware address, one shared DNS server (or none on both sides) and
@@ -271,23 +269,35 @@ Keep it true when you change anything below.
   empty path) relies on the DUMP read permission instead of that uid check.
   `insert`, `delete`, and `update` throw. Root (uid 0) is refused
   on all shell-only paths.
-- `RemoteReads` serves eight shell-only topics from in-memory snapshots:
+- `RemoteReads` serves twelve shell-only topics from in-memory snapshots:
   `/checkup`, `/health`, `/jobs`, `/space`, `/animations`, `/home`, `/extras`,
-  and `/recovery`. Only `/extras` permits a single optional `?variant=<id>`, with
-  exact ID syntax and membership in the TV's effective list. Unknown paths and
-  malformed parameters return no cursor. Read failures and job outcomes use codes.
-- `RemoteCalls` accepts fifteen methods: `checkup_refresh`, `checkup_fix`,
+  `/recovery`, `/apps`, `/history`, `/app`, and `/about`. Only `/extras` permits
+  a single optional `?variant=<id>`, with exact ID syntax and membership in the
+  TV's effective list, and only `/app` permits a single required `?pkg=<pkg>`
+  naming an installed app in the TV's list. Unknown paths and malformed
+  parameters return no cursor. Read failures and job outcomes use codes.
+- `RemoteCalls` accepts twenty-five methods: `checkup_refresh`, `checkup_fix`,
   `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
   `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
-  `extras_restore_all`, `extras_suggestion`, `recovery_on`, and `recovery_off`.
+  `extras_restore_all`, `extras_suggestion`, `recovery_on`, `recovery_off`,
+  `keep_set`, `auto_mode`, `auto_learned`, `launch_measure`, `launch_compile_timed`, `try_speed`,
+  `share_launch`, `launch_reading`, `share_launches`, and `remove_shared`.
   `checkup_fix` accepts only a runnable fix currently shown on the TV. Home
   changes require an eligible installed component or the recorded original, and
-  Fire OS refuses Home and recovery changes. Extras changes check the current
-  list, eligibility, and a batch of at most 100 distinct valid package names.
-  Only `extras_off` and `extras_on` accept the typed `variant` string extra.
-  Jobs share effect locks, including the space lock for manual cleanup,
-  Check-up's clean-up fix, and Fix all. `recovery_off` acknowledges persisted Off
-  without creating a job. `SECURITY.md` lists each method's argument and effects.
+  Fire OS refuses Home, Try speed and recovery changes. Extras changes check the
+  current list, eligibility, and a batch of at most 100 distinct valid package
+  names. App calls require a listed installed package, and SideSpeed's own
+  package is refused for keep, measure, timed compile and Try speed. The `app`
+  row carries the stored filters (`before_filter`/`after_filter`, known names
+  only) and `share` follows the TV's own share check, with `not_showing` when
+  nothing is ready. Only `extras_off` and `extras_on` accept the typed `variant`
+  string extra,
+  `keep_set` the typed `keep` boolean extra, and `launch_compile_timed` the
+  typed `mode` string extra. Jobs share effect locks, including the space lock
+  for manual cleanup, Check-up's clean-up fix, and Fix all, and the launch and
+  home locks for launch timing and Try speed. `recovery_off` acknowledges
+  persisted Off without creating a job. `SECURITY.md` lists each method's
+  argument and effects.
 - The provider also accepts the legacy methods `compile_package`, `optimize_now`,
   `reset_package`, and `add_launches`. `TvCommands.kt` builds their fixed
   `content call` forms at `content://io.github.devjardins.sidespeed.status/now`.

@@ -11,7 +11,7 @@ Website and downloads: **[sidespeed.app](https://sidespeed.app)**
 
 ## Latest release
 
-SideSpeed 0.9.5 brings Check-up, Box health and Tools to SideSpeed Companion, and shared results now say what state each app was compiled in before and after. See [release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.5).
+SideSpeed 0.9.7 adds an **Auto** switch to Auto-optimize and shows shared launch times, combined per TV model, at sidespeed.app/results. See [release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.7).
 
 ## Install
 
@@ -67,13 +67,14 @@ An app update throws away its compiled code. SideSpeed compiles it again, one ap
   - **All apps:** every app you installed. Preinstalled apps only if you pick them.
   - **Sideloaded only:** apps not from a store, plus any you pick.
   - **Selected apps:** only the apps you ticked.
+  - **Auto:** picks the faster setting for each app from launch times on this TV and TVs of the same model. On by default. Off means every app uses speed unless you chose a setting. Greyed out until one of your apps has launch data.
 - **History:** the last 20 automatic compiles, on the Auto-optimize screen.
 - **Mode:** **speed** (default) or **speed-profile**, on an app's screen. Remembered per app.
 - **Launch time:** times how long an app takes to open, before and after compiling. For example `1.9 s → 1.1 s (42% faster)`. **Measure** checks any app again.
 - **Reset:** removes SideSpeed's compiled code for one app, on its screen. Android goes back to how it set up the app, and SideSpeed leaves it alone until you compile it again. When a measured compile doesn't make an app open faster, SideSpeed resets it by itself.
 - **Your home screen:** Android 14 and later keep the home screen app at speed-profile. On its screen, **Try speed** puts a plain SideSpeed screen in place of your home screen for a moment, compiles and times it, keeps speed only if it opens faster, then switches back. It isn't offered on Fire TV.
 - **Community benchmarks:** **Share this result** sends one launch comparison, including the app's compile state before and after, after showing every field it sends. Shared results appear at [sidespeed.app/results](https://sidespeed.app/results).
-- **Launch times:** SideSpeed notes how long your apps take to open. If you agree, once a day it sends those times to `api.sidespeed.app` to pick better compile settings for this TV model. It sends the TV model, Android version, each app's package name and version, its compile setting and its launch times, with a random sharing ID. It never sends your name, accounts or what you watch. SideSpeed asks first: nothing is sent unless you answer **Share**, and **Share launch times** in About changes it any time. The data is never sold or given to anyone. **Remove my shared results** in About deletes everything this TV sent. SideSpeed uses these times, and the pooled times from TVs of the same model, to pick speed or speed-profile for each app; the app's screen says why, and your own choice always wins.
+- **Launch times:** SideSpeed notes how long your apps take to open. If you agree, once a day it sends those times to `api.sidespeed.app` to pick better compile settings for this TV model. It sends the TV model, Android version, each app's package name and version, its compile setting and its launch times, with a random sharing ID. It never sends your name, accounts or what you watch. SideSpeed asks first: nothing is sent unless you answer **Share**, and **Share launch times** in About changes it any time. The data is never sold or given to anyone. From 0.9.7, combined times for each TV model are shown at sidespeed.app/results, without the random ID; when few TVs share an app, a row there can come from one TV. People who were already sharing are asked again first. **Remove my shared results** in About deletes everything this TV sent. SideSpeed uses these times, and the pooled times from TVs of the same model, to pick speed or speed-profile for each app; the app's screen says why, and your own choice always wins.
 
 Work waits while the helper is down and picks up when it's back. SideSpeed also compiles itself the next time you leave it while the helper runs.
 
@@ -160,6 +161,8 @@ The desktop installers are unsigned:
 - **Install an app** and **Optimize now** appear on a saved TV's card when the TV can be reached on a Trusted Network. **Install an app** lets you pick a single `.apk` or a split bundle (`.apks`, `.xapk`, `.apkm`, `.zip`) and compile it next. **Optimize now** asks SideSpeed on the TV to compile its waiting queue. Both use an encrypted link when the TV supports it and need the helper running to finish.
 - **Live status** (TV on 0.4.0 or later): what's compiling, how many apps wait, and the last result.
 - **TV page** (TV on 0.9.5 or later): each saved TV has its own page with Check-up and its fixes, Box health, and the TV's Tools: After a restart, Free up space and Automatic cleanup, Animations, Home screen and Turn off extras. Some choices still need to be finished on the TV, and the page says so.
+- **Apps on the TV page** (TV on 0.9.6 or later): My Apps with its keep boxes, Auto optimize mode and history. Each app's page can compile, reset, time a launch, time a compile, use Try speed and share the result. Launch reading and Share launches are there too.
+- **Auto switch** (TV on 0.9.7 or later): turn learned compile settings on or off, like on the TV.
 - **Border colour:**
   - Green: reached on a Trusted Network.
   - Blue: reached over Tailscale.

@@ -96,7 +96,8 @@ class MainActivity : ComponentActivity() {
         val c = (application as SideSpeedApp).container
         ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = AppsViewModel(c.installedApps, c.statusChecker) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                AppsViewModel(c.installedApps, c.statusChecker, maintenance = c.maintenanceStore, targets = c.compileTargets) as T
         })[AppsViewModel::class.java]
     }
 
@@ -141,6 +142,7 @@ class MainActivity : ComponentActivity() {
                     store = c.maintenanceStore,
                     launches = c.launchRunner,
                     homeCompile = c.homeCompileRunner,
+                    appCompile = c.appCompile,
                     status = c.compileStatus, helperUp = { c.helper.ping() != null },
                     benchmarkShares = c.benchmarkShares,
                     tvModel = android.os.Build.MODEL,
@@ -497,8 +499,15 @@ class MainActivity : ComponentActivity() {
                         onMode = { chosen ->
                             lifecycleScope.launch {
                                 val c = (application as SideSpeedApp).container
-                                c.maintenanceStore.setMode(chosen)
-                                c.startServiceIfNeeded()
+                                c.setAutoModeAndStart(chosen)
+                            }
+                        },
+                        learnedPicks = appsVm.learnedPicks,
+                        learnedAvailable = appsVm.learnedAvailable,
+                        onLearned = { on ->
+                            lifecycleScope.launch {
+                                val c = (application as SideSpeedApp).container
+                                c.setLearnedPicksAndStart(on)
                             }
                         },
                         history = (application as SideSpeedApp).container.maintenanceStore.history,
@@ -515,8 +524,7 @@ class MainActivity : ComponentActivity() {
                         onToggleKeep = { pkg, on ->
                             lifecycleScope.launch {
                                 val c = (application as SideSpeedApp).container
-                                c.maintenanceStore.setMaintained(pkg, on)
-                                c.startServiceIfNeeded()
+                                c.setKeepAndStart(pkg, on)
                             }
                         },
                         onSelect = { a, m ->

@@ -2,16 +2,37 @@ package io.github.devjardins.sidespeed.remote
 
 import io.github.devjardins.sidespeed.adb.CommandRunner
 import io.github.devjardins.sidespeed.adb.ShellEvent
+import io.github.devjardins.sidespeed.apps.AppEntry
+import io.github.devjardins.sidespeed.apps.PkgVersion
+import io.github.devjardins.sidespeed.compile.AppCompile
+import io.github.devjardins.sidespeed.compile.CompileMode
+import io.github.devjardins.sidespeed.compile.CompileRunner
+import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.data.SelfCompile
+import io.github.devjardins.sidespeed.launch.LaunchReadingStore
+import io.github.devjardins.sidespeed.launch.LaunchShareStore
+import io.github.devjardins.sidespeed.launch.mayGrantReadLogs
+import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.BssidState
+import io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore
+import io.github.devjardins.sidespeed.bench.Verdict
+import io.github.devjardins.sidespeed.maintenance.JobRecord
+import io.github.devjardins.sidespeed.maintenance.MaintenanceState
 import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
+import io.github.devjardins.sidespeed.status.BadgeSource
+import io.github.devjardins.sidespeed.status.StatusBadge
+import io.github.devjardins.sidespeed.status.StatusChecker
 import io.github.devjardins.sidespeed.tools.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -24,6 +45,7 @@ internal class RemoteToolsFixture(
     scope: CoroutineScope,
     val fireOs: Boolean = false,
     suggested: Boolean = false,
+    refreshIntervalMs: Long = RemoteReads.HEALTH_REFRESH_MS,
 ) {
     val ownPackage = "com.example.sidespeed"
     val stock = HomeComponent("com.example.stock", "com.example.stock.Home")
@@ -219,6 +241,105 @@ internal class RemoteToolsFixture(
     val jobs = RemoteJobs(scope)
     private val cleanup = Cleanup(commands, info, toolsStore)
     private val animations = Animations(commands, toolsStore, fireOs)
+
+    // Phase 3 (Apps) fakes: the same list, filters and stores the TV's My Apps screens use.
+    val appEntries = mutableListOf(
+        AppEntry("com.example.one", "One; 1", installer = null, lastUpdateTime = 1000L, versionCode = 7L),
+        AppEntry("com.example.two", "Two", installer = "com.android.vending", lastUpdateTime = 2000L, versionCode = 7L),
+        AppEntry(stock.pkg, "Stock", installer = null, lastUpdateTime = 3000L),
+        AppEntry(alternate.pkg, "Other; Home", installer = null, lastUpdateTime = 4000L),
+    )
+    val maintStore = FakeMaintenanceStore()
+    val maintState = MutableStateFlow(MaintenanceState())
+    var learnedDataAvailable = false
+    val lastCompiles = MutableStateFlow<Map<String, LastCompile>>(emptyMap())
+    val launchPrefs = object : Prefs by fakePrefs() {
+        override fun lastCompile(pkg: String) = MutableStateFlow(lastCompiles.value[pkg])
+        override suspend fun setLastCompile(pkg: String, value: LastCompile) {
+            lastCompiles.value += pkg to value
+        }
+        override suspend fun clearLastCompile(pkg: String) {
+            lastCompiles.value -= pkg
+        }
+    }
+    private fun fakePrefs(): Prefs = object : Prefs {
+        override val lanWarningAcked = MutableStateFlow(true)
+        override suspend fun setLanWarningAcked(v: Boolean) {}
+        override val pairedTls = MutableStateFlow(false)
+        override suspend fun setPairedTls(v: Boolean) {}
+        override val onBoxAdbRefusedBuild = MutableStateFlow<String?>(null)
+        override suspend fun setOnBoxAdbRefusedBuild(build: String?) {}
+        override val selfCompile = MutableStateFlow<SelfCompile?>(null)
+        override suspend fun setSelfCompile(v: SelfCompile) {}
+        override fun lastCompile(pkg: String) = MutableStateFlow<LastCompile?>(null)
+        override fun lastCompiles() = MutableStateFlow(emptyMap<String, LastCompile>())
+        override suspend fun setLastCompile(pkg: String, value: LastCompile) {}
+        override suspend fun clearLastCompile(pkg: String) {}
+    }
+    val badges = mutableMapOf<String, StatusBadge>()
+    private val badgeSource = BadgeSource { pkgs -> badges.filterKeys { it in pkgs } }
+    val readingOff = MutableStateFlow(false)
+    val shareOn = MutableStateFlow(false)
+    private val readingStore: LaunchReadingStore = object : LaunchReadingStore {
+        override val readingOff: Flow<Boolean> = this@RemoteToolsFixture.readingOff
+        override suspend fun setReadingOff(v: Boolean) { this@RemoteToolsFixture.readingOff.value = v }
+        override val pendingLogRevoke: Flow<Boolean> = MutableStateFlow(false)
+        override suspend fun setPendingLogRevoke(v: Boolean) {}
+    }
+    private val shareSettings: LaunchShareStore = object : LaunchShareStore {
+        override val shareLaunches: Flow<Boolean> = this@RemoteToolsFixture.shareOn
+        override suspend fun setShareLaunches(v: Boolean) { shareOn.value = v }
+        override val launchNoticeShown: Flow<Boolean> = MutableStateFlow(false)
+        override suspend fun setLaunchNoticeShown(v: Boolean) {}
+        override val lastLaunchUploadMs: Flow<Long> = MutableStateFlow(0L)
+        override suspend fun setLastLaunchUploadMs(v: Long) {}
+    }
+    val shares = BenchmarkShareRepository(toolsStore, BenchmarkClient(http = { _, _, _ -> 201 }))
+    val hangingLaunches = mutableSetOf<String>()
+    private val scriptRunner = object : CommandRunner {
+        override fun shell(command: String) = flow {
+            when {
+                command.startsWith("pm compile -m verify -f ") -> emit(ShellEvent.Line("Success"))
+                command.startsWith("launch-time ") -> {
+                    if (command in hangingLaunches) awaitCancellation()
+                    emit(ShellEvent.Line("Starting: Intent { cmp=x }"))
+                    emit(ShellEvent.Line("Status: ok"))
+                    emit(ShellEvent.Line("TotalTime: 1200"))
+                }
+                else -> error("Unexpected command: $command")
+            }
+            emit(ShellEvent.Exit(0))
+        }
+    }
+    private val launchCommands = ToolsCommands(scriptRunner) { true }
+    val appCompile = AppCompile(
+        CompileRunner(scriptRunner), launchPrefs, maintStore,
+        status = null, helperUp = { true }, clock = { 9_000L },
+    )
+    val launchRunner = LaunchRunner(
+        commands = launchCommands, store = toolsStore, prefs = launchPrefs,
+        compile = CompileRunner(scriptRunner), scope = scope,
+        awaitEngineIdle = {}, awaitSelfIdle = {},
+        launchActivityOf = { pkg -> appEntries.find { it.packageName == pkg }?.let { "Main" } },
+        versionOf = { pkg ->
+            appEntries.find { it.packageName == pkg }?.let { PkgVersion(it.versionCode, it.lastUpdateTime) }
+        },
+        runs = 1, warmups = 0,
+    )
+    val homeCompileRunner = HomeCompileRunner(
+        commands = launchCommands, home = home, placeholder = object : HomePlaceholder {
+            override val component = HomeComponent("com.example.sidespeed", "com.example.sidespeed.Placeholder")
+            override fun setEnabled(on: Boolean) {}
+            override fun isEnabled() = false
+        },
+        store = toolsStore, prefs = launchPrefs, compile = CompileRunner(scriptRunner),
+        checker = StatusChecker(scriptRunner), scope = scope,
+        awaitEngineIdle = {}, awaitSelfIdle = {},
+        versionOf = { pkg ->
+            appEntries.find { it.packageName == pkg }?.let { PkgVersion(it.versionCode, it.lastUpdateTime) }
+        },
+        runs = 1, warmups = 0,
+    )
     val checkup = CheckupSource(
         gather = {
             Snapshot(
@@ -241,10 +362,56 @@ internal class RemoteToolsFixture(
         toolsStore = toolsStore, animations = animations, homeSwitcher = home, extras = { extras },
         extrasIndex = { index }, device = device, recovery = recovery, recoveryStore = recoveryStore,
         io = Dispatchers.Unconfined,
+        refreshIntervalMs = refreshIntervalMs,
+        appEntries = { appEntries.toList() },
+        maintenanceStore = maintStore,
+        maintenanceState = maintState,
+        hasLearnedData = { learnedDataAvailable },
+        lastCompiles = lastCompiles,
+        badgeSource = badgeSource,
+        launchActivityOf = { pkg -> appEntries.find { it.packageName == pkg }?.let { "Main" } },
+        appVersionOf = { pkg ->
+            appEntries.find { it.packageName == pkg }?.let { PkgVersion(it.versionCode, it.lastUpdateTime) }
+        },
+        readingStore = readingStore,
+        shareSettings = shareSettings,
+        benchmarkShares = shares,
+        tvModel = "Box",
+        androidApi = 34,
+        appVersion = "1.0",
     )
     val calls = RemoteCalls(
-        checkup, jobs, reads, cleanup, animations, home, { homeCompileBusy }, { extras },
+        checkup, jobs, reads, cleanup, animations, home, { homeCompileBusy || homeCompileRunner.isBusy() }, { extras },
         recovery, device, toolsStore::setCleanupThreshold, ownPackage,
+        setKeep = { pkg, on ->
+            maintStore.setMaintained(pkg, on)
+            events += "service"
+        },
+        setAutoMode = { mode ->
+            maintStore.setMode(mode)
+            events += "service"
+        },
+        setLearnedPicks = { on ->
+            maintStore.setLearnedPicks(on)
+            events += "service"
+        },
+        hasLearnedData = { learnedDataAvailable },
+        launchRunner = launchRunner,
+        homeCompileRunner = homeCompileRunner,
+        appCompile = appCompile,
+        appEntries = { appEntries.toList() },
+        appVersionOf = { pkg ->
+            appEntries.find { it.packageName == pkg }?.let { PkgVersion(it.versionCode, it.lastUpdateTime) }
+        },
+        launchActivityOf = { pkg -> appEntries.find { it.packageName == pkg }?.let { "Main" } },
+        appLabelOf = { pkg -> appEntries.find { it.packageName == pkg }?.label },
+        benchmarkShares = shares,
+        toolsStore = toolsStore,
+        shareSettings = shareSettings,
+        setLaunchReading = { on -> readingOff.value = !on },
+        tvModel = "Box",
+        androidApi = 34,
+        appVersion = "1.0",
     )
 }
 
@@ -307,5 +474,245 @@ class RemoteCallsTest {
         assertFalse(fixture.recoveryStore.enabled.first())
         assertTrue(fixture.recoveryStore.pendingRevokes.first())
         assertTrue(fixture.hashes.value.isEmpty())
+    }
+
+    @Test fun keepSetMatchesTvKeepBox() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val result = fixture.calls.call(
+            RemoteWire.METHOD_KEEP_SET,
+            "com.example.one",
+            mapOf(RemoteWire.EXTRA_KEEP to true),
+        )
+        assertTrue(result.ok)
+        assertNull(result.job)
+        assertTrue("com.example.one" in fixture.maintStore.maintained.first())
+        assertTrue("service" in fixture.events)
+        val off = fixture.calls.call(
+            RemoteWire.METHOD_KEEP_SET,
+            "com.example.one",
+            mapOf(RemoteWire.EXTRA_KEEP to false),
+        )
+        assertTrue(off.ok)
+        assertFalse("com.example.one" in fixture.maintStore.maintained.first())
+        assertEquals(RemoteWire.ERR_INVALID_ARG, fixture.calls.call(
+            RemoteWire.METHOD_KEEP_SET,
+            fixture.ownPackage,
+            mapOf(RemoteWire.EXTRA_KEEP to true),
+        ).error)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, fixture.calls.call(
+            RemoteWire.METHOD_KEEP_SET,
+            "com.example.unknown",
+            mapOf(RemoteWire.EXTRA_KEEP to true),
+        ).error)
+    }
+
+    @Test fun autoModeRefusesUnknownToken() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val bad = fixture.calls.call(RemoteWire.METHOD_AUTO_MODE, "everything")
+        assertFalse(bad.ok)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, bad.error)
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+        val ok = fixture.calls.call(RemoteWire.METHOD_AUTO_MODE, RemoteWire.APPS_MODE_SIDELOADED)
+        assertTrue(ok.ok)
+        assertNull(ok.job)
+        assertEquals(AutoOptimizeMode.SIDELOADED, fixture.maintStore.mode.first())
+        assertTrue("service" in fixture.events)
+    }
+
+    @Test fun autoLearnedRejectsBadArg() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val bad = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, "maybe")
+        assertFalse(bad.ok)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, bad.error)
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+    }
+
+    @Test fun autoLearnedRefusedWithoutData() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.learnedDataAvailable = false
+        val refused = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, RemoteWire.AUTO_LEARNED_OFF)
+        assertFalse(refused.ok)
+        assertEquals(RemoteWire.CODE_NO_LEARNED, refused.error)
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+        assertTrue(fixture.maintStore.learnedPicks.first())
+    }
+
+    @Test fun autoLearnedSetsStore() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.learnedDataAvailable = true
+        val off = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, RemoteWire.AUTO_LEARNED_OFF)
+        assertTrue(off.ok)
+        assertNull(off.job)
+        assertFalse(fixture.maintStore.learnedPicks.first())
+        assertTrue("service" in fixture.events)
+        val on = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, RemoteWire.AUTO_LEARNED_ON)
+        assertTrue(on.ok)
+        assertTrue(fixture.maintStore.learnedPicks.first())
+    }
+
+    @Test fun launchMeasureRefusesOwnAndUnknownPackage() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_LAUNCH_MEASURE, fixture.ownPackage).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_LAUNCH_MEASURE, "com.example.unknown").error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_LAUNCH_MEASURE, "not a package!").error,
+        )
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+    }
+
+    @Test fun launchMeasureBusyWhileTvMeasures() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.hangingLaunches += "launch-time com.example.one Main"
+        val pkg = PackageName.parse("com.example.one")!!
+        val tvJob = fixture.launchRunner.measure(pkg) { _, _ -> error("unreached") }
+        assertNotNull(tvJob)
+        runCurrent()
+        assertTrue(fixture.launchRunner.isBusy())
+        val result = fixture.calls.call(RemoteWire.METHOD_LAUNCH_MEASURE, "com.example.one")
+        assertFalse(result.ok)
+        assertEquals(RemoteWire.ERR_BUSY, result.error)
+        tvJob?.cancel()
+    }
+
+    @Test fun trySpeedRefusedUnlessCurrentHome() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val notHome = fixture.calls.call(RemoteWire.METHOD_TRY_SPEED, "com.example.one")
+        assertFalse(notHome.ok)
+        assertEquals(RemoteWire.ERR_NOT_SHOWING, notHome.error)
+        val own = fixture.calls.call(RemoteWire.METHOD_TRY_SPEED, fixture.ownPackage)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, own.error)
+        val fireOs = RemoteToolsFixture(backgroundScope, fireOs = true)
+        val fire = fireOs.calls.call(RemoteWire.METHOD_TRY_SPEED, fireOs.currentHome.pkg)
+        assertFalse(fire.ok)
+        assertEquals(RemoteWire.CODE_FIRE_OS, fire.error)
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+    }
+
+    @Test fun trySpeedCannotRaceHomeSwitch() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val gate = CompletableDeferred<JobSlot>()
+        assertTrue(
+            fixture.jobs.start(
+                RemoteWire.JOB_TOPIC_LAUNCH,
+                RemoteWire.ACTION_TRY_SPEED,
+                setOf(RemoteWire.JOB_TOPIC_LAUNCH, RemoteWire.TOPIC_HOME),
+            ) {
+                gate.await()
+            },
+        )
+        runCurrent()
+        val homeResult = fixture.calls.call(RemoteWire.METHOD_HOME_MAKE, fixture.alternate.flattened)
+        assertFalse(homeResult.ok)
+        assertEquals(RemoteWire.ERR_BUSY, homeResult.error)
+        gate.complete(
+            JobSlot(
+                RemoteWire.JOB_TOPIC_LAUNCH, RemoteWire.ACTION_TRY_SPEED,
+                running = false, code = RemoteWire.CODE_OK, startedMs = 0L,
+            ),
+        )
+        runCurrent()
+        val homeGate = CompletableDeferred<JobSlot>()
+        assertTrue(
+            fixture.jobs.start(RemoteWire.TOPIC_HOME, RemoteWire.ACTION_HOME_MAKE, setOf(RemoteWire.TOPIC_HOME)) {
+                homeGate.await()
+            },
+        )
+        runCurrent()
+        val tryResult = fixture.calls.call(RemoteWire.METHOD_TRY_SPEED, fixture.currentHome.pkg)
+        assertFalse(tryResult.ok)
+        assertEquals(RemoteWire.ERR_BUSY, tryResult.error)
+        homeGate.complete(
+            JobSlot(
+                RemoteWire.TOPIC_HOME, RemoteWire.ACTION_HOME_MAKE,
+                running = false, code = RemoteWire.CODE_OK, startedMs = 0L,
+            ),
+        )
+        runCurrent()
+    }
+
+    @Test fun shareLaunchRefusedWhenNothingReady() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val none = fixture.calls.call(RemoteWire.METHOD_SHARE_LAUNCH, "com.example.one")
+        assertFalse(none.ok)
+        assertEquals(RemoteWire.ERR_NOT_SHOWING, none.error)
+        fixture.toolsStore.setLaunchResult(
+            LaunchResult(
+                pkg = "com.example.one", versionCode = 6L, lastUpdateTime = 1000L,
+                beforeMs = 1200L, afterMs = 900L, atMs = 5_000L,
+                benchmarkMode = CompileMode.SPEED, verdict = Verdict.FASTER,
+                gainLowPct = 20, gainHighPct = 30, launchesEach = 1,
+            ),
+        )
+        val stale = fixture.calls.call(RemoteWire.METHOD_SHARE_LAUNCH, "com.example.one")
+        assertEquals(RemoteWire.ERR_NOT_SHOWING, stale.error)
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+    }
+
+    @Test fun shareLaunchSendsReadyResult() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.toolsStore.setLaunchResult(
+            LaunchResult(
+                pkg = "com.example.one", versionCode = 7L, lastUpdateTime = 1000L,
+                beforeMs = 1200L, afterMs = 900L, atMs = 5_000L,
+                benchmarkMode = CompileMode.SPEED, verdict = Verdict.FASTER,
+                gainLowPct = 20, gainHighPct = 30, launchesEach = 1,
+                beforeFilter = "verify", afterFilter = "speed",
+            ),
+        )
+        val result = fixture.calls.call(RemoteWire.METHOD_SHARE_LAUNCH, "com.example.one")
+        assertTrue(result.ok)
+        assertEquals(RemoteWire.JOB_TOPIC_SHARE, result.job)
+        runCurrent()
+        val done = fixture.jobs.snapshot().single()
+        assertEquals(RemoteWire.CODE_OK, done.code)
+        assertEquals(5_000L, fixture.toolsStore.benchmarkSharedAt("com.example.one").first())
+        // The same result sent again has nothing new to send.
+        val again = fixture.calls.call(RemoteWire.METHOD_SHARE_LAUNCH, "com.example.one")
+        assertEquals(RemoteWire.ERR_NOT_SHOWING, again.error)
+    }
+
+    @Test fun launchReadingOnSurvivesGrantRestart() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val off = fixture.calls.call(RemoteWire.METHOD_LAUNCH_READING, RemoteWire.ARG_OFF)
+        assertTrue(off.ok)
+        assertNull(off.job)
+        assertTrue(fixture.readingOff.value)
+        // The first read starts the background collectors; the second sees the stored value.
+        fixture.reads.aboutRows()
+        runCurrent()
+        val offRow = fixture.reads.aboutRows()!!.single()
+        assertEquals("1", offRow[RemoteWire.aboutColumns.indexOf(RemoteWire.COL_READING_OFF)])
+        val on = fixture.calls.call(RemoteWire.METHOD_LAUNCH_READING, RemoteWire.ARG_ON)
+        assertTrue(on.ok)
+        assertFalse(fixture.readingOff.value)
+        runCurrent()
+        val onRow = fixture.reads.aboutRows()!!.single()
+        assertEquals("0", onRow[RemoteWire.aboutColumns.indexOf(RemoteWire.COL_READING_OFF)])
+        // The Phase 1 grant rule still holds: no grant lands while a remote job runs,
+        // so the restart after `on` never loses a job result.
+        val gate = CompletableDeferred<JobSlot>()
+        assertTrue(
+            fixture.jobs.start(RemoteWire.TOPIC_CHECKUP, RemoteWire.ACTION_REFRESH, setOf(RemoteWire.TOPIC_CHECKUP)) {
+                gate.await()
+            },
+        )
+        runCurrent()
+        assertTrue(fixture.jobs.anyRunning.value)
+        assertFalse(mayGrantReadLogs(0, null, remoteRunning = fixture.jobs.anyRunning.value))
+        assertTrue(mayGrantReadLogs(0, null, remoteRunning = false))
+        gate.complete(
+            JobSlot(
+                RemoteWire.TOPIC_CHECKUP, RemoteWire.ACTION_REFRESH,
+                running = false, code = RemoteWire.CODE_OK, startedMs = 0L,
+            ),
+        )
+        runCurrent()
     }
 }

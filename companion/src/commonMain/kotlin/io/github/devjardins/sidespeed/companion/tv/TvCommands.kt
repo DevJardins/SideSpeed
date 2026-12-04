@@ -44,6 +44,9 @@ object TvCommands {
     const val QUERY_HOME = "content query --uri $STATUS_BASE/home"
     const val QUERY_EXTRAS = "content query --uri $STATUS_BASE/extras"
     const val QUERY_RECOVERY = "content query --uri $STATUS_BASE/recovery"
+    const val QUERY_APPS = "content query --uri $STATUS_BASE/apps"
+    const val QUERY_HISTORY = "content query --uri $STATUS_BASE/history"
+    const val QUERY_ABOUT = "content query --uri $STATUS_BASE/about"
 
     /**
      * Reads the Extras topic. Without a variant this is the fixed default view; with one it reads
@@ -53,6 +56,15 @@ object TvCommands {
         if (variant == null) return QUERY_EXTRAS
         require(RemoteWire.isValidExtrasVariant(variant)) { "unknown extras variant: $variant" }
         return "content query --uri '$STATUS_BASE/extras?${RemoteWire.QUERY_PARAM_VARIANT}=$variant'"
+    }
+
+    /**
+     * Reads one app's row. The package is single-quoted with the URI: `?` is a shell glob
+     * metacharacter, like the Extras variant read.
+     */
+    fun queryApp(pkg: String): String {
+        requirePackage(pkg)
+        return "content query --uri '$STATUS_BASE/app?${RemoteWire.QUERY_PARAM_PKG}=$pkg'"
     }
 
     /** Starts a Check-up refresh on the TV; the job is then polled through [QUERY_JOBS]. */
@@ -105,31 +117,16 @@ object TvCommands {
     }
 
     /**
-     * Prints the SHA-256 of this companion's secret file followed by [nonceHex], in toybox's
-     * `<hex>  -` form. Uses `sha256sum` when the TV has it, otherwise `toybox sha256sum`.
-     * Android 7 has neither (it has `sha1sum` only), so that branch writes [Sha256Hasher] and runs it
-     * with `app_process`, the same way the platform `content` command runs. The program calls the
-     * TV's own SHA-256. The secret is not printed.
+     * Prints the hash of this companion's secret file followed by [nonceHex]. Uses `sha256sum` when the TV
+     * has it, otherwise `sha1sum`. The answer's length says which one ran.
      */
-    fun proveSecret(companionId: String, nonceHex: String): String =
-        proveSecretAt(IDENTITY_DIR, companionId, nonceHex)
-
-    /** [identityDir] is a fixed absolute path in production. Tests pass a temp directory of the same shape. */
-    internal fun proveSecretAt(identityDir: String, companionId: String, nonceHex: String): String {
-        require(isSafeAbsolutePath(identityDir)) { "unsafe identity dir" }
+    fun proveSecret(companionId: String, nonceHex: String): String {
         requireHex(companionId, 16)
         requireHex(nonceHex, 64)
-        val file = "$identityDir/$companionId"
-        val jar = "$identityDir/${Sha256Hasher.JAR_NAME}"
-        val read = "{ cat $file && printf '%s' $nonceHex; }"
-        return "umask 077; if command -v sha256sum >/dev/null 2>&1; then $read | sha256sum; " +
-            "elif toybox sha256sum </dev/null >/dev/null 2>&1; then $read | toybox sha256sum; " +
-            "else mkdir -p $identityDir && printf '%s' '${Sha256Hasher.JAR_BASE64}' | base64 -d > $jar && " +
-            "chmod 600 $jar && $read | CLASSPATH=$jar app_process /system/bin ${Sha256Hasher.CLASS_NAME}; fi"
+        val file = "$IDENTITY_DIR/$companionId"
+        return "if command -v sha256sum >/dev/null 2>&1; then h=sha256sum; else h=sha1sum; fi; " +
+            "{ cat $file && printf '%s' $nonceHex; } | \$h"
     }
-
-    private fun isSafeAbsolutePath(path: String): Boolean =
-        path.startsWith("/") && ".." !in path && path.all { it.isLetterOrDigit() || it in "/._-" }
 
     /** Removes this companion's secret file. Other companions' files in the directory are left alone. */
     fun forgetSecret(companionId: String): String {
@@ -268,6 +265,68 @@ object TvCommands {
         require(RemoteWire.isValidExtrasFolder(folder)) { "unknown extras folder: $folder" }
         val prefix = if (accept) RemoteWire.SUGGESTION_ACCEPT_PREFIX else RemoteWire.SUGGESTION_DISMISS_PREFIX
         return capped("content call --uri $STATUS_URI --method extras_suggestion --arg '$prefix$folder'")
+    }
+
+    /** Removes every result this TV shared. There is no confirm on the TV; the page confirms. */
+    const val CALL_REMOVE_SHARED = "content call --uri $STATUS_URI --method remove_shared"
+
+    /** Ticks or unticks one app's keep box, like the TV's My Apps row. */
+    fun callKeepSet(pkg: String, keep: Boolean): String {
+        requirePackage(pkg)
+        val flag = if (keep) "true" else "false"
+        return capped("content call --uri $STATUS_URI --method keep_set --arg $pkg --extra keep:b:$flag")
+    }
+
+    /** Sets the Auto-optimize mode; only the modes the TV offers are accepted. */
+    fun callAutoMode(mode: String): String {
+        require(mode in RemoteWire.APPS_MODES) { "unknown auto-optimize mode: $mode" }
+        return capped("content call --uri $STATUS_URI --method auto_mode --arg $mode")
+    }
+
+    /** Turns learned compile picks on or off; only the switch positions the TV offers are accepted. */
+    fun callAutoLearned(on: Boolean): String {
+        val arg = if (on) RemoteWire.AUTO_LEARNED_ON else RemoteWire.AUTO_LEARNED_OFF
+        return capped("content call --uri $STATUS_URI --method auto_learned --arg $arg")
+    }
+
+    /** Measures one app's launch time now, resetting it first like the TV's Measure now. */
+    fun callLaunchMeasure(pkg: String): String {
+        requirePackage(pkg)
+        return capped("content call --uri $STATUS_URI --method launch_measure --arg $pkg")
+    }
+
+    /** Times one app's launch before and after a compile, like the TV's timed Start compile. */
+    fun callLaunchCompileTimed(pkg: String, mode: String): String {
+        requirePackage(pkg)
+        require(mode in RemoteWire.TIMED_MODES) { "timed compile mode is not available here: $mode" }
+        return capped(
+            "content call --uri $STATUS_URI --method launch_compile_timed " +
+                "--arg $pkg --extra ${RemoteWire.EXTRA_MODE}:s:$mode",
+        )
+    }
+
+    /** Runs the measured speed experiment for the current Home holder. */
+    fun callTrySpeed(pkg: String): String {
+        requirePackage(pkg)
+        return capped("content call --uri $STATUS_URI --method try_speed --arg $pkg")
+    }
+
+    /** Sends the stored launch result for one app. */
+    fun callShareLaunch(pkg: String): String {
+        requirePackage(pkg)
+        return capped("content call --uri $STATUS_URI --method share_launch --arg $pkg")
+    }
+
+    /** Starts or stops reading launch times, like the TV's About toggle. */
+    fun callLaunchReading(on: Boolean): String {
+        val arg = if (on) RemoteWire.ARG_ON else RemoteWire.ARG_OFF
+        return capped("content call --uri $STATUS_URI --method launch_reading --arg $arg")
+    }
+
+    /** Turns the daily launch-time sharing on or off, like the TV's About switch. */
+    fun callShareLaunches(on: Boolean): String {
+        val arg = if (on) RemoteWire.ARG_ON else RemoteWire.ARG_OFF
+        return capped("content call --uri $STATUS_URI --method share_launches --arg $arg")
     }
 
     /** Every parameterized Tools command fits the TV provider's read cap. */

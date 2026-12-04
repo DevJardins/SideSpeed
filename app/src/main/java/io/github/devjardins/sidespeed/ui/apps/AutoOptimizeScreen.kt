@@ -36,6 +36,7 @@ import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsColors
 import io.github.devjardins.sidespeed.ui.theme.SsPill
 import io.github.devjardins.sidespeed.ui.theme.SsRow
+import io.github.devjardins.sidespeed.ui.theme.SsSwitchRow
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import java.text.DateFormat
@@ -51,11 +52,16 @@ import kotlinx.coroutines.flow.Flow
 fun AutoOptimizeScreen(
     mode: Flow<AutoOptimizeMode>,
     onMode: (AutoOptimizeMode) -> Unit,
+    learnedPicks: Flow<Boolean>,
+    learnedAvailable: Flow<Boolean>,
+    onLearned: (Boolean) -> Unit,
     history: Flow<List<JobRecord>>,
     onBack: () -> Unit,
 ) {
     var showHistory by remember { mutableStateOf(false) }
     val current by mode.collectAsState(initial = null)
+    val learnedOn by learnedPicks.collectAsState(initial = true)
+    val learnedData by learnedAvailable.collectAsState(initial = false)
     // Give the D-pad a starting point: the current mode takes focus when the screen opens,
     // and the History button takes it back when you return from History.
     val modeFocus = remember { FocusRequester() }
@@ -114,6 +120,50 @@ fun AutoOptimizeScreen(
                     style = SsType.Caption,
                     color = SsColors.TextSecondary,
                 )
+                if (learnedData) {
+                    SsSwitchRow(
+                        label = stringResource(R.string.maint_learned_title),
+                        checked = learnedOn,
+                        onChange = onLearned,
+                        onLabel = stringResource(R.string.tools_reboot_state_on),
+                        offLabel = stringResource(R.string.tools_reboot_state_off),
+                    )
+                    Text(
+                        stringResource(R.string.maint_learned_body),
+                        style = SsType.Caption,
+                        color = SsColors.TextSecondary,
+                    )
+                } else {
+                    // No learned data yet: the row stays focusable with the normal ring,
+                    // but OK does nothing and the row reads in the secondary color.
+                    SsRow(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.maint_learned_title),
+                                style = SsType.Body,
+                                color = SsColors.TextSecondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SsPill(
+                                label = stringResource(
+                                    if (learnedOn) R.string.tools_reboot_state_on
+                                    else R.string.tools_reboot_state_off,
+                                ),
+                                background = SsColors.Surface,
+                                text = SsColors.TextSecondary,
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.maint_learned_none),
+                        style = SsType.Caption,
+                        color = SsColors.TextSecondary,
+                    )
+                }
             }
             SsButton(
                 stringResource(R.string.maint_history_button),

@@ -17,10 +17,11 @@ class NavigationTvTest {
     @Test fun saverRoundTripsTvExtras() {
         val nav = CompanionNav(Page.TV_EXTRAS, tvId = "tv-1")
         val saved = with(CompanionNav.Saver) { testSaverScope.save(nav) }!!
-        assertEquals(listOf("TV_EXTRAS", false, false, "tv-1"), saved)
+        assertEquals(listOf("TV_EXTRAS", false, false, "tv-1", null), saved)
         val restored = CompanionNav.Saver.restore(saved)!!
         assertEquals(Page.TV_EXTRAS, restored.page)
         assertEquals("tv-1", restored.tvId)
+        assertEquals(null, restored.appPkg)
     }
 
     @Test fun openTvExtrasKeepsTvId() {
@@ -42,10 +43,21 @@ class NavigationTvTest {
     @Test fun saverRoundTripsTvId() {
         val nav = CompanionNav(Page.TV, tvId = "tv-1")
         val saved = with(CompanionNav.Saver) { testSaverScope.save(nav) }!!
-        assertEquals(listOf("TV", false, false, "tv-1"), saved)
+        assertEquals(listOf("TV", false, false, "tv-1", null), saved)
         val restored = CompanionNav.Saver.restore(saved)!!
         assertEquals(Page.TV, restored.page)
         assertEquals("tv-1", restored.tvId)
+        assertEquals(null, restored.appPkg)
+    }
+
+    @Test fun saverRoundTripsTvApp() {
+        val nav = CompanionNav(Page.TV_APP, tvId = "tv-1", appPkg = "com.example.one")
+        val saved = with(CompanionNav.Saver) { testSaverScope.save(nav) }!!
+        assertEquals(listOf("TV_APP", false, false, "tv-1", "com.example.one"), saved)
+        val restored = CompanionNav.Saver.restore(saved)!!
+        assertEquals(Page.TV_APP, restored.page)
+        assertEquals("tv-1", restored.tvId)
+        assertEquals("com.example.one", restored.appPkg)
     }
 
     @Test fun openTvSelectsPageAndId() {

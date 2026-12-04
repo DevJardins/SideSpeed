@@ -47,9 +47,14 @@ address reaches the server to deliver this but is not kept. Sharing is off
 until you answer. The first screen asks **Share launch times?** with
 **Share** and **Don't share**, and nothing is sent before you answer
 **Share**. **Share launch times** in About turns it on or off at any time.
-The data is never sold or given to anyone; it is only used to tune automatic
-compile settings, and SideSpeed apps only ever download combined per-model
-times from at least five TVs. **Remove my shared results** in About deletes
+The data is never sold or given to anyone; it is used to tune automatic
+compile settings. From SideSpeed 0.9.7, combined times for each TV model are
+also shown at sidespeed.app/results, without the random ID; when few TVs share
+an app, a row can come from one TV. People who were already sharing are asked
+again before anything more is sent. SideSpeed apps only ever download combined
+per-model times; one TV on SideSpeed 0.9.7 or later can set its model's pick,
+while data from older versions needs five TVs. **Remove my shared results**
+in About deletes
 everything this TV sent, launch times included. Once a day SideSpeed also
 downloads the pooled launch-time summary from `api.sidespeed.app/launches/summary`.
 That request sends nothing about your TV; SideSpeed keeps only the rows for its
@@ -134,8 +139,8 @@ It can also install apps and trigger compiles over the same ADB link:
 
 - A fresh install or an update is inspected locally first, capped and validated as described in "Updates" above, then streamed with synthetic split names. The TV's package manager still enforces signatures and version ordering.
 - The TV is compiled next over `CompileStatusProvider.call()` (`app/.../status/CompileStatusProvider.kt`), which throws `SecurityException` unless `Binder.getCallingUid() == 2000` (the ADB shell user). That check is the very first statement of both `call()` and `dispatchCall()`, before any argument is read or state is touched. The shell command is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method compile_package --arg <pkg> --extra keep:b:<true|false>` or `--method optimize_now`, built by `TvCommands.kt`. Resetting an app is the fixed `--method reset_package --arg <pkg>`, also built by `TvCommands.kt` and run in a normal verified session, and it refuses SideSpeed's own package. An older TV without the provider reports `Unsupported` and the install still succeeds with a note to update SideSpeed on the TV. The provider stays exported so `adb shell content` can reach it. Its manifest requires `android.permission.DUMP` for both read and write. The shell holds DUMP and a normal app does not; a signature permission would block the shell. The `/now` query is gated by that read permission. `insert`, `delete`, and `update` require the write permission and throw.
-- `CompileStatusProvider.query()` serves `/checkup`, `/health`, `/jobs`, `/space`, `/animations`, `/home`, `/extras`, and `/recovery` from read-only in-memory snapshots. The first check requires shell uid 2000 on these paths and all unknown paths. Other callers, including root, receive `SecurityException`. An unknown path returns no cursor for shell. Only `/extras` accepts a query parameter, a single optional `variant=<id>` that must match the TV's current list. Unknown parameters, duplicate parameters, and invalid variants are refused.
-- All Tools and Check-up calls require shell uid 2000. Only `extras_off` and `extras_on` accept the string extra `variant`. The legacy `compile_package` call accepts the boolean extra `keep`. Other extras are refused.
+- `CompileStatusProvider.query()` serves `/checkup`, `/health`, `/jobs`, `/space`, `/animations`, `/home`, `/extras`, `/recovery`, `/apps`, `/history`, `/app`, and `/about` from read-only in-memory snapshots. The first check requires shell uid 2000 on these paths and all unknown paths. Other callers, including root, receive `SecurityException`. An unknown path returns no cursor for shell. Only `/extras` accepts an optional query parameter, a single `variant=<id>` that must match the TV's current list. Only `/app` accepts a required query parameter, a single `pkg=<id>` that must name an installed app in the TV's list. Unknown parameters, duplicate parameters, and invalid values are refused.
+- All Tools, Apps and Check-up calls require shell uid 2000. Only `extras_off` and `extras_on` accept the string extra `variant`, only `keep_set` accepts the boolean extra `keep`, and only `launch_compile_timed` accepts the string extra `mode`. The legacy `compile_package` call accepts the boolean extra `keep`. Other extras are refused.
 - `checkup_refresh` (no argument) starts a forced check-up refresh using the same code as the TV's Check-up card.
 - `checkup_fix <clean_up|optimize_now|retry_failed|restore_app>` runs that fix using the same code as the TV's Check-up card, refused unless the current check-up shows a finding with that fix.
 - `checkup_fix_all` (no argument) runs the TV's Check-up card's Fix all sequence (refreshing first on a cold process).
@@ -151,6 +156,16 @@ It can also install apps and trigger compiles over the same ADB link:
 - `extras_suggestion <accept|dismiss>:<folder>` acts only on the exact list suggestion the TV currently shows.
 - `recovery_on` (no argument) starts the TV's After a restart setup with the existing pairing and permission checks. Fire OS refuses it.
 - `recovery_off` (no argument) acknowledges the persisted Off choice synchronously. The TV clears trusted network hashes and cancels recovery work before revoking permissions. Fire OS refuses it.
+- `keep_set <pkg>` takes the `keep` boolean extra and ticks or unticks that app's keep box through the same setter as My Apps, refusing SideSpeed's own package and unknown packages.
+- `auto_mode <selected|sideloaded|all>` sets the Auto-optimize mode through the same setter as the TV's screen.
+- `auto_learned <on|off>` turns learned compile picks on or off; refused with `no_learned` when no listed app has learned data.
+- `launch_measure <pkg>` measures one app's launch time using the same runner as the Compile screen's Measure now, refusing SideSpeed's own package, unknown packages, and apps SideSpeed cannot open.
+- `launch_compile_timed <pkg>` takes the `mode` string extra (`speed` or `speed_profile`) and times the launch before and after a compile, with the same refusals as `launch_measure`.
+- `try_speed <pkg>` runs the measured speed experiment for the current Home holder through the same runner as the Compile screen, refused unless the package is the current Home. Fire OS refuses it.
+- `share_launch <pkg>` sends the stored launch result for one app through the same sender as the Compile screen (payload v2, filters included), refused with `not_showing` when nothing is ready. The `app` row carries the stored `before_filter`/`after_filter` (known ART filter names only, empty otherwise) and reads `none` unless the TV's own share check passes.
+- `launch_reading <on|off>` starts or stops reading launch times like the TV's About toggle.
+- `share_launches <on|off>` turns the daily launch-time sharing on or off like the TV's About switch.
+- `remove_shared` (no argument) removes every result this TV shared.
 - When the TV's helper is down, the Companion backs up launch times over the same verified ADB session that feeds the status card: the fixed two-tag `logcat` (`TvCommands.launchLog`), parsed locally with `LaunchLog.parse`, cold launches only, newest 50, sent through the shell-only `add_launches` provider method as `;`-joined `<epoch-ms> <package> <ms> <cold>` lines. At most 50 lines per call and one bad line refuses the whole call; at most one pull per TV per 15 minutes; failures are silent and there is no new UI. The TV stores them through the same locked, filtered and tagged path as its own polls, so launches it already has are dropped. The TV reports helper state in the status row's `helper` column (`up` or `down`, refreshed by the maintenance loop; missing on older TVs reads as up, so older TVs are never pulled).
 - The `content call` path wakes a cold TV process via `RemoteCompileJob` (`JOB_ID_REMOTE_COMPILE = 4103`, `setOverrideDeadline(0)`). `MaintenanceEngine` reuses the app's last recorded compile mode and defaults to `speed`.
 - Companion installs use the dedicated connector (`TvSessions.openForInstall`). **Optimize now** uses the normal connector (`TvSessions.open`). Both use the Trusted Network check, the `TvIdentity.prepare` proof and the TV's TLS requirements. `TlsBoundSession.openPackageCmd` refuses to open an install stream when TLS has not been negotiated.
@@ -176,11 +191,9 @@ It can also install apps and trigger compiles over the same ADB link:
   in a folder only the shell user can read.
   Each later session asks the TV to prove it holds that secret,
   without sending the secret again (`tv/TvIdentity.kt`, `tv/TvSessions.kt`).
-  The proof is a SHA-256 of the secret followed by a new random value.
-  The TV runs `sha256sum` when it has it (Android 8 and later), or `toybox sha256sum`
-  when that is the command on the device. Android 7 has `sha1sum` and not `sha256sum`,
-  so there the Companion sends a fixed small program that uses the TV's own SHA-256
-  and prints the same line `sha256sum` would. A SHA-1 answer is not accepted.
+  The proof is the SHA-256 of the secret and a fresh random value, or SHA-1 on
+  Android 7, which has no `sha256sum`. SHA-1's known weakness is collisions, which
+  do not help here: a right answer still needs the secret.
   A TV saved before this check gets its secret only when you confirm it
   in the Companion, after its serial still matches.
   The Companion doesn't contact that TV before then.

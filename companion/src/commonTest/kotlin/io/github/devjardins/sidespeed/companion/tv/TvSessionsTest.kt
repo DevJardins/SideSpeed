@@ -341,7 +341,7 @@ class TvSessionsTest {
         return FakeTvSession(
             mapOf(
                 TvCommands.SERIAL to "SER-1",
-                prove to "${TvProof.expected(secret, nonce)}  -",
+                prove to "${TvProof.expected(secret, nonce, sha256 = true)}  -",
             ),
         ).also { it.tlsNegotiated = tls }
     }

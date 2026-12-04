@@ -1,10 +1,18 @@
 package io.github.devjardins.sidespeed.remote
 
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.apps.AppEntry
+import io.github.devjardins.sidespeed.apps.PkgVersion
+import io.github.devjardins.sidespeed.compile.AppCompile
+import io.github.devjardins.sidespeed.compile.CompileMode
+import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.helper.PackageNames
+import io.github.devjardins.sidespeed.launch.LaunchShareStore
+import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.status.RemoteCallResult
 import io.github.devjardins.sidespeed.tools.AnimationLevel
 import io.github.devjardins.sidespeed.tools.Animations
+import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.CheckupResult
 import io.github.devjardins.sidespeed.tools.CheckupSource
 import io.github.devjardins.sidespeed.tools.Cleanup
@@ -18,15 +26,22 @@ import io.github.devjardins.sidespeed.tools.ExtrasRunStop
 import io.github.devjardins.sidespeed.tools.FixAction
 import io.github.devjardins.sidespeed.tools.FixOutcome
 import io.github.devjardins.sidespeed.tools.GoogleTvStockLauncherPkgs
+import io.github.devjardins.sidespeed.tools.HomeCompileRunner
 import io.github.devjardins.sidespeed.tools.HomeResult
 import io.github.devjardins.sidespeed.tools.HomeSwitcher
+import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.tools.RebootRecoveryController
+import io.github.devjardins.sidespeed.tools.ShareOutcome
 import io.github.devjardins.sidespeed.tools.ToolResult
+import io.github.devjardins.sidespeed.tools.ToolsStore
+import io.github.devjardins.sidespeed.tools.UiCompile
+import io.github.devjardins.sidespeed.tools.benchmarkSubmission
 import io.github.devjardins.sidespeed.tools.isExcludedHome
 import io.github.devjardins.sidespeed.tools.parseHomeComponent
 import io.github.devjardins.sidespeed.ui.text.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Validates requests before touching TV state and runs long actions in [RemoteJobs]. */
@@ -43,6 +58,25 @@ class RemoteCalls(
     private val device: DeviceMatch? = null,
     private val setCleanupThreshold: (suspend (CleanupThreshold) -> Unit)? = null,
     private val ownPackage: String = "",
+    // Phase 3 (Apps): the same actions the TV's My Apps, Compile and About screens run.
+    private val setKeep: (suspend (pkg: String, on: Boolean) -> Unit)? = null,
+    private val setAutoMode: (suspend (AutoOptimizeMode) -> Unit)? = null,
+    private val setLearnedPicks: (suspend (on: Boolean) -> Unit)? = null,
+    private val hasLearnedData: (suspend () -> Boolean)? = null,
+    private val launchRunner: LaunchRunner? = null,
+    private val homeCompileRunner: HomeCompileRunner? = null,
+    private val appCompile: AppCompile? = null,
+    private val appEntries: (() -> List<AppEntry>)? = null,
+    private val appVersionOf: ((String) -> PkgVersion?)? = null,
+    private val launchActivityOf: ((String) -> String?)? = null,
+    private val appLabelOf: ((String) -> String?)? = null,
+    private val benchmarkShares: BenchmarkShareRepository? = null,
+    private val toolsStore: ToolsStore? = null,
+    private val shareSettings: LaunchShareStore? = null,
+    private val setLaunchReading: (suspend (on: Boolean) -> Unit)? = null,
+    private val tvModel: String = "",
+    private val androidApi: Int = 0,
+    private val appVersion: String = "",
 ) {
     suspend fun call(method: String, arg: String?, extras: Map<String, Any?> = emptyMap()): RemoteCallResult {
         validateCall(method, arg, extras)?.let { return refuse(it) }
@@ -62,6 +96,16 @@ class RemoteCalls(
             RemoteWire.METHOD_EXTRAS_SUGGESTION -> decideSuggestion(arg!!)
             RemoteWire.METHOD_RECOVERY_ON -> startRecovery()
             RemoteWire.METHOD_RECOVERY_OFF -> disableRecovery()
+            RemoteWire.METHOD_KEEP_SET -> changeKeep(arg!!, extras[RemoteWire.EXTRA_KEEP] as Boolean)
+            RemoteWire.METHOD_AUTO_MODE -> changeAutoMode(arg!!)
+            RemoteWire.METHOD_AUTO_LEARNED -> changeAutoLearned(arg!!)
+            RemoteWire.METHOD_LAUNCH_MEASURE -> startMeasure(arg!!)
+            RemoteWire.METHOD_LAUNCH_COMPILE_TIMED -> startTimed(arg!!, extras[RemoteWire.EXTRA_MODE] as String)
+            RemoteWire.METHOD_TRY_SPEED -> startTrySpeed(arg!!)
+            RemoteWire.METHOD_SHARE_LAUNCH -> startShare(arg!!)
+            RemoteWire.METHOD_LAUNCH_READING -> setReading(arg!!)
+            RemoteWire.METHOD_SHARE_LAUNCHES -> setSharing(arg!!)
+            RemoteWire.METHOD_REMOVE_SHARED -> startRemoveShared()
             else -> refuse(RemoteWire.ERR_UNKNOWN_METHOD)
         }
     }
@@ -292,6 +336,153 @@ class RemoteCalls(
         }
     }
 
+    /** Ticks or unticks one keep box, then starts the service like the TV's My Apps row. Quick. */
+    private suspend fun changeKeep(pkg: String, on: Boolean): RemoteCallResult {
+        val set = setKeep ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (pkg == ownPackage || !listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        set(pkg, on)
+        sampleAfterAction { reads?.refreshApps() }
+        return RemoteCallResult(ok = true)
+    }
+
+    /** Sets the Auto-optimize mode, then starts the service like the TV's screen. Quick. */
+    private suspend fun changeAutoMode(token: String): RemoteCallResult {
+        val set = setAutoMode ?: return refuse(RemoteWire.ERR_NOT_READY)
+        set(AutoOptimizeMode.valueOf(token.uppercase()))
+        sampleAfterAction { reads?.refreshApps() }
+        return RemoteCallResult(ok = true)
+    }
+
+    /** Turns learned compile picks on or off, like the TV's Auto-optimize switch. Quick. */
+    private suspend fun changeAutoLearned(token: String): RemoteCallResult {
+        val set = setLearnedPicks ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (hasLearnedData?.invoke() != true) return refuse(RemoteWire.CODE_NO_LEARNED)
+        set(token == RemoteWire.AUTO_LEARNED_ON)
+        sampleAfterAction { reads?.refreshApps() }
+        return RemoteCallResult(ok = true)
+    }
+
+    /** The compile the runners report through: the same record-and-compile the TV screen passes. */
+    private fun uiCompile(): UiCompile? {
+        val compile = appCompile ?: return null
+        return { pkg, mode ->
+            compile.record(pkg.value, mode)
+            compile.compile(pkg, mode, appLabelOf?.invoke(pkg.value) ?: pkg.value)
+        }
+    }
+
+    private suspend fun listed(pkg: String): Boolean =
+        withContext(Dispatchers.IO) { appEntries?.invoke()?.any { it.packageName == pkg } } == true
+
+    private suspend fun launchable(pkg: String): Boolean =
+        withContext(Dispatchers.IO) { launchActivityOf?.invoke(pkg) } != null
+
+    /** Measures one app's launch time, like the Compile screen's Measure now. */
+    private suspend fun startMeasure(pkg: String): RemoteCallResult {
+        val runner = launchRunner ?: return refuse(RemoteWire.ERR_NOT_READY)
+        val compile = uiCompile() ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (pkg == ownPackage || !listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        if (!launchable(pkg)) return refuse(RemoteWire.ERR_NOT_SHOWING)
+        if (runner.isBusy() || homeCompileRunner?.isBusy() == true) return refuse(RemoteWire.ERR_BUSY)
+        val topic = RemoteWire.JOB_TOPIC_LAUNCH
+        return startJob(topic, RemoteWire.ACTION_LAUNCH_MEASURE, setOf(topic)) {
+            val job = runner.measure(PackageName.parse(pkg)!!, compile)
+                ?: return@startJob done(topic, RemoteWire.ACTION_LAUNCH_MEASURE, RemoteWire.ERR_BUSY)
+            job.join()
+            sampleAfterAction { reads?.refreshApps() }
+            done(topic, RemoteWire.ACTION_LAUNCH_MEASURE, RemoteWire.CODE_OK)
+        }
+    }
+
+    /** Times one app's launch before and after a compile, like the TV's timed Start compile. */
+    private suspend fun startTimed(pkg: String, modeToken: String): RemoteCallResult {
+        val runner = launchRunner ?: return refuse(RemoteWire.ERR_NOT_READY)
+        val compile = uiCompile() ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (pkg == ownPackage || !listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        if (!launchable(pkg)) return refuse(RemoteWire.ERR_NOT_SHOWING)
+        if (runner.isBusy() || homeCompileRunner?.isBusy() == true) return refuse(RemoteWire.ERR_BUSY)
+        val mode = if (modeToken == RemoteWire.TIMED_MODE_SPEED_PROFILE) CompileMode.SPEED_PROFILE else CompileMode.SPEED
+        val topic = RemoteWire.JOB_TOPIC_LAUNCH
+        return startJob(topic, RemoteWire.ACTION_LAUNCH_TIMED, setOf(topic)) {
+            val job = runner.startTimed(PackageName.parse(pkg)!!, mode, compile)
+                ?: return@startJob done(topic, RemoteWire.ACTION_LAUNCH_TIMED, RemoteWire.ERR_BUSY)
+            job.join()
+            sampleAfterAction { reads?.refreshApps() }
+            done(topic, RemoteWire.ACTION_LAUNCH_TIMED, RemoteWire.CODE_OK)
+        }
+    }
+
+    /** Runs the measured speed experiment for the current Home holder. */
+    private suspend fun startTrySpeed(pkg: String): RemoteCallResult {
+        val runner = homeCompileRunner ?: return refuse(RemoteWire.ERR_NOT_READY)
+        val compile = uiCompile() ?: return refuse(RemoteWire.ERR_NOT_READY)
+        val controller = homeSwitcher ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (controller.isFireOs) return refuse(RemoteWire.CODE_FIRE_OS)
+        if (pkg == ownPackage || !listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        val current = withContext(Dispatchers.IO) { controller.currentWithFallback() }
+        if (current == null || current.pkg != pkg) return refuse(RemoteWire.ERR_NOT_SHOWING)
+        if (launchRunner?.isBusy() == true || runner.isBusy()) return refuse(RemoteWire.ERR_BUSY)
+        val topic = RemoteWire.JOB_TOPIC_LAUNCH
+        return startJob(topic, RemoteWire.ACTION_TRY_SPEED, setOf(topic, RemoteWire.TOPIC_HOME)) {
+            val job = runner.start(PackageName.parse(pkg)!!, compile)
+                ?: return@startJob done(topic, RemoteWire.ACTION_TRY_SPEED, RemoteWire.ERR_BUSY)
+            job.join()
+            sampleAfterAction { reads?.refreshApps() }
+            done(topic, RemoteWire.ACTION_TRY_SPEED, RemoteWire.CODE_OK)
+        }
+    }
+
+    /** Sends the stored launch result for one app. Refused when nothing is ready to send. */
+    private suspend fun startShare(pkg: String): RemoteCallResult {
+        val shares = benchmarkShares ?: return refuse(RemoteWire.ERR_NOT_READY)
+        val store = toolsStore ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (!listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        val installed = withContext(Dispatchers.IO) { appVersionOf?.invoke(pkg) }
+            ?: return refuse(RemoteWire.ERR_INVALID_ARG)
+        val stored = store.launchResult(pkg).first() ?: return refuse(RemoteWire.ERR_NOT_SHOWING)
+        val submission = benchmarkSubmission(
+            stored, installed.versionCode, tvModel, androidApi, appVersion, shares.previewRemovalId(),
+        ) ?: return refuse(RemoteWire.ERR_NOT_SHOWING)
+        if (store.benchmarkSharedAt(pkg).first() == stored.atMs) return refuse(RemoteWire.ERR_NOT_SHOWING)
+        val topic = RemoteWire.JOB_TOPIC_SHARE
+        return startJob(topic, RemoteWire.ACTION_SHARE_SEND, setOf(topic)) {
+            val code = when (shares.send(submission, stored.atMs)) {
+                ShareOutcome.Sent -> RemoteWire.CODE_OK
+                ShareOutcome.Failed -> RemoteWire.CODE_FAILED
+            }
+            sampleAfterAction { reads?.refreshApps() }
+            done(topic, RemoteWire.ACTION_SHARE_SEND, code)
+        }
+    }
+
+    /** Removes every result this TV shared. */
+    private fun startRemoveShared(): RemoteCallResult {
+        val shares = benchmarkShares ?: return refuse(RemoteWire.ERR_NOT_READY)
+        val topic = RemoteWire.JOB_TOPIC_SHARE
+        return startJob(topic, RemoteWire.ACTION_SHARE_REMOVE, setOf(topic)) {
+            val code = when (shares.removeAll()) {
+                ShareOutcome.Sent -> RemoteWire.CODE_OK
+                ShareOutcome.Failed -> RemoteWire.CODE_FAILED
+            }
+            sampleAfterAction { reads?.refreshApps() }
+            done(topic, RemoteWire.ACTION_SHARE_REMOVE, code)
+        }
+    }
+
+    /** Starts or stops reading launch times, like the TV's About toggle. Quick. */
+    private suspend fun setReading(token: String): RemoteCallResult {
+        val set = setLaunchReading ?: return refuse(RemoteWire.ERR_NOT_READY)
+        set(token == RemoteWire.ARG_ON)
+        return RemoteCallResult(ok = true)
+    }
+
+    /** Turns the daily launch-time sharing on or off, like the TV's About switch. Quick. */
+    private suspend fun setSharing(token: String): RemoteCallResult {
+        val settings = shareSettings ?: return refuse(RemoteWire.ERR_NOT_READY)
+        settings.setShareLaunches(token == RemoteWire.ARG_ON)
+        return RemoteCallResult(ok = true)
+    }
+
     private suspend fun disableRecovery(): RemoteCallResult {
         val controller = recovery ?: return refuse(RemoteWire.ERR_NOT_READY)
         if (controller.isFireOs) return refuse(RemoteWire.CODE_FIRE_OS)
@@ -343,13 +534,15 @@ class RemoteCalls(
         private val checkupAndSpace = setOf(RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_SPACE)
 
         fun validateCall(method: String, arg: String?, extras: Map<String, Any?> = emptyMap()): String? {
-            val selection = method == RemoteWire.METHOD_EXTRAS_OFF || method == RemoteWire.METHOD_EXTRAS_ON
-            if (!selection && extras.isNotEmpty()) return RemoteWire.ERR_INVALID_ARG
+            val typedExtras = method == RemoteWire.METHOD_EXTRAS_OFF || method == RemoteWire.METHOD_EXTRAS_ON ||
+                method == RemoteWire.METHOD_KEEP_SET || method == RemoteWire.METHOD_LAUNCH_COMPILE_TIMED
+            if (!typedExtras && extras.isNotEmpty()) return RemoteWire.ERR_INVALID_ARG
             val valid = when (method) {
                 RemoteWire.METHOD_CHECKUP_REFRESH, RemoteWire.METHOD_CHECKUP_FIX_ALL,
                 RemoteWire.METHOD_CLEANUP_NOW, RemoteWire.METHOD_ANIMATIONS_RESTORE,
                 RemoteWire.METHOD_HOME_BACK, RemoteWire.METHOD_EXTRAS_RESTORE_ALL,
                 RemoteWire.METHOD_RECOVERY_ON, RemoteWire.METHOD_RECOVERY_OFF,
+                RemoteWire.METHOD_REMOVE_SHARED,
                 -> arg.isNullOrEmpty()
                 RemoteWire.METHOD_CHECKUP_FIX -> arg in RemoteWire.RUNNABLE_FIXES
                 RemoteWire.METHOD_CLEANUP_THRESHOLD -> arg in RemoteWire.CLEANUP_THRESHOLDS
@@ -365,6 +558,23 @@ class RemoteCalls(
                         packages.all(PackageNames::isValid) && packages.toSet().size == packages.size
                 }
                 RemoteWire.METHOD_EXTRAS_SUGGESTION -> arg != null && RemoteWire.parseExtrasSuggestion(arg) != null
+                RemoteWire.METHOD_KEEP_SET -> {
+                    if (extras.size != 1 || extras[RemoteWire.EXTRA_KEEP] !is Boolean || arg == null) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
+                    PackageNames.isValid(arg)
+                }
+                RemoteWire.METHOD_AUTO_MODE -> arg in RemoteWire.APPS_MODES
+                RemoteWire.METHOD_AUTO_LEARNED -> arg in RemoteWire.AUTO_LEARNED_ARGS
+                RemoteWire.METHOD_LAUNCH_MEASURE, RemoteWire.METHOD_TRY_SPEED, RemoteWire.METHOD_SHARE_LAUNCH ->
+                    arg != null && PackageNames.isValid(arg)
+                RemoteWire.METHOD_LAUNCH_COMPILE_TIMED -> {
+                    val mode = extras[RemoteWire.EXTRA_MODE] as? String
+                    if (extras.size != 1 || mode == null || arg == null) return RemoteWire.ERR_INVALID_ARG
+                    PackageNames.isValid(arg) && mode in RemoteWire.TIMED_MODES
+                }
+                RemoteWire.METHOD_LAUNCH_READING, RemoteWire.METHOD_SHARE_LAUNCHES ->
+                    arg in RemoteWire.ON_OFF_ARGS
                 else -> return RemoteWire.ERR_UNKNOWN_METHOD
             }
             return if (valid) null else RemoteWire.ERR_INVALID_ARG
