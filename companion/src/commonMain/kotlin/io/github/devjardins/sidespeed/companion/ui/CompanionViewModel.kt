@@ -109,6 +109,7 @@ import io.github.devjardins.sidespeed.companion.store.CompanionStore
 import io.github.devjardins.sidespeed.companion.store.Reach
 import io.github.devjardins.sidespeed.companion.store.SavedTv
 import io.github.devjardins.sidespeed.companion.store.TvLink
+import io.github.devjardins.sidespeed.companion.remote.TvRemoteController
 import io.github.devjardins.sidespeed.companion.store.TvStatus
 import io.github.devjardins.sidespeed.companion.tv.ClassicNotAcknowledged
 import io.github.devjardins.sidespeed.companion.tv.ContentCallResult
@@ -516,6 +517,18 @@ class CompanionViewModel(
 
     private val _state = MutableStateFlow(CompanionUiState())
     val state: StateFlow<CompanionUiState> = _state.asStateFlow()
+    /**
+     * The per-TV remote page's controller. It opens its session only through the trusted-TV gate
+     * below ([trustedTv] + [openChecked]) and holds no other remote logic; the page calls
+     * show/hide and the app background hook pauses it on the same path the Home poll uses.
+     */
+    val tvRemote = TvRemoteController(
+        scope,
+        open = { tvId -> trustedTv(tvId)?.let { openChecked(it, forInstall = false) } },
+        io = ioDispatcher,
+        clock = clock,
+    )
+
     private var homeVisible = false
     private val foreground = MutableStateFlow(true)
     private val pairingPanelVisible = MutableStateFlow(false)
@@ -992,6 +1005,7 @@ class CompanionViewModel(
     fun setForeground(inForeground: Boolean) {
         if (foreground.value == inForeground) return
         foreground.value = inForeground
+        tvRemote.setForeground(inForeground)
         updatePolling()
     }
 

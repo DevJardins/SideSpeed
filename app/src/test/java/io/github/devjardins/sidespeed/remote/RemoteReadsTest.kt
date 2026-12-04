@@ -1,0 +1,321 @@
+package io.github.devjardins.sidespeed.remote
+
+import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
+import io.github.devjardins.sidespeed.maintenance.RecoveryReason
+import io.github.devjardins.sidespeed.tools.CheckupSource
+import io.github.devjardins.sidespeed.tools.CleanupRecord
+import io.github.devjardins.sidespeed.tools.DeviceInfo
+import io.github.devjardins.sidespeed.tools.DeviceSummary
+import io.github.devjardins.sidespeed.tools.MemoryInfo
+import io.github.devjardins.sidespeed.tools.Snapshot
+import io.github.devjardins.sidespeed.tools.StorageInfo
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class FakeDeviceInfo(
+    var storageInfo: StorageInfo = StorageInfo(freeBytes = 4_000_000_000L, totalBytes = 16_000_000_000L),
+    var memoryInfo: MemoryInfo = MemoryInfo(availBytes = 1_200_000_000L, totalBytes = 3_000_000_000L),
+    var deviceSummary: DeviceSummary = DeviceSummary(model = "Chromecast", androidVersion = "14", sdk = 34),
+) : DeviceInfo {
+    override fun storage(): StorageInfo = storageInfo
+    override fun memory(): MemoryInfo = memoryInfo
+    override fun summary(): DeviceSummary = deviceSummary
+}
+
+private fun snapshot(
+    freeBytes: Long? = 8_000_000_000L,
+    totalBytes: Long? = 16_000_000_000L,
+    optimizationLost: List<String> = emptyList(),
+    badgesReadable: Boolean = true,
+    gaveUpApps: List<String> = emptyList(),
+    restorePendingLabel: String? = null,
+    updateCount: Int = 0,
+    recoveryFailed: Boolean = false,
+) = Snapshot(
+    freeBytes = freeBytes,
+    totalBytes = totalBytes,
+    optimizationLost = optimizationLost,
+    badgesReadable = badgesReadable,
+    gaveUpApps = gaveUpApps,
+    restorePendingLabel = restorePendingLabel,
+    updateCount = updateCount,
+    recoveryFailed = recoveryFailed,
+)
+
+private fun rowToMap(columns: List<String>, row: List<String>): Map<String, String> =
+    columns.zip(row).toMap()
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RemoteReadsTest {
+    @Test fun checkupLoadingBeforeFirstResult() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var gathers = 0
+        val source = CheckupSource(
+            gather = {
+                gathers++
+                gate.await()
+                snapshot()
+            },
+            clean = { CleanupRecord(1L, 0L, null) },
+            optimizeNow = { 0 },
+            retry = {},
+            gaveUpPackages = { emptySet() },
+            restore = {},
+            helperUp = { true },
+            io = StandardTestDispatcher(testScheduler),
+        )
+        val jobs = RemoteJobs(backgroundScope)
+        val reads = RemoteReads(
+            checkup = source,
+            jobs = jobs,
+            deviceInfo = FakeDeviceInfo(),
+            manufacturer = "Google",
+            readDeviceName = { "Living Room TV" },
+            helperUp = { true },
+            recoveryEnabled = MutableStateFlow(false),
+            lastRecovery = MutableStateFlow(null),
+            dailyRefreshFailed = MutableStateFlow(false),
+            scope = backgroundScope,
+        )
+
+        val rows = reads.checkupRows()
+        assertEquals(1, rows.size)
+        val head = rowToMap(RemoteWire.checkupColumns, rows.single())
+        assertEquals(RemoteWire.WIRE_VERSION, head[RemoteWire.COL_V])
+        assertEquals(RemoteWire.KIND_HEAD, head[RemoteWire.COL_KIND])
+        assertEquals(RemoteWire.STATE_LOADING, head[RemoteWire.COL_STATE])
+        assertEquals("", head[RemoteWire.COL_CHECKED_MS])
+        assertEquals("0", head[RemoteWire.COL_INCOMPLETE])
+
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(gathers >= 1)
+    }
+
+    @Test fun checkupAllGood() = runTest {
+        val source = CheckupSource(
+            gather = { snapshot() },
+            clean = { CleanupRecord(1L, 0L, null) },
+            optimizeNow = { 0 },
+            retry = {},
+            gaveUpPackages = { emptySet() },
+            restore = {},
+            helperUp = { true },
+            clock = { 99_000L },
+        )
+        source.refresh()
+
+        val reads = RemoteReads(
+            checkup = source,
+            jobs = RemoteJobs(backgroundScope),
+            deviceInfo = FakeDeviceInfo(),
+            manufacturer = "Google",
+            readDeviceName = { "TV" },
+            helperUp = { true },
+            recoveryEnabled = MutableStateFlow(false),
+            lastRecovery = MutableStateFlow(null),
+            dailyRefreshFailed = MutableStateFlow(false),
+            scope = backgroundScope,
+        )
+
+        val rows = reads.checkupRows()
+        assertEquals(1, rows.size)
+        val head = rowToMap(RemoteWire.checkupColumns, rows.single())
+        assertEquals(RemoteWire.STATE_ALL_GOOD, head[RemoteWire.COL_STATE])
+        assertEquals("99000", head[RemoteWire.COL_CHECKED_MS])
+        assertEquals("0", head[RemoteWire.COL_INCOMPLETE])
+    }
+
+    @Test fun checkupItemsEncodeLabels() = runTest {
+        val source = CheckupSource(
+            gather = {
+                snapshot(
+                    freeBytes = 400_000_000L,
+                    totalBytes = 8_000_000_000L,
+                    optimizationLost = listOf("A, B", "C;D", "E=F", "Fourth", "Fifth"),
+                    gaveUpApps = listOf("X\nY"),
+                    restorePendingLabel = "One;Two",
+                    updateCount = 3,
+                    badgesReadable = false,
+                )
+            },
+            clean = { CleanupRecord(1L, 0L, null) },
+            optimizeNow = { 0 },
+            retry = {},
+            gaveUpPackages = { emptySet() },
+            restore = {},
+            helperUp = { true },
+            clock = { 123_456L },
+        )
+        source.refresh()
+
+        val reads = RemoteReads(
+            checkup = source,
+            jobs = RemoteJobs(backgroundScope),
+            deviceInfo = FakeDeviceInfo(),
+            manufacturer = "Google",
+            readDeviceName = { "TV" },
+            helperUp = { true },
+            recoveryEnabled = MutableStateFlow(false),
+            lastRecovery = MutableStateFlow(null),
+            dailyRefreshFailed = MutableStateFlow(false),
+            scope = backgroundScope,
+        )
+
+        val rows = reads.checkupRows().map { rowToMap(RemoteWire.checkupColumns, it) }
+        val head = rows.first()
+        assertEquals(RemoteWire.KIND_HEAD, head[RemoteWire.COL_KIND])
+        assertEquals(RemoteWire.STATE_FINDINGS, head[RemoteWire.COL_STATE])
+        assertEquals("123456", head[RemoteWire.COL_CHECKED_MS])
+        assertEquals("1", head[RemoteWire.COL_INCOMPLETE])
+
+        val byId = rows.drop(1).associateBy { it[RemoteWire.COL_ID] }
+
+        val storage = byId["storage_low"]!!
+        assertEquals("needs_action", storage[RemoteWire.COL_SEVERITY])
+        assertEquals(RemoteWire.FIX_CLEAN_UP, storage[RemoteWire.COL_FIX])
+        assertEquals("1", storage[RemoteWire.COL_SAFE_FOR_ALL])
+        assertEquals("400000000", storage[RemoteWire.COL_FREE_BYTES])
+        assertEquals("8000000000", storage[RemoteWire.COL_TOTAL_BYTES])
+
+        val lost = byId["optimize_lost"]!!
+        assertEquals("5", lost[RemoteWire.COL_COUNT])
+        assertEquals(listOf("A, B", "C;D", "E=F"), RemoteWire.decodeList(lost[RemoteWire.COL_LABELS]!!))
+        assertEquals("2", lost[RemoteWire.COL_MORE])
+
+        val failed = byId["optimize_failed"]!!
+        assertEquals("1", failed[RemoteWire.COL_COUNT])
+        assertEquals(listOf("X\nY"), RemoteWire.decodeList(failed[RemoteWire.COL_LABELS]!!))
+        assertEquals("0", failed[RemoteWire.COL_MORE])
+
+        val restore = byId["restore_pending"]!!
+        assertEquals(listOf("One;Two"), RemoteWire.decodeList(restore[RemoteWire.COL_LABELS]!!))
+
+        val updates = byId["updates"]!!
+        assertEquals("3", updates[RemoteWire.COL_COUNT])
+        assertEquals("0", updates[RemoteWire.COL_SAFE_FOR_ALL])
+    }
+
+    @Test fun healthMapsRecoveryTokens() = runTest {
+        val enabled = MutableStateFlow(true)
+        val last = MutableStateFlow<RecoveryOutcome?>(null)
+        val refreshFailed = MutableStateFlow(false)
+
+        val source = CheckupSource(
+            gather = { snapshot() },
+            clean = { CleanupRecord(1L, 0L, null) },
+            optimizeNow = { 0 },
+            retry = {},
+            gaveUpPackages = { emptySet() },
+            restore = {},
+            helperUp = { true },
+            io = StandardTestDispatcher(testScheduler),
+        )
+        val reads = RemoteReads(
+            checkup = source,
+            jobs = RemoteJobs(backgroundScope),
+            deviceInfo = FakeDeviceInfo(),
+            manufacturer = "Google",
+            readDeviceName = { "Living Room" },
+            helperUp = { true },
+            recoveryEnabled = enabled,
+            lastRecovery = last,
+            dailyRefreshFailed = refreshFailed,
+            scope = backgroundScope,
+        )
+
+        suspend fun tokenFor(isEnabled: Boolean, outcome: RecoveryOutcome?): String {
+            enabled.value = isEnabled
+            last.value = outcome
+            reads.refreshHealthOnce()
+            return rowToMap(RemoteWire.healthColumns, reads.healthRows().single())[RemoteWire.COL_RECOVERY_LAST]!!
+        }
+
+        assertEquals("", tokenFor(true, null))
+        assertEquals("", tokenFor(false, RecoveryOutcome.StartedAgain(1L)))
+        assertEquals(RemoteWire.RECOVERY_STARTED_AGAIN, tokenFor(true, RecoveryOutcome.StartedAgain(1L)))
+        assertEquals(RemoteWire.RECOVERY_NEW_NETWORK, tokenFor(true, RecoveryOutcome.Failed(RecoveryReason.NEW_NETWORK, 1L)))
+        assertEquals(RemoteWire.RECOVERY_LOCATION_OFF, tokenFor(true, RecoveryOutcome.Failed(RecoveryReason.LOCATION_OFF, 1L)))
+        assertEquals(RemoteWire.RECOVERY_PROMPTED, tokenFor(true, RecoveryOutcome.Failed(RecoveryReason.PROMPTED, 1L)))
+        assertEquals(RemoteWire.RECOVERY_FAILED, tokenFor(true, RecoveryOutcome.Failed(RecoveryReason.NO_PERMISSION, 1L)))
+        assertEquals(RemoteWire.RECOVERY_FAILED, tokenFor(true, RecoveryOutcome.Failed(RecoveryReason.NOT_ON_WIFI, 1L)))
+        assertEquals(RemoteWire.RECOVERY_FAILED, tokenFor(true, RecoveryOutcome.Failed(RecoveryReason.WRITE_REFUSED, 1L)))
+        assertEquals(RemoteWire.RECOVERY_FAILED, tokenFor(true, RecoveryOutcome.Failed(RecoveryReason.ADB_FAILED, 1L)))
+    }
+
+    @Test fun healthEncodesModel() = runTest {
+        val source = CheckupSource(
+            gather = { snapshot() },
+            clean = { CleanupRecord(1L, 0L, null) },
+            optimizeNow = { 0 },
+            retry = {},
+            gaveUpPackages = { emptySet() },
+            restore = {},
+            helperUp = { true },
+            io = StandardTestDispatcher(testScheduler),
+        )
+        val reads = RemoteReads(
+            checkup = source,
+            jobs = RemoteJobs(backgroundScope),
+            deviceInfo = FakeDeviceInfo(
+                deviceSummary = DeviceSummary(model = "Box, v=2;pro\n1", androidVersion = "14, TV", sdk = 34),
+            ),
+            manufacturer = "Acme, Inc=1",
+            readDeviceName = { "TV; Living=Room, 1" },
+            helperUp = { true },
+            recoveryEnabled = MutableStateFlow(true),
+            lastRecovery = MutableStateFlow(RecoveryOutcome.StartedAgain(1L)),
+            dailyRefreshFailed = MutableStateFlow(true),
+            scope = backgroundScope,
+        )
+        reads.refreshHealthOnce()
+        val head = rowToMap(RemoteWire.healthColumns, reads.healthRows().single())
+        assertEquals("Box%2C v%3D2%3Bpro%0A1", head[RemoteWire.COL_MODEL])
+        assertEquals("Box, v=2;pro\n1", RemoteWire.decodeText(head[RemoteWire.COL_MODEL]!!))
+        assertEquals("Acme, Inc=1", RemoteWire.decodeText(head[RemoteWire.COL_MANUFACTURER]!!))
+        assertEquals("TV; Living=Room, 1", RemoteWire.decodeText(head[RemoteWire.COL_NAME]!!))
+        assertEquals("14, TV", RemoteWire.decodeText(head[RemoteWire.COL_ANDROID]!!))
+        assertEquals("34", head[RemoteWire.COL_SDK])
+        assertEquals(RemoteWire.HELPER_UP, head[RemoteWire.COL_HELPER])
+        assertEquals("1", head[RemoteWire.COL_RECOVERY_ON])
+        assertEquals("1", head[RemoteWire.COL_RECOVERY_REFRESH_FAILED])
+    }
+
+    @Test fun healthFirstReadHasRealSizes() = runTest {
+        val source = CheckupSource(
+            gather = { snapshot() },
+            clean = { CleanupRecord(1L, 0L, null) },
+            optimizeNow = { 0 },
+            retry = {},
+            gaveUpPackages = { emptySet() },
+            restore = {},
+            helperUp = { true },
+            io = StandardTestDispatcher(testScheduler),
+        )
+        val reads = RemoteReads(
+            checkup = source,
+            jobs = RemoteJobs(backgroundScope),
+            deviceInfo = FakeDeviceInfo(),
+            manufacturer = "Google",
+            readDeviceName = { "TV" },
+            helperUp = { true },
+            recoveryEnabled = MutableStateFlow(false),
+            lastRecovery = MutableStateFlow(null),
+            dailyRefreshFailed = MutableStateFlow(false),
+            scope = backgroundScope,
+        )
+        // No refresh has run yet: a cold TV's first read must not report 0 of 0.
+        val head = rowToMap(RemoteWire.healthColumns, reads.healthRows().single())
+        assertEquals("4000000000", head[RemoteWire.COL_FREE_BYTES])
+        assertEquals("16000000000", head[RemoteWire.COL_TOTAL_BYTES])
+        assertEquals("1200000000", head[RemoteWire.COL_AVAIL_MEM])
+        assertEquals("3000000000", head[RemoteWire.COL_TOTAL_MEM])
+    }
+}

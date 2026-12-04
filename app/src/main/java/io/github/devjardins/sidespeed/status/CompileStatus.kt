@@ -1,5 +1,7 @@
 package io.github.devjardins.sidespeed.status
 
+import io.github.devjardins.sidespeed.remote.RemoteWire
+
 /** The `state` column of the compile-status row. */
 enum class CompilePhase(val wire: String) {
     COMPILING("compiling"),
@@ -41,10 +43,10 @@ data class StatusRow(
     /** Whether the helper is currently down; lets the Companion back up launch times. */
     val helperDown: Boolean = false,
 ) {
-    /** The 17 provider columns, in order: v, state, pkg, label, mode, started_ms, queue,
+    /** The 18 provider columns, in order: v, state, pkg, label, mode, started_ms, queue,
      * last_pkg, last_label, last_result, last_ms, self, version, req_seq, remote, retrying,
-     * helper (`up` or `down`). All strings, empty when absent; a snapshot without
-     * `helper` reads as up, so older TVs never trigger backup pulls. */
+     * helper (`up` or `down`), api (remote-control capability level). All strings, empty when
+     * absent; a snapshot without `helper` reads as up, so older TVs never trigger backup pulls. */
     fun toWireMap(): List<Pair<String, String>> = listOf(
         "v" to "1",
         "state" to phase.wire,
@@ -63,6 +65,7 @@ data class StatusRow(
         "remote" to (if (remoteSupported) "1" else "0"),
         "retrying" to retrying.toString(),
         "helper" to (if (helperDown) "down" else "up"),
+        RemoteWire.COL_API to RemoteWire.API_LEVEL.toString(),
     )
 }
 

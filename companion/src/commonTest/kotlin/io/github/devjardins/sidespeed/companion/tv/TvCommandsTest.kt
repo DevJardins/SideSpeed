@@ -97,6 +97,61 @@ class TvCommandsTest {
         assertEquals(LaunchLog.parseTuple(lines.first()), many[10])
     }
 
+    @Test fun checkupFixBuildsExactCommand() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method checkup_fix --arg clean_up",
+            TvCommands.callCheckupFix("clean_up"),
+        )
+    }
+
+    @Test fun checkupFixRefusesOpenFixes() {
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCheckupFix("open_my_apps") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCheckupFix("open_reboot_recovery") }
+    }
+
+    @Test fun checkupFixRefusesInjection() {
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCheckupFix("clean_up;reboot") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCheckupFix("") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCheckupFix("CLEAN_UP") }
+    }
+
+    @Test fun okResultParsesJob() {
+        assertEquals(
+            ContentCallResult.Ok(queued = 0, reqSeq = 0L, job = "checkup"),
+            TvCommands.parseContentCallResult("Bundle[{ok=true, job=checkup, req_seq=0}]"),
+        )
+    }
+
+    @Test fun okWithoutJobStillParses() {
+        assertEquals(
+            ContentCallResult.Ok(queued = 1, reqSeq = 2L, job = null),
+            TvCommands.parseContentCallResult("Bundle[{ok=true, queued=1, req_seq=2}]"),
+        )
+    }
+
+    @Test fun checkupQueriesAreFixedCommands() {
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/checkup",
+            TvCommands.QUERY_CHECKUP,
+        )
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/health",
+            TvCommands.QUERY_HEALTH,
+        )
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/jobs",
+            TvCommands.QUERY_JOBS,
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method checkup_refresh",
+            TvCommands.CALL_CHECKUP_REFRESH,
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method checkup_fix_all",
+            TvCommands.CALL_CHECKUP_FIX_ALL,
+        )
+    }
+
     @Test fun callAddLaunchesRejectsQuote() {
         assertFailsWith<IllegalArgumentException> { TvCommands.callAddLaunches(emptyList()) }
         assertFailsWith<IllegalArgumentException> {

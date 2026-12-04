@@ -105,6 +105,19 @@ class TvActivityTest {
         assertEquals(false, a.lastOk)
     }
 
+    @Test fun missingApiReadsZero() {
+        assertEquals(0, parseActivityRow(row)!!.api)
+    }
+
+    @Test fun apiParsed() {
+        assertEquals(1, parseActivityRow("$row, api=1")!!.api)
+    }
+
+    @Test fun nonNumericApiRejectsRow() {
+        assertNull(parseActivityRow("$row, api=one"))
+        assertEquals(0, parseActivityRow("$row, api=")!!.api)
+    }
+
     @Test fun selfCompilingDetectsOwnPackage() {
         val selfRow = row.replace("pkg=com.example.app", "pkg=$SIDESPEED_PACKAGE")
         val a = parseActivityRow(selfRow)!!

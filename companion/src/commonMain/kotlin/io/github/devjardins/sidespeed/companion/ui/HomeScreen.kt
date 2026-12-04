@@ -49,6 +49,7 @@ import io.github.devjardins.sidespeed.companion.resources.home_restarted
 import io.github.devjardins.sidespeed.companion.resources.home_restarting
 import io.github.devjardins.sidespeed.companion.resources.home_trust_banner
 import io.github.devjardins.sidespeed.companion.resources.home_trust_tailnet_banner
+import io.github.devjardins.sidespeed.companion.resources.home_tv_open
 import io.github.devjardins.sidespeed.companion.resources.settings_title
 import io.github.devjardins.sidespeed.companion.store.TvStatus
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
@@ -113,6 +114,7 @@ fun HomeScreen(
     onInstall: (String) -> Unit = {},
     onOptimize: (String) -> Unit = {},
     onReset: (String, String, String) -> Unit = { _, _, _ -> },
+    onOpen: (String) -> Unit = {},
     onDismissInstallNotice: (String) -> Unit = {},
     dropHighlightTvId: String? = null,
     dropHintVisible: Boolean = false,
@@ -255,6 +257,9 @@ fun HomeScreen(
                                     if (optimizing) SsSpinner()
                                 }
                             }
+                        }
+                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SsButton(stringResource(Res.string.home_tv_open), { onOpen(tv.id) })
                         }
                         if (highlight || dropHintVisible && tv.id in installableIds) {
                             SsText(stringResource(Res.string.home_drop_on_card), Ss.caption.copy(color = if (highlight) Ss.accent else Ss.textSecondary))

@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import android.net.ConnectivityManager
 import android.os.Build
+import android.provider.Settings
 import io.github.devjardins.sidespeed.adb.AdbBackend
 import io.github.devjardins.sidespeed.adb.ConnectionStrategy
 import io.github.devjardins.sidespeed.adb.HelperProbe
@@ -88,8 +89,12 @@ import io.github.devjardins.sidespeed.maintenance.PlaybackProbe
 import io.github.devjardins.sidespeed.maintenance.RebootRecovery
 import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
+import io.github.devjardins.sidespeed.maintenance.RemoteCompileJob
 import io.github.devjardins.sidespeed.maintenance.maintainedApps
 import io.github.devjardins.sidespeed.maintenance.notAppliedPackages
+import io.github.devjardins.sidespeed.remote.RemoteCalls
+import io.github.devjardins.sidespeed.remote.RemoteJobs
+import io.github.devjardins.sidespeed.remote.RemoteReads
 import io.github.devjardins.sidespeed.tools.CheckupSource
 import io.github.devjardins.sidespeed.tools.Snapshot
 import io.github.devjardins.sidespeed.tools.lostOptimization
@@ -382,11 +387,48 @@ class AppContainer(context: Context) {
             isFireOs = isFireOs,
             isWifiConnected = { AndroidBssidReader.isWifiConnected(appContext) },
             probeWirelessTls = { strategy.probeWirelessTls() },
+            remoteRunning = remoteJobs.anyRunning,
         )
     }
 
     /** Container-level scope: outlives screens and ViewModels, so launch sequences survive them. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> })
+
+    /** Remote-control background jobs started by the Companion through `CompileStatusProvider`. */
+    val remoteJobs: RemoteJobs by lazy {
+        RemoteJobs(
+            scope = appScope,
+            onStart = {
+                MaintenanceService.start(appContext)
+                runCatching { RemoteCompileJob.schedule(appContext) }
+            },
+        )
+    }
+
+    /** Non-blocking snapshots for `CompileStatusProvider.query()` on remote topics. */
+    val remoteReads: RemoteReads by lazy {
+        RemoteReads(
+            checkup = checkup,
+            jobs = remoteJobs,
+            deviceInfo = deviceInfo,
+            manufacturer = Build.MANUFACTURER.orEmpty(),
+            readDeviceName = {
+                runCatching {
+                    Settings.Global.getString(appContext.contentResolver, Settings.Global.DEVICE_NAME)
+                }.getOrNull()
+            },
+            helperUp = { helper.ping() != null },
+            recoveryEnabled = rebootRecoveryStore.enabled,
+            lastRecovery = rebootRecoveryStore.lastRecovery,
+            dailyRefreshFailed = rebootRecoveryStore.dailyRefreshFailed,
+            scope = appScope,
+        )
+    }
+
+    /** Remote-control action handler for `CompileStatusProvider.call()`. */
+    val remoteCalls: RemoteCalls by lazy {
+        RemoteCalls(checkup = checkup, jobs = remoteJobs)
+    }
 
     /** What SideSpeed is compiling right now, for the shell-only status provider. */
     val compileStatus: CompileStatus by lazy {
@@ -618,7 +660,11 @@ class AppContainer(context: Context) {
             reading = launchReadingStore,
             appLog = appLogReader,
             canGrant = {
-                mayGrantReadLogs(onScreen.count, launchRunner.measuring.value ?: homeCompileRunner.measuring.value)
+                mayGrantReadLogs(
+                    onScreen.count,
+                    launchRunner.measuring.value ?: homeCompileRunner.measuring.value,
+                    remoteJobs.anyRunning.value,
+                )
             },
             hasReadLogs = ::hasReadLogs,
         ).also { it.run(appScope) }

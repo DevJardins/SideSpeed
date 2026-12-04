@@ -47,7 +47,11 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 handleBootCompleted(
-                    serviceNeeded = isServiceNeeded(container.maintenanceStore, container.toolsStore),
+                    serviceNeeded = isServiceNeeded(
+                        container.maintenanceStore,
+                        container.toolsStore,
+                        measuring = container.remoteJobs.anyRunning.value,
+                    ),
                     isFireOs = container.isFireOs,
                     rebootRecoveryEnabled = container.rebootRecoveryStore.enabled.first(),
                     startMaintenance = { MaintenanceService.start(appContext) },

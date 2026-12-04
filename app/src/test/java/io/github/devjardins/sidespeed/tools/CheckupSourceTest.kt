@@ -1,7 +1,12 @@
 package io.github.devjardins.sidespeed.tools
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -171,5 +176,83 @@ class CheckupSourceTest {
         fail = true
         source.refresh(force = true)
         assertEquals(CheckupResult.AllGood, source.result.value)
+    }
+
+    @Test fun fixAllOnColdSourceRefreshesFirst() = runTest {
+        val fakes = Fakes(
+            snapshot = snapshotWith(
+                freeBytes = 100_000_000L,
+                restorePendingLabel = "C",
+            ),
+            cleanRecord = CleanupRecord(atMs = 1L, freedBytes = 250_000_000L, skipped = null),
+        )
+        val source = fakes.source()
+        assertNull(source.result.value)
+        val outcomes = source.tryFixAll()
+        assertNotNull(outcomes)
+        assertEquals(listOf("clean", "restore"), fakes.calls)
+        assertEquals(
+            listOf(
+                FixAction.CLEAN_UP to FixOutcome.Freed(250_000_000L),
+                FixAction.RESTORE_APP to FixOutcome.Restored,
+            ),
+            outcomes,
+        )
+        assertEquals(2, fakes.gathers)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun tryFixReturnsNullWhileBusy() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val source = CheckupSource(
+            gather = { snapshotWith(freeBytes = 100_000_000L) },
+            clean = {
+                gate.await()
+                CleanupRecord(atMs = 1L, freedBytes = 10L, skipped = null)
+            },
+            optimizeNow = { 0 },
+            retry = {},
+            gaveUpPackages = { emptySet() },
+            restore = {},
+            helperUp = { true },
+        )
+        source.refresh()
+
+        val first = async { source.tryFix(FixAction.CLEAN_UP) }
+        runCurrent()
+        assertEquals(FixAction.CLEAN_UP, source.busy.value)
+        assertNull(source.tryFix(FixAction.CLEAN_UP))
+        assertNull(source.tryFixAll())
+        assertEquals(false, source.tryRefresh())
+
+        gate.complete(Unit)
+        assertEquals(FixOutcome.Freed(10L), first.await())
+        assertNull(source.busy.value)
+    }
+
+    @Test fun failedOutcomeCarriesSkipCode() = runTest {
+        val outdated = Fakes(
+            snapshot = snapshotWith(freeBytes = 100_000_000L),
+            cleanRecord = CleanupRecord(atMs = 1L, freedBytes = null, skipped = SkipReason.HELPER_OUTDATED.name),
+        ).source()
+        outdated.refresh()
+        val outdatedOutcome = outdated.fix(FixAction.CLEAN_UP) as FixOutcome.Failed
+        assertEquals(SkipReason.HELPER_OUTDATED.name, outdatedOutcome.code)
+
+        val refused = Fakes(
+            snapshot = snapshotWith(freeBytes = 100_000_000L),
+            cleanRecord = CleanupRecord(atMs = 1L, freedBytes = null, skipped = SkipReason.REFUSED.name),
+        ).source()
+        refused.refresh()
+        val refusedOutcome = refused.fix(FixAction.CLEAN_UP) as FixOutcome.Failed
+        assertEquals(SkipReason.REFUSED.name, refusedOutcome.code)
+
+        val generic = Fakes(
+            snapshot = snapshotWith(freeBytes = 100_000_000L),
+            cleanRecord = CleanupRecord(atMs = 1L, freedBytes = null, skipped = "boom"),
+        ).source()
+        generic.refresh()
+        val genericOutcome = generic.fix(FixAction.CLEAN_UP) as FixOutcome.Failed
+        assertEquals("FAILED", genericOutcome.code)
     }
 }

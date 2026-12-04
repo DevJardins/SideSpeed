@@ -8,10 +8,13 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Granting READ_LOGS changes SideSpeed's groups, and Android then kills the app at once.
  * On screen that drops the person into whatever app was behind SideSpeed, and during a
- * launch sequence it cuts the run short. So the grant waits until neither is true.
+ * launch sequence or remote job it cuts the run short. So the grant waits until none is true.
  */
-internal fun mayGrantReadLogs(activitiesOnScreen: Int, measuring: String?): Boolean =
-    activitiesOnScreen <= 0 && measuring == null
+internal fun mayGrantReadLogs(
+    activitiesOnScreen: Int,
+    measuring: String?,
+    remoteRunning: Boolean = false,
+): Boolean = activitiesOnScreen <= 0 && measuring == null && !remoteRunning
 
 /** Counts SideSpeed's started activities (the placeholder home screen included). */
 class OnScreenTracker : Application.ActivityLifecycleCallbacks {

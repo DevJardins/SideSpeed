@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
         })
         lifecycleScope.launch {
             val c = (application as SideSpeedApp).container
-            if (isServiceNeeded(c.maintenanceStore, c.toolsStore)) MaintenanceService.start(applicationContext)
+            if (isServiceNeeded(c.maintenanceStore, c.toolsStore, measuring = c.remoteJobs.anyRunning.value)) MaintenanceService.start(applicationContext)
             // Retry restores left pending by an interrupted sequence (no-ops when none).
             runCatching { c.launchRunner.restorePending() }
             runCatching { c.homeCompileRunner.restorePending() }
@@ -350,6 +350,8 @@ class MainActivity : ComponentActivity() {
                             }
                             val result by c.checkup.result.collectAsState()
                             val checkedAt by c.checkup.checkedAtMs.collectAsState()
+                            val checkupBusy by c.checkup.busy.collectAsState()
+                            val fixAllBusy by c.checkup.fixAllBusy.collectAsState()
                             val maintenanceState by c.maintenance.state.collectAsState()
                             val cleaning by c.cleanup.running.collectAsState()
                             CheckupCard(
@@ -358,8 +360,10 @@ class MainActivity : ComponentActivity() {
                                 queueLength = maintenanceState.queueLength,
                                 waitingForPlayback = maintenanceState.waitingForPlayback,
                                 cleaning = cleaning,
-                                fix = { action -> c.checkup.fix(action) },
-                                fixAll = { c.checkup.fixAll() },
+                                busy = checkupBusy,
+                                fixAllBusy = fixAllBusy,
+                                fix = { action -> c.checkup.tryFix(action) },
+                                fixAll = { c.checkup.tryFixAll() },
                                 onOpenMyApps = {
                                     toolsFocusTargetName = ToolsFocusTarget.CHECKUP.name
                                     showMyApps = true
@@ -406,7 +410,7 @@ class MainActivity : ComponentActivity() {
                                 cleanup = c.cleanup,
                                 onThresholdChanged = {
                                     lifecycleScope.launch {
-                                        if (isServiceNeeded(c.maintenanceStore, c.toolsStore)) MaintenanceService.start(applicationContext)
+                                        if (isServiceNeeded(c.maintenanceStore, c.toolsStore, measuring = c.remoteJobs.anyRunning.value)) MaintenanceService.start(applicationContext)
                                     }
                                 },
                             )
@@ -499,7 +503,7 @@ class MainActivity : ComponentActivity() {
                             lifecycleScope.launch {
                                 val c = (application as SideSpeedApp).container
                                 c.maintenanceStore.setMode(chosen)
-                                if (isServiceNeeded(c.maintenanceStore, c.toolsStore)) MaintenanceService.start(applicationContext)
+                                if (isServiceNeeded(c.maintenanceStore, c.toolsStore, measuring = c.remoteJobs.anyRunning.value)) MaintenanceService.start(applicationContext)
                             }
                         },
                         history = (application as SideSpeedApp).container.maintenanceStore.history,
@@ -517,7 +521,7 @@ class MainActivity : ComponentActivity() {
                             lifecycleScope.launch {
                                 val c = (application as SideSpeedApp).container
                                 c.maintenanceStore.setMaintained(pkg, on)
-                                if (isServiceNeeded(c.maintenanceStore, c.toolsStore)) MaintenanceService.start(applicationContext)
+                                if (isServiceNeeded(c.maintenanceStore, c.toolsStore, measuring = c.remoteJobs.anyRunning.value)) MaintenanceService.start(applicationContext)
                             }
                         },
                         onSelect = { a, m ->

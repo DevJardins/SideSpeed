@@ -119,6 +119,7 @@ home_status_waiting_for_allow	Waiting for you to allow
 home_status_wrong_device	Different device at this address
 home_trust_banner	Trusted Network: %1$s ✓
 home_trust_tailnet_banner	Trusted tailnet: %1$s ✓
+home_tv_open	Open
 home_tv_unproven	This TV didn't prove it's the one you added, so SideSpeed stopped talking to it. If the TV was reset, remove it and add it again.
 home_type_the_port	Type the port
 home_waiting_for_you	Waiting for you
@@ -197,6 +198,67 @@ tray_open	Open SideSpeed Companion
 tray_pause	Pause checks
 tray_quit	Quit
 tray_resume	Resume checks
+tv_bytes_gb	%1$s GB
+tv_bytes_mb	%1$s MB
+tv_checkup_all_good	Nothing needs attention.
+tv_checkup_apps_more	%1$s and %2$d more
+tv_checkup_checked_at	Checked at %1$s
+tv_checkup_done_freed	Freed %1$s
+tv_checkup_done_helper_down	Helper not running
+tv_checkup_done_helper_outdated	Restart the helper to use this
+tv_checkup_done_queued#one	Queued %1$d app
+tv_checkup_done_queued#other	Queued %1$d apps
+tv_checkup_done_refused	Helper refused the command
+tv_checkup_done_restored	Restored
+tv_checkup_failed_caveat	SideSpeed already tried 3 times.
+tv_checkup_failed_effect	Tries again now.
+tv_checkup_failed_title#one	Couldn't optimize %1$d app
+tv_checkup_failed_title#other	Couldn't optimize %1$d apps
+tv_checkup_fix_all	Fix all
+tv_checkup_fix_clean	Clean up now
+tv_checkup_fix_optimize	Optimize now
+tv_checkup_fix_restore	Restore
+tv_checkup_fix_retry	Try again
+tv_checkup_incomplete	Couldn't check whether apps are still optimized.
+tv_checkup_loading	Checking…
+tv_checkup_lost_effect	Compiles them again. This can take a few minutes.
+tv_checkup_lost_title#one	%1$d app lost its optimization
+tv_checkup_lost_title#other	%1$d apps lost their optimization
+tv_checkup_recovery_evidence	The last attempt didn't start the helper.
+tv_checkup_recovery_title	After a restart isn't working
+tv_checkup_restore_effect	Compiles it again the way it was.
+tv_checkup_restore_evidence	A launch time measurement of %1$s was interrupted.
+tv_checkup_restore_title	An app was left unoptimized
+tv_checkup_storage_caveat	Apps rebuild their caches, so some may open a little slower the first time.
+tv_checkup_storage_effect	Frees space by clearing app caches.
+tv_checkup_storage_evidence	%1$s free of %2$s.
+tv_checkup_storage_title	Storage is low
+tv_checkup_title	Check-up
+tv_checkup_updates_evidence	Listed in My Apps.
+tv_checkup_updates_title#one	%1$d app update available
+tv_checkup_updates_title#other	%1$d app updates available
+tv_health_android	Android %1$s
+tv_health_daily_refresh_failed	SideSpeed couldn't reach wireless debugging today.
+tv_health_device_line	%1$s · %2$s
+tv_health_helper_checking	Helper: …
+tv_health_helper_not_running	Helper: Not running
+tv_health_helper_running	Helper: Running
+tv_health_last_restart_failed	After the last restart: Couldn't start
+tv_health_last_restart_location_off	After the last restart: Couldn't start (location is off)
+tv_health_last_restart_new_network	After the last restart: Couldn't start (new Wi-Fi network). Open SideSpeed on your TV to allow it.
+tv_health_last_restart_prompted	After the last restart: Couldn't start (the TV asked for permission)
+tv_health_last_restart_started	After the last restart: Started again
+tv_health_ram	%1$s free of %2$s RAM
+tv_health_storage	%1$s free of %2$s storage
+tv_health_title	Box health
+tv_page_busy	Already running on your TV.
+tv_page_cant_reach	Couldn't reach this TV.
+tv_page_failed	Couldn't do that on your TV.
+tv_page_finish_on_tv	Finish this on your TV.
+tv_page_needs_update	Update SideSpeed on your TV to use this from here.
+tv_page_refresh	Refresh
+tv_page_restarted	SideSpeed on your TV restarted. Check the result there.
+tv_page_tools	Tools
 update_allow_install	Allow SideSpeed Companion to install apps, then try again.
 update_apk_unreadable	Could not read the downloaded APK.
 update_cancelled	Update cancelled.
