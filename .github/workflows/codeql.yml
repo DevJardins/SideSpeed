@@ -60,19 +60,33 @@ jobs:
       # its sources avoids that benchmark signing check.
       - name: Assemble all modules
         if: matrix.language == 'java-kotlin'
-        run: >
-          ./gradlew
-          :bench-lab:assemble
-          :shared:assemble
-          :companion:assemble
-          :companion-android:assemble
-          :companion-desktop:assemble
-          :app:assembleDebug
-          :app:assembleRelease
-          :baselineprofile:compileBenchmarkReleaseKotlin
-          :baselineprofile:compileNonMinifiedReleaseKotlin
-          :baselineprofile:compileBenchmarkReleaseJavaWithJavac
-          :baselineprofile:compileNonMinifiedReleaseJavaWithJavac
+        run: |
+          set -euo pipefail
+          assemble() {
+            ./gradlew \
+              :bench-lab:assemble \
+              :shared:assemble \
+              :companion:assemble \
+              :companion-android:assemble \
+              :companion-desktop:assemble \
+              :app:assembleDebug \
+              :app:assembleRelease \
+              :baselineprofile:compileBenchmarkReleaseKotlin \
+              :baselineprofile:compileNonMinifiedReleaseKotlin \
+              :baselineprofile:compileBenchmarkReleaseJavaWithJavac \
+              :baselineprofile:compileNonMinifiedReleaseJavaWithJavac
+          }
+          # This job starts with the main build, so both can hit Maven Central at once
+          # and one of them gets HTTP 429. Retry the download; a real compile error still fails.
+          attempt=1
+          until assemble; do
+            if [ "$attempt" -ge 4 ]; then
+              exit 1
+            fi
+            echo "Gradle failed on attempt ${attempt}. Waiting, then trying again."
+            sleep $((attempt * 30))
+            attempt=$((attempt + 1))
+          done
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
