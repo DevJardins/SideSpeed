@@ -40,25 +40,38 @@ import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.companion.update.CompanionUpdateState
 import org.jetbrains.compose.resources.stringResource
 
-enum class Page { HOME, ADD, SETTINGS, ABOUT, LANGUAGE, INSTALL }
+enum class Page { HOME, ADD, SETTINGS, ABOUT, LANGUAGE, INSTALL, TV }
 
 /**
  * Where the user is in the app. Held outside [CompanionApp] so a language switch, which rebuilds
  * the app's content, keeps the page; saveable so an Android activity recreate keeps it too.
  */
-class CompanionNav(page: Page = Page.HOME, dismissedFirstRun: Boolean = false, focusLanguage: Boolean = false) {
+class CompanionNav(
+    page: Page = Page.HOME,
+    dismissedFirstRun: Boolean = false,
+    focusLanguage: Boolean = false,
+    tvId: String? = null,
+) {
     var page by mutableStateOf(page)
     var dismissedFirstRun by mutableStateOf(dismissedFirstRun)
     var focusLanguage by mutableStateOf(focusLanguage)
+    var tvId by mutableStateOf(tvId)
+
+    /** Opens the per-TV page for [id]. */
+    fun openTv(id: String) {
+        tvId = id
+        page = Page.TV
+    }
 
     companion object {
         val Saver: Saver<CompanionNav, Any> = listSaver(
-            save = { listOf(it.page.name, it.dismissedFirstRun, it.focusLanguage) },
+            save = { listOf(it.page.name, it.dismissedFirstRun, it.focusLanguage, it.tvId) },
             restore = {
                 CompanionNav(
                     Page.valueOf(it[0] as String),
                     it[1] as Boolean,
                     it.getOrNull(2) as? Boolean ?: false,
+                    it.getOrNull(3) as? String,
                 )
             },
         )
@@ -72,7 +85,7 @@ fun rememberCompanionNav(): CompanionNav = rememberSaveable(saver = CompanionNav
 /** The page one level up, where Back goes; Home has none, so Back there leaves the app. */
 fun Page.up(): Page? = when (this) {
     Page.HOME -> null
-    Page.ADD, Page.SETTINGS, Page.INSTALL -> Page.HOME
+    Page.ADD, Page.SETTINGS, Page.INSTALL, Page.TV -> Page.HOME
     Page.ABOUT, Page.LANGUAGE -> Page.SETTINGS
 }
 
@@ -87,7 +100,7 @@ fun CompanionNav.goUp() {
 }
 
 /** The screens in navigation order; a higher ordinal is "deeper", so it slides in from the right. */
-private enum class Screen { LOADING, FIRST_RUN, HOME, ADD, SETTINGS, ABOUT, LANGUAGE, INSTALL }
+private enum class Screen { LOADING, FIRST_RUN, HOME, ADD, SETTINGS, ABOUT, LANGUAGE, INSTALL, TV }
 
 /**
  * Root of the companion UI, shared by the Android and desktop apps.
@@ -114,6 +127,8 @@ fun CompanionApp(
 ) {
     val state by vm.state.collectAsState()
     var page by nav::page
+    val tvId = nav.tvId
+    val tvCard = state.tvs.firstOrNull { it.id == tvId }
     var dismissedFirstRun by nav::dismissedFirstRun
     var focusLanguage by nav::focusLanguage
     // A TV was added from the Add screen: go Home, where its card is the confirmation.
@@ -133,6 +148,8 @@ fun CompanionApp(
         installing -> Screen.INSTALL
         page == Page.INSTALL -> Screen.HOME
         state.firstRun && !dismissedFirstRun -> Screen.FIRST_RUN
+        page == Page.TV && tvCard == null -> Screen.HOME
+        page == Page.TV -> Screen.TV
         page == Page.HOME -> Screen.HOME
         page == Page.ADD -> Screen.ADD
         page == Page.SETTINGS -> Screen.SETTINGS
@@ -193,6 +210,7 @@ fun CompanionApp(
                     onInstall = onPickInstallFile,
                     onOptimize = vm::optimizeNow,
                     onReset = vm::resetApp,
+                    onOpen = nav::openTv,
                     onDismissInstallNotice = vm::dismissInstallNotice,
                     dropHighlightTvId = dropHighlightTvId,
                     dropHintVisible = dropHintVisible,
@@ -233,7 +251,12 @@ fun CompanionApp(
                         )
                     }
                 }
-                Screen.ABOUT -> AboutScreen(
+                Screen.TV -> {
+                val id = tvId
+                val card = tvCard
+                if (id != null && card != null) TvPage(id, card.name, vm.tvRemote, onBack = goUp)
+            }
+            Screen.ABOUT -> AboutScreen(
                     aboutText = aboutText,
                     versionName = aboutVersion,
                     update = updateState,
