@@ -206,4 +206,112 @@ class AxmlManifestParserTest {
     fun refuses_a_string_pool_that_decodes_to_more_than_its_own_size() {
         assertNull(AxmlManifestParser.parse(manifestWithJunkAttributeNames(junkCount = 200, overlapping = true)))
     }
+
+    /**
+     * A manifest whose string pool lists [stringCount] entries. The first four are the real
+     * strings a manifest needs; every later offset points at the first string. [packageCharLen]
+     * replaces the package string's character count (the following bytes are still the short name),
+     * so a length past the pool or past the per-string cap is what the parser has to refuse.
+     */
+    private fun manifestWithStringPool(
+        stringCount: Int,
+        packageCharLen: Int? = null,
+        resourceIdCount: Int = 4,
+    ): ByteArray {
+        val fixed = listOf("manifest", "package", "com.example.app", "versionCode")
+        val data = java.io.ByteArrayOutputStream()
+        val offsets = ArrayList<Int>()
+        for ((index, s) in fixed.withIndex()) {
+            offsets += data.size()
+            val charLen = if (index == 2 && packageCharLen != null) packageCharLen else s.length
+            if (charLen >= 0x8000) {
+                val u0 = 0x8000 or (charLen ushr 16)
+                val u1 = charLen and 0xFFFF
+                data.write(u0 and 0xFF)
+                data.write((u0 ushr 8) and 0xFF)
+                data.write(u1 and 0xFF)
+                data.write((u1 ushr 8) and 0xFF)
+            } else {
+                data.write(charLen and 0xFF)
+                data.write((charLen ushr 8) and 0xFF)
+            }
+            data.write(s.toByteArray(Charsets.UTF_16LE))
+            data.write(0)
+            data.write(0)
+        }
+        val first = offsets.first()
+        while (offsets.size < stringCount) offsets += first
+        while (data.size() % 4 != 0) data.write(0)
+        val raw = data.toByteArray()
+        val poolHeader = 28
+        val poolSize = poolHeader + offsets.size * 4 + raw.size
+        val pool = ByteBuffer.allocate(poolSize).order(ByteOrder.LITTLE_ENDIAN)
+        pool.putShort(0x0001).putShort(poolHeader.toShort()).putInt(poolSize)
+        pool.putInt(offsets.size).putInt(0).putInt(0).putInt(poolHeader + offsets.size * 4).putInt(0)
+        offsets.forEach { pool.putInt(it) }
+        pool.put(raw)
+
+        val mapSize = 8 + resourceIdCount * 4
+        val resMap = ByteBuffer.allocate(mapSize).order(ByteOrder.LITTLE_ENDIAN)
+        resMap.putShort(0x0180).putShort(8).putInt(mapSize)
+        repeat(resourceIdCount) { i ->
+            resMap.putInt(if (i == 3) 0x0101021b else 0)
+        }
+
+        val attrCount = 2
+        val startSize = 16 + 20 + attrCount * 20
+        val start = ByteBuffer.allocate(startSize).order(ByteOrder.LITTLE_ENDIAN)
+        start.putShort(0x0102).putShort(16).putInt(startSize).putInt(1).putInt(-1)
+        start.putInt(-1).putInt(0).putShort(20).putShort(20).putShort(attrCount.toShort())
+        start.putShort(0).putShort(0).putShort(0)
+        fun attr(ns: Int, name: Int, rawValue: Int, type: Int, value: Int) {
+            start.putInt(ns).putInt(name).putInt(rawValue).putShort(8).put(0).put(type.toByte()).putInt(value)
+        }
+        attr(-1, 1, 2, 0x03, 2)
+        attr(-1, 3, -1, 0x10, 7)
+
+        val end = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+        end.putShort(0x0103).putShort(16).putInt(24).putInt(1).putInt(-1).putInt(-1).putInt(0)
+
+        val bodySize = poolSize + mapSize + startSize + 24
+        val out = ByteBuffer.allocate(8 + bodySize).order(ByteOrder.LITTLE_ENDIAN)
+        out.putShort(0x0003).putShort(8).putInt(8 + bodySize)
+        out.put(pool.array()).put(resMap.array()).put(start.array()).put(end.array())
+        return out.array()
+    }
+
+    @Test
+    fun refuses_a_string_pool_with_more_strings_than_the_cap() {
+        val within = AxmlManifestParser.parse(manifestWithStringPool(stringCount = 4))
+        assertEquals("com.example.app", within?.packageName)
+        assertNull(
+            AxmlManifestParser.parse(
+                manifestWithStringPool(stringCount = AxmlManifestParser.MAX_STRING_COUNT + 1),
+            ),
+        )
+    }
+
+    @Test
+    fun refuses_a_string_longer_than_the_per_string_cap() {
+        val overChars = AxmlManifestParser.MAX_STRING_BYTES / 2 + 1
+        assertNull(AxmlManifestParser.parse(manifestWithStringPool(stringCount = 4, packageCharLen = overChars)))
+    }
+
+    @Test
+    fun refuses_a_string_that_runs_past_the_bytes_left_in_the_pool() {
+        // 10,000 characters is inside the per-string cap and past the short name that follows the length.
+        assertNull(AxmlManifestParser.parse(manifestWithStringPool(stringCount = 4, packageCharLen = 10_000)))
+    }
+
+    @Test
+    fun refuses_a_resource_map_bigger_than_the_cap() {
+        assertNull(
+            AxmlManifestParser.parse(
+                manifestWithStringPool(
+                    stringCount = 4,
+                    resourceIdCount = AxmlManifestParser.MAX_RESOURCE_IDS + 1,
+                ),
+            ),
+        )
+    }
 }
