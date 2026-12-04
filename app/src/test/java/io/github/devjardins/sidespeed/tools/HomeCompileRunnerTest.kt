@@ -18,6 +18,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -44,6 +46,7 @@ class HomeCompileRunnerTest {
     private val roleCmd = "home-role"
     private val switchAwayCmd = "set-home $ownPkg $placeholderCls"
     private val restoreHomeCmd = "set-home com.nuvio.tv com.nuvio.tv.Main"
+    private val otherHomeCmd = "set-home $otherPkg $otherPkg.Launcher"
     private val speedCmd = "pm compile -m speed -f com.nuvio.tv"
     private val profileCmd = "pm compile -m speed-profile -f com.nuvio.tv"
     private val dexoptCmd = "dumpsys package dexopt"
@@ -150,6 +153,7 @@ class HomeCompileRunnerTest {
     ) : CommandRunner {
         val commands = mutableListOf<String>()
         val hangs = mutableSetOf<String>()
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
         /** Hang once the command's zero-based call count reaches this value. */
         val hangAt = mutableMapOf<String, Int>()
         private val counts = mutableMapOf<String, Int>()
@@ -157,6 +161,7 @@ class HomeCompileRunnerTest {
             commands += command
             events += command
             if (command in hangs) awaitCancellation()
+            gates[command]?.await()
             val n = counts.getOrDefault(command, 0).also { counts[command] = it + 1 }
             hangAt[command]?.let { threshold -> if (n >= threshold) awaitCancellation() }
             val (lines, exit) = handler(command, n)
@@ -224,6 +229,10 @@ class HomeCompileRunnerTest {
                     if (!failSetHome) rolePkg = ownPkg
                     emptyList<String>() to (if (failSetHome) 1 else 0)
                 }
+                otherHomeCmd -> {
+                    rolePkg = otherPkg
+                    emptyList<String>() to 0
+                }
                 restoreHomeCmd -> {
                     val fail = failSetHome || failRestoreHome
                     if (!fail) rolePkg = "com.nuvio.tv"
@@ -262,6 +271,7 @@ class HomeCompileRunnerTest {
         placeholder: FakePlaceholder = FakePlaceholder(placeholderComponent, events = script.events),
         awaitEngineIdle: suspend (String) -> Unit = {},
         awaitSelfIdle: suspend () -> Unit = {},
+        homeLock: Mutex = Mutex(),
     ): HomeCompileRunner {
         val commands = ToolsCommands(script) { true }
         return HomeCompileRunner(
@@ -276,12 +286,56 @@ class HomeCompileRunnerTest {
             awaitEngineIdle = awaitEngineIdle,
             awaitSelfIdle = awaitSelfIdle,
             versionOf = { PkgVersion(7, 100) },
+            homeLock = homeLock,
         )
     }
 
     /** The destructive skeleton of the run: timings, switch, compiles, restore. */
     private fun sequence(script: ScriptRunner): List<String> =
         script.commands.filter { it == launchCmd || it in setOf(switchAwayCmd, speedCmd, profileCmd, restoreHomeCmd) }
+
+    @Test fun homeSwitchCannotRaceTrySpeed() = runTest(timeout = 10.seconds) {
+        val script = homeScript(failSpeedCompile = true)
+        val lock = Mutex()
+        val store = FakeToolsStore()
+        val other = defaultLaunchers[1].component
+        val home = HomeSwitcher(
+            FakeHomeQueries(defaultLaunchers), ToolsCommands(script) { true }, store, ownPkg,
+            homeLock = lock,
+        )
+        val r = runner(script, store, scope = backgroundScope, homeLock = lock)
+        val compile: UiCompile = { p, m -> uiCompile(script, p, m) }
+        val before = CompletableDeferred<Unit>()
+        val rollback = CompletableDeferred<Unit>()
+        script.gates[launchCmd] = before
+        script.gates[restoreHomeCmd] = rollback
+        val job = r.start(pkg, compile)!!
+        runCurrent()
+        assertTrue(launchCmd in script.commands)
+        assertNull(home.tryMakeHome(other))
+        assertNull(home.tryBackToStock())
+
+        before.complete(Unit)
+        runCurrent()
+        assertTrue(profileCmd in script.commands)
+        assertTrue(restoreHomeCmd in script.commands)
+        assertTrue(job.isActive)
+        assertNull(home.tryMakeHome(other))
+        assertNull(home.tryBackToStock())
+        rollback.complete(Unit)
+        job.join()
+
+        val switchGate = CompletableDeferred<Unit>()
+        script.gates[otherHomeCmd] = switchGate
+        val switch = async { home.tryMakeHome(other) }
+        runCurrent()
+        assertTrue(otherHomeCmd in script.commands)
+        assertTrue(home.busy.value)
+        assertNull(r.start(pkg, compile))
+        switchGate.complete(Unit)
+        assertEquals(HomeResult.Ok(other), switch.await())
+        assertFalse(home.busy.value)
+    }
 
     @Test fun trySpeedUsesPlaceholderWithNoOtherLauncher() = runTest(timeout = 10.seconds) {
         val script = homeScript()

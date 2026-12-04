@@ -87,7 +87,7 @@ class RemoteCalls(
     }
 
     private fun outcomeSlot(topic: String, action: String, outcome: FixOutcome?): JobSlot = when (outcome) {
-        null -> JobSlot(topic = topic, action = action, running = false, code = RemoteWire.ERR_BUSY, startedMs = 0L)
+        null, FixOutcome.Busy -> JobSlot(topic = topic, action = action, running = false, code = RemoteWire.ERR_BUSY, startedMs = 0L)
         is FixOutcome.Freed -> JobSlot(
             topic = topic,
             action = action,

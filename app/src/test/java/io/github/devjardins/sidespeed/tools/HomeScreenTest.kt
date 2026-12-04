@@ -410,6 +410,31 @@ class HomeScreenTest {
         assertTrue(commands.calls.isEmpty())
     }
 
+    @Test fun remoteHomeRejectsUnknownOrExcludedComponent() = runTest {
+        val placeholder = HomeComponent(
+            "io.github.devjardins.sidespeed",
+            "io.github.devjardins.sidespeed.home.HomePlaceholderActivity",
+        )
+        val queries = FakeHomeQueries(STOCK, launchers(STOCK, OTHER, placeholder))
+        val commands = FakeHomeCommands(queries)
+        val s = switcher(queries, commands, FakeHomeStore())
+        assertTrue(s.tryMakeHome(OTHER.copy(cls = OTHER.cls + "Unknown")) is HomeResult.Failed)
+        assertTrue(s.tryMakeHome(placeholder) is HomeResult.Failed)
+        assertTrue(commands.calls.isEmpty())
+    }
+
+    @Test fun fireOsRefusesHomeChanges() = runTest {
+        val queries = FakeHomeQueries(STOCK, launchers(STOCK, OTHER))
+        val commands = FakeHomeCommands(queries)
+        val store = FakeHomeStore()
+        store.setOriginalHome(STOCK.flattened)
+        val s = switcher(queries, commands, store, isFireOs = true)
+        assertEquals(HomeResult.FireOs, s.tryMakeHome(OTHER))
+        assertEquals(HomeResult.FireOs, s.tryBackToStock())
+        assertEquals(STOCK.flattened, store.originalHome.first())
+        assertTrue(commands.calls.isEmpty())
+    }
+
     @Test fun makeHomeStillRefusesOwnPackage() = runTest {
         val placeholder = HomeComponent(
             "io.github.devjardins.sidespeed",

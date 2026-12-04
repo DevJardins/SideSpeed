@@ -18,6 +18,7 @@ import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -65,6 +66,7 @@ class HomeCompileRunner(
     private val status: CompileStatus? = null,
     private val helperUp: suspend () -> Boolean = { true },
     private val labelOf: (String) -> String? = { null },
+    private val homeLock: Mutex = Mutex(),
 ) {
     private val _measuring = MutableStateFlow<String?>(null)
 
@@ -113,7 +115,6 @@ class HomeCompileRunner(
 
     @Volatile
     private var activeJob: Job? = null
-    private val restoreMutex = Mutex()
 
     /**
      * Times before and after a speed compile of the current Home holder, keeping speed only on
@@ -121,11 +122,22 @@ class HomeCompileRunner(
      * is running.
      */
     fun start(pkg: PackageName, uiCompile: UiCompile): Job? {
-        if (!_measuring.compareAndSet(null, pkg.value)) return null
+        if (!homeLock.tryLock()) return null
+        if (!_measuring.compareAndSet(null, pkg.value)) {
+            homeLock.unlock()
+            return null
+        }
         setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_waiting_app))
-        keepAlive()
+        try {
+            keepAlive()
+        } catch (e: Exception) {
+            setProgress(pkg.value, null)
+            _measuring.value = null
+            homeLock.unlock()
+            throw e
+        }
         inFlight = null
-        val job = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             var failMsg: UiText? = null
             try {
                 failMsg = runHomeCompile(pkg, uiCompile)
@@ -133,10 +145,18 @@ class HomeCompileRunner(
                 withContext(NonCancellable) { finishSequence(pkg.value, failMsg) }
             }
         }
-        if (!job.isCompleted) {
-            activeJob = job
-            job.invokeOnCompletion { if (activeJob === job) activeJob = null }
+        activeJob = job
+        // Completion follows rollback and also runs if the scope was cancelled before launch.
+        job.invokeOnCompletion {
+            try {
+                activeJob = null
+                if (_progress.value[pkg.value]?.busy != null) setProgress(pkg.value, null)
+                _measuring.value = null
+            } finally {
+                homeLock.unlock()
+            }
         }
+        job.start()
         return job
     }
 
@@ -178,7 +198,8 @@ class HomeCompileRunner(
      * cancellation.
      */
     suspend fun restorePending() {
-        restoreMutex.withLock {
+        if (isBusy()) return
+        homeLock.withLock {
             try {
                 val pending = store.homeCompilePending.first()
                 if (pending == null) {
@@ -353,7 +374,6 @@ class HomeCompileRunner(
         if (stored != null && stored.pkg != pkg) {
             // Not ours; leave it for its own restorer.
             setProgress(pkg, failMsg?.let { LaunchProgress(error = it) })
-            _measuring.compareAndSet(pkg, null)
             return
         }
         val rec = mem ?: stored
@@ -366,7 +386,6 @@ class HomeCompileRunner(
                 cur?.note != null && cur.busy == null -> cur
                 else -> null
             })
-            _measuring.compareAndSet(pkg, null)
             return
         }
         var ok = true
@@ -382,7 +401,6 @@ class HomeCompileRunner(
             else -> uiText(R.string.compile_launch_error_with_restore, failMsg, HOME_RESTORE_ERROR)
         }
         setProgress(pkg, error?.let { LaunchProgress(error = it) })
-        _measuring.compareAndSet(pkg, null)
     }
 
     /** The package's current badge; null when the status can't be read. */

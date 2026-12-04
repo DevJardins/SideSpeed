@@ -1,6 +1,9 @@
 package io.github.devjardins.sidespeed.tools
 
+import io.github.devjardins.sidespeed.adb.FakeAdbBackend
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
@@ -54,6 +57,42 @@ private class Fakes(
 }
 
 class CheckupSourceTest {
+    @Test fun checkupAndRemoteCleanupCannotOverlap() = runTest {
+        val fake = FakeAdbBackend()
+        val device = FakeDeviceInfo(listOf(StorageInfo(100_000_000L, 8_000_000_000L)))
+        val cleanup = Cleanup(ToolsCommands(fake) { true }, device, FakeUpdateStore())
+        var gathers = 0
+        val checkup = CheckupSource(
+            gather = { gathers++; snapshotWith(freeBytes = 100_000_000L) },
+            clean = { cleanup.tryCleanNow() },
+            optimizeNow = { 0 },
+            retry = {},
+            gaveUpPackages = { emptySet() },
+            restore = {},
+            helperUp = { true },
+        )
+        val command = "pm trim-caches ${Cleanup.CLEAN_NOW_TARGET_BYTES}"
+        fake.hangShellFor += command
+
+        val remote = async(start = CoroutineStart.UNDISPATCHED) { cleanup.tryCleanNow() }
+        assertNull(checkup.tryFix(FixAction.CLEAN_UP))
+        assertEquals(FixOutcome.Busy, checkup.fix(FixAction.CLEAN_UP))
+        assertEquals(0, gathers)
+        assertEquals(listOf(command), fake.commands)
+        remote.cancelAndJoin()
+
+        val fix = async(start = CoroutineStart.UNDISPATCHED) { checkup.tryFix(FixAction.CLEAN_UP) }
+        assertNull(cleanup.tryCleanNow())
+        assertEquals(listOf(command, command), fake.commands)
+        fix.cancelAndJoin()
+
+        fake.hangShellFor -= command
+        fake.on(command) { emptyList<String>() to 0 }
+        assertEquals(FixOutcome.Freed(0L), checkup.tryFix(FixAction.CLEAN_UP))
+        assertEquals(listOf(FixAction.CLEAN_UP to FixOutcome.Freed(0L)), checkup.tryFixAll())
+        assertEquals(4, fake.commands.size)
+    }
+
     @Test fun refreshWithinCacheDoesNotGatherAgain() = runTest {
         val fakes = Fakes()
         val source = fakes.source()

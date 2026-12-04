@@ -6,7 +6,11 @@ import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 /** Google TV stock launchers that block the Home switcher while still enabled. */
@@ -70,6 +74,19 @@ data class ProtectionFacts(
     val activeWebView: String? = null,
 )
 
+sealed interface ExtrasActionResult {
+    data object Busy : ExtrasActionResult
+    data object InvalidSelection : ExtrasActionResult
+    data object ProtectionCheckFailed : ExtrasActionResult
+    data class HelperBlocked(val stop: ExtrasRunStop) : ExtrasActionResult
+    data class Done(
+        val succeeded: Int,
+        val failed: Int,
+        val failedByPkg: Map<String, UiText>,
+        val stop: ExtrasRunStop?,
+    ) : ExtrasActionResult
+}
+
 data class ExtrasRunOutcome(
     val turnedOff: Int,
     val failed: Int,
@@ -88,7 +105,7 @@ data class ExtrasTurnOnOutcome(
     val failedByPkg: Map<String, UiText> = emptyMap(),
 )
 
-private fun formatOutcome(countRes: Int, count: Int, failed: Int): UiText {
+internal fun formatOutcome(countRes: Int, count: Int, failed: Int): UiText {
     val head = UiText.Plural(countRes, count, listOf(count))
     if (failed <= 0) return head
     return uiText(
@@ -153,6 +170,89 @@ class Extras(
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    private val mutex = Mutex()
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private suspend fun <T> tryAction(action: suspend () -> T): T? {
+        if (!mutex.tryLock()) return null
+        _busy.value = true
+        try {
+            return action()
+        } finally {
+            _busy.value = false
+            mutex.unlock()
+        }
+    }
+
+    suspend fun tryTurnOff(variantId: String, packages: List<String>, device: DeviceMatch): ExtrasActionResult =
+        tryAction { changeSelection(variantId, packages, device, ExtrasRowKind.On) } ?: ExtrasActionResult.Busy
+
+    suspend fun tryTurnOn(variantId: String, packages: List<String>, device: DeviceMatch): ExtrasActionResult =
+        tryAction { changeSelection(variantId, packages, device, ExtrasRowKind.Off) } ?: ExtrasActionResult.Busy
+
+    suspend fun tryRestoreEverything(): ExtrasActionResult = tryAction {
+        val (outcome, stop) = restoreEverything()
+        ExtrasActionResult.Done(outcome.restored, outcome.failed, outcome.failedByPkg, stop)
+    } ?: ExtrasActionResult.Busy
+
+    suspend fun tryDecideSuggestion(accept: Boolean, folderId: String, device: DeviceMatch): Boolean? = tryAction {
+        val suggested = effectiveMatch(device) as? ExtrasMatchResult.Suggested ?: return@tryAction false
+        if (suggested.folderId != folderId) return@tryAction false
+        if (accept) acceptSuggestion(folderId) else dismissSuggestion(folderId)
+        true
+    }
+
+    private suspend fun effectiveMatch(device: DeviceMatch): ExtrasMatchResult =
+        when (val match = match(device.manufacturer, device.model, device.device)) {
+            is ExtrasMatchResult.Suggested -> when (match.folderId) {
+                in dismissedSuggestions() -> ExtrasMatchResult.NoList
+                in acceptedSuggestions() -> ExtrasMatchResult.Matched(match.folderId, match.variants)
+                else -> match
+            }
+            else -> match
+        }
+
+    private suspend fun changeSelection(
+        variantId: String,
+        packages: List<String>,
+        device: DeviceMatch,
+        from: ExtrasRowKind,
+    ): ExtrasActionResult {
+        val matched = effectiveMatch(device) as? ExtrasMatchResult.Matched
+            ?: return ExtrasActionResult.InvalidSelection
+        val meta = matched.variants.firstOrNull { it.variant == variantId }
+            ?: return ExtrasActionResult.InvalidSelection
+        if (packages.isEmpty() || packages.size > 100) return ExtrasActionResult.InvalidSelection
+        val selected = packages.toSet()
+        if (selected.size != packages.size) return ExtrasActionResult.InvalidSelection
+
+        val entries = loadEntries(meta)
+        val homePkg = homeCurrent()?.pkg
+        val homeFlag = entries.any { it.pkg == homePkg && it.home }
+        val facts = loadProtectionFacts() ?: return ExtrasActionResult.ProtectionCheckFailed
+        val disabled = when (val result = readDisabledPackages()) {
+            is ToolResult.Ok -> result.value
+            ToolResult.HelperOutdated -> return ExtrasActionResult.HelperBlocked(ExtrasRunStop.HelperOutdated)
+            else -> return ExtrasActionResult.HelperBlocked(ExtrasRunStop.HelperDown)
+        }
+        val entriesByPkg = entries.associateBy { it.pkg }
+        for (pkg in selected) {
+            val entry = entriesByPkg[pkg] ?: return ExtrasActionResult.InvalidSelection
+            val row = rowFor(entry, disabled, homePkg, homeFlag, facts, emptyMap(), forceNonSelectable = false)
+            if (!row.selectable || row.kind != from || PackageName.parse(pkg)?.value != pkg) {
+                return ExtrasActionResult.InvalidSelection
+            }
+        }
+        return if (from == ExtrasRowKind.On) {
+            val (outcome, stop) = turnOffSelected(selected, entries, disabled, homeFlag, facts, homePkg)
+            ExtrasActionResult.Done(outcome.turnedOff, outcome.failed, outcome.failedByPkg, stop)
+        } else {
+            val (outcome, stop) = turnOnSelected(selected, entries, disabled, facts, homePkg)
+            ExtrasActionResult.Done(outcome.turnedOn, outcome.failed, outcome.failedByPkg, stop)
+        }
+    }
+
     fun entriesFor(meta: ExtrasListMeta): List<ExtrasEntry> = loadEntries(meta)
 
     fun homePkgHomeInList(meta: ExtrasListMeta, homePkg: String?): Boolean =
@@ -347,8 +447,17 @@ class Extras(
         disabledBefore: Set<String>,
         homePkgHomeInList: Boolean,
         facts: ProtectionFacts,
+    ): Pair<ExtrasRunOutcome, ExtrasRunStop?> =
+        turnOffSelected(selectedPkgs, entries, disabledBefore, homePkgHomeInList, facts, homeCurrent()?.pkg)
+
+    private suspend fun turnOffSelected(
+        selectedPkgs: Set<String>,
+        entries: List<ExtrasEntry>,
+        disabledBefore: Set<String>,
+        homePkgHomeInList: Boolean,
+        facts: ProtectionFacts,
+        homePkg: String?,
     ): Pair<ExtrasRunOutcome, ExtrasRunStop?> {
-        val homePkg = homeCurrent()?.pkg
         var turnedOff = 0
         var failed = 0
         val entryByPkg = entries.associateBy { it.pkg }
@@ -386,8 +495,16 @@ class Extras(
         entries: List<ExtrasEntry>,
         disabledBefore: Set<String>,
         facts: ProtectionFacts,
+    ): Pair<ExtrasTurnOnOutcome, ExtrasRunStop?> =
+        turnOnSelected(selectedPkgs, entries, disabledBefore, facts, homeCurrent()?.pkg)
+
+    private suspend fun turnOnSelected(
+        selectedPkgs: Set<String>,
+        entries: List<ExtrasEntry>,
+        disabledBefore: Set<String>,
+        facts: ProtectionFacts,
+        homePkg: String?,
     ): Pair<ExtrasTurnOnOutcome, ExtrasRunStop?> {
-        val homePkg = homeCurrent()?.pkg
         var turnedOn = 0
         var failed = 0
         val entryByPkg = entries.associateBy { it.pkg }

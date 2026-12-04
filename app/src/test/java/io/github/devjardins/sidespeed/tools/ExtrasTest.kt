@@ -69,13 +69,14 @@ private class FakeExtrasCommands : ExtrasDisableCommands {
     val disableCalls = mutableListOf<String>()
     val enableCalls = mutableListOf<String>()
     var disableResult: ToolResult<Unit> = ToolResult.Ok(Unit)
+    val disableResults = mutableMapOf<String, ToolResult<Unit>>()
     var enableResult: ToolResult<Unit> = ToolResult.Ok(Unit)
     var disabledResult: ToolResult<Set<String>> = ToolResult.Ok(emptySet())
     var disabled: MutableSet<String> = mutableSetOf()
 
     override suspend fun disablePackage(pkg: String): ToolResult<Unit> {
         disableCalls += pkg
-        return disableResult.also { if (it is ToolResult.Ok) disabled += pkg }
+        return (disableResults[pkg] ?: disableResult).also { if (it is ToolResult.Ok) disabled += pkg }
     }
 
     override suspend fun enablePackage(pkg: String): ToolResult<Unit> {
@@ -170,6 +171,72 @@ private fun extras(
 )
 
 class ExtrasTest {
+    @Test fun extrasRejectsStaleVariantAndIneligibleBatchAtomically() = runTest {
+        val commands = FakeExtrasCommands()
+        val e = extras(commands = commands, entries = { meta ->
+            if (meta.variant == "cast") ONN_ENTRIES.drop(1) else ONN_ENTRIES
+        })
+        val bloat = ONN_ENTRIES[0].pkg
+        val setup = ONN_ENTRIES.last().pkg
+        assertEquals(ExtrasActionResult.InvalidSelection, e.tryTurnOff("old", listOf(bloat), MATCH_ONN))
+        assertEquals(ExtrasActionResult.InvalidSelection, e.tryTurnOff("cast", listOf(bloat), MATCH_ONN))
+        assertEquals(ExtrasActionResult.InvalidSelection, e.tryTurnOff("default", listOf(bloat, setup), MATCH_ONN))
+        assertEquals(ExtrasActionResult.InvalidSelection, e.tryTurnOff("default", listOf(bloat, bloat), MATCH_ONN))
+        assertTrue(commands.disableCalls.isEmpty())
+
+        commands.disabled += bloat
+        assertEquals(ExtrasActionResult.InvalidSelection, e.tryTurnOn("default", listOf(bloat, setup), MATCH_ONN))
+        assertTrue(commands.enableCalls.isEmpty())
+    }
+
+    @Test fun extrasRestoreUsesRecordedState() = runTest {
+        val store = FakeExtrasStore()
+        val commands = FakeExtrasCommands()
+        val e = extras(commands = commands, store = store)
+        val recorded = "com.previous.list"
+        store.addExtrasDisabled(DisabledRecord(recorded, 12L))
+        commands.disabled += setOf(recorded, ONN_ENTRIES[0].pkg)
+        assertEquals(ExtrasActionResult.Done(1, 0, emptyMap(), null), e.tryRestoreEverything())
+        assertEquals(listOf(recorded), commands.enableCalls)
+        assertEquals(0, e.recordedCount())
+    }
+
+    @Test fun extrasSuggestionMustStillBeVisible() = runTest {
+        val e = extras(index = shippedHeadersIndex())
+        val folder = "onn-4k-pro-gen2"
+        assertEquals(false, e.tryDecideSuggestion(true, "other", MATCH_ONN))
+        assertEquals(true, e.tryDecideSuggestion(true, folder, MATCH_ONN))
+        assertEquals(false, e.tryDecideSuggestion(false, folder, MATCH_ONN))
+        assertEquals(setOf(folder), e.acceptedSuggestions())
+        assertTrue(e.dismissedSuggestions().isEmpty())
+        assertEquals(
+            ExtrasActionResult.Done(1, 0, emptyMap(), null),
+            e.tryTurnOff("default", listOf(ONN_ENTRIES[0].pkg), MATCH_ONN),
+        )
+
+        val dismissed = extras(index = shippedHeadersIndex())
+        assertEquals(true, dismissed.tryDecideSuggestion(false, folder, MATCH_ONN))
+        assertEquals(false, dismissed.tryDecideSuggestion(true, folder, MATCH_ONN))
+        assertEquals(
+            ExtrasActionResult.InvalidSelection,
+            dismissed.tryTurnOff("default", listOf(ONN_ENTRIES[0].pkg), MATCH_ONN),
+        )
+    }
+
+    @Test fun extrasReportsPartialSuccess() = runTest {
+        val commands = FakeExtrasCommands()
+        val e = extras(commands = commands)
+        val bloat = ONN_ENTRIES[0].pkg
+        val optional = ONN_ENTRIES[1].pkg
+        commands.disableResults[optional] = ToolResult.Refused
+        val result = e.tryTurnOff("default", listOf(bloat, optional), MATCH_ONN) as ExtrasActionResult.Done
+        assertEquals(1, result.succeeded)
+        assertEquals(1, result.failed)
+        assertEquals(setOf(optional), result.failedByPkg.keys)
+        assertEquals(listOf(bloat, optional), commands.disableCalls)
+        assertEquals(1, e.recordedCount())
+    }
+
     @Test fun matchExactTriple() {
         val e = extras()
         val r = e.match("onn", "onn 4K Pro Streaming Device", "jarvis2")

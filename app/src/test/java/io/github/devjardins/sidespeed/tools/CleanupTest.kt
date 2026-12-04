@@ -5,6 +5,9 @@ import io.github.devjardins.sidespeed.adb.FakeAdbBackend
 import io.github.devjardins.sidespeed.testing.english
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -16,7 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class FakeDeviceInfo(readings: List<StorageInfo>) : DeviceInfo {
+internal class FakeDeviceInfo(readings: List<StorageInfo>) : DeviceInfo {
     private val queue = ArrayDeque(readings)
     var storageCalls = 0
     override fun storage(): StorageInfo {
@@ -103,6 +106,32 @@ class CleanupTest {
         )
         val store = FakeToolsStore(threshold)
         return Fixture(fake, device, store, Cleanup(commands, device, store, clock = { atMs }, playing = { playing }))
+    }
+
+    @Test fun automaticAndManualCleanupCannotOverlap() = runTest {
+        val (fake, _, store, cleanup) = fixture(
+            threshold = CleanupThreshold.GB_1,
+            beforeFree = 100_000_000L,
+            afterFree = 100_000_000L,
+        )
+        val manualCommand = "pm trim-caches ${Cleanup.CLEAN_NOW_TARGET_BYTES}"
+        val autoCommand = "pm trim-caches 1000000000"
+        fake.hangShellFor += setOf(manualCommand, autoCommand)
+
+        val manual = async(start = CoroutineStart.UNDISPATCHED) { cleanup.cleanNow() }
+        assertTrue(cleanup.running.value)
+        assertNull(cleanup.maybeAuto())
+        assertEquals(listOf(manualCommand), fake.commands)
+        assertNull(store.lastFlow.value)
+        manual.cancelAndJoin()
+
+        val auto = async(start = CoroutineStart.UNDISPATCHED) { cleanup.maybeAuto() }
+        assertTrue(cleanup.running.value)
+        assertNull(cleanup.tryCleanNow())
+        assertEquals(listOf(manualCommand, autoCommand), fake.commands)
+        assertNull(store.lastFlow.value)
+        auto.cancelAndJoin()
+        assertFalse(cleanup.running.value)
     }
 
     @Test fun cleanNowTrimsEverythingAndRecordsFreed() = runTest {

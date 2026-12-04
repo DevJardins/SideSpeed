@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,10 +39,11 @@ import kotlinx.coroutines.launch
 
 /** Tools card for the Home screen switcher. All reads are in-app; writes go through the helper. */
 @Composable
-fun HomeCard(switcher: HomeSwitcher, icons: IconSource) {
+fun HomeCard(switcher: HomeSwitcher, icons: IconSource, homeCompileBusy: Boolean) {
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<HomeCardState?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val switching by switcher.busy.collectAsState()
+    val busy = switching || homeCompileBusy
     var status by remember { mutableStateOf<UiText?>(null) }
     var confirmTarget by remember { mutableStateOf<Launcher?>(null) }
     var confirmBack by remember { mutableStateOf(false) }
@@ -51,7 +53,7 @@ fun HomeCard(switcher: HomeSwitcher, icons: IconSource) {
         state = runCatching { switcher.cardState() }.getOrElse { state }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(switcher, busy) { if (!busy) refresh() }
 
     suspend fun message(result: HomeResult, changed: Boolean): UiText = when (result) {
         is HomeResult.Ok -> UiText.Res(if (changed) R.string.tools_home_changed else R.string.tools_home_restored)
@@ -135,14 +137,12 @@ fun HomeCard(switcher: HomeSwitcher, icons: IconSource) {
                                 SsButton(
                                     stringResource(R.string.tools_home_make_home),
                                     onClick = {
-                                        busy = true
                                         scope.launch {
-                                            val result = switcher.makeHome(launcher.component)
+                                            val result = switcher.tryMakeHome(launcher.component) ?: return@launch
                                             statusIsError = result !is HomeResult.Ok
                                             status = message(result, changed = true)
                                             confirmTarget = null
                                             refresh()
-                                            busy = false
                                         }
                                     },
                                     enabled = !busy,
@@ -172,14 +172,12 @@ fun HomeCard(switcher: HomeSwitcher, icons: IconSource) {
                             SsButton(
                                 stringResource(R.string.tools_home_back_to_stock),
                                 onClick = {
-                                    busy = true
                                     scope.launch {
-                                        val result = switcher.backToStock()
+                                        val result = switcher.tryBackToStock() ?: return@launch
                                         statusIsError = result !is HomeResult.Ok
                                         status = message(result, changed = false)
                                         confirmBack = false
                                         refresh()
-                                        busy = false
                                     }
                                 },
                                 enabled = !busy,

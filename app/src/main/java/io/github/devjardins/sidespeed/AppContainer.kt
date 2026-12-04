@@ -48,7 +48,9 @@ import io.github.devjardins.sidespeed.tools.Extras
 import io.github.devjardins.sidespeed.tools.RebootRecoveryController
 import io.github.devjardins.sidespeed.tools.loadExtrasIndex
 import io.github.devjardins.sidespeed.tools.loadExtrasList
+import io.github.devjardins.sidespeed.tools.Animations
 import io.github.devjardins.sidespeed.tools.Cleanup
+import io.github.devjardins.sidespeed.tools.CleanupThreshold
 import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.DataStoreToolsStore
 import io.github.devjardins.sidespeed.tools.DeviceInfo
@@ -84,6 +86,7 @@ import io.github.devjardins.sidespeed.maintenance.DataStoreMaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.DataStoreRebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.MaintenanceEngine
 import io.github.devjardins.sidespeed.maintenance.MaintenanceService
+import io.github.devjardins.sidespeed.maintenance.isServiceNeeded
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.PlaybackProbe
 import io.github.devjardins.sidespeed.maintenance.RebootRecovery
@@ -168,11 +171,26 @@ class AppContainer(context: Context) {
     val playbackProbe: PlaybackProbe by lazy { AndroidPlaybackProbe(appContext) }
     val cleanup: Cleanup by lazy { Cleanup(toolsCommands, deviceInfo, toolsStore, playing = playbackProbe::isPlaying) }
 
+    val animations: Animations by lazy { Animations(toolsCommands, toolsStore, isFireOs = isFireOs) }
+
+    suspend fun startServiceIfNeeded() {
+        val measuring = launchRunner.measuring.value != null ||
+            homeCompileRunner.measuring.value != null || remoteJobs.anyRunning.value
+        if (isServiceNeeded(maintenanceStore, toolsStore, measuring = measuring)) {
+            MaintenanceService.start(appContext)
+        }
+    }
+
+    suspend fun setCleanupThreshold(threshold: CleanupThreshold) {
+        toolsStore.setCleanupThreshold(threshold)
+        startServiceIfNeeded()
+    }
+
     /** The device check-up: one snapshot gather plus one-press fixes over existing actions. */
     val checkup: CheckupSource by lazy {
         CheckupSource(
             gather = { gatherCheckupSnapshot() },
-            clean = { cleanup.cleanNow() },
+            clean = { cleanup.tryCleanNow() },
             optimizeNow = { maintenance.requestOptimizeNow() },
             retry = { maintenance.retry(it) },
             gaveUpPackages = { maintenance.state.value.gaveUp },
@@ -323,6 +341,8 @@ class AppContainer(context: Context) {
             .stateIn(appScope, SharingStarted.Eagerly, emptyMap())
     }
 
+    private val homeActionLock = Mutex()
+
     /** Home screen switcher: in-app PackageManager reads, helper writes. */
     val homeSwitcher: io.github.devjardins.sidespeed.tools.HomeSwitcher by lazy {
         io.github.devjardins.sidespeed.tools.HomeSwitcher(
@@ -334,23 +354,26 @@ class AppContainer(context: Context) {
             sideSpeedDisabled = {
                 toolsStore.extrasDisabled.first().map { it.pkg }.toSet()
             },
+            homeLock = homeActionLock,
         )
     }
 
-    fun extras(forcedListId: String? = null): Extras {
-        val index = loadExtrasIndex(appContext)
-        val forced = forcedListId?.takeIf { BuildConfig.DEBUG }
-        return Extras(
-            index = index,
+    val extras: Extras by lazy { createExtras(null) }
+
+    fun extras(forcedListId: String? = null): Extras =
+        if (forcedListId == null || !BuildConfig.DEBUG) extras else createExtras(forcedListId)
+
+    private fun createExtras(forcedListId: String?): Extras =
+        Extras(
+            index = loadExtrasIndex(appContext),
             loadEntries = { loadExtrasList(appContext, it.file) },
             queries = AndroidExtrasQueries(appContext, appContext.packageName),
             commands = toolsCommands,
             store = toolsStore,
             homeCurrent = { homeSwitcher.currentWithFallback() },
             ownPackage = appContext.packageName,
-            forcedFolderId = forced,
+            forcedFolderId = forcedListId,
         )
-    }
 
     fun extrasIndex() = loadExtrasIndex(appContext)
 
@@ -507,6 +530,7 @@ class AppContainer(context: Context) {
             status = compileStatus,
             helperUp = { helper.ping() != null },
             labelOf = { pkg -> runCatching { installedApps.find(pkg)?.label }.getOrNull() },
+            homeLock = homeActionLock,
         )
     }
 
