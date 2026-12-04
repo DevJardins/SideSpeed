@@ -17,6 +17,7 @@ data class JobSlot(
     val count: Int? = null,
     val startedMs: Long,
     val finishedMs: Long? = null,
+    val failedCount: Int? = null,
 )
 
 /**
@@ -30,6 +31,7 @@ class RemoteJobs(
 ) {
     private val lock = Any()
     private val slots = LinkedHashMap<Pair<String, String>, JobSlot>()
+    private val activeLocks = mutableMapOf<String, Set<String>>()
     private val _anyRunning = MutableStateFlow(false)
 
     val anyRunning: StateFlow<Boolean> = _anyRunning.asStateFlow()
@@ -43,71 +45,62 @@ class RemoteJobs(
         slots.values.toList()
     }
 
-    /** Starts [block] in [scope] under slot ([topic], [action]); false if that topic has a running slot. */
+    /** Reserves the topic and all effect locks until [block] completes. */
     fun start(
         topic: String,
         action: String,
+        locks: Set<String> = setOf(topic),
         block: suspend (report: (JobSlot) -> Unit) -> JobSlot,
     ): Boolean {
-        val startedMs: Long
-        synchronized(lock) {
-            if (slots.values.any { it.topic == topic && it.running }) return false
+        val key = topic to action
+        val startedMs = synchronized(lock) {
+            if (topic in activeLocks || activeLocks.values.any { held -> held.any(locks::contains) }) {
+                return false
+            }
+            activeLocks[topic] = locks.toSet()
             slots.entries.removeAll { (_, slot) -> slot.topic == topic && !slot.running }
-            startedMs = clock()
-            slots[topic to action] = JobSlot(
-                topic = topic,
-                action = action,
-                running = true,
-                startedMs = startedMs,
-            )
-            _anyRunning.value = true
+            clock().also { now ->
+                slots[key] = JobSlot(topic, action, running = true, startedMs = now)
+                _anyRunning.value = true
+            }
         }
         runCatching { onStart() }
+        var result: JobSlot? = null
         scope.launch {
             try {
-                val result = block { extra ->
+                result = block { extra ->
                     synchronized(lock) {
-                        val now = clock()
-                        val stamped = extra.copy(
-                            startedMs = if (extra.startedMs == 0L) startedMs else extra.startedMs,
-                            finishedMs = if (!extra.running && extra.finishedMs == null) now else extra.finishedMs,
-                        )
-                        slots[stamped.topic to stamped.action] = stamped
-                        _anyRunning.value = slots.values.any { it.running }
+                        if (extra.topic == topic && extra.action != action) {
+                            slots[topic to extra.action] = extra.copy(
+                                running = false,
+                                startedMs = if (extra.startedMs == 0L) startedMs else extra.startedMs,
+                                finishedMs = extra.finishedMs ?: clock(),
+                            )
+                        }
                     }
                 }
-                synchronized(lock) {
-                    slots[topic to action] = result.copy(
-                        topic = topic,
-                        action = action,
-                        running = false,
-                        startedMs = startedMs,
-                        finishedMs = result.finishedMs ?: clock(),
-                    )
-                    _anyRunning.value = slots.values.any { it.running }
-                }
             } catch (e: CancellationException) {
-                finishFailed(topic, action, startedMs)
                 throw e
             } catch (_: Exception) {
-                finishFailed(topic, action, startedMs)
+                // The completion handler records a terminal failure.
+            }
+        }.invokeOnCompletion { cause ->
+            // Also runs when the scope cancels before the coroutine enters its body.
+            synchronized(lock) {
+                val outcome = result?.takeIf { cause == null }
+                    ?: JobSlot(topic, action, running = false, code = RemoteWire.CODE_FAILED, startedMs = startedMs)
+                slots[key] = outcome.copy(
+                    topic = topic,
+                    action = action,
+                    running = false,
+                    startedMs = startedMs,
+                    finishedMs = outcome.finishedMs ?: clock(),
+                )
+                activeLocks.remove(topic)
+                _anyRunning.value = activeLocks.isNotEmpty()
             }
         }
         return true
-    }
-
-    private fun finishFailed(topic: String, action: String, startedMs: Long) {
-        synchronized(lock) {
-            slots[topic to action] = JobSlot(
-                topic = topic,
-                action = action,
-                running = false,
-                code = RemoteWire.CODE_FAILED,
-                startedMs = startedMs,
-                finishedMs = clock(),
-            )
-            _anyRunning.value = slots.values.any { it.running }
-        }
     }
 
     companion object {

@@ -54,6 +54,7 @@ import io.github.devjardins.sidespeed.tools.CleanupThreshold
 import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.DataStoreToolsStore
 import io.github.devjardins.sidespeed.tools.DeviceInfo
+import io.github.devjardins.sidespeed.tools.DeviceMatch
 import io.github.devjardins.sidespeed.tools.HomeCompileRunner
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.maintenance.JobPhase
@@ -365,7 +366,7 @@ class AppContainer(context: Context) {
 
     private fun createExtras(forcedListId: String?): Extras =
         Extras(
-            index = loadExtrasIndex(appContext),
+            index = extrasIndex(),
             loadEntries = { loadExtrasList(appContext, it.file) },
             queries = AndroidExtrasQueries(appContext, appContext.packageName),
             commands = toolsCommands,
@@ -375,7 +376,9 @@ class AppContainer(context: Context) {
             forcedFolderId = forcedListId,
         )
 
-    fun extrasIndex() = loadExtrasIndex(appContext)
+    private val bundledExtrasIndex by lazy { loadExtrasIndex(appContext) }
+
+    fun extrasIndex() = bundledExtrasIndex
 
     val deviceInfo: DeviceInfo by lazy { AndroidDeviceInfo(appContext) }
     val statusChecker: StatusChecker by lazy { StatusChecker(helper) }
@@ -428,6 +431,8 @@ class AppContainer(context: Context) {
         )
     }
 
+    private val remoteDevice = DeviceMatch(Build.MANUFACTURER, Build.MODEL, Build.DEVICE)
+
     /** Non-blocking snapshots for `CompileStatusProvider.query()` on remote topics. */
     val remoteReads: RemoteReads by lazy {
         RemoteReads(
@@ -445,12 +450,33 @@ class AppContainer(context: Context) {
             lastRecovery = rebootRecoveryStore.lastRecovery,
             dailyRefreshFailed = rebootRecoveryStore.dailyRefreshFailed,
             scope = appScope,
+            toolsStore = toolsStore,
+            animations = animations,
+            homeSwitcher = homeSwitcher,
+            extras = { extras },
+            extrasIndex = ::extrasIndex,
+            device = remoteDevice,
+            recovery = rebootRecoveryController,
+            recoveryStore = rebootRecoveryStore,
         )
     }
 
     /** Remote-control action handler for `CompileStatusProvider.call()`. */
     val remoteCalls: RemoteCalls by lazy {
-        RemoteCalls(checkup = checkup, jobs = remoteJobs)
+        RemoteCalls(
+            checkup = checkup,
+            jobs = remoteJobs,
+            reads = remoteReads,
+            cleanup = cleanup,
+            animations = animations,
+            homeSwitcher = homeSwitcher,
+            homeCompileBusy = { homeCompileRunner.isBusy() },
+            extras = { extras },
+            recovery = rebootRecoveryController,
+            device = remoteDevice,
+            setCleanupThreshold = ::setCleanupThreshold,
+            ownPackage = ownPackage,
+        )
     }
 
     /** What SideSpeed is compiling right now, for the shell-only status provider. */

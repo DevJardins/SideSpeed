@@ -1,9 +1,12 @@
 package io.github.devjardins.sidespeed.remote
 
+import io.github.devjardins.sidespeed.maintenance.BssidState
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
+import io.github.devjardins.sidespeed.tools.AnimationKey
 import io.github.devjardins.sidespeed.tools.CheckupSource
 import io.github.devjardins.sidespeed.tools.CleanupRecord
+import io.github.devjardins.sidespeed.tools.CleanupThreshold
 import io.github.devjardins.sidespeed.tools.DeviceInfo
 import io.github.devjardins.sidespeed.tools.DeviceSummary
 import io.github.devjardins.sidespeed.tools.MemoryInfo
@@ -16,6 +19,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,6 +58,116 @@ private fun rowToMap(columns: List<String>, row: List<String>): Map<String, Stri
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RemoteReadsTest {
+    @Test fun spaceUsesWireCodesForAllStoredSkipReasons() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        reads.spaceRows()
+        fixture.toolsStore.setCleanupThreshold(CleanupThreshold.GB_1)
+        val cases = mapOf(
+            "HELPER_DOWN" to RemoteWire.CODE_HELPER_DOWN,
+            "HELPER_OUTDATED" to RemoteWire.CODE_HELPER_OUTDATED,
+            "REFUSED" to RemoteWire.CODE_REFUSED,
+            "raw helper failure" to RemoteWire.CODE_FAILED,
+            null to "",
+        )
+        for ((reason, code) in cases) {
+            fixture.toolsStore.setLastCleanup(CleanupRecord(123L, null, reason))
+            reads.refreshSpace()
+            val row = rowToMap(RemoteWire.spaceColumns, reads.spaceRows().single())
+            assertEquals(RemoteWire.THRESHOLD_GB_1, row[RemoteWire.COL_THRESHOLD])
+            assertEquals("123", row[RemoteWire.COL_LAST_AT_MS])
+            assertEquals(code, row[RemoteWire.COL_LAST_SKIPPED])
+        }
+        fixture.toolsStore.setLastCleanup(CleanupRecord(124L, 120L, null))
+        runCurrent()
+        assertEquals("120", rowToMap(RemoteWire.spaceColumns, reads.spaceRows().single())[RemoteWire.COL_LAST_FREED])
+    }
+
+    @Test fun animationsDistinguishLoadingUnreadableAndAllScaleLevels() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        fun level() = rowToMap(RemoteWire.animationsColumns, reads.animationsRows().single())[RemoteWire.COL_LEVEL]
+        assertEquals(RemoteWire.ANIM_LOADING, level())
+        runCurrent()
+        assertEquals(RemoteWire.ANIM_UNREADABLE, level())
+        for ((raw, expected) in mapOf("1.0" to RemoteWire.ANIM_NORMAL, "0.50" to RemoteWire.ANIM_FASTER,
+            "0" to RemoteWire.ANIM_OFF, "1.5" to RemoteWire.ANIM_CUSTOM)) {
+            AnimationKey.entries.forEach { fixture.scales[it] = raw }
+            reads.refreshAnimations()
+            assertEquals(expected, level())
+        }
+
+        val fire = RemoteToolsFixture(backgroundScope, fireOs = true)
+        fire.scales[AnimationKey.ANIMATOR] = "1"
+        fire.reads.refreshAnimations()
+        val row = rowToMap(RemoteWire.animationsColumns, fire.reads.animationsRows().single())
+        assertEquals(RemoteWire.ANIM_UNREADABLE, row[RemoteWire.COL_LEVEL])
+        assertEquals("1", row[RemoteWire.COL_FIRE_OS])
+    }
+
+    @Test fun homeKeepsCurrentLauncherLabelWhenItIsTheOnlyOne() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        fun rows() = reads.homeRows().map { rowToMap(RemoteWire.homeColumns, it) }
+        assertEquals(RemoteWire.STATE_LOADING, rows().single()[RemoteWire.COL_STATE])
+        runCurrent()
+        assertEquals(RemoteWire.HOME_STATE_READY, rows().first()[RemoteWire.COL_STATE])
+        fixture.launchers.removeAll { it.component == fixture.alternate }
+        reads.refreshHome()
+        val (head, launcher) = rows()
+        assertEquals(RemoteWire.HOME_STATE_NO_OTHER, head[RemoteWire.COL_STATE])
+        assertEquals(fixture.stock.flattened, head[RemoteWire.COL_CURRENT])
+        assertEquals(fixture.stock.flattened, launcher[RemoteWire.COL_COMPONENT])
+        assertEquals("Stock%2C TV", launcher[RemoteWire.COL_LABEL])
+
+        val fire = RemoteToolsFixture(backgroundScope, fireOs = true)
+        fire.reads.refreshHome()
+        assertEquals(RemoteWire.HOME_STATE_FIRE_OS,
+            rowToMap(RemoteWire.homeColumns, fire.reads.homeRows().single())[RemoteWire.COL_STATE])
+    }
+
+    @Test fun extrasEncodesLabelsAndVariantsAndOmitsNotes() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        assertEquals(RemoteWire.STATE_LOADING,
+            rowToMap(RemoteWire.extrasColumns, reads.extrasRows()!!.single())[RemoteWire.COL_MATCH])
+        runCurrent()
+        assertNull(reads.extrasRows("unknown"))
+        val rows = reads.extrasRows()!!.map { rowToMap(RemoteWire.extrasColumns, it) }
+        val head = rows.first()
+        assertEquals("Box%2C TV · Android%3D14", head[RemoteWire.COL_HEADER])
+        assertEquals("default;keep-cast", head[RemoteWire.COL_VARIANTS])
+        assertEquals("abcdef1", head[RemoteWire.COL_COMMIT])
+        assertEquals("Stock%2C TV", head[RemoteWire.COL_CURRENT_HOME_LABEL])
+        assertTrue(rows.all { "note" !in it })
+        val optional = rows.single { it[RemoteWire.COL_PKG] == fixture.optionalPkg }
+        assertEquals("Label%3B ${fixture.optionalPkg}", optional[RemoteWire.COL_LABEL])
+        assertEquals("1", optional[RemoteWire.COL_OPTIONAL])
+        val home = rows.single { it[RemoteWire.COL_PKG] == fixture.alternate.pkg }
+        assertEquals("1", home[RemoteWire.COL_HOME_BLOCKED])
+        assertEquals("0", home[RemoteWire.COL_SELECTABLE])
+    }
+
+    @Test fun recoveryDisplaysOnlyPendingSecureRevokeAndActiveNotices() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        fun row() = rowToMap(RemoteWire.recoveryColumns, reads.recoveryRows().single())
+        fixture.pending.value = true
+        fixture.secureGranted = true
+        reads.refreshRecovery()
+        assertEquals("1", row()[RemoteWire.COL_PENDING_REVOKE])
+        fixture.secureGranted = false
+        reads.refreshRecovery()
+        assertEquals("0", row()[RemoteWire.COL_PENDING_REVOKE])
+        assertTrue(fixture.pending.value)
+        fixture.enabled.value = true
+        reads.refreshRecovery()
+        assertEquals(RemoteWire.CODE_NEEDS_LOCATION_SETTING, row()[RemoteWire.COL_NOTICE])
+        fixture.bssid = BssidState.NoPermission
+        reads.refreshRecovery()
+        assertEquals(RemoteWire.CODE_NEEDS_ALWAYS_ALLOW_TOGGLE, row()[RemoteWire.COL_NOTICE])
+    }
+
     @Test fun checkupLoadingBeforeFirstResult() = runTest {
         val gate = CompletableDeferred<Unit>()
         var gathers = 0
@@ -288,7 +402,7 @@ class RemoteReadsTest {
         assertEquals("1", head[RemoteWire.COL_RECOVERY_REFRESH_FAILED])
     }
 
-    @Test fun healthFirstReadHasRealSizes() = runTest {
+    @Test fun healthReadsSizesFromTheAsyncSnapshot() = runTest {
         val source = CheckupSource(
             gather = { snapshot() },
             clean = { CleanupRecord(1L, 0L, null) },
@@ -311,7 +425,9 @@ class RemoteReadsTest {
             dailyRefreshFailed = MutableStateFlow(false),
             scope = backgroundScope,
         )
-        // No refresh has run yet: a cold TV's first read must not report 0 of 0.
+        val cold = rowToMap(RemoteWire.healthColumns, reads.healthRows().single())
+        assertEquals("0", cold[RemoteWire.COL_TOTAL_BYTES])
+        reads.refreshHealthOnce()
         val head = rowToMap(RemoteWire.healthColumns, reads.healthRows().single())
         assertEquals("4000000000", head[RemoteWire.COL_FREE_BYTES])
         assertEquals("16000000000", head[RemoteWire.COL_TOTAL_BYTES])
