@@ -391,7 +391,8 @@ class RemoteReads(
         val sample = animationRows
         if (sample?.isFresh(refreshIntervalMs) == true) return sample.rows
         launchRefresh(RemoteWire.TOPIC_ANIMATIONS) { refreshAnimations() }
-        return listOf(animationRow(RemoteWire.ANIM_LOADING))
+        // A stale sample is still the best answer; "loading" only before the first one.
+        return sample?.rows ?: listOf(animationRow(RemoteWire.ANIM_LOADING))
     }
 
     suspend fun refreshAnimations() = animationsLock.withLock {
@@ -421,7 +422,7 @@ class RemoteReads(
         val sample = homeRows
         if (sample?.isFresh(refreshIntervalMs) == true) return sample.rows
         launchRefresh(RemoteWire.TOPIC_HOME) { refreshHome() }
-        return listOf(wireRow(RemoteWire.homeColumns, RemoteWire.COL_STATE to RemoteWire.STATE_LOADING))
+        return sample?.rows ?: listOf(wireRow(RemoteWire.homeColumns, RemoteWire.COL_STATE to RemoteWire.STATE_LOADING))
     }
 
     suspend fun refreshHome() = homeLock.withLock {
@@ -472,7 +473,7 @@ class RemoteReads(
         if (sample?.isFresh(refreshIntervalMs) == true) return sample.rows
         // Only one pending Extras sample, even if a cold process receives many different IDs.
         launchRefresh(RemoteWire.TOPIC_EXTRAS) { sampleExtras(requestedVariant) }
-        return listOf(wireRow(RemoteWire.extrasColumns, RemoteWire.COL_MATCH to RemoteWire.STATE_LOADING))
+        return sample?.rows ?: listOf(wireRow(RemoteWire.extrasColumns, RemoteWire.COL_MATCH to RemoteWire.STATE_LOADING))
     }
 
     suspend fun refreshExtras(variantId: String? = null, failedCodes: Map<String, String>? = null) =
