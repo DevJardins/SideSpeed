@@ -11,7 +11,7 @@ Website and downloads: **[sidespeed.app](https://sidespeed.app)**
 
 ## Latest release
 
-SideSpeed 0.9.5 brings Check-up, Box health and Tools to SideSpeed Companion, and shared results now say what state each app was compiled in before and after. See [release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.5).
+SideSpeed 0.9.6 brings My Apps and each app's page to SideSpeed Companion, and fixes Tools pages that went back to loading. See [release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.6).
 
 ## Install
 
@@ -160,6 +160,7 @@ The desktop installers are unsigned:
 - **Install an app** and **Optimize now** appear on a saved TV's card when the TV can be reached on a Trusted Network. **Install an app** lets you pick a single `.apk` or a split bundle (`.apks`, `.xapk`, `.apkm`, `.zip`) and compile it next. **Optimize now** asks SideSpeed on the TV to compile its waiting queue. Both use an encrypted link when the TV supports it and need the helper running to finish.
 - **Live status** (TV on 0.4.0 or later): what's compiling, how many apps wait, and the last result.
 - **TV page** (TV on 0.9.5 or later): each saved TV has its own page with Check-up and its fixes, Box health, and the TV's Tools: After a restart, Free up space and Automatic cleanup, Animations, Home screen and Turn off extras. Some choices still need to be finished on the TV, and the page says so.
+- **Apps on the TV page** (TV on 0.9.6 or later): My Apps with its keep boxes, Auto optimize mode and history. Each app's page can compile, reset, time a launch, time a compile, use Try speed and share the result. Launch reading and Share launches are there too.
 - **Border colour:**
   - Green: reached on a Trusted Network.
   - Blue: reached over Tailscale.
