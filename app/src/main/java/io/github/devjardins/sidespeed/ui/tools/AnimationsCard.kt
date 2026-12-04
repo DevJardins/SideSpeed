@@ -38,7 +38,7 @@ fun AnimationsCard(animations: Animations, store: ToolsStore) {
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<AnimationLevel?>(null) }
     var unreadable by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    val busy by animations.busy.collectAsState()
     var status by remember { mutableStateOf<UiText?>(null) }
 
     suspend fun refreshSelection() {
@@ -47,8 +47,8 @@ fun AnimationsCard(animations: Animations, store: ToolsStore) {
         selected = animations.matchCurrent(current)
     }
 
-    LaunchedEffect(Unit) {
-        refreshSelection()
+    LaunchedEffect(animations, busy) {
+        if (!busy) refreshSelection()
     }
 
     fun message(result: ToolResult<Unit>): UiText? = when (result) {
@@ -95,11 +95,9 @@ fun AnimationsCard(animations: Animations, store: ToolsStore) {
                     SsButton(
                         label,
                         onClick = {
-                            busy = true
                             scope.launch {
-                                status = message(animations.apply(level))
-                                if (status == null) refreshSelection()
-                                busy = false
+                                val result = animations.tryApply(level) ?: return@launch
+                                status = message(result)
                             }
                         },
                         enabled = !busy,
@@ -123,11 +121,9 @@ fun AnimationsCard(animations: Animations, store: ToolsStore) {
                 SsButton(
                     stringResource(R.string.tools_animations_restore),
                     onClick = {
-                        busy = true
                         scope.launch {
-                            status = message(animations.restore())
-                            if (status == null) refreshSelection()
-                            busy = false
+                            val result = animations.tryRestore() ?: return@launch
+                            status = message(result)
                         }
                     },
                     enabled = !busy,

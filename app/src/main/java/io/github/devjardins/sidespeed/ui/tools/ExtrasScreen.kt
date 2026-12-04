@@ -16,6 +16,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -33,7 +34,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.tools.DeviceMatch
 import io.github.devjardins.sidespeed.tools.Extras
+import io.github.devjardins.sidespeed.tools.ExtrasActionResult
 import io.github.devjardins.sidespeed.tools.ExtrasIndex
 import io.github.devjardins.sidespeed.tools.ExtrasListMeta
 import io.github.devjardins.sidespeed.tools.ExtrasMatchResult
@@ -41,9 +44,7 @@ import io.github.devjardins.sidespeed.tools.ExtrasRow
 import io.github.devjardins.sidespeed.tools.ExtrasRowKind
 import io.github.devjardins.sidespeed.tools.ExtrasRunStop
 import io.github.devjardins.sidespeed.tools.HomeSwitcher
-import io.github.devjardins.sidespeed.tools.formatRestoreOutcome
-import io.github.devjardins.sidespeed.tools.formatRunOutcome
-import io.github.devjardins.sidespeed.tools.formatTurnOnOutcome
+import io.github.devjardins.sidespeed.tools.formatOutcome
 import io.github.devjardins.sidespeed.tools.upstreamCommitShort
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
@@ -68,7 +69,7 @@ fun ExtrasScreen(
     val scope = rememberCoroutineScope()
     val backFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { backFocus.requestFocus() } }
-    var busy by remember { mutableStateOf(false) }
+    val busy by extras.busy.collectAsState()
     var status by remember { mutableStateOf<UiText?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var variantIndex by remember { mutableIntStateOf(0) }
@@ -85,16 +86,16 @@ fun ExtrasScreen(
 
     val actionsBringIntoView = remember { BringIntoViewRequester() }
 
-    val match = remember(refresh) {
-        extras.match(Build.MANUFACTURER, Build.MODEL, Build.DEVICE)
-    }
+    val device = remember { DeviceMatch(Build.MANUFACTURER, Build.MODEL, Build.DEVICE) }
+    val match = remember(extras, device) { extras.match(device.manufacturer, device.model, device.device) }
     var dismissedIds by remember { mutableStateOf(emptySet<String>()) }
     var acceptedIds by remember { mutableStateOf(emptySet<String>()) }
     // Until the saved answers load, a suggestion shows nothing, so a remembered
     // "Not my TV" or "Use this list" never flashes the question first.
     var suggestionsLoaded by remember { mutableStateOf(false) }
     val useListFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(extras, busy) {
+        if (busy) return@LaunchedEffect
         dismissedIds = extras.dismissedSuggestions()
         acceptedIds = extras.acceptedSuggestions()
         suggestionsLoaded = true
@@ -109,12 +110,13 @@ fun ExtrasScreen(
         else -> m
     }
 
-    LaunchedEffect(effectiveMatch, variantIndex, refresh, rowFailures) {
+    LaunchedEffect(effectiveMatch, variantIndex, refresh, rowFailures, busy) {
+        if (busy) return@LaunchedEffect
         when (val m = effectiveMatch) {
             is ExtrasMatchResult.Matched -> {
                 val meta = m.variants.getOrNull(variantIndex) ?: m.variants.first()
-                activeMeta = meta
                 val result = extras.refresh(meta, rowFailures)
+                activeMeta = meta
                 helperBlock = result.helperMessage
                 protectionFailed = result.protectionCheckFailed
                 if (result.helperMessage != null) {
@@ -157,7 +159,25 @@ fun ExtrasScreen(
         }
     }
 
-    val actionsBlocked = busy || helperBlock != null || protectionFailed
+    fun helperMessage(stop: ExtrasRunStop): UiText = when (stop) {
+        ExtrasRunStop.HelperDown -> Extras.HELPER_DOWN_MSG
+        ExtrasRunStop.HelperOutdated -> Extras.HELPER_OUTDATED_MSG
+    }
+
+    fun showResult(result: ExtrasActionResult, countRes: Int) {
+        if (result == ExtrasActionResult.Busy) return
+        rowFailures = (result as? ExtrasActionResult.Done)?.failedByPkg.orEmpty()
+        status = when (result) {
+            ExtrasActionResult.Busy -> return
+            ExtrasActionResult.InvalidSelection -> formatOutcome(countRes, 0, 0)
+            ExtrasActionResult.ProtectionCheckFailed -> Extras.PROTECTION_CHECK_FAILED_MSG
+            is ExtrasActionResult.HelperBlocked -> helperMessage(result.stop)
+            is ExtrasActionResult.Done -> result.stop?.let(::helperMessage)
+                ?: formatOutcome(countRes, result.succeeded, result.failed)
+        }
+        checked.clear()
+        refresh++
+    }
 
     SsScreen {
         val scrollInset = 8.dp
@@ -193,20 +213,24 @@ fun ExtrasScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         SsButton(
                             stringResource(R.string.extras_use_this_list),
+                            enabled = !busy,
                             modifier = Modifier.focusRequester(useListFocus),
                             onClick = {
                                 scope.launch {
-                                    extras.acceptSuggestion(m.folderId)
-                                    acceptedIds = acceptedIds + m.folderId
+                                    if (extras.tryDecideSuggestion(true, m.folderId, device) == true) {
+                                        acceptedIds = acceptedIds + m.folderId
+                                    }
                                 }
                             },
                         )
                         SsButton(
                             stringResource(R.string.extras_not_my_tv),
+                            enabled = !busy,
                             onClick = {
                                 scope.launch {
-                                    extras.dismissSuggestion(m.folderId)
-                                    dismissedIds = dismissedIds + m.folderId
+                                    if (extras.tryDecideSuggestion(false, m.folderId, device) == true) {
+                                        dismissedIds = dismissedIds + m.folderId
+                                    }
                                 }
                             },
                         )
@@ -255,47 +279,18 @@ fun ExtrasScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         status?.let { Text(it.resolve(), style = SsType.Body, color = SsColors.TextBody) }
-                        val rowsByPkg = rows.associateBy { it.entry.pkg }
-                        val tickedOn = checked.filterValues { it }.keys.filter { rowsByPkg[it]?.kind == ExtrasRowKind.On }.toSet()
-                        val tickedOff = checked.filterValues { it }.keys.filter { rowsByPkg[it]?.kind == ExtrasRowKind.Off }.toSet()
+                        val actionsBlocked = busy || activeMeta != meta || helperBlock != null || protectionFailed
+                        val selectable = rows.filter { it.selectable }.associateBy { it.entry.pkg }
+                        val ticked = checked.filterValues { it }.keys
+                        val tickedOn = ticked.filter { selectable[it]?.kind == ExtrasRowKind.On }
+                        val tickedOff = ticked.filter { selectable[it]?.kind == ExtrasRowKind.Off }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             SsButton(
                                 stringResource(R.string.extras_turn_off_selected),
                                 enabled = !actionsBlocked && tickedOn.isNotEmpty(),
                                 onClick = {
-                                    busy = true
-                                    rowFailures = emptyMap()
                                     scope.launch {
-                                        val metaNow = activeMeta ?: return@launch
-                                        val entries = extras.entriesFor(metaNow)
-                                        val homePkg = homeSwitcher.currentWithFallback()?.pkg
-                                        val homeFlag = extras.homePkgHomeInList(metaNow, homePkg)
-                                        val facts = extras.loadProtectionFacts()
-                                        if (facts == null) {
-                                            status = Extras.PROTECTION_CHECK_FAILED_MSG
-                                            checked.clear()
-                                            refresh++
-                                            busy = false
-                                            return@launch
-                                        }
-                                        val disabledSet = (extras.readDisabledPackages() as? io.github.devjardins.sidespeed.tools.ToolResult.Ok)?.value
-                                        if (disabledSet == null) {
-                                            status = Extras.HELPER_DOWN_MSG
-                                            checked.clear()
-                                            refresh++
-                                            busy = false
-                                            return@launch
-                                        }
-                                        val (outcome, stop) = extras.turnOffSelected(tickedOn, entries, disabledSet, homeFlag, facts)
-                                        rowFailures = outcome.failedByPkg
-                                        status = when (stop) {
-                                            ExtrasRunStop.HelperDown -> Extras.HELPER_DOWN_MSG
-                                            ExtrasRunStop.HelperOutdated -> Extras.HELPER_OUTDATED_MSG
-                                            null -> formatRunOutcome(outcome)
-                                        }
-                                        checked.clear()
-                                        refresh++
-                                        busy = false
+                                        showResult(extras.tryTurnOff(meta.variant, tickedOn, device), R.plurals.extras_turned_off)
                                     }
                                 },
                             )
@@ -303,37 +298,8 @@ fun ExtrasScreen(
                                 stringResource(R.string.extras_turn_on_selected),
                                 enabled = !actionsBlocked && tickedOff.isNotEmpty(),
                                 onClick = {
-                                    busy = true
-                                    rowFailures = emptyMap()
                                     scope.launch {
-                                        val metaNow = activeMeta ?: return@launch
-                                        val entries = extras.entriesFor(metaNow)
-                                        val facts = extras.loadProtectionFacts()
-                                        if (facts == null) {
-                                            status = Extras.PROTECTION_CHECK_FAILED_MSG
-                                            checked.clear()
-                                            refresh++
-                                            busy = false
-                                            return@launch
-                                        }
-                                        val disabledSet = (extras.readDisabledPackages() as? io.github.devjardins.sidespeed.tools.ToolResult.Ok)?.value
-                                        if (disabledSet == null) {
-                                            status = Extras.HELPER_DOWN_MSG
-                                            checked.clear()
-                                            refresh++
-                                            busy = false
-                                            return@launch
-                                        }
-                                        val (outcome, stop) = extras.turnOnSelected(tickedOff, entries, disabledSet, facts)
-                                        rowFailures = outcome.failedByPkg
-                                        status = when (stop) {
-                                            ExtrasRunStop.HelperDown -> Extras.HELPER_DOWN_MSG
-                                            ExtrasRunStop.HelperOutdated -> Extras.HELPER_OUTDATED_MSG
-                                            null -> formatTurnOnOutcome(outcome)
-                                        }
-                                        checked.clear()
-                                        refresh++
-                                        busy = false
+                                        showResult(extras.tryTurnOn(meta.variant, tickedOff, device), R.plurals.extras_turned_on)
                                     }
                                 },
                             )
@@ -341,19 +307,8 @@ fun ExtrasScreen(
                                 stringResource(R.string.extras_restore_everything),
                                 enabled = !actionsBlocked && restoreEnabled,
                                 onClick = {
-                                    busy = true
-                                    rowFailures = emptyMap()
                                     scope.launch {
-                                        val (outcome, stop) = extras.restoreEverything()
-                                        rowFailures = outcome.failedByPkg
-                                        status = when (stop) {
-                                            ExtrasRunStop.HelperDown -> Extras.HELPER_DOWN_MSG
-                                            ExtrasRunStop.HelperOutdated -> Extras.HELPER_OUTDATED_MSG
-                                            null -> formatRestoreOutcome(outcome)
-                                        }
-                                        checked.clear()
-                                        refresh++
-                                        busy = false
+                                        showResult(extras.tryRestoreEverything(), R.plurals.extras_turned_back_on)
                                     }
                                 },
                             )

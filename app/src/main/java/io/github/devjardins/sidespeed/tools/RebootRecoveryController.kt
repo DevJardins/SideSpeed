@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -128,18 +129,42 @@ class RebootRecoveryController(
     private val remoteRunning: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     private val recoveryLock = Mutex()
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private suspend fun <T> tracked(action: suspend () -> T): T {
+        _busy.value = true
+        try {
+            return action()
+        } finally {
+            _busy.value = false
+        }
+    }
+
+    private suspend fun <T> tryAction(action: suspend () -> T): T? {
+        if (!recoveryLock.tryLock()) return null
+        try {
+            return tracked(action)
+        } finally {
+            recoveryLock.unlock()
+        }
+    }
 
     fun canEnable(): Boolean = !isFireOs && sdkInt >= 30 && isWifiConnected()
 
     fun hasPendingSecureSettingsRevoke(): Boolean = permissions.hasSecureSettings()
 
-    suspend fun enable(): EnableResult = recoveryLock.withLock {
-        if (!canEnable()) return@withLock EnableResult.NoWifiOrOldAndroid
+    suspend fun enable(): EnableResult = recoveryLock.withLock { tracked { enableUnlocked() } }
+
+    suspend fun tryEnable(): EnableResult? = tryAction { enableUnlocked() }
+
+    private suspend fun enableUnlocked(): EnableResult {
+        if (!canEnable()) return EnableResult.NoWifiOrOldAndroid
 
         var paired = prefs.pairedTls.first()
         var wroteAdbWifi = false
         if (!paired && settings.getInt(SettingsReader.ADB_WIFI_ENABLED) == 1) {
-            if (!probeWirelessTls()) return@withLock EnableResult.NeedsPairing
+            if (!probeWirelessTls()) return EnableResult.NeedsPairing
             prefs.setPairedTls(true)
             paired = true
         }
@@ -153,7 +178,7 @@ class RebootRecoveryController(
             currentCoroutineContext().ensureActive()
             if (grant !is ToolResult.Ok || !permissions.hasAll()) {
                 turnOffAndRevoke()
-                return@withLock if (grant == ToolResult.HelperDown) {
+                return if (grant == ToolResult.HelperDown) {
                     EnableResult.HelperDown
                 } else {
                     EnableResult.GrantFailed
@@ -164,7 +189,7 @@ class RebootRecoveryController(
                 wroteAdbWifi = secureWriter.enableAdbWifi()
                 if (!wroteAdbWifi || !probeWirelessTls()) {
                     turnOffAndRevoke()
-                    return@withLock EnableResult.NeedsPairing
+                    return EnableResult.NeedsPairing
                 }
                 prefs.setPairedTls(true)
             }
@@ -178,12 +203,15 @@ class RebootRecoveryController(
             throw e
         }
 
-        evaluateAndSyncNetwork(mayTriggerPrompt = !wroteAdbWifi)
+        return evaluateAndSyncNetwork(mayTriggerPrompt = !wroteAdbWifi)
     }
 
-    suspend fun disable(): DisableResult = recoveryLock.withLock {
+    suspend fun disable(): DisableResult = recoveryLock.withLock { tracked { disableUnlocked() } }
+
+    suspend fun tryDisable(): DisableResult? = tryAction { disableUnlocked() }
+
+    private suspend fun disableUnlocked(): DisableResult =
         if (turnOffAndRevoke()) DisableResult.Disabled else DisableResult.Deferred
-    }
 
     /** Retries recorded cleanup from process startup, even when no maintenance work is scheduled. */
     suspend fun retryPendingRevokes() {

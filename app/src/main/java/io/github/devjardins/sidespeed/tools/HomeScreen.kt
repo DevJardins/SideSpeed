@@ -8,7 +8,12 @@ import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.compile.ActivityClassName
 import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.ui.text.UiText
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A Home activity component: package plus fully-qualified activity class. */
 data class HomeComponent(val pkg: String, val cls: String) {
@@ -93,7 +98,29 @@ class HomeSwitcher(
     private val ownPackage: String,
     val isFireOs: Boolean = false,
     private val sideSpeedDisabled: suspend () -> Set<String> = { emptySet() },
+    private val homeLock: Mutex = Mutex(),
 ) {
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private suspend fun <T> tracked(action: suspend () -> T): T {
+        _busy.value = true
+        try {
+            return action()
+        } finally {
+            _busy.value = false
+        }
+    }
+
+    private suspend fun <T> tryAction(action: suspend () -> T): T? {
+        if (!homeLock.tryLock()) return null
+        try {
+            return tracked(action)
+        } finally {
+            homeLock.unlock()
+        }
+    }
+
     fun current(): HomeComponent? = queries.currentHome()
 
     /** Role holder package on a successful read; null on any failure or invalid value. */
@@ -149,7 +176,13 @@ class HomeSwitcher(
      * Sets Home to [target]. [recordOriginal] false is for a temporary switch that its caller
      * undoes itself (the Home compile): it must not create the record Back to stock uses.
      */
-    suspend fun makeHome(target: HomeComponent, recordOriginal: Boolean = true): HomeResult {
+    suspend fun makeHome(target: HomeComponent, recordOriginal: Boolean = true): HomeResult =
+        homeLock.withLock { tracked { makeHomeUnlocked(target, recordOriginal) } }
+
+    suspend fun tryMakeHome(target: HomeComponent, recordOriginal: Boolean = true): HomeResult? =
+        tryAction { makeHomeUnlocked(target, recordOriginal) }
+
+    private suspend fun makeHomeUnlocked(target: HomeComponent, recordOriginal: Boolean): HomeResult {
         if (isFireOs) return HomeResult.FireOs
         if (isExcludedHome(target.pkg, target.cls, ownPackage)) {
             return HomeResult.Failed(UiText.Res(R.string.tools_home_excluded))
@@ -192,7 +225,12 @@ class HomeSwitcher(
         return HomeResult.Ok(placeholder)
     }
 
-    suspend fun backToStock(): HomeResult {
+    suspend fun backToStock(): HomeResult =
+        homeLock.withLock { tracked { backToStockUnlocked() } }
+
+    suspend fun tryBackToStock(): HomeResult? = tryAction { backToStockUnlocked() }
+
+    private suspend fun backToStockUnlocked(): HomeResult {
         if (isFireOs) return HomeResult.FireOs
         val raw = store.originalHome.first() ?: return HomeResult.NoOriginal
         val original = parseHomeComponent(raw) ?: run {

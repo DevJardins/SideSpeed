@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,25 +51,23 @@ private fun lastCleanupLine(record: CleanupRecord): UiText {
 
 /**
  * Free-up-space card: storage summary, a Clean-up-now button, and the automatic-cleanup choice.
- * [onThresholdChanged] fires after the new threshold is stored so the host can start the service.
+ * The host persists the threshold and starts the service when needed.
  */
 @Composable
 fun SpaceCard(
     store: ToolsStore,
     deviceInfo: DeviceInfo,
     cleanup: Cleanup,
-    onThresholdChanged: () -> Unit = {},
+    setCleanupThreshold: suspend (CleanupThreshold) -> Unit,
 ) {
     val threshold by store.cleanupThreshold.collectAsState(initial = CleanupThreshold.OFF)
     val last by store.lastCleanup.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     var storage by remember { mutableStateOf<StorageInfo?>(null) }
-    var refresh by remember { mutableIntStateOf(0) }
-    // Plain remember: after a process recreation no trim is running, so the button must not stay "cleaning".
-    var cleaning by remember { mutableStateOf(false) }
+    val cleaning by cleanup.running.collectAsState()
     // Button feedback: the freed amount (or skip reason) for a few seconds after a run.
     var flash by remember { mutableStateOf<UiText?>(null) }
-    LaunchedEffect(refresh) {
+    LaunchedEffect(last) {
         storage = withContext(Dispatchers.IO) { runCatching { deviceInfo.storage() }.getOrNull() }
     }
     SsCard(Modifier.fillMaxWidth()) {
@@ -93,14 +90,9 @@ fun SpaceCard(
                     onClick = {
                         if (cleaning) return@SsButton
                         scope.launch {
-                            cleaning = true
-                            flash = null
-                            val record = runCatching { cleanup.cleanNow() }.getOrNull()
-                            refresh++
-                            flash = record?.let { r ->
-                                r.skipText() ?: uiText(R.string.tools_space_freed, formatBytes(r.freedBytes ?: 0))
-                            }
-                            cleaning = false
+                            val record = runCatching { cleanup.tryCleanNow() }.getOrNull() ?: return@launch
+                            flash = record.skipText()
+                                ?: uiText(R.string.tools_space_freed, formatBytes(record.freedBytes ?: 0))
                             delay(4_000)
                             flash = null
                         }
@@ -115,10 +107,7 @@ fun SpaceCard(
                     SsButton(
                         if (t == threshold) stringResource(R.string.tools_selected, label) else label,
                         onClick = {
-                            scope.launch {
-                                store.setCleanupThreshold(t)
-                                onThresholdChanged()
-                            }
+                            scope.launch { setCleanupThreshold(t) }
                         },
                         selected = t == threshold,
                     )

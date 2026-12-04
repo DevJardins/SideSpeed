@@ -1,6 +1,9 @@
 package io.github.devjardins.sidespeed.tools
 
 import io.github.devjardins.sidespeed.adb.FakeAdbBackend
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -31,6 +34,34 @@ class AnimationsTest {
         for (key in AnimationKey.entries) {
             fake.on("settings put global ${key.key} $value") { emptyList<String>() to 0 }
         }
+    }
+
+    @Test fun remoteRestoreCannotOverlapTvApply() = runTest {
+        val (fake, store, animations) = setup()
+        store.setAnimationOriginals(AnimationOriginals("1", "1", "1"))
+        scriptGets(fake, "1", "1", "1")
+        fake.hangShellFor += "settings put global window_animation_scale 0.5"
+        val apply = async(start = CoroutineStart.UNDISPATCHED) { animations.tryApply(AnimationLevel.FASTER) }
+
+        assertTrue(animations.busy.value)
+        val calls = fake.commands.toList()
+        assertNull(animations.tryRestore())
+        assertEquals(calls, fake.commands)
+        apply.cancelAndJoin()
+        assertEquals(false, animations.busy.value)
+    }
+
+    @Test fun fireOsAnimationSnapshotUsesSupportedScales() = runTest {
+        val (fake, store, animations) = setupFireOs()
+        scriptGets(fake, "1.0", "1", "1.5")
+        scriptPuts(fake, "0.5")
+        assertEquals(AnimationLevel.NORMAL, animations.matchCurrent(animations.current()))
+        assertEquals(ToolResult.Ok(Unit), animations.tryApply(AnimationLevel.FASTER))
+        assertEquals(AnimationOriginals("1.0", "1", "1.5"), store.animationOriginals.first())
+        assertEquals(
+            listOf("settings put global window_animation_scale 0.5", "settings put global transition_animation_scale 0.5"),
+            fake.commands.filter { it.startsWith("settings put") },
+        )
     }
 
     @Test fun currentReadsAllThreeScales() = runTest {
