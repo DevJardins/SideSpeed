@@ -231,14 +231,9 @@ fun CompileScreen(
         // reported size smaller than the minimum when the content is short, and the
         // layout would then center the content 8dp lower than before.
         val scrollInset = 8.dp
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .bleed(horizontal = scrollInset, vertical = scrollInset)
-                .verticalScroll(rememberScrollState())
-                .padding(scrollInset),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        // The app header stays put above the scroll: scrolling to a focused control
+        // below it would otherwise cut the header off at the top edge of the screen.
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 AppIcon(app.packageName, icon, SsDimens.Icon + 12.dp)
                 Column(Modifier.weight(1f)) {
@@ -246,158 +241,167 @@ fun CompileScreen(
                     Text("${app.packageName} · ${mode.arg}", style = SsType.Caption, color = SsColors.TextSecondary)
                 }
             }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .bleed(horizontal = scrollInset, vertical = scrollInset)
+                    .verticalScroll(rememberScrollState())
+                    .padding(scrollInset),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                availableUpdate?.let {
+                    UpdateAvailableCard(
+                        it,
+                        installedVersion = app.versionName ?: stringResource(R.string.compile_update_version_unknown),
+                        pickedVariant = pickedVariant,
+                        updateState = appUpdateState,
+                        updatePkg = updatePkg,
+                        onUpdateNow = onUpdateNow,
+                    )
+                }
+                if (launch.launchable || launch.stored != null) {
+                    LaunchTimeSection(
+                        launch = launch,
+                        onCheckedChange = vm::setLaunchChecked,
+                        onMeasure = { if (pkg != null) vm.measure(pkg, app.label) },
+                        share = share,
+                        onShare = vm::onShare,
+                        onSendShare = vm::onSendShare,
+                        onCancelShare = vm::onCancelShare,
+                        noGainNote = noGainNote(launch.stored, launch.stale, state.leftAlone, state.badge),
+                        focusMeasureAfterBusy = !focusResultWhenFree,
+                    )
+                }
+                if (home.visible) {
+                    HomeCompileSection(
+                        home = home,
+                        onTrySpeed = { if (pkg != null) vm.trySpeed(pkg, app.label) },
+                        focusTryAfterBusy = !focusResultWhenFree,
+                    )
+                }
 
-            availableUpdate?.let {
-                UpdateAvailableCard(
-                    it,
-                    installedVersion = app.versionName ?: stringResource(R.string.compile_update_version_unknown),
-                    pickedVariant = pickedVariant,
-                    updateState = appUpdateState,
-                    updatePkg = updatePkg,
-                    onUpdateNow = onUpdateNow,
-                )
-            }
-            if (launch.launchable || launch.stored != null) {
-                LaunchTimeSection(
-                    launch = launch,
-                    onCheckedChange = vm::setLaunchChecked,
-                    onMeasure = { if (pkg != null) vm.measure(pkg, app.label) },
-                    share = share,
-                    onShare = vm::onShare,
-                    onSendShare = vm::onSendShare,
-                    onCancelShare = vm::onCancelShare,
-                    noGainNote = noGainNote(launch.stored, launch.stale, state.leftAlone, state.badge),
-                    focusMeasureAfterBusy = !focusResultWhenFree,
-                )
-            }
-            if (home.visible) {
-                HomeCompileSection(
-                    home = home,
-                    onTrySpeed = { if (pkg != null) vm.trySpeed(pkg, app.label) },
-                    focusTryAfterBusy = !focusResultWhenFree,
-                )
-            }
+                if (!state.running) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(stringResource(R.string.compile_mode_label), style = SsType.Caption, color = SsColors.TextSecondary)
+                        CompileMode.entries.forEach { m ->
+                            SsButton(
+                                onClick = { onModeChange(m) },
+                                selected = m == mode,
+                                enabled = !seqBusy,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    if (m == mode) stringResource(R.string.compile_selected, m.arg) else m.arg,
+                                    style = SsType.Caption,
+                                )
+                            }
+                        }
+                    }
+                    autoPickLine(autoPick, mode)?.let { line ->
+                        Text(line.resolve(), style = SsType.Caption, color = SsColors.TextSecondary)
+                    }
+                }
 
-            if (!state.running) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(stringResource(R.string.compile_mode_label), style = SsType.Caption, color = SsColors.TextSecondary)
-                    CompileMode.entries.forEach { m ->
-                        SsButton(
-                            onClick = { onModeChange(m) },
-                            selected = m == mode,
-                            enabled = !seqBusy,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        ) {
+                when {
+                    state.running -> {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SsSpinner(24.dp)
                             Text(
-                                if (m == mode) stringResource(R.string.compile_selected, m.arg) else m.arg,
-                                style = SsType.Caption,
+                                stringResource(R.string.compile_compiling_elapsed, formatElapsed(elapsed, AppLanguage.effectiveLocale(LocalContext.current))),
+                                style = SsType.Title,
+                                color = SsColors.TextPrimary,
+                            )
+                        }
+                        Text(stringResource(R.string.compile_running_note), style = SsType.Body, color = SsColors.TextSecondary)
+                    }
+                    result == null -> {
+                        Text(stringResource(R.string.compile_note), style = SsType.Body, color = SsColors.TextBody)
+                        SsButton(
+                            stringResource(R.string.compile_start),
+                            onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
+                            enabled = pkg != null && !seqBusy,
+                            modifier = Modifier
+                                .focusRequester(startFocus)
+                                .bringIntoViewRequester(startInView)
+                                .onFocusChanged { startFocused = it.isFocused },
+                        )
+                        if (pkg != null) KeepToggle(state.kept, pkg, vm, onKeepOptimized, enabled = !seqBusy)
+                        ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
+                    }
+                    state.leftAlone -> SsCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(stringResource(R.string.compile_result_reset_title), style = SsType.Title, color = SsColors.TextPrimary)
+                            Text(stringResource(R.string.compile_result_reset_body), style = SsType.Body, color = SsColors.TextBody)
+                        }
+                    }
+                    result.success -> SsCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                successHeadline(mode, state.badge).resolve(),
+                                style = SsType.Title,
+                                color = if (androidChangedFilter(mode, state.badge)) SsColors.TextPrimary else SsColors.Accent,
+                            )
+                            Text(
+                                successDetail(state.durationSeconds, mode, state.badge).resolve(),
+                                style = SsType.Body,
+                                color = SsColors.TextBody,
                             )
                         }
                     }
+                    else -> SsCard(Modifier.fillMaxWidth(), container = SsColors.DangerCardBg, content = SsColors.DangerCardText) {
+                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(resultBanner(result.outcome).resolve(), style = SsType.Title, color = SsColors.DangerCardText)
+                            Text(stringResource(R.string.compile_failure_see_log), style = SsType.Body, color = SsColors.DangerCardText)
+                        }
+                    }
                 }
-                autoPickLine(autoPick, mode)?.let { line ->
-                    Text(line.resolve(), style = SsType.Caption, color = SsColors.TextSecondary)
-                }
-            }
 
-            when {
-                state.running -> {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SsSpinner(24.dp)
-                        Text(
-                            stringResource(R.string.compile_compiling_elapsed, formatElapsed(elapsed, AppLanguage.effectiveLocale(LocalContext.current))),
-                            style = SsType.Title,
-                            color = SsColors.TextPrimary,
-                        )
-                    }
-                    Text(stringResource(R.string.compile_running_note), style = SsType.Body, color = SsColors.TextSecondary)
-                }
-                result == null -> {
-                    Text(stringResource(R.string.compile_note), style = SsType.Body, color = SsColors.TextBody)
-                    SsButton(
-                        stringResource(R.string.compile_start),
-                        onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
-                        enabled = pkg != null && !seqBusy,
-                        modifier = Modifier
-                            .focusRequester(startFocus)
-                            .bringIntoViewRequester(startInView)
-                            .onFocusChanged { startFocused = it.isFocused },
-                    )
-                    if (pkg != null) KeepToggle(state.kept, pkg, vm, onKeepOptimized, enabled = !seqBusy)
-                    ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
-                }
-                state.leftAlone -> SsCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(R.string.compile_result_reset_title), style = SsType.Title, color = SsColors.TextPrimary)
-                        Text(stringResource(R.string.compile_result_reset_body), style = SsType.Body, color = SsColors.TextBody)
-                    }
-                }
-                result.success -> SsCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            successHeadline(mode, state.badge).resolve(),
-                            style = SsType.Title,
-                            color = if (androidChangedFilter(mode, state.badge)) SsColors.TextPrimary else SsColors.Accent,
-                        )
-                        Text(
-                            successDetail(state.durationSeconds, mode, state.badge).resolve(),
-                            style = SsType.Body,
-                            color = SsColors.TextBody,
-                        )
-                    }
-                }
-                else -> SsCard(Modifier.fillMaxWidth(), container = SsColors.DangerCardBg, content = SsColors.DangerCardText) {
-                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(resultBanner(result.outcome).resolve(), style = SsType.Title, color = SsColors.DangerCardText)
-                        Text(stringResource(R.string.compile_failure_see_log), style = SsType.Body, color = SsColors.DangerCardText)
-                    }
-                }
-            }
-
-            if (result != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SsButton(
-                        stringResource(R.string.compile_back_to_apps),
-                        onClick = onBack,
-                        enabled = !seqBusy,
-                        modifier = Modifier.focusRequester(backFocus),
-                    )
-                    SsButton(
-                        stringResource(R.string.compile_again),
-                        onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
-                        enabled = pkg != null && !seqBusy,
-                        modifier = Modifier.focusRequester(startFocus),
-                    )
-                    if (state.offerKeepOptimized && pkg != null) {
+                if (result != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         SsButton(
-                            stringResource(R.string.compile_keep_optimized),
-                            onClick = { vm.keepOptimized(pkg, onKeepOptimized) },
+                            stringResource(R.string.compile_back_to_apps),
+                            onClick = onBack,
+                            enabled = !seqBusy,
+                            modifier = Modifier.focusRequester(backFocus),
+                        )
+                        SsButton(
+                            stringResource(R.string.compile_again),
+                            onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
+                            enabled = pkg != null && !seqBusy,
+                            modifier = Modifier.focusRequester(startFocus),
+                        )
+                        if (state.offerKeepOptimized && pkg != null) {
+                            SsButton(
+                                stringResource(R.string.compile_keep_optimized),
+                                onClick = { vm.keepOptimized(pkg, onKeepOptimized) },
+                                enabled = !seqBusy,
+                            )
+                        }
+                        SsButton(
+                            stringResource(if (showLog) R.string.compile_hide_log else R.string.compile_show_log),
+                            onClick = { showLog = !showLog },
                             enabled = !seqBusy,
                         )
+                        if (result.outcome is CompileOutcome.ConnectionLost) {
+                            SsButton(stringResource(R.string.compile_check_helper), onClick = onCheckHelper, enabled = !seqBusy)
+                        }
+                        // At rest the reset control is this row's last button; its confirm view is too wide for the row and drops below it.
+                        if (state.reset == ResetState.Idle) {
+                            ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
+                        }
                     }
-                    SsButton(
-                        stringResource(if (showLog) R.string.compile_hide_log else R.string.compile_show_log),
-                        onClick = { showLog = !showLog },
-                        enabled = !seqBusy,
-                    )
-                    if (result.outcome is CompileOutcome.ConnectionLost) {
-                        SsButton(stringResource(R.string.compile_check_helper), onClick = onCheckHelper, enabled = !seqBusy)
-                    }
-                    // At rest the reset control is this row's last button; its confirm view is too wide for the row and drops below it.
-                    if (state.reset == ResetState.Idle) {
+                    if (state.reset != ResetState.Idle) {
                         ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
                     }
                 }
-                if (state.reset != ResetState.Idle) {
-                    ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
-                }
-            }
 
-            if (state.running || (result != null && showLog)) {
-                LogView(state.log, Modifier.height(200.dp).focusRequester(logFocus))
+                if (state.running || (result != null && showLog)) {
+                    LogView(state.log, Modifier.height(200.dp).focusRequester(logFocus))
+                }
             }
         }
     }
