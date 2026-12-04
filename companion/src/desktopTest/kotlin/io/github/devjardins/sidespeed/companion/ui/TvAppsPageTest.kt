@@ -245,8 +245,8 @@ class TvAppsPageTest {
     @Test fun resetNeedsConfirmBeforeSend() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val (ctrl, fake) = loadedController(api3Outputs(), scope)
             val reset = TvCommands.callResetPackage("com.example.one")
+            val (ctrl, fake) = loadedController(api3Outputs() + (reset to "Bundle[{ok=true}]"), scope)
             val scene = renderAppPage(ctrl)
             try {
                 assertTrue(scene.clickText("Reset"))
