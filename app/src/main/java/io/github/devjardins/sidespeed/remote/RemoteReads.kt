@@ -74,6 +74,7 @@ class RemoteReads(
     @Volatile private var cachedStorage: StorageInfo = StorageInfo(freeBytes = 0L, totalBytes = 0L)
     @Volatile private var cachedMemory: MemoryInfo = MemoryInfo(availBytes = 0L, totalBytes = 0L)
     @Volatile private var cachedHelper: Boolean? = null
+    @Volatile private var sizesLoaded = false
     @Volatile private var cachedRecovery: HealthRecoveryState = HealthRecoveryState(
         enabled = (recoveryEnabled as? StateFlow<Boolean>)?.value ?: false,
         lastRecovery = (lastRecovery as? StateFlow<RecoveryOutcome?>)?.value,
@@ -106,6 +107,7 @@ class RemoteReads(
             .getOrNull()?.let { cachedStorage = it }
         runCatching { withContext(Dispatchers.IO) { deviceInfo.memory() } }
             .getOrNull()?.let { cachedMemory = it }
+        sizesLoaded = true
         cachedHelper = try {
             helperUp()
         } catch (e: CancellationException) {
@@ -164,6 +166,13 @@ class RemoteReads(
     /** One head row in `RemoteWire.healthColumns` order. Starts the background refresher lazily. */
     fun healthRows(): List<List<String>> {
         startRefresher(scope)
+        // Before the refresher's first pass the cache holds zeros, which would read as
+        // "0 of 0". Storage and memory are quick local reads, so take them once here.
+        if (!sizesLoaded) {
+            runCatching { deviceInfo.storage() }.getOrNull()?.let { cachedStorage = it }
+            runCatching { deviceInfo.memory() }.getOrNull()?.let { cachedMemory = it }
+            sizesLoaded = true
+        }
         val dev = summary
         val storage = cachedStorage
         val memory = cachedMemory

@@ -287,4 +287,35 @@ class RemoteReadsTest {
         assertEquals("1", head[RemoteWire.COL_RECOVERY_ON])
         assertEquals("1", head[RemoteWire.COL_RECOVERY_REFRESH_FAILED])
     }
+
+    @Test fun healthFirstReadHasRealSizes() = runTest {
+        val source = CheckupSource(
+            gather = { snapshot() },
+            clean = { CleanupRecord(1L, 0L, null) },
+            optimizeNow = { 0 },
+            retry = {},
+            gaveUpPackages = { emptySet() },
+            restore = {},
+            helperUp = { true },
+            io = StandardTestDispatcher(testScheduler),
+        )
+        val reads = RemoteReads(
+            checkup = source,
+            jobs = RemoteJobs(backgroundScope),
+            deviceInfo = FakeDeviceInfo(),
+            manufacturer = "Google",
+            readDeviceName = { "TV" },
+            helperUp = { true },
+            recoveryEnabled = MutableStateFlow(false),
+            lastRecovery = MutableStateFlow(null),
+            dailyRefreshFailed = MutableStateFlow(false),
+            scope = backgroundScope,
+        )
+        // No refresh has run yet: a cold TV's first read must not report 0 of 0.
+        val head = rowToMap(RemoteWire.healthColumns, reads.healthRows().single())
+        assertEquals("4000000000", head[RemoteWire.COL_FREE_BYTES])
+        assertEquals("16000000000", head[RemoteWire.COL_TOTAL_BYTES])
+        assertEquals("1200000000", head[RemoteWire.COL_AVAIL_MEM])
+        assertEquals("3000000000", head[RemoteWire.COL_TOTAL_MEM])
+    }
 }

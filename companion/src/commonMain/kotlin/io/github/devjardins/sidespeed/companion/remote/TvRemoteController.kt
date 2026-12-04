@@ -171,7 +171,7 @@ class TvRemoteController(
         }
         _state.update { it?.copy(api = activity.api) }
         val checkup = readCheckup(peer)
-        val health = parseHealth(parseRemoteRows(withContext(io) { peer.run(TvCommands.QUERY_HEALTH) }) ?: emptyList())
+        val health = readHealth(peer)
         _state.update {
             it?.copy(
                 checkup = checkup ?: it.checkup,
@@ -180,6 +180,19 @@ class TvRemoteController(
                 error = if (health == null) UiText.Res(Res.string.tv_page_cant_reach) else it.error,
             )
         }
+    }
+
+    /**
+     * A TV whose SideSpeed was not running answers the first reads before it has finished
+     * starting, with no health row: read again like a loading Check-up before giving up.
+     */
+    private suspend fun readHealth(peer: TvSession): RemoteHealth? {
+        repeat(MAX_LOADING_RETRIES + 1) { attempt ->
+            val rows = parseRemoteRows(withContext(io) { peer.run(TvCommands.QUERY_HEALTH) })
+            if (!rows.isNullOrEmpty()) return parseHealth(rows)
+            if (attempt < MAX_LOADING_RETRIES) delay(LOADING_RETRY_MS)
+        }
+        return null
     }
 
     private suspend fun readCheckup(peer: TvSession): RemoteCheckup? {

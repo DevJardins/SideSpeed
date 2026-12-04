@@ -231,4 +231,27 @@ class TvRemoteControllerTest {
         runCurrent()
         assertEquals(UiText.Res(Res.string.tv_page_cant_reach), ctrl.state.value!!.error)
     }
+
+    @Test fun coldHealthRetriesBeforeCantReach() = runTest(UnconfinedTestDispatcher()) {
+        val fake = FakeTvSession(
+            mapOf(
+                TvCommands.STATUS_QUERY to statusRow(),
+                TvCommands.QUERY_CHECKUP to checkupHead(),
+                TvCommands.QUERY_HEALTH to "No result found.",
+            ),
+        )
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == TvCommands.QUERY_HEALTH })
+        assertEquals(null, ctrl.state.value!!.error)
+        repeat(5) {
+            advanceTimeBy(3_000L)
+            runCurrent()
+        }
+        assertEquals(6, fake.sent.count { it == TvCommands.QUERY_HEALTH })
+        assertTrue(ctrl.state.value!!.error != null)
+    }
 }
