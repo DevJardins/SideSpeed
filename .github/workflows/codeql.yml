@@ -53,11 +53,12 @@ jobs:
         if: matrix.language == 'java-kotlin'
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      # Manual build. A plain `assemble` also builds the benchmark variant, and
-      # :app:validateSigningBenchmark is what made CodeQL autobuild fail. Debug and
-      # release cover the app. The other modules are assembled whole, including
-      # companion. The baseline-profile module has no assembleDebug task; compiling
-      # its sources avoids that benchmark signing check.
+      # Manual build. Compiling is enough for CodeQL. Assembling the Android apps
+      # also runs validateSigning*, and under the CodeQL Java tracer BouncyCastle
+      # fails to initialise (id_MLKEM768_RSA2048_SHA3_256). That is the same
+      # failure that stopped autobuild on :app:validateSigningBenchmark. The
+      # library and desktop modules are still assembled. The Android apps and the
+      # baseline-profile module are compiled, which does not sign anything.
       - name: Assemble all modules
         if: matrix.language == 'java-kotlin'
         run: |
@@ -67,10 +68,15 @@ jobs:
               :bench-lab:assemble \
               :shared:assemble \
               :companion:assemble \
-              :companion-android:assemble \
               :companion-desktop:assemble \
-              :app:assembleDebug \
-              :app:assembleRelease \
+              :companion-android:compileDebugKotlin \
+              :companion-android:compileReleaseKotlin \
+              :companion-android:compileDebugJavaWithJavac \
+              :companion-android:compileReleaseJavaWithJavac \
+              :app:compileDebugKotlin \
+              :app:compileReleaseKotlin \
+              :app:compileDebugJavaWithJavac \
+              :app:compileReleaseJavaWithJavac \
               :baselineprofile:compileBenchmarkReleaseKotlin \
               :baselineprofile:compileNonMinifiedReleaseKotlin \
               :baselineprofile:compileBenchmarkReleaseJavaWithJavac \
