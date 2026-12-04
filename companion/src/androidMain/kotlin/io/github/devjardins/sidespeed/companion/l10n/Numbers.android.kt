@@ -1,9 +1,18 @@
 package io.github.devjardins.sidespeed.companion.l10n
 
+import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.util.Locale
 
-private fun localeFor(tag: String): Locale = Locale.forLanguageTag(tag)
+/** The locale for [tag] with digits 0–9: translators asked for these in every language. */
+private fun localeFor(tag: String): Locale {
+    val locale = Locale.forLanguageTag(tag)
+    return if (DecimalFormatSymbols.getInstance(locale).zeroDigit == '0') {
+        locale
+    } else {
+        Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("nu", "latn").build()
+    }
+}
 
 actual fun formatInteger(n: Long, localeTag: String): String {
     val format = NumberFormat.getIntegerInstance(localeFor(localeTag))
