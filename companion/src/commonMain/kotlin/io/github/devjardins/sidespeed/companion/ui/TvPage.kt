@@ -102,7 +102,7 @@ fun TvPage(tvId: String, tvName: String, controller: TvRemoteController, onBack:
         s.error?.let {
             SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText))
         }
-        if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL) return@Column
+        if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_CHECKUP) return@Column
         SsText(stringResource(Res.string.tv_page_tools), Ss.heading)
         CheckupCard(s, controller)
         s.health?.let { HealthCard(it) }

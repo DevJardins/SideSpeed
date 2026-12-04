@@ -53,6 +53,8 @@ data class RemoteJob(
     val code: String,
     val bytes: Long?,
     val count: Int?,
+    /** How many entries a partial run left behind; null on phase 1 rows, which carry no count. */
+    val failedCount: Int? = null,
 )
 
 /** The per-TV page state: the TV's Check-up and Box health plus in-flight remote work. */
@@ -174,9 +176,15 @@ fun parseHealth(rows: List<Map<String, String>>): RemoteHealth? {
 /**
  * Parses `jobs` rows (items only): one entry per remote-visible job slot. Null when a row is
  * malformed; an empty list means idle (no row without a prior running means idle).
+ * `failed_count` is a phase 2 column: missing or empty reads as null, non-numeric fails the row.
  */
 fun parseJobs(rows: List<Map<String, String>>): List<RemoteJob>? =
     rows.filter { it[RemoteWire.COL_KIND] == RemoteWire.KIND_ITEM }.map { row ->
+        val failedRaw = row[RemoteWire.COL_FAILED_COUNT]
+        val failedCount = when {
+            failedRaw.isNullOrEmpty() -> null
+            else -> failedRaw.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+        }
         RemoteJob(
             topic = row[RemoteWire.COL_TOPIC]?.takeIf { it.isNotEmpty() } ?: return null,
             action = row[RemoteWire.COL_ACTION]?.takeIf { it.isNotEmpty() } ?: return null,
@@ -188,6 +196,7 @@ fun parseJobs(rows: List<Map<String, String>>): List<RemoteJob>? =
             code = row[RemoteWire.COL_CODE] ?: "",
             bytes = row[RemoteWire.COL_BYTES]?.ifEmpty { null }?.toLongOrNull(),
             count = row[RemoteWire.COL_COUNT]?.ifEmpty { null }?.toIntOrNull(),
+            failedCount = failedCount,
         )
     }
 

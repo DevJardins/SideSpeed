@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.status
 
+import io.github.devjardins.sidespeed.remote.RemoteWire
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -193,7 +194,7 @@ class CompileStatusTest {
         assertEquals("1", byName["remote"])
         assertEquals("0", byName["retrying"])
         assertEquals("up", byName["helper"])
-        assertEquals("1", byName["api"])
+        assertEquals(RemoteWire.API_LEVEL.toString(), byName["api"])
     }
 
     @Test fun wire_map_reports_helper_down() {
