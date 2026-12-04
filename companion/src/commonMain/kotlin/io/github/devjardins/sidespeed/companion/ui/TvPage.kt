@@ -77,6 +77,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_checkup_title
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_updates_evidence
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_updates_title
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_card_body
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_protection_check_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_title
 import io.github.devjardins.sidespeed.companion.resources.tv_health_android
 import io.github.devjardins.sidespeed.companion.resources.tv_health_daily_refresh_failed
@@ -119,6 +120,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_page_tools
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_always_allow_prompt
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_always_allow_toggle
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_caveat
+import io.github.devjardins.sidespeed.companion.resources.tv_reboot_grant_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_location_off
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_need_wifi
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_pair_first
@@ -175,7 +177,7 @@ fun TvPage(
         SsText(stringResource(Res.string.tv_page_tools), Ss.heading)
         CheckupCard(s, controller, onOpenRecovery = { bringScope.launch { recoveryBring.bringIntoView() } })
         s.health?.let { HealthCard(it) }
-        if ((s.api ?: 0) < RemoteWire.API_LEVEL_TOOLS) {
+        if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_TOOLS) {
             SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
             return@Column
         }
@@ -198,10 +200,14 @@ private fun noticeIsFailure(notice: UiText): Boolean = notice == UiText.Res(Res.
     notice == UiText.Res(Res.string.tv_checkup_done_refused) ||
     notice == UiText.Res(Res.string.tv_home_couldnt_change) ||
     notice == UiText.Res(Res.string.tv_home_couldnt_change_google_tv) ||
+    notice == UiText.Res(Res.string.tv_home_fire_os) ||
     notice == UiText.Res(Res.string.tv_home_no_original) ||
     notice == UiText.Res(Res.string.tv_home_stock_disabled_elsewhere) ||
     notice == UiText.Res(Res.string.tv_home_refused) ||
-    notice == UiText.Res(Res.string.tv_animations_refused)
+    notice == UiText.Res(Res.string.tv_animations_refused) ||
+    notice == UiText.Res(Res.string.tv_extras_protection_check_failed) ||
+    notice == UiText.Res(Res.string.tv_reboot_grant_failed) ||
+    notice == UiText.Res(Res.string.tv_reboot_need_wifi)
 
 private fun noticeColor(notice: UiText) = when {
     noticeIsFailure(notice) -> Ss.dangerText
@@ -435,7 +441,6 @@ private fun RecoveryCard(s: TvPageState, controller: TvRemoteController, bring: 
                 SsText(stringResource(Res.string.tv_reboot_always_allow_toggle), Ss.body.copy(color = Ss.warnText))
         }
         if (confirmOn) {
-            SsText(stringResource(Res.string.tv_reboot_caveat), Ss.caption)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SsButton(stringResource(Res.string.common_cancel), { confirmOn = false }, enabled = !running)
                 SsButton(
@@ -553,11 +558,12 @@ private fun AnimationsCard(s: TvPageState, controller: TvRemoteController) {
     val animations = s.animations ?: return
     val setKey = remoteJobKey(RemoteWire.TOPIC_ANIMATIONS, RemoteWire.ACTION_ANIMATIONS_SET)
     val restoreKey = remoteJobKey(RemoteWire.TOPIC_ANIMATIONS, RemoteWire.ACTION_ANIMATIONS_RESTORE)
+    val loading = animations.level == RemoteWire.ANIM_LOADING
     val busy = setKey in s.running || restoreKey in s.running
     SsCard {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SsText(stringResource(Res.string.tv_animations_title), Ss.heading, Modifier.weight(1f))
-            if (busy) SsSpinner()
+            if (busy || loading) SsSpinner()
         }
         SsText(stringResource(Res.string.tv_animations_body), Ss.body)
         if (animations.level == RemoteWire.ANIM_UNREADABLE) {
@@ -584,7 +590,7 @@ private fun AnimationsCard(s: TvPageState, controller: TvRemoteController) {
                     },
                 )
             },
-            enabled = !busy,
+            enabled = !busy && !loading,
         )
         if (animations.fireOs) {
             SsText(stringResource(Res.string.tv_animations_fire_tv_note), Ss.caption)
@@ -594,7 +600,7 @@ private fun AnimationsCard(s: TvPageState, controller: TvRemoteController) {
             SsButton(
                 stringResource(Res.string.tv_animations_restore),
                 { controller.restoreAnimations() },
-                enabled = !busy,
+                enabled = !busy && !loading,
             )
         }
         for (key in listOf(setKey, restoreKey)) {
@@ -615,13 +621,13 @@ private fun HomeCard(s: TvPageState, controller: TvRemoteController) {
     }
     SsCard {
         SsText(stringResource(Res.string.tv_home_title), Ss.heading)
+        if (home.state == RemoteWire.STATE_LOADING) {
+            SsSpinner()
+            return@SsCard
+        }
         SsText(currentHomeText(home).resolve(), Ss.body)
         if (home.state == RemoteWire.HOME_STATE_NO_OTHER) {
             SsText(stringResource(Res.string.tv_home_no_other), Ss.body)
-            return@SsCard
-        }
-        if (home.state == RemoteWire.STATE_LOADING) {
-            SsSpinner()
             return@SsCard
         }
         if (home.drifted) {

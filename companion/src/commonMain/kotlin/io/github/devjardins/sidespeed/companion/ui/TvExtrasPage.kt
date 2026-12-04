@@ -94,7 +94,7 @@ fun TvExtrasPage(tvId: String, tvName: String, controller: TvRemoteController, o
         s.error?.let {
             SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText))
         }
-        if ((s.api ?: 0) < RemoteWire.API_LEVEL_TOOLS) {
+        if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_TOOLS) {
             SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
             return@Column
         }
@@ -134,7 +134,8 @@ private fun extrasNoticeColor(notice: UiText) = when {
         notice == UiText.Res(Res.string.tv_home_no_original) ||
         notice == UiText.Res(Res.string.tv_home_stock_disabled_elsewhere) ||
         notice == UiText.Res(Res.string.tv_home_refused) ||
-        notice == UiText.Res(Res.string.tv_animations_refused) -> Ss.dangerText
+        notice == UiText.Res(Res.string.tv_animations_refused) ||
+        notice == UiText.Res(Res.string.tv_extras_protection_check_failed) -> Ss.dangerText
     notice == UiText.Res(Res.string.tv_page_restarted) -> Ss.warnText
     else -> Ss.okText
 }
@@ -173,7 +174,10 @@ private fun ExtrasMatched(s: TvPageState, controller: TvRemoteController) {
     var pendingConfirm by remember { mutableStateOf<RemoteExtrasRow?>(null) }
     val activeVariant = s.selectedExtrasVariant ?: extras.variant
     val busy = extrasBusy(s)
-    LaunchedEffect(extras.variant, busy) { checked = emptyMap() }
+    LaunchedEffect(extras.variant, busy) {
+        checked = emptyMap()
+        pendingConfirm = null
+    }
     SsCard {
         if (extras.header.isNotEmpty()) {
             SsText(UiText.Fsi(extras.header).resolve(), Ss.heading)
@@ -188,6 +192,7 @@ private fun ExtrasMatched(s: TvPageState, controller: TvRemoteController) {
                     SsButton(
                         variant,
                         { controller.showExtras(variant) },
+                        enabled = !busy && !s.extrasLoading,
                         selected = variant == activeVariant,
                     )
                 }
@@ -221,7 +226,8 @@ private fun ExtrasMatched(s: TvPageState, controller: TvRemoteController) {
         }
         val tickedOn = extras.rows.filter { it.kind == RemoteWire.EXTRAS_ROW_ON && checked[it.pkg] == true }
         val tickedOff = extras.rows.filter { it.kind == RemoteWire.EXTRAS_ROW_OFF && checked[it.pkg] == true }
-        val blocked = extras.helperBlock in RemoteWire.EXTRAS_HELPER_BLOCKS
+        val blocked = busy || s.extrasLoading || extras.protectionFailed ||
+            extras.helperBlock in RemoteWire.EXTRAS_HELPER_BLOCKS
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SsButton(
                 stringResource(Res.string.tv_extras_turn_off_selected),

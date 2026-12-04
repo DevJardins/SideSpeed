@@ -10,12 +10,14 @@ import io.github.devjardins.sidespeed.companion.resources.tv_checkup_done_refuse
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_done_restored
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_failed_count
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_outcome_with_failed
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_protection_check_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_turned_back_on
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_turned_off
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_turned_on
 import io.github.devjardins.sidespeed.companion.resources.tv_home_changed
 import io.github.devjardins.sidespeed.companion.resources.tv_home_couldnt_change
 import io.github.devjardins.sidespeed.companion.resources.tv_home_couldnt_change_google_tv
+import io.github.devjardins.sidespeed.companion.resources.tv_home_fire_os
 import io.github.devjardins.sidespeed.companion.resources.tv_home_no_original
 import io.github.devjardins.sidespeed.companion.resources.tv_home_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_home_restored
@@ -27,7 +29,9 @@ import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
 import io.github.devjardins.sidespeed.companion.resources.tv_page_restarted
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_always_allow_prompt
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_always_allow_toggle
+import io.github.devjardins.sidespeed.companion.resources.tv_reboot_grant_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_location_off
+import io.github.devjardins.sidespeed.companion.resources.tv_reboot_need_wifi
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_pair_first
 import io.github.devjardins.sidespeed.companion.tv.ContentCallResult
 import io.github.devjardins.sidespeed.companion.tv.TvCommands
@@ -254,57 +258,28 @@ class TvRemoteController(
         val tvId = shown?.first ?: return
         val gen = generation
         val key = remoteJobKey(RemoteWire.TOPIC_RECOVERY, RemoteWire.ACTION_RECOVERY_OFF)
+        if (key in (_state.value?.running ?: emptySet())) return
+        updateFor(tvId) { it.copy(running = it.running + key) }
         active += scope.launch {
-            val peer = session ?: return@launch
-            val result = try {
-                withContext(io) { TvCommands.parseContentCallResult(peer.run(TvCommands.CALL_RECOVERY_OFF)) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            when (result) {
-                is ContentCallResult.Unsupported -> updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
-                is ContentCallResult.Error -> when (result.error) {
-                    RemoteWire.ERR_UNKNOWN_METHOD ->
-                        updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
-                    RemoteWire.ERR_BUSY -> showNotice(key, UiText.Res(Res.string.tv_page_busy), gen, tvId)
-                    else -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+            try {
+                val peer = session ?: return@launch
+                val result = try {
+                    withContext(io) { TvCommands.parseContentCallResult(peer.run(TvCommands.CALL_RECOVERY_OFF)) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
-                is ContentCallResult.Ok -> {
-                    val clean = try {
-                        rereadStrict(
-                            refreshNamesFor(
-                                RemoteWire.TOPIC_RECOVERY,
-                                RemoteWire.ACTION_RECOVERY_OFF,
-                                _state.value?.api ?: 0,
-                            ),
-                            gen,
-                            tvId,
-                        )
-                        true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        false
+                when (result) {
+                    is ContentCallResult.Unsupported -> updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
+                    is ContentCallResult.Error -> when (result.error) {
+                        RemoteWire.ERR_UNKNOWN_METHOD ->
+                            updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
+                        RemoteWire.ERR_BUSY -> showNotice(key, UiText.Res(Res.string.tv_page_busy), gen, tvId)
+                        else -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
                     }
-                    if (!clean) {
-                        cancelSessionOnly()
-                        val reopened = try {
-                            shown?.let { withContext(io) { open(it.first) } }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (reopened == null || !isCurrent(gen, tvId)) {
-                            if (isCurrent(gen, tvId)) {
-                                updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
-                            }
-                            return@launch
-                        }
-                        session = reopened
-                        try {
+                    is ContentCallResult.Ok -> {
+                        val clean = try {
                             rereadStrict(
                                 refreshNamesFor(
                                     RemoteWire.TOPIC_RECOVERY,
@@ -314,16 +289,53 @@ class TvRemoteController(
                                 gen,
                                 tvId,
                             )
+                            true
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
-                            if (isCurrent(gen, tvId)) {
-                                updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
+                            false
+                        }
+                        if (!clean) {
+                            cancelSessionOnly()
+                            val reopened = try {
+                                shown?.let { withContext(io) { open(it.first) } }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (reopened == null || !isCurrent(gen, tvId)) {
+                                if (isCurrent(gen, tvId)) {
+                                    updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
+                                }
+                                return@launch
+                            }
+                            session = reopened
+                            try {
+                                rereadStrict(
+                                    refreshNamesFor(
+                                        RemoteWire.TOPIC_RECOVERY,
+                                        RemoteWire.ACTION_RECOVERY_OFF,
+                                        _state.value?.api ?: 0,
+                                    ),
+                                    gen,
+                                    tvId,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                if (isCurrent(gen, tvId)) {
+                                    updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
+                                }
                             }
                         }
                     }
+                    null -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
                 }
-                null -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+            } finally {
+                if (isCurrent(gen, tvId)) {
+                    updateFor(tvId) { it.copy(running = it.running - key) }
+                }
             }
         }
     }
@@ -596,6 +608,7 @@ class TvRemoteController(
         if (topic == RemoteWire.TOPIC_EXTRAS) {
             updateFor(tvId) { it.copy(selectedExtrasVariant = null) }
             readExtrasIntoState(null, gen, tvId, clearInvalidated = false)
+            rereadNames(setOf(RemoteWire.TOPIC_HOME), gen, tvId)
         } else {
             rereadFor(topic, action, gen, tvId)
         }
@@ -631,6 +644,10 @@ class TvRemoteController(
             if (!slot.running) {
                 if (!isCurrent(gen, tvId)) return
                 updateFor(tvId) { it.copy(running = it.running - key) }
+                if (slot.code == RemoteWire.ERR_NOT_SHOWING) {
+                    onNotShowing(topic, action, gen, tvId)
+                    return
+                }
                 doneNotice(topic, action, slot.code, slot.bytes, slot.count, slot.failedCount)
                     ?.let { showNotice(key, it, gen, tvId) }
                 rereadFor(topic, action, gen, tvId)
@@ -667,6 +684,7 @@ class TvRemoteController(
                 RemoteWire.CODE_NO_ORIGINAL -> return UiText.Res(Res.string.tv_home_no_original)
                 RemoteWire.CODE_STOCK_DISABLED_ELSEWHERE ->
                     return UiText.Res(Res.string.tv_home_stock_disabled_elsewhere)
+                RemoteWire.CODE_FIRE_OS -> return UiText.Res(Res.string.tv_home_fire_os)
                 RemoteWire.CODE_REFUSED -> return UiText.Res(Res.string.tv_home_refused)
             }
         }
@@ -681,6 +699,8 @@ class TvRemoteController(
                     return UiText.Res(Res.string.tv_reboot_always_allow_prompt)
                 RemoteWire.CODE_NEEDS_ALWAYS_ALLOW_TOGGLE ->
                     return UiText.Res(Res.string.tv_reboot_always_allow_toggle)
+                RemoteWire.CODE_NO_WIFI_OR_OLD_ANDROID -> return UiText.Res(Res.string.tv_reboot_need_wifi)
+                RemoteWire.CODE_GRANT_FAILED -> return UiText.Res(Res.string.tv_reboot_grant_failed)
             }
         }
         return when (code) {
@@ -689,7 +709,9 @@ class TvRemoteController(
             RemoteWire.CODE_RESTORED -> UiText.Res(Res.string.tv_checkup_done_restored)
             RemoteWire.CODE_HELPER_DOWN -> UiText.Res(Res.string.tv_checkup_done_helper_down)
             RemoteWire.CODE_HELPER_OUTDATED -> UiText.Res(Res.string.tv_checkup_done_helper_outdated)
+            RemoteWire.CODE_PROTECTION_FAILED -> UiText.Res(Res.string.tv_extras_protection_check_failed)
             RemoteWire.CODE_REFUSED -> UiText.Res(Res.string.tv_checkup_done_refused)
+            RemoteWire.CODE_FAILED -> UiText.Res(Res.string.tv_page_failed)
             RemoteWire.ERR_BUSY -> UiText.Res(Res.string.tv_page_busy)
             else -> null
         }
@@ -771,16 +793,6 @@ class TvRemoteController(
         val home = if (RemoteWire.TOPIC_HOME in names) readTool(peer, TvCommands.QUERY_HOME, ::parseHome) else null
         val recovery =
             if (RemoteWire.TOPIC_RECOVERY in names) readTool(peer, TvCommands.QUERY_RECOVERY, ::parseRecovery) else null
-        val extras = if (RemoteWire.TOPIC_EXTRAS in names) {
-            try {
-                val output = withContext(io) { peer.run(TvCommands.queryExtras(_state.value?.selectedExtrasVariant)) }
-                parseRemoteRows(output)?.let(::parseExtras)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-        } else null
         if (!isCurrent(gen, tvId)) return
         updateFor(tvId) {
             it.copy(
@@ -790,8 +802,13 @@ class TvRemoteController(
                 animations = animations ?: it.animations,
                 home = home ?: it.home,
                 recovery = recovery ?: it.recovery,
-                extras = extras ?: it.extras,
             )
+        }
+        if (RemoteWire.TOPIC_EXTRAS in names) {
+            readExtrasIntoState(_state.value?.selectedExtrasVariant, gen, tvId, clearInvalidated = true)
+        }
+        if (animations?.level == RemoteWire.ANIM_LOADING || home?.state == RemoteWire.STATE_LOADING) {
+            retryLoadingTools(peer, gen, tvId)
         }
     }
 

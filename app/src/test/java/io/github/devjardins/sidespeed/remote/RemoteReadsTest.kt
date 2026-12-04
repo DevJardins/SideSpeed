@@ -402,7 +402,7 @@ class RemoteReadsTest {
         assertEquals("1", head[RemoteWire.COL_RECOVERY_REFRESH_FAILED])
     }
 
-    @Test fun healthReadsSizesFromTheAsyncSnapshot() = runTest {
+    @Test fun healthFirstReadHasRealSizes() = runTest {
         val source = CheckupSource(
             gather = { snapshot() },
             clean = { CleanupRecord(1L, 0L, null) },
@@ -425,13 +425,53 @@ class RemoteReadsTest {
             dailyRefreshFailed = MutableStateFlow(false),
             scope = backgroundScope,
         )
-        val cold = rowToMap(RemoteWire.healthColumns, reads.healthRows().single())
-        assertEquals("0", cold[RemoteWire.COL_TOTAL_BYTES])
-        reads.refreshHealthOnce()
+        // No refresh has run yet: a cold TV's first read must not report 0 of 0 or empty summary.
         val head = rowToMap(RemoteWire.healthColumns, reads.healthRows().single())
         assertEquals("4000000000", head[RemoteWire.COL_FREE_BYTES])
         assertEquals("16000000000", head[RemoteWire.COL_TOTAL_BYTES])
         assertEquals("1200000000", head[RemoteWire.COL_AVAIL_MEM])
         assertEquals("3000000000", head[RemoteWire.COL_TOTAL_MEM])
+        assertEquals("Google", RemoteWire.decodeText(head[RemoteWire.COL_MANUFACTURER]!!))
+        assertEquals("Chromecast", RemoteWire.decodeText(head[RemoteWire.COL_MODEL]!!))
+        assertEquals("14", RemoteWire.decodeText(head[RemoteWire.COL_ANDROID]!!))
+        assertEquals("34", head[RemoteWire.COL_SDK])
+    }
+
+    @Test fun coldRecoveryRowReflectsLiveCanEnableAndCachedEnabled() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.enabled.value = true
+        fixture.hasWifi = true
+        // Use a fresh RemoteReads that already sees the active StateFlow before refreshRecovery runs.
+        val reads = RemoteReads(
+            checkup = fixture.checkup,
+            jobs = fixture.jobs,
+            deviceInfo = FakeDeviceInfo(),
+            manufacturer = "vendor",
+            readDeviceName = { "Box" },
+            helperUp = { true },
+            recoveryEnabled = fixture.enabled,
+            lastRecovery = fixture.recoveryStore.lastRecovery,
+            dailyRefreshFailed = fixture.recoveryStore.dailyRefreshFailed,
+            scope = backgroundScope,
+            recovery = fixture.recovery,
+            recoveryStore = fixture.recoveryStore,
+            io = StandardTestDispatcher(testScheduler),
+        )
+        val cold = rowToMap(RemoteWire.recoveryColumns, reads.recoveryRows().single())
+        assertEquals("1", cold[RemoteWire.COL_CAN_ENABLE])
+        assertEquals("1", cold[RemoteWire.COL_ENABLED])
+    }
+
+    @Test fun checkupRowsStartsRefresher() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.toolsStore.setCleanupThreshold(CleanupThreshold.GB_1)
+        fixture.pending.value = true
+        fixture.secureGranted = true
+        fixture.reads.checkupRows()
+        runCurrent()
+        val spaceRow = rowToMap(RemoteWire.spaceColumns, fixture.reads.spaceRows().single())
+        assertEquals(RemoteWire.THRESHOLD_GB_1, spaceRow[RemoteWire.COL_THRESHOLD])
+        val recoveryRow = rowToMap(RemoteWire.recoveryColumns, fixture.reads.recoveryRows().single())
+        assertEquals("1", recoveryRow[RemoteWire.COL_PENDING_REVOKE])
     }
 }

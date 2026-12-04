@@ -17,7 +17,6 @@ import io.github.devjardins.sidespeed.tools.Animations
 import io.github.devjardins.sidespeed.tools.CleanupRecord
 import io.github.devjardins.sidespeed.tools.CleanupThreshold
 import io.github.devjardins.sidespeed.tools.DeviceMatch
-import io.github.devjardins.sidespeed.tools.DeviceSummary
 import io.github.devjardins.sidespeed.tools.Extras
 import io.github.devjardins.sidespeed.tools.ExtrasIndex
 import io.github.devjardins.sidespeed.tools.ExtrasMatchResult
@@ -138,7 +137,7 @@ class RemoteReads(
     private val recoveryLock = Mutex()
     private val pendingRefreshes = mutableSetOf<String>()
 
-    @Volatile private var summary = DeviceSummary("", "", 0)
+    private val summary by lazy { deviceInfo.summary() }
     @Volatile private var space = SpaceSnapshot(CleanupThreshold.OFF, null)
     @Volatile private var animationRows: Sample? = null
     @Volatile private var hasOriginals = false
@@ -150,6 +149,7 @@ class RemoteReads(
     @Volatile private var cachedDeviceName: String = ""
     @Volatile private var cachedStorage: StorageInfo = StorageInfo(freeBytes = 0L, totalBytes = 0L)
     @Volatile private var cachedMemory: MemoryInfo = MemoryInfo(availBytes = 0L, totalBytes = 0L)
+    @Volatile private var sizesLoaded = false
     @Volatile private var cachedHelper: Boolean? = null
     @Volatile private var cachedRecovery: HealthRecoveryState = HealthRecoveryState(
         enabled = (recoveryEnabled as? StateFlow<Boolean>)?.value ?: false,
@@ -192,8 +192,7 @@ class RemoteReads(
             .getOrNull()?.let { cachedStorage = it }
         runCatching { withContext(io) { deviceInfo.memory() } }
             .getOrNull()?.let { cachedMemory = it }
-        runCatching { withContext(io) { deviceInfo.summary() } }
-            .getOrNull()?.let { summary = it }
+        sizesLoaded = true
         cachedHelper = try {
             helperUp()
         } catch (e: CancellationException) {
@@ -212,6 +211,7 @@ class RemoteReads(
 
     /** `RemoteWire.checkupColumns` rows: one head row plus one item row per finding. */
     fun checkupRows(): List<List<String>> {
+        startRefresher(scope)
         val result = checkup.result.value
         val checkedMs = checkup.checkedAtMs.value?.toString().orEmpty()
         if (result == null) {
@@ -252,6 +252,13 @@ class RemoteReads(
     /** One head row in `RemoteWire.healthColumns` order. Starts the background refresher lazily. */
     fun healthRows(): List<List<String>> {
         startRefresher(scope)
+        // Before the refresher's first pass the cache holds zeros, which would read as
+        // "0 of 0". Storage and memory are quick local reads, so take them once here.
+        if (!sizesLoaded) {
+            runCatching { deviceInfo.storage() }.getOrNull()?.let { cachedStorage = it }
+            runCatching { deviceInfo.memory() }.getOrNull()?.let { cachedMemory = it }
+            sizesLoaded = true
+        }
         val dev = summary
         val storage = cachedStorage
         val memory = cachedMemory
@@ -503,11 +510,17 @@ class RemoteReads(
     }
 
     fun recoveryRows(): List<List<String>> {
+        startRefresher(scope)
         val sample = recoveryRows
         if (sample?.isFresh(refreshIntervalMs) != true) {
             launchRefresh(RemoteWire.TOPIC_RECOVERY) { refreshRecovery() }
         }
-        return sample?.rows ?: listOf(recoveryRow())
+        return sample?.rows ?: listOf(
+            recoveryRow(
+                canEnable = recovery?.canEnable() == true,
+                enabled = cachedRecovery.enabled,
+            ),
+        )
     }
 
     suspend fun refreshRecovery() = recoveryLock.withLock {

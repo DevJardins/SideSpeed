@@ -11,6 +11,7 @@ import io.github.devjardins.sidespeed.adb.AdbConnectionLost
 import io.github.devjardins.sidespeed.companion.remote.TvRemoteController
 import io.github.devjardins.sidespeed.companion.tv.TvCommands
 import io.github.devjardins.sidespeed.companion.tv.TvSession
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +21,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TvToolsPageTest {
-    private class FakeSession(val outputs: Map<String, String>) : TvSession {
+    private class FakeSession(
+        val outputs: Map<String, String>,
+        val gateOn: String? = null,
+        val gate: CompletableDeferred<Unit>? = null,
+    ) : TvSession {
         override var tlsNegotiated: Boolean = true
         val sent = mutableListOf<String>()
         var closed = false
@@ -29,6 +34,7 @@ class TvToolsPageTest {
         override suspend fun run(command: String): String {
             if (closed) throw AdbConnectionLost("session closed")
             sent += command
+            if (command == gateOn) gate?.await()
             return outputs[command] ?: throw AssertionError("Unscripted command sent to TV: $command")
         }
 
@@ -418,6 +424,80 @@ class TvToolsPageTest {
                 scene.render()
                 scene.render()
                 assertTrue(scene.hasText("Failed: refused"))
+            } finally {
+                scene.close()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun loadingPageDoesNotFlashUpdateCard() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val gate = CompletableDeferred<Unit>()
+        try {
+            val fake = FakeSession(api2Outputs(), gateOn = TvCommands.STATUS_QUERY, gate = gate)
+            val ctrl = TvRemoteController(scope, open = { fake }, io = Dispatchers.Unconfined, clock = { 0L })
+            ctrl.show("tv-1", "Living Room")
+            val scene = renderPage(ctrl)
+            try {
+                assertTrue(ctrl.state.value!!.loading)
+                assertFalse(scene.hasText("Update SideSpeed on your TV to use this from here."))
+            } finally {
+                gate.complete(Unit)
+                scene.close()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun extrasProtectionFailedDisablesActionButtons() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val extras =
+                "Row: 0 v=1, kind=head, match=matched, folder=google-tv, variant=abc123, variants=abc123, " +
+                    "header=Apps%20for%20TV, commit=abc1234, suggested=, helper_block=, protection_failed=1, " +
+                    "recorded=1, current_home_label=, pkg=, label=, row_kind=, selectable=, optional=, " +
+                    "home_flag=, home_blocked=, failed=\n" +
+                    "Row: 1 v=1, kind=item, match=, folder=, variant=, variants=, header=, commit=, " +
+                    "suggested=, helper_block=, protection_failed=, recorded=, current_home_label=, " +
+                    "pkg=com.example.one, label=First%20App, row_kind=on, selectable=1, optional=0, " +
+                    "home_flag=0, home_blocked=0, failed="
+            val outputs = api2Outputs().toMutableMap()
+            outputs[TvCommands.queryExtras(null)] = extras
+            val (ctrl, fake) = loadedController(outputs, scope)
+            val scene = ImageComposeScene(width = 480, height = 1600, density = Density(1f)) {
+                TvExtrasPage("tv-1", "Living Room", ctrl, onBack = {})
+            }
+            try {
+                scene.render()
+                scene.render()
+                scene.render()
+                assertTrue(scene.hasText("Couldn't check which apps are safe to turn off. Try again."))
+                for (label in listOf("Restore everything", "Turn off selected", "Turn on selected")) {
+                    val node = scene.clickableNodes(label).single()
+                    assertTrue(node.config.contains(SemanticsProperties.Disabled), "Expected '$label' to be disabled")
+                }
+                assertTrue(fake.sent.none { it.contains("extras_restore_all") })
+            } finally {
+                scene.close()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun homeLoadingDoesNotFlashCurrentHomeUnknown() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val loadingHome =
+                "Row: 0 v=1, kind=head, state=loading, current=, original=, drifted=0, component=, label="
+            val (ctrl, _) = loadedController(api2Outputs(home = loadingHome), scope)
+            val scene = renderPage(ctrl)
+            try {
+                assertTrue(scene.hasText("Home screen"))
+                assertFalse(scene.hasText("Current Home: unknown"))
             } finally {
                 scene.close()
             }

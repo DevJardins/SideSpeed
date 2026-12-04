@@ -162,7 +162,7 @@ internal class RemoteToolsFixture(
         override suspend fun setLastRecovery(v: RecoveryOutcome?) { lastRecovery.value = v }
         override suspend fun setDailyRefreshFailed(v: Boolean) { dailyRefreshFailed.value = v }
     }
-    private val recovery = RebootRecoveryController(
+    val recovery = RebootRecoveryController(
         commands = object : RebootRecoveryCommands {
             override suspend fun grantRebootRecovery(): ToolResult<Unit> {
                 secureGranted = true
