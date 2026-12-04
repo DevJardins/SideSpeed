@@ -232,6 +232,25 @@ class TvRemoteControllerTest {
         assertEquals(UiText.Res(Res.string.tv_page_cant_reach), ctrl.state.value!!.error)
     }
 
+    @Test fun phaseOneTvRetainsCheckupAndHealth() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFake()
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertNull(state.error)
+        assertEquals(1, state.api)
+        assertTrue(state.checkup is RemoteCheckup.Findings)
+        assertTrue(state.health != null)
+        assertFalse(TvCommands.QUERY_SPACE in fake.sent)
+        assertFalse(TvCommands.QUERY_ANIMATIONS in fake.sent)
+        assertFalse(TvCommands.QUERY_HOME in fake.sent)
+        assertFalse(TvCommands.QUERY_EXTRAS in fake.sent)
+        assertFalse(TvCommands.QUERY_RECOVERY in fake.sent)
+    }
+
     @Test fun coldHealthRetriesBeforeCantReach() = runTest(UnconfinedTestDispatcher()) {
         val fake = FakeTvSession(
             mapOf(

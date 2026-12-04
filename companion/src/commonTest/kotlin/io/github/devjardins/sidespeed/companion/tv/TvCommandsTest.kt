@@ -158,4 +158,129 @@ class TvCommandsTest {
             TvCommands.callAddLaunches(listOf(LaunchTuple(1_796_187_943_402L, "a'b", 736, true)))
         }
     }
+
+    @Test fun homeComponentWithNestedClassIsQuoted() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method home_make --arg 'com.example.home/com.example.home.Main\$Launcher'",
+            TvCommands.callHomeMake("com.example.home/com.example.home.Main\$Launcher"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callHomeMake("com.example.home") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callHomeMake("com.example.home/") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callHomeMake("/com.example.home.Main") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callHomeMake("not a pkg/com.example.Main") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callHomeMake("com.example.home/com.example.\$1") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callHomeMake("com.example.home/com.example.Main'; reboot; echo '") }
+    }
+
+    @Test fun extrasBatchRejectsDuplicatesAndOverlongCommand() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method extras_off --arg 'a.b;c.d' --extra variant:s:keep-cast",
+            TvCommands.callExtrasOff(listOf("a.b", "c.d"), "keep-cast"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method extras_on --arg 'a.b' --extra variant:s:keep-cast",
+            TvCommands.callExtrasOn(listOf("a.b"), "keep-cast"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasOff(emptyList(), "keep-cast") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasOff(listOf("a.b", "a.b"), "keep-cast") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasOn(listOf("a.b", "a.b"), "keep-cast") }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callExtrasOff((0..100).map { "a.$it" }, "keep-cast")
+        }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasOff(listOf("not a package!"), "keep-cast") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasOff(listOf("a.b"), "Bad_Variant") }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callExtrasOff((0 until 100).map { "com.example.${"a".repeat(30)}.p$it" }, "keep-cast")
+        }
+    }
+
+    @Test fun toolsBuildersRejectUnknownTokens() {
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/space",
+            TvCommands.QUERY_SPACE,
+        )
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/animations",
+            TvCommands.QUERY_ANIMATIONS,
+        )
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/home",
+            TvCommands.QUERY_HOME,
+        )
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/extras",
+            TvCommands.QUERY_EXTRAS,
+        )
+        assertEquals(
+            TvCommands.QUERY_EXTRAS,
+            TvCommands.queryExtras(null),
+        )
+        assertEquals(
+            "content query --uri 'content://io.github.devjardins.sidespeed.status/extras?variant=keep-cast'",
+            TvCommands.queryExtras("keep-cast"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.queryExtras("Bad_Variant") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.queryExtras("") }
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/recovery",
+            TvCommands.QUERY_RECOVERY,
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method cleanup_now",
+            TvCommands.CALL_CLEANUP_NOW,
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method animations_restore",
+            TvCommands.CALL_ANIMATIONS_RESTORE,
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method home_back",
+            TvCommands.CALL_HOME_BACK,
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method extras_restore_all",
+            TvCommands.CALL_EXTRAS_RESTORE_ALL,
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method recovery_on",
+            TvCommands.CALL_RECOVERY_ON,
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method recovery_off",
+            TvCommands.CALL_RECOVERY_OFF,
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method cleanup_threshold --arg off",
+            TvCommands.callCleanupThreshold("off"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method cleanup_threshold --arg gb_1",
+            TvCommands.callCleanupThreshold("gb_1"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCleanupThreshold("weekly") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCleanupThreshold("") }
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method animations_set --arg faster",
+            TvCommands.callAnimationsSet("faster"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callAnimationsSet("loading") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callAnimationsSet("custom") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callAnimationsSet("turbo;reboot") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callHomeMake("com.example.home/com.example.\$1") }
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method extras_suggestion --arg 'accept:keep-cast'",
+            TvCommands.callExtrasSuggestion(true, "keep-cast"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method extras_suggestion --arg 'dismiss:keep-cast'",
+            TvCommands.callExtrasSuggestion(false, "keep-cast"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasSuggestion(true, "Bad_Folder") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasSuggestion(true, "a/b") }
+    }
 }

@@ -175,6 +175,36 @@ class RemoteModelsTest {
         assertNull(parseJobs(listOf(item("action" to "clean_up", "state" to "running"))))
     }
 
+    @Test fun phaseOneJobsParseWithoutFailedCount() {
+        val parsed = parseJobs(
+            listOf(
+                item("topic" to "checkup", "action" to "clean_up", "state" to "done", "code" to "ok"),
+                item(
+                    "topic" to "extras", "action" to "off", "state" to "done",
+                    "code" to "ok", "failed_count" to "2",
+                ),
+                item(
+                    "topic" to "extras", "action" to "off", "state" to "done",
+                    "code" to "ok", "failed_count" to "",
+                ),
+            ),
+        )!!
+        assertEquals(3, parsed.size)
+        assertNull(parsed[0].failedCount)
+        assertEquals(2, parsed[1].failedCount)
+        assertNull(parsed[2].failedCount)
+        assertNull(
+            parseJobs(
+                listOf(
+                    item(
+                        "topic" to "extras", "action" to "off", "state" to "done",
+                        "code" to "ok", "failed_count" to "many",
+                    ),
+                ),
+            ),
+        )
+    }
+
     @Test fun bytesFormatInGbAndMb() {
         assertEquals("1.2 GB", remoteBytes(1_200_000_000L).english())
         assertEquals("800 MB", remoteBytes(800_000_000L).english())

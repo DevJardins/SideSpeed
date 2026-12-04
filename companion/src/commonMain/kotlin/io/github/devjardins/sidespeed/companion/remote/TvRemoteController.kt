@@ -164,7 +164,7 @@ class TvRemoteController(
             updateError(UiText.Res(Res.string.tv_page_cant_reach))
             return
         }
-        if (activity.api < RemoteWire.API_LEVEL) {
+        if (activity.api < RemoteWire.API_LEVEL_CHECKUP) {
             cancelSessionOnly()
             _state.update { it?.copy(api = activity.api, loading = false, error = UiText.Res(Res.string.tv_page_needs_update)) }
             return
