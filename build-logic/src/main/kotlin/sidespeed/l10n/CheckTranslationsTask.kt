@@ -62,7 +62,11 @@ abstract class CheckTranslationsTask : DefaultTask() {
             ),
         )
         val changed = if (baseRef.isPresent) {
-            collectChanged(project.projectDir, baseRef.get(), modules)
+            try {
+                collectChanged(project.projectDir, baseRef.get(), modules)
+            } catch (e: IllegalStateException) {
+                throw GradleException(e.message ?: "git was not found on PATH.", e)
+            }
         } else {
             emptyMap()
         }
@@ -101,14 +105,20 @@ abstract class CheckTranslationsTask : DefaultTask() {
         return changed
     }
 
-    /** Runs git and returns trimmed stdout, or null when git fails. */
-    private fun git(dir: File, vararg args: String): String? = try {
-        val process = ProcessBuilder("git", *args).directory(dir)
-            .redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        val code = process.waitFor()
-        if (code == 0) output.trim() else null
-    } catch (e: Exception) {
-        null
+    /**
+     * Runs git and returns trimmed stdout, or null when the command fails.
+     * [resolveExecutable] throws when git itself is not on PATH; that is not swallowed.
+     */
+    private fun git(dir: File, vararg args: String): String? {
+        val git = resolveExecutable("git").absolutePath
+        return try {
+            val process = ProcessBuilder(git, *args).directory(dir)
+                .redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            val code = process.waitFor()
+            if (code == 0) output.trim() else null
+        } catch (_: Exception) {
+            null
+        }
     }
 }

@@ -259,10 +259,15 @@ Keep it true when you change anything below.
   exactly the same IPv4 DNS servers, ignoring IPv6 and Tailscale's
   100.64.0.0/10. A recorded hardware address is never changed.
 - `bench-lab` validates every value it passes to `adb shell` (`requireSafe`) and refuses devices not in its git-ignored `lab-devices.json`.
-- `CompileStatusProvider` requires shell uid 2000 as the first check of
+- `CompileStatusProvider` stays exported so `adb shell content` can reach it;
+  `exported="false"` would hide it from the shell user. The manifest sets both
+  `readPermission` and `writePermission` to `android.permission.DUMP`, which the
+  shell holds and a normal app does not. A signature permission would block the
+  shell. It requires shell uid 2000 as the first check of
   `call()`, `dispatchCall()`, `query()`, and `dispatchQuery()` before reading
   arguments, query parameters, or state. Only the status query `/now` (or the
-  empty path) uses the existing DUMP permission instead. Root (uid 0) is refused
+  empty path) relies on the DUMP read permission instead of that uid check.
+  `insert`, `delete`, and `update` throw. Root (uid 0) is refused
   on all shell-only paths.
 - `RemoteReads` serves twelve shell-only topics from in-memory snapshots:
   `/checkup`, `/health`, `/jobs`, `/space`, `/animations`, `/home`, `/extras`,

@@ -70,14 +70,19 @@
             </intent-filter>
         </activity>
 
-        <!-- Live compile status for `adb shell content query` and remote compile triggers via
-            `adb shell content call` (the Companion's TV card). Exported so ADB shell can reach it:
-            queries require DUMP, insert/delete/update throw, and call() enforces callingUid == 2000 (shell). -->
+        <!-- Live compile status for `adb shell content query` and remote actions via
+            `adb shell content call` (the Companion). Exported because the shell user is not
+            this app: exported="false" would hide the provider from `content`. Both read and
+            write require android.permission.DUMP, which the shell holds and a normal app does
+            not. A signature permission would block the shell, so DUMP is the gate that matches
+            the caller. insert/delete/update still throw. call() and every query except /now
+            also require calling uid 2000 before they read arguments. -->
         <provider
             android:name=".status.CompileStatusProvider"
             android:authorities="${applicationId}.status"
             android:exported="true"
-            android:readPermission="android.permission.DUMP" />
+            android:readPermission="android.permission.DUMP"
+            android:writePermission="android.permission.DUMP" />
 
         <service
             android:name=".maintenance.MaintenanceService"

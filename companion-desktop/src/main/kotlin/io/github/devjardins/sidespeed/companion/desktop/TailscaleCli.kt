@@ -3,6 +3,9 @@ package io.github.devjardins.sidespeed.companion.desktop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.TimeUnit
 
 /**
@@ -23,7 +26,7 @@ class TailscaleCli(
     private fun run(exe: String): String? {
         // Output goes to a file, not a pipe: reading a pipe to its end would block past the timeout when the
         // CLI hangs with stdout open, and a file also keeps a chatty stderr from filling a pipe.
-        val out = File.createTempFile("te-tailscale", ".json")
+        val out = ownerOnlyTempFile("te-tailscale", ".json")
         return try {
             val pb = ProcessBuilder(exe, "status", "--json")
                 .redirectInput(ProcessBuilder.Redirect.from(File(if (File.separatorChar == '\\') "NUL" else "/dev/null")))
@@ -53,6 +56,20 @@ class TailscaleCli(
 
     companion object {
         const val APP_BUNDLE_EXE = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+
+        /** Status JSON only the owner can read. POSIX gets `rw-------`; other systems get the JDK default. */
+        internal fun ownerOnlyTempFile(prefix: String, suffix: String): File {
+            val path = if ("posix" in FileSystems.getDefault().supportedFileAttributeViews()) {
+                Files.createTempFile(
+                    prefix,
+                    suffix,
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
+                )
+            } else {
+                Files.createTempFile(prefix, suffix)
+            }
+            return path.toFile()
+        }
 
         fun defaultCandidates(): List<String> = listOf(
             "tailscale",
