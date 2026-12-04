@@ -6,10 +6,12 @@ import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import io.github.devjardins.sidespeed.launch.LaunchLog
 import io.github.devjardins.sidespeed.launch.LaunchTuple
+import io.github.devjardins.sidespeed.remote.RemoteWire
 
 /** Parsed output from `adb shell content call --uri .../status/now`. */
 sealed interface ContentCallResult {
-    data class Ok(val queued: Int, val reqSeq: Long) : ContentCallResult
+    /** [job] is the started remote job's topic (RemoteWire.KEY_JOB), or null when no job started. */
+    data class Ok(val queued: Int, val reqSeq: Long, val job: String? = null) : ContentCallResult
     data class Error(val error: String?, val reqSeq: Long = 0L) : ContentCallResult
     data object Unsupported : ContentCallResult
 }
@@ -30,7 +32,28 @@ data class InstalledPackageInfo(
  */
 object TvCommands {
     private val HEX = Regex("^[0-9a-f]+$")
-    private const val STATUS_URI = "content://io.github.devjardins.sidespeed.status/now"
+    const val STATUS_BASE = "content://io.github.devjardins.sidespeed.status"
+    const val STATUS_URI = "$STATUS_BASE/now"
+
+    /** Fixed reads of the TV's remote topics; parsed by the companion's remote models. */
+    const val QUERY_CHECKUP = "content query --uri $STATUS_BASE/checkup"
+    const val QUERY_HEALTH = "content query --uri $STATUS_BASE/health"
+    const val QUERY_JOBS = "content query --uri $STATUS_BASE/jobs"
+
+    /** Starts a Check-up refresh on the TV; the job is then polled through [QUERY_JOBS]. */
+    const val CALL_CHECKUP_REFRESH = "content call --uri $STATUS_URI --method checkup_refresh"
+
+    /** Starts Fix all on the TV; the job is then polled through [QUERY_JOBS]. */
+    const val CALL_CHECKUP_FIX_ALL = "content call --uri $STATUS_URI --method checkup_fix_all"
+
+    /**
+     * Starts one Check-up fix on the TV. Only fixes the current check-up shows a button for are
+     * accepted; the two `open_*` fixes navigate on the TV itself and are refused here.
+     */
+    fun callCheckupFix(fix: String): String {
+        require(fix in RemoteWire.RUNNABLE_FIXES) { "fix is not runnable from here: $fix" }
+        return "content call --uri $STATUS_URI --method checkup_fix --arg $fix"
+    }
 
     private object Tokens {
         const val CMD_PM_PATH_PREFIX = "pm path "
@@ -244,7 +267,8 @@ object TvCommands {
         val reqSeq = map["req_seq"]?.toLongOrNull()?.takeIf { it >= 0L } ?: 0L
         if (ok) {
             val queued = map["queued"]?.toIntOrNull()?.takeIf { it >= 0 } ?: 0
-            return ContentCallResult.Ok(queued = queued, reqSeq = reqSeq)
+            val job = map["job"]?.takeIf { it.isNotEmpty() }
+            return ContentCallResult.Ok(queued = queued, reqSeq = reqSeq, job = job)
         }
         val error = map["error"]?.takeIf { it.isNotEmpty() }
         return ContentCallResult.Error(error = error, reqSeq = reqSeq)

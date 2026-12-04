@@ -444,6 +444,136 @@
     <!-- Licence and Android robot attribution text on the About screen. Keep: SideSpeed Companion, GPL-3.0, Android, Google, Creative Commons 3.0 Attribution License -->
     <string name="about_licence_text">SideSpeed Companion · GPL-3.0\n\nThe Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</string>
 
+    <!-- Per-TV page -->
+    <!-- Open button on each Home TV card, leading to that TV's page. -->
+    <string name="home_tv_open">Open</string>
+    <!-- Refresh button on the per-TV page. -->
+    <string name="tv_page_refresh">Refresh</string>
+    <!-- Section heading on the per-TV page listing that TV's tools. -->
+    <string name="tv_page_tools">Tools</string>
+    <!-- Shown on the per-TV page when the TV's SideSpeed is too old for remote control. Keep: SideSpeed -->
+    <string name="tv_page_needs_update">Update SideSpeed on your TV to use this from here.</string>
+    <!-- Shown on the per-TV page when the TV cannot be reached. -->
+    <string name="tv_page_cant_reach">Couldn't reach this TV.</string>
+    <!-- Notice when a Check-up action is already running on the TV. -->
+    <string name="tv_page_busy">Already running on your TV.</string>
+    <!-- Notice when a Check-up action failed on the TV. -->
+    <string name="tv_page_failed">Couldn't do that on your TV.</string>
+    <!-- Notice when the TV restarted mid-job and the result is gone. Keep: SideSpeed -->
+    <string name="tv_page_restarted">SideSpeed on your TV restarted. Check the result there.</string>
+    <!-- Shown instead of a button for Check-up findings handled on the TV itself. -->
+    <string name="tv_page_finish_on_tv">Finish this on your TV.</string>
+    <!-- Check-up card title. Keep: Check-up -->
+    <string name="tv_checkup_title">Check-up</string>
+    <!-- Check-up card while the TV is still checking. Keep: Checking… -->
+    <string name="tv_checkup_loading">Checking…</string>
+    <!-- Check-up card when the TV reports no findings. -->
+    <string name="tv_checkup_all_good">Nothing needs attention.</string>
+    <!-- Check-up card line under the result. %1$s is the time the TV last checked, like 14:05. -->
+    <string name="tv_checkup_checked_at">Checked at %1$s</string>
+    <!-- Check-up card line when the TV could not check whether apps are still optimized. -->
+    <string name="tv_checkup_incomplete">Couldn't check whether apps are still optimized.</string>
+    <!-- Button running every safe Check-up fix at once. -->
+    <string name="tv_checkup_fix_all">Fix all</string>
+    <!-- Check-up button clearing app caches to free storage. -->
+    <string name="tv_checkup_fix_clean">Clean up now</string>
+    <!-- Check-up button compiling apps again. -->
+    <string name="tv_checkup_fix_optimize">Optimize now</string>
+    <!-- Check-up button trying a failed optimization again. -->
+    <string name="tv_checkup_fix_retry">Try again</string>
+    <!-- Check-up button recompiling an app left unoptimized. -->
+    <string name="tv_checkup_fix_restore">Restore</string>
+    <!-- App list suffix when a finding names more apps than fit. %1$s is the shown app names, %2$d is how many more. -->
+    <string name="tv_checkup_apps_more">%1$s and %2$d more</string>
+    <!-- Check-up finding title when storage is low. -->
+    <string name="tv_checkup_storage_title">Storage is low</string>
+    <!-- Check-up evidence for low storage. %1$s is free space, %2$s is total space, like 1.2 GB. -->
+    <string name="tv_checkup_storage_evidence">%1$s free of %2$s.</string>
+    <!-- Check-up effect line for low storage. -->
+    <string name="tv_checkup_storage_effect">Frees space by clearing app caches.</string>
+    <!-- Check-up caveat for low storage. -->
+    <string name="tv_checkup_storage_caveat">Apps rebuild their caches, so some may open a little slower the first time.</string>
+    <!-- Check-up finding title counting apps that lost their optimization. %1$d is the count. -->
+    <plurals name="tv_checkup_lost_title">
+        <item quantity="one">%1$d app lost its optimization</item>
+        <item quantity="other">%1$d apps lost their optimization</item>
+    </plurals>
+    <!-- Check-up effect line for lost optimizations. -->
+    <string name="tv_checkup_lost_effect">Compiles them again. This can take a few minutes.</string>
+    <!-- Check-up finding title counting apps that failed to optimize. %1$d is the count. -->
+    <plurals name="tv_checkup_failed_title">
+        <item quantity="one">Couldn't optimize %1$d app</item>
+        <item quantity="other">Couldn't optimize %1$d apps</item>
+    </plurals>
+    <!-- Check-up effect line for failed optimizations. -->
+    <string name="tv_checkup_failed_effect">Tries again now.</string>
+    <!-- Check-up caveat for failed optimizations. -->
+    <string name="tv_checkup_failed_caveat">SideSpeed already tried 3 times.</string>
+    <!-- Check-up finding title when an app was left unoptimized. -->
+    <string name="tv_checkup_restore_title">An app was left unoptimized</string>
+    <!-- Check-up evidence naming the interrupted app. %1$s is the app name. -->
+    <string name="tv_checkup_restore_evidence">A launch time measurement of %1$s was interrupted.</string>
+    <!-- Check-up effect line for a restore. -->
+    <string name="tv_checkup_restore_effect">Compiles it again the way it was.</string>
+    <!-- Check-up finding title when recovery after a restart is not working. -->
+    <string name="tv_checkup_recovery_title">After a restart isn't working</string>
+    <!-- Check-up evidence for broken restart recovery. -->
+    <string name="tv_checkup_recovery_evidence">The last attempt didn't start the helper.</string>
+    <!-- Check-up finding title counting available app updates. %1$d is the count. -->
+    <plurals name="tv_checkup_updates_title">
+        <item quantity="one">%1$d app update available</item>
+        <item quantity="other">%1$d app updates available</item>
+    </plurals>
+    <!-- Check-up evidence for app updates. Keep: My Apps -->
+    <string name="tv_checkup_updates_evidence">Listed in My Apps.</string>
+    <!-- Notice after a clean-up freed space. %1$s is the freed space, like 1.2 GB. -->
+    <string name="tv_checkup_done_freed">Freed %1$s</string>
+    <!-- Notice after an optimization was queued. %1$d is the count. -->
+    <plurals name="tv_checkup_done_queued">
+        <item quantity="one">Queued %1$d app</item>
+        <item quantity="other">Queued %1$d apps</item>
+    </plurals>
+    <!-- Notice after an app was restored. -->
+    <string name="tv_checkup_done_restored">Restored</string>
+    <!-- Notice when a fix could not run because the helper is down. -->
+    <string name="tv_checkup_done_helper_down">Helper not running</string>
+    <!-- Notice when a fix could not run because the helper is outdated. -->
+    <string name="tv_checkup_done_helper_outdated">Restart the helper to use this</string>
+    <!-- Notice when the helper refused a fix. -->
+    <string name="tv_checkup_done_refused">Helper refused the command</string>
+    <!-- Box health card title. -->
+    <string name="tv_health_title">Box health</string>
+    <!-- Box health device line. %1$s is the TV name or maker and model, %2$s is the Android version line. -->
+    <string name="tv_health_device_line">%1$s · %2$s</string>
+    <!-- Android version line inside the device line. %1$s is the version, like 14. Keep: Android -->
+    <string name="tv_health_android">Android %1$s</string>
+    <!-- Box health RAM line. %1$s is free memory, %2$s is total memory, like 1.2 GB. Keep: RAM -->
+    <string name="tv_health_ram">%1$s free of %2$s RAM</string>
+    <!-- Box health storage line. %1$s is free space, %2$s is total space, like 1.2 GB. -->
+    <string name="tv_health_storage">%1$s free of %2$s storage</string>
+    <!-- Box health helper line when the helper runs. -->
+    <string name="tv_health_helper_running">Helper: Running</string>
+    <!-- Box health helper line when the helper does not run. -->
+    <string name="tv_health_helper_not_running">Helper: Not running</string>
+    <!-- Box health helper line while the helper state is unknown. -->
+    <string name="tv_health_helper_checking">Helper: …</string>
+    <!-- Box health line after a restart that started the helper again. -->
+    <string name="tv_health_last_restart_started">After the last restart: Started again</string>
+    <!-- Box health line after a restart blocked by a new Wi-Fi network. Keep: SideSpeed -->
+    <string name="tv_health_last_restart_new_network">After the last restart: Couldn't start (new Wi-Fi network). Open SideSpeed on your TV to allow it.</string>
+    <!-- Box health line after a restart blocked by location being off. -->
+    <string name="tv_health_last_restart_location_off">After the last restart: Couldn't start (location is off)</string>
+    <!-- Box health line after a restart blocked by a TV permission prompt. -->
+    <string name="tv_health_last_restart_prompted">After the last restart: Couldn't start (the TV asked for permission)</string>
+    <!-- Box health line after a restart that failed for another reason. -->
+    <string name="tv_health_last_restart_failed">After the last restart: Couldn't start</string>
+    <!-- Box health line when wireless debugging could not be reached today. Keep: SideSpeed -->
+    <string name="tv_health_daily_refresh_failed">SideSpeed couldn't reach wireless debugging today.</string>
+    <!-- Byte count in megabytes with one decimal. %1$s is the number in the current locale. Keep: MB -->
+    <string name="tv_bytes_mb">%1$s MB</string>
+    <!-- Byte count in gigabytes with one decimal. %1$s is the number in the current locale. Keep: GB -->
+    <string name="tv_bytes_gb">%1$s GB</string>
+
     <!-- Notifications and desktop tray -->
     <!-- Notification body shown when background upkeep restarts the helper on a TV. %1$s is the TV name. Keep: SideSpeed -->
     <string name="notif_restarted">SideSpeed restarted on %1$s</string>

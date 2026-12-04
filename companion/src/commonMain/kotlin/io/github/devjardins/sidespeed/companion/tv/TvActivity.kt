@@ -2,6 +2,7 @@ package io.github.devjardins.sidespeed.companion.tv
 
 import io.github.devjardins.sidespeed.companion.resources.Res
 import io.github.devjardins.sidespeed.companion.resources.activity_last_day_ago
+import io.github.devjardins.sidespeed.remote.RemoteWire
 import io.github.devjardins.sidespeed.companion.resources.activity_last_hour_ago
 import io.github.devjardins.sidespeed.companion.resources.activity_last_just_now
 import io.github.devjardins.sidespeed.companion.resources.activity_last_min_ago
@@ -34,6 +35,8 @@ data class TvActivity(
     val lastMs: Long = 0L,
     val self: SelfState = SelfState.PENDING,
     val version: String = "",
+    /** The TV's remote-control level ([RemoteWire.API_LEVEL]); missing on older TVs reads as 0. */
+    val api: Int = 0,
     val remoteSupported: Boolean = false,
     val reqSeq: Long = 0L,
     val retrying: Int = 0,
@@ -93,6 +96,10 @@ fun parseActivityRow(output: String): TvActivity? {
         "up", "", null -> false
         else -> return null
     }
+    val api = when (val raw = values[RemoteWire.COL_API]) {
+        null, "" -> 0
+        else -> raw.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+    }
     return TvActivity(
         phase = phase,
         pkg = values["pkg"] ?: return null,
@@ -116,6 +123,7 @@ fun parseActivityRow(output: String): TvActivity? {
             else -> return null
         },
         version = values["version"] ?: return null,
+        api = api,
         remoteSupported = remoteSupported,
         reqSeq = reqSeq,
         retrying = retrying,
