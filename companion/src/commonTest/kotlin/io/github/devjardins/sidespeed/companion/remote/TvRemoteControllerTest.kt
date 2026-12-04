@@ -789,4 +789,154 @@ class TvRemoteControllerTest {
         assertNull(ctrl.state.value!!.selectedExtrasVariant)
         assertEquals("abc123", ctrl.state.value!!.extras!!.variant)
     }
+
+    @Test fun apiTwoNeverQueriesApps() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi2()
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertEquals(2, ctrl.state.value!!.api)
+        assertFalse(TvCommands.QUERY_APPS in fake.sent)
+        assertFalse(TvCommands.QUERY_HISTORY in fake.sent)
+        assertFalse(TvCommands.QUERY_ABOUT in fake.sent)
+        assertTrue(fake.sent.none { it.startsWith("content query --uri 'content://io.github.devjardins.sidespeed.status/app?") })
+    }
+
+    @Test fun apiTwoKeepsToolsWorking() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi2(mapOf(TvCommands.CALL_CLEANUP_NOW to "Bundle[{ok=true, job=space, req_seq=0}]"))
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(jobsRow(RemoteWire.ACTION_CLEANUP_NOW, running = false, code = RemoteWire.CODE_FREED, topic = RemoteWire.TOPIC_SPACE)),
+        )
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertTrue(ctrl.state.value!!.space != null)
+        assertTrue(ctrl.state.value!!.animations != null)
+        assertTrue(ctrl.state.value!!.home != null)
+        ctrl.cleanupNow()
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        val key = remoteJobKey(RemoteWire.TOPIC_SPACE, RemoteWire.ACTION_CLEANUP_NOW)
+        assertTrue(ctrl.state.value!!.notices[key] != null)
+        assertFalse(TvCommands.QUERY_APPS in fake.sent)
+        assertFalse(TvCommands.QUERY_HISTORY in fake.sent)
+        assertFalse(TvCommands.QUERY_ABOUT in fake.sent)
+    }
+
+    private fun appsRows(mode: String = "selected") =
+        "Row: 0 v=1, kind=head, mode=$mode, pkg=, label=, sideloaded=, box=, phase=, last_ms=, last_mode=, badge=\n" +
+            "Row: 1 v=1, kind=item, mode=, pkg=com.example.one, label=One, sideloaded=1, box=1, " +
+            "phase=waiting, last_ms=7000, last_mode=speed, badge=speed_ok"
+
+    private fun historyRows() =
+        "Row: 0 v=1, kind=item, pkg=com.example.one, label=One, ms=8000, ok=1, code=success"
+
+    private fun aboutRows() =
+        "Row: 0 v=1, kind=head, reading_off=0, share_launches=0"
+
+    private fun appRows(pkg: String = "com.example.one") =
+        "Row: 0 v=1, kind=head, badge=speed_ok, kept=1, left_alone=0, before_ms=1200, after_ms=900, " +
+            "runs=7, verdict=faster, gain_low=20, gain_high=30, " +
+            "stale=0, launchable=1, home_section=0, share=ready"
+
+    private fun fullFakeApi3(extra: Map<String, String> = emptyMap()) = FakeTvSession(
+        mapOf(
+            TvCommands.STATUS_QUERY to statusRow("3"),
+            TvCommands.QUERY_CHECKUP to "${checkupHead("findings")}\n${checkupStorageItem()}",
+            TvCommands.QUERY_HEALTH to healthRow(),
+            TvCommands.QUERY_SPACE to spaceRows(),
+            TvCommands.QUERY_ANIMATIONS to animationsRows(),
+            TvCommands.QUERY_HOME to homeOutput(),
+            TvCommands.QUERY_RECOVERY to recoveryRows(),
+            TvCommands.QUERY_APPS to appsRows(),
+            TvCommands.QUERY_HISTORY to historyRows(),
+            TvCommands.QUERY_ABOUT to aboutRows(),
+            TvCommands.queryApp("com.example.one") to appRows(),
+        ) + extra,
+    )
+
+    @Test fun keepToggleSendsOneCallAndRereads() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi3(mapOf(TvCommands.callKeepSet("com.example.one", true) to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertEquals(3, ctrl.state.value!!.api)
+        assertTrue(ctrl.state.value!!.apps != null)
+        val appsReads = fake.sent.count { it == TvCommands.QUERY_APPS }
+        ctrl.keepToggle("com.example.one", true)
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == TvCommands.callKeepSet("com.example.one", true) })
+        assertTrue(fake.sent.count { it == TvCommands.QUERY_APPS } > appsReads)
+        assertTrue(fake.sent.none { it.startsWith("content query --uri 'content://io.github.devjardins.sidespeed.status/app?") })
+    }
+
+    @Test fun measurePollsLaunchJobUntilDone() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi3(mapOf(TvCommands.callLaunchMeasure("com.example.one") to "Bundle[{ok=true, job=launch, req_seq=0}]"))
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(
+                jobsRow(RemoteWire.ACTION_LAUNCH_MEASURE, running = true, topic = RemoteWire.JOB_TOPIC_LAUNCH),
+                jobsRow(RemoteWire.ACTION_LAUNCH_MEASURE, running = false, code = RemoteWire.CODE_OK, topic = RemoteWire.JOB_TOPIC_LAUNCH),
+            ),
+        )
+        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        val appsReads = fake.sent.count { it == TvCommands.QUERY_APPS }
+        ctrl.measureLaunch("com.example.one")
+        runCurrent()
+        assertTrue(remoteJobKey(RemoteWire.JOB_TOPIC_LAUNCH, RemoteWire.ACTION_LAUNCH_MEASURE) in ctrl.state.value!!.running)
+        advanceTimeBy(3_000L)
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        val key = remoteJobKey(RemoteWire.JOB_TOPIC_LAUNCH, RemoteWire.ACTION_LAUNCH_MEASURE)
+        assertTrue(key !in ctrl.state.value!!.running)
+        assertNull(ctrl.state.value!!.notices[key])
+        assertTrue(fake.sent.count { it == TvCommands.QUERY_APPS } > appsReads)
+    }
+
+    @Test fun backgroundClosesAppsSession() = runTest(UnconfinedTestDispatcher()) {
+        val opened = mutableListOf<FakeTvSession>()
+        val outputs = mapOf(
+            TvCommands.STATUS_QUERY to statusRow("3"),
+            TvCommands.QUERY_CHECKUP to checkupHead(),
+            TvCommands.QUERY_HEALTH to healthRow(),
+            TvCommands.QUERY_SPACE to spaceRows(),
+            TvCommands.QUERY_ANIMATIONS to animationsRows(),
+            TvCommands.QUERY_HOME to homeOutput(),
+            TvCommands.QUERY_RECOVERY to recoveryRows(),
+            TvCommands.QUERY_APPS to appsRows(),
+            TvCommands.QUERY_HISTORY to historyRows(),
+            TvCommands.QUERY_ABOUT to aboutRows(),
+        )
+        val ctrl = TvRemoteController(
+            this,
+            open = { FakeTvSession(outputs).also { opened += it } },
+            io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertEquals(3, ctrl.state.value!!.api)
+        assertTrue(opened.single().sent.contains(TvCommands.QUERY_APPS))
+        assertTrue(opened.single().sent.contains(TvCommands.QUERY_HISTORY))
+        assertTrue(opened.single().sent.contains(TvCommands.QUERY_ABOUT))
+        ctrl.setForeground(false)
+        runCurrent()
+        assertTrue(opened.single().closed)
+        ctrl.setForeground(true)
+        runCurrent()
+        assertEquals(2, opened.size)
+        assertTrue(opened[1].sent.contains(TvCommands.QUERY_APPS))
+        assertNull(ctrl.state.value!!.error)
+    }
 }

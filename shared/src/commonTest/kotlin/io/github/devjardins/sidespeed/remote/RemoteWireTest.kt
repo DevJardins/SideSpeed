@@ -59,16 +59,15 @@ class RemoteWireTest {
     @Test fun phaseTwoTopicsUseFixedColumns() {
         assertEquals(1, RemoteWire.API_LEVEL_CHECKUP)
         assertEquals(2, RemoteWire.API_LEVEL_TOOLS)
-        assertEquals(2, RemoteWire.API_LEVEL)
-        assertEquals(
-            setOf(
-                RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_JOBS,
-                RemoteWire.TOPIC_SPACE, RemoteWire.TOPIC_ANIMATIONS, RemoteWire.TOPIC_HOME,
-                RemoteWire.TOPIC_EXTRAS, RemoteWire.TOPIC_RECOVERY,
+        assertTrue(
+            RemoteWire.TOPICS.containsAll(
+                setOf(
+                    RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_JOBS,
+                    RemoteWire.TOPIC_SPACE, RemoteWire.TOPIC_ANIMATIONS, RemoteWire.TOPIC_HOME,
+                    RemoteWire.TOPIC_EXTRAS, RemoteWire.TOPIC_RECOVERY,
+                ),
             ),
-            RemoteWire.TOPICS,
         )
-        assertEquals(8, RemoteWire.TOPICS.size)
         for (cols in listOf(
             RemoteWire.checkupColumns, RemoteWire.healthColumns, RemoteWire.jobsColumns,
             RemoteWire.spaceColumns, RemoteWire.animationsColumns, RemoteWire.homeColumns,
@@ -79,19 +78,19 @@ class RemoteWireTest {
         }
         assertTrue("note" !in RemoteWire.extrasColumns)
         assertEquals(RemoteWire.COL_FAILED_COUNT, RemoteWire.jobsColumns.last())
-        assertEquals(
-            setOf(
-                RemoteWire.METHOD_CHECKUP_REFRESH, RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.METHOD_CHECKUP_FIX_ALL,
-                RemoteWire.METHOD_CLEANUP_NOW, RemoteWire.METHOD_CLEANUP_THRESHOLD,
-                RemoteWire.METHOD_ANIMATIONS_SET, RemoteWire.METHOD_ANIMATIONS_RESTORE,
-                RemoteWire.METHOD_HOME_MAKE, RemoteWire.METHOD_HOME_BACK,
-                RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON,
-                RemoteWire.METHOD_EXTRAS_RESTORE_ALL, RemoteWire.METHOD_EXTRAS_SUGGESTION,
-                RemoteWire.METHOD_RECOVERY_ON, RemoteWire.METHOD_RECOVERY_OFF,
+        assertTrue(
+            RemoteWire.METHODS.containsAll(
+                setOf(
+                    RemoteWire.METHOD_CHECKUP_REFRESH, RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.METHOD_CHECKUP_FIX_ALL,
+                    RemoteWire.METHOD_CLEANUP_NOW, RemoteWire.METHOD_CLEANUP_THRESHOLD,
+                    RemoteWire.METHOD_ANIMATIONS_SET, RemoteWire.METHOD_ANIMATIONS_RESTORE,
+                    RemoteWire.METHOD_HOME_MAKE, RemoteWire.METHOD_HOME_BACK,
+                    RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON,
+                    RemoteWire.METHOD_EXTRAS_RESTORE_ALL, RemoteWire.METHOD_EXTRAS_SUGGESTION,
+                    RemoteWire.METHOD_RECOVERY_ON, RemoteWire.METHOD_RECOVERY_OFF,
+                ),
             ),
-            RemoteWire.METHODS,
         )
-        assertEquals(15, RemoteWire.METHODS.size)
         assertTrue(RemoteWire.isValidExtrasVariant("keep-cast"))
         assertTrue(RemoteWire.isValidExtrasFolder("a1-b2"))
         assertFalse(RemoteWire.isValidExtrasVariant(""))
@@ -108,5 +107,66 @@ class RemoteWireTest {
         assertNull(RemoteWire.parseExtrasSuggestion("accept:"))
         assertNull(RemoteWire.parseExtrasSuggestion("maybe:keep-cast"))
         assertNull(RemoteWire.parseExtrasSuggestion("accept:Bad_Folder"))
+    }
+
+    @Test fun phaseThreeTopicsUseFixedColumns() {
+        assertEquals(3, RemoteWire.API_LEVEL_APPS)
+        assertEquals(3, RemoteWire.API_LEVEL)
+        assertEquals(
+            setOf(
+                RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_JOBS,
+                RemoteWire.TOPIC_SPACE, RemoteWire.TOPIC_ANIMATIONS, RemoteWire.TOPIC_HOME,
+                RemoteWire.TOPIC_EXTRAS, RemoteWire.TOPIC_RECOVERY,
+                RemoteWire.TOPIC_APPS, RemoteWire.TOPIC_HISTORY, RemoteWire.TOPIC_APP, RemoteWire.TOPIC_ABOUT,
+            ),
+            RemoteWire.TOPICS,
+        )
+        assertEquals(12, RemoteWire.TOPICS.size)
+        for (cols in listOf(
+            RemoteWire.checkupColumns, RemoteWire.healthColumns, RemoteWire.jobsColumns,
+            RemoteWire.spaceColumns, RemoteWire.animationsColumns, RemoteWire.homeColumns,
+            RemoteWire.extrasColumns, RemoteWire.recoveryColumns,
+            RemoteWire.appsColumns, RemoteWire.historyColumns, RemoteWire.appColumns, RemoteWire.aboutColumns,
+        )) {
+            assertEquals(listOf(RemoteWire.COL_V, RemoteWire.COL_KIND), cols.take(2))
+            assertEquals(cols.size, cols.toSet().size)
+        }
+        // Free text never crosses: history carries only a code, never the message or detail.
+        assertTrue("message" !in RemoteWire.historyColumns)
+        assertTrue("detail" !in RemoteWire.historyColumns)
+        assertEquals(
+            setOf(
+                RemoteWire.METHOD_CHECKUP_REFRESH, RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.METHOD_CHECKUP_FIX_ALL,
+                RemoteWire.METHOD_CLEANUP_NOW, RemoteWire.METHOD_CLEANUP_THRESHOLD,
+                RemoteWire.METHOD_ANIMATIONS_SET, RemoteWire.METHOD_ANIMATIONS_RESTORE,
+                RemoteWire.METHOD_HOME_MAKE, RemoteWire.METHOD_HOME_BACK,
+                RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON,
+                RemoteWire.METHOD_EXTRAS_RESTORE_ALL, RemoteWire.METHOD_EXTRAS_SUGGESTION,
+                RemoteWire.METHOD_RECOVERY_ON, RemoteWire.METHOD_RECOVERY_OFF,
+                RemoteWire.METHOD_KEEP_SET, RemoteWire.METHOD_AUTO_MODE,
+                RemoteWire.METHOD_LAUNCH_MEASURE, RemoteWire.METHOD_LAUNCH_COMPILE_TIMED,
+                RemoteWire.METHOD_TRY_SPEED, RemoteWire.METHOD_SHARE_LAUNCH,
+                RemoteWire.METHOD_LAUNCH_READING, RemoteWire.METHOD_SHARE_LAUNCHES,
+                RemoteWire.METHOD_REMOVE_SHARED,
+            ),
+            RemoteWire.METHODS,
+        )
+        assertEquals(24, RemoteWire.METHODS.size)
+        assertEquals("pkg", RemoteWire.QUERY_PARAM_PKG)
+        assertTrue(RemoteWire.APPS_MODES.containsAll(listOf("selected", "sideloaded", "all")))
+        assertTrue(RemoteWire.SHARE_STATES.containsAll(listOf("none", "ready", "sent", "off")))
+    }
+
+    @Test fun historyCodesNeverCarryFreeText() {
+        assertEquals("success", RemoteWire.historyCode("SUCCESS"))
+        assertEquals("not_applied", RemoteWire.historyCode("NOT_APPLIED"))
+        assertEquals("other", RemoteWire.historyCode(null))
+        assertEquals("other", RemoteWire.historyCode(""))
+        assertEquals("other", RemoteWire.historyCode("Failed: out of space"))
+        assertEquals("other", RemoteWire.historyCode("SUCCESS\ndropped"))
+        assertEquals("other", RemoteWire.historyCode("successful"))
+        for (code in RemoteWire.HISTORY_CODES) {
+            assertEquals(code, RemoteWire.historyCode(code.uppercase()))
+        }
     }
 }

@@ -9,7 +9,8 @@ import io.github.devjardins.sidespeed.helper.PackageNames
  *
  * Reads: `content query --uri content://<authority>/<topic>`. Every row of a topic has the
  * same columns ([checkupColumns], [healthColumns], [jobsColumns], [spaceColumns],
- * [animationsColumns], [homeColumns], [extrasColumns], [recoveryColumns]); the first two are
+ * [animationsColumns], [homeColumns], [extrasColumns], [recoveryColumns], [appsColumns],
+ * [historyColumns], [appColumns], [aboutColumns]); the first two are
  * [COL_V] (always [WIRE_VERSION]) and [COL_KIND] ([KIND_HEAD] or [KIND_ITEM]). Columns a row
  * kind does not use are empty.
  *
@@ -23,7 +24,8 @@ object RemoteWire {
     /** Remote-control level the TV reports in the status row's [COL_API] column; missing reads as 0. */
     const val API_LEVEL_CHECKUP = 1
     const val API_LEVEL_TOOLS = 2
-    const val API_LEVEL = API_LEVEL_TOOLS
+    const val API_LEVEL_APPS = 3
+    const val API_LEVEL = API_LEVEL_APPS
     const val COL_API = "api"
 
     const val WIRE_VERSION = "1"
@@ -43,13 +45,22 @@ object RemoteWire {
     const val TOPIC_HOME = "home"
     const val TOPIC_EXTRAS = "extras"
     const val TOPIC_RECOVERY = "recovery"
+    // Phase 3 (Apps) topics. `app` takes one `?pkg=<pkg>` parameter, like `/extras?variant=`.
+    const val TOPIC_APPS = "apps"
+    const val TOPIC_HISTORY = "history"
+    const val TOPIC_APP = "app"
+    const val TOPIC_ABOUT = "about"
     val TOPICS: Set<String> = setOf(
         TOPIC_CHECKUP, TOPIC_HEALTH, TOPIC_JOBS,
         TOPIC_SPACE, TOPIC_ANIMATIONS, TOPIC_HOME, TOPIC_EXTRAS, TOPIC_RECOVERY,
+        TOPIC_APPS, TOPIC_HISTORY, TOPIC_APP, TOPIC_ABOUT,
     )
 
     /** Query parameter selecting the Extras list variant (`/extras?variant=<id>`). */
     const val QUERY_PARAM_VARIANT = "variant"
+
+    /** Query parameter selecting one app's row (`/app?pkg=<pkg>`). */
+    const val QUERY_PARAM_PKG = "pkg"
 
     // Methods (phase 1).
     const val METHOD_CHECKUP_REFRESH = "checkup_refresh"
@@ -68,6 +79,16 @@ object RemoteWire {
     const val METHOD_EXTRAS_SUGGESTION = "extras_suggestion"
     const val METHOD_RECOVERY_ON = "recovery_on"
     const val METHOD_RECOVERY_OFF = "recovery_off"
+    // Methods (phase 3, Apps).
+    const val METHOD_KEEP_SET = "keep_set"
+    const val METHOD_AUTO_MODE = "auto_mode"
+    const val METHOD_LAUNCH_MEASURE = "launch_measure"
+    const val METHOD_LAUNCH_COMPILE_TIMED = "launch_compile_timed"
+    const val METHOD_TRY_SPEED = "try_speed"
+    const val METHOD_SHARE_LAUNCH = "share_launch"
+    const val METHOD_LAUNCH_READING = "launch_reading"
+    const val METHOD_SHARE_LAUNCHES = "share_launches"
+    const val METHOD_REMOVE_SHARED = "remove_shared"
     val METHODS: Set<String> = setOf(
         METHOD_CHECKUP_REFRESH, METHOD_CHECKUP_FIX, METHOD_CHECKUP_FIX_ALL,
         METHOD_CLEANUP_NOW, METHOD_CLEANUP_THRESHOLD,
@@ -75,10 +96,17 @@ object RemoteWire {
         METHOD_HOME_MAKE, METHOD_HOME_BACK,
         METHOD_EXTRAS_OFF, METHOD_EXTRAS_ON, METHOD_EXTRAS_RESTORE_ALL, METHOD_EXTRAS_SUGGESTION,
         METHOD_RECOVERY_ON, METHOD_RECOVERY_OFF,
+        METHOD_KEEP_SET, METHOD_AUTO_MODE,
+        METHOD_LAUNCH_MEASURE, METHOD_LAUNCH_COMPILE_TIMED, METHOD_TRY_SPEED,
+        METHOD_SHARE_LAUNCH, METHOD_LAUNCH_READING, METHOD_SHARE_LAUNCHES, METHOD_REMOVE_SHARED,
     )
 
     /** Typed `--extra` key carrying the Extras list variant on `extras_off`/`extras_on`. */
     const val EXTRA_VARIANT = "variant"
+
+    /** Typed `--extra` keys on phase 3 calls: a boolean on `keep_set`, a string on `launch_compile_timed`. */
+    const val EXTRA_KEEP = "keep"
+    const val EXTRA_MODE = "mode"
 
     /** The whole shell command the companion sends must fit in this many bytes. */
     const val MAX_COMMAND_BYTES = 4_096
@@ -191,6 +219,16 @@ object RemoteWire {
     const val ACTION_EXTRAS_RESTORE_ALL = "restore_all"
     const val ACTION_RECOVERY_ON = "on"
     const val ACTION_RECOVERY_OFF = "off"
+    // Phase 3 (Apps) job actions, under the `launch` and `share` job topics below.
+    const val ACTION_LAUNCH_MEASURE = "measure"
+    const val ACTION_LAUNCH_TIMED = "timed"
+    const val ACTION_TRY_SPEED = "try_speed"
+    const val ACTION_SHARE_SEND = "send"
+    const val ACTION_SHARE_REMOVE = "remove"
+
+    /** Job topics for the launch-timing and share sequences (effects, not queryable read topics). */
+    const val JOB_TOPIC_LAUNCH = "launch"
+    const val JOB_TOPIC_SHARE = "share"
 
     // Outcome codes ([COL_CODE] of a done job).
     const val CODE_OK = "ok"
@@ -304,6 +342,122 @@ object RemoteWire {
     val recoveryColumns: List<String> = listOf(
         COL_V, COL_KIND, COL_CAN_ENABLE, COL_ENABLED, COL_PENDING_REVOKE, COL_FIRE_OS, COL_NOTICE,
     )
+
+    // apps columns (head + one item per app the TV's My Apps lists, in the TV's order).
+    // `last_mode` is the `CompileMode.arg` (`speed`/`speed-profile`), like the status row's mode.
+    const val COL_MODE = "mode"
+    const val COL_SIDELOADED = "sideloaded"
+    const val COL_BOX = "box"
+    const val COL_PHASE = "phase"
+    const val COL_LAST_MS = "last_ms"
+    const val COL_LAST_MODE = "last_mode"
+    const val COL_BADGE = "badge"
+    val appsColumns: List<String> = listOf(
+        COL_V, COL_KIND, COL_MODE, COL_PKG, COL_LABEL, COL_SIDELOADED, COL_BOX,
+        COL_PHASE, COL_LAST_MS, COL_LAST_MODE, COL_BADGE,
+    )
+
+    /** Auto-optimize modes: the lowercase `AutoOptimizeMode` names. */
+    const val APPS_MODE_SELECTED = "selected"
+    const val APPS_MODE_SIDELOADED = "sideloaded"
+    const val APPS_MODE_ALL = "all"
+    val APPS_MODES: Set<String> = setOf(APPS_MODE_SELECTED, APPS_MODE_SIDELOADED, APPS_MODE_ALL)
+
+    /**
+     * Per-app maintenance phase: `waiting`/`running`/`retry` while Auto-optimize owns the app,
+     * `gave_up` after it stopped retrying, `low_storage` while space blocks it, else `idle`.
+     */
+    const val APPS_PHASE_IDLE = "idle"
+    const val APPS_PHASE_WAITING = "waiting"
+    const val APPS_PHASE_RUNNING = "running"
+    const val APPS_PHASE_RETRY = "retry"
+    const val APPS_PHASE_GAVE_UP = "gave_up"
+    const val APPS_PHASE_LOW_STORAGE = "low_storage"
+    val APPS_PHASES: Set<String> = setOf(
+        APPS_PHASE_IDLE, APPS_PHASE_WAITING, APPS_PHASE_RUNNING,
+        APPS_PHASE_RETRY, APPS_PHASE_GAVE_UP, APPS_PHASE_LOW_STORAGE,
+    )
+
+    /** Compile badge: the lowercase `StatusBadge` names; empty when the status can't be read. */
+    const val BADGE_SPEED_OK = "speed_ok"
+    const val BADGE_SPEED_PROFILE = "speed_profile"
+    const val BADGE_NEEDS_RECOMPILE = "needs_recompile"
+    const val BADGE_UNKNOWN = "unknown"
+    val APP_BADGES: Set<String> = setOf(
+        BADGE_SPEED_OK, BADGE_SPEED_PROFILE, BADGE_NEEDS_RECOMPILE, BADGE_UNKNOWN,
+    )
+
+    /** Compile mode for the `launch_compile_timed` typed extra (`mode:s:<token>`). */
+    const val TIMED_MODE_SPEED = "speed"
+    const val TIMED_MODE_SPEED_PROFILE = "speed_profile"
+    val TIMED_MODES: Set<String> = setOf(TIMED_MODE_SPEED, TIMED_MODE_SPEED_PROFILE)
+
+    // history columns (items only: one row per JobRecord, newest first, at most HISTORY_LIMIT).
+    const val COL_MS = "ms"
+    const val COL_OK = "ok"
+    val historyColumns: List<String> = listOf(
+        COL_V, COL_KIND, COL_PKG, COL_LABEL, COL_MS, COL_OK, COL_CODE,
+    )
+
+    /**
+     * History result codes: the lowercase `JobMessage` names, or `other` when the record's key
+     * names none (including free-text messages, which never cross). See [historyCode].
+     */
+    const val CODE_OTHER = "other"
+    val HISTORY_CODES: Set<String> = setOf(
+        "success", "failure", "connection_lost", "error", "success_unchecked", "not_applied", "low_storage",
+    )
+
+    /** Maps a `JobRecord.messageKey` to its wire code; anything else reads as [CODE_OTHER]. */
+    fun historyCode(messageKey: String?): String =
+        messageKey?.lowercase()?.takeIf { it in HISTORY_CODES } ?: CODE_OTHER
+
+    // app columns (head only: one row for `?pkg=`).
+    const val COL_KEPT = "kept"
+    const val COL_LEFT_ALONE = "left_alone"
+    const val COL_BEFORE_MS = "before_ms"
+    const val COL_AFTER_MS = "after_ms"
+    const val COL_RUNS = "runs"
+    const val COL_VERDICT = "verdict"
+    const val COL_GAIN_LOW = "gain_low"
+    const val COL_GAIN_HIGH = "gain_high"
+    const val COL_STALE = "stale"
+    const val COL_LAUNCHABLE = "launchable"
+    const val COL_HOME_SECTION = "home_section"
+    const val COL_SHARE = "share"
+    val appColumns: List<String> = listOf(
+        COL_V, COL_KIND, COL_BADGE, COL_KEPT, COL_LEFT_ALONE,
+        COL_BEFORE_MS, COL_AFTER_MS, COL_RUNS, COL_VERDICT, COL_GAIN_LOW, COL_GAIN_HIGH,
+        COL_STALE, COL_LAUNCHABLE, COL_HOME_SECTION, COL_SHARE,
+    )
+
+    /** Engine verdicts: the lowercase `Verdict` names; empty when an older result has none. */
+    const val VERDICT_FASTER = "faster"
+    const val VERDICT_SLOWER = "slower"
+    const val VERDICT_UNCLEAR = "unclear"
+    val APP_VERDICTS: Set<String> = setOf(VERDICT_FASTER, VERDICT_SLOWER, VERDICT_UNCLEAR)
+
+    /**
+     * Per-result share state: `none` (nothing shareable), `ready` (a current result not yet
+     * shared), `sent` (that result already shared), `off` (a current unshared result while the
+     * Share launches setting is off). The manual send works in every state but `none`,
+     * same as the TV's Share button.
+     */
+    const val SHARE_NONE = "none"
+    const val SHARE_READY = "ready"
+    const val SHARE_SENT = "sent"
+    const val SHARE_OFF = "off"
+    val SHARE_STATES: Set<String> = setOf(SHARE_NONE, SHARE_READY, SHARE_SENT, SHARE_OFF)
+
+    // about columns (head only).
+    const val COL_READING_OFF = "reading_off"
+    const val COL_SHARE_LAUNCHES = "share_launches"
+    val aboutColumns: List<String> = listOf(COL_V, COL_KIND, COL_READING_OFF, COL_SHARE_LAUNCHES)
+
+    /** On/off argument for `launch_reading` and `share_launches`. */
+    const val ARG_ON = "on"
+    const val ARG_OFF = "off"
+    val ON_OFF_ARGS: Set<String> = setOf(ARG_ON, ARG_OFF)
     const val CODE_NEEDS_PAIRING = "needs_pairing"
     const val CODE_NEEDS_LOCATION_SETTING = "needs_location_setting"
     const val CODE_NEEDS_ALWAYS_ALLOW_PROMPT = "needs_always_allow_prompt"
