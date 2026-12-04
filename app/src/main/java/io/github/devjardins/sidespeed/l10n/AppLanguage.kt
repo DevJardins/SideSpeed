@@ -45,16 +45,20 @@ object AppLanguage {
         activity.recreate()
     }
 
+    /**
+     * Applies the chosen language below API 33 (33+ uses per-app locales), and on every
+     * API level keeps digits 0–9 ([latinDigits]) for formatted args, dates and times.
+     */
     fun wrap(base: Context): Context {
-        if (Build.VERSION.SDK_INT >= 33) return base
-        val tag = PrefsLanguageStore(base).chosen()
-        if (tag == null) {
-            // "Same as device" after another choice in this process: put the device language back.
-            Locale.setDefault(Resources.getSystem().configuration.locales[0])
-            return base
+        val requested: Locale = if (Build.VERSION.SDK_INT >= 33) {
+            base.resources.configuration.locales[0]
+        } else {
+            // null = "Same as device", also after another choice in this process.
+            PrefsLanguageStore(base).chosen()?.let(::localeFor) ?: Resources.getSystem().configuration.locales[0]
         }
-        val locale = localeFor(tag)
+        val locale = latinDigits(requested)
         Locale.setDefault(locale)
+        if (locale == base.resources.configuration.locales[0]) return base
         val config = Configuration(base.resources.configuration)
         config.setLocale(locale)
         config.setLayoutDirection(locale)

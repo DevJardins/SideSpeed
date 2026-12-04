@@ -69,6 +69,7 @@ import io.github.devjardins.sidespeed.updates.AvailableUpdate
 import io.github.devjardins.sidespeed.updates.updateCardTitle
 import io.github.devjardins.sidespeed.updates.updateSourceLine
 import kotlinx.coroutines.delay
+import io.github.devjardins.sidespeed.l10n.latinDigits
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -104,10 +105,10 @@ internal fun autoPickLine(pick: Pick?, mode: CompileMode): UiText? {
     }
 }
 
-/** "MM:SS" in the locale's digits; the colon is a separator, not a decimal point. */
+/** "MM:SS" in digits 0–9; the colon is a separator, not a decimal point. */
 fun formatElapsed(seconds: Long, locale: Locale): String {
     val s = seconds.coerceAtLeast(0)
-    val twoDigits = NumberFormat.getIntegerInstance(locale).apply {
+    val twoDigits = NumberFormat.getIntegerInstance(latinDigits(locale)).apply {
         isGroupingUsed = false
         minimumIntegerDigits = 2
     }
