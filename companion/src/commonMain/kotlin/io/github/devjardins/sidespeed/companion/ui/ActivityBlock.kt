@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -245,21 +244,14 @@ private fun SelfRow(a: TvActivity) {
                 SsSpinner(14.dp)
                 SsText(stringResource(Res.string.activity_self_optimizing), Ss.body, maxLines = 1)
             } else if (a.self == SelfState.OPTIMIZED) {
-                Pill(stringResource(Res.string.activity_self_optimized), Ss.okBg, Ss.okText)
+                SsPill(stringResource(Res.string.activity_self_optimized), Ss.okBg, Ss.okText)
             } else {
-                Pill(stringResource(Res.string.activity_self_not_optimized), Ss.button, Ss.textSecondary)
+                SsPill(stringResource(Res.string.activity_self_not_optimized), Ss.button, Ss.textSecondary)
             }
         }
         if (!a.selfCompiling && a.self == SelfState.PENDING) {
             SsText(stringResource(Res.string.activity_self_pending_note), Ss.caption)
         }
-    }
-}
-
-@Composable
-private fun Pill(text: String, bg: Color, fg: Color) {
-    Box(Modifier.background(bg, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        SsText(text, Ss.caption.copy(color = fg), maxLines = 1)
     }
 }
 
