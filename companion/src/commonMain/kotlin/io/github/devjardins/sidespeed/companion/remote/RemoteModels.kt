@@ -201,6 +201,9 @@ data class RemoteAppDetail(
     val verdict: String?,
     val gainLow: Int?,
     val gainHigh: Int?,
+    /** Known ART filter names from the stored result, or null when not recorded. */
+    val beforeFilter: String?,
+    val afterFilter: String?,
     val stale: Boolean,
     val launchable: Boolean,
     /** Try speed is visible: the package holds Home and the TV is not Fire OS. */
@@ -529,6 +532,18 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
     }
     val gainLow = head.optInt(RemoteWire.COL_GAIN_LOW) ?: return null
     val gainHigh = head.optInt(RemoteWire.COL_GAIN_HIGH) ?: return null
+    val beforeFilterRaw = head[RemoteWire.COL_BEFORE_FILTER] ?: ""
+    val beforeFilter = when {
+        beforeFilterRaw.isEmpty() -> null
+        beforeFilterRaw in RemoteWire.KNOWN_COMPILER_FILTERS -> beforeFilterRaw
+        else -> return null
+    }
+    val afterFilterRaw = head[RemoteWire.COL_AFTER_FILTER] ?: ""
+    val afterFilter = when {
+        afterFilterRaw.isEmpty() -> null
+        afterFilterRaw in RemoteWire.KNOWN_COMPILER_FILTERS -> afterFilterRaw
+        else -> return null
+    }
     val share = head[RemoteWire.COL_SHARE]?.takeIf { it in RemoteWire.SHARE_STATES } ?: return null
     return RemoteAppDetail(
         badge = badge,
@@ -540,6 +555,8 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
         verdict = verdict,
         gainLow = gainLow.value,
         gainHigh = gainHigh.value,
+        beforeFilter = beforeFilter,
+        afterFilter = afterFilter,
         stale = head[RemoteWire.COL_STALE] == "1",
         launchable = head[RemoteWire.COL_LAUNCHABLE] == "1",
         homeSection = head[RemoteWire.COL_HOME_SECTION] == "1",

@@ -282,8 +282,11 @@ Keep it true when you change anything below.
   Fire OS refuses Home, Try speed and recovery changes. Extras changes check the
   current list, eligibility, and a batch of at most 100 distinct valid package
   names. App calls require a listed installed package, and SideSpeed's own
-  package is refused for keep, measure, timed compile and Try speed. Only
-  `extras_off` and `extras_on` accept the typed `variant` string extra,
+  package is refused for keep, measure, timed compile and Try speed. The `app`
+  row carries the stored filters (`before_filter`/`after_filter`, known names
+  only) and `share` follows the TV's own share check, with `not_showing` when
+  nothing is ready. Only `extras_off` and `extras_on` accept the typed `variant`
+  string extra,
   `keep_set` the typed `keep` boolean extra, and `launch_compile_timed` the
   typed `mode` string extra. Jobs share effect locks, including the space lock
   for manual cleanup, Check-up's clean-up fix, and Fix all, and the launch and

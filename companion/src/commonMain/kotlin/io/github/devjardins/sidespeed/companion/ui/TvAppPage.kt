@@ -52,6 +52,8 @@ import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
 import io.github.devjardins.sidespeed.companion.resources.tv_page_refresh
 import io.github.devjardins.sidespeed.companion.resources.tv_share_button
 import io.github.devjardins.sidespeed.companion.resources.tv_share_sent
+import io.github.devjardins.sidespeed.companion.resources.tv_share_state_after
+import io.github.devjardins.sidespeed.companion.resources.tv_share_state_before
 import io.github.devjardins.sidespeed.companion.resources.tv_try_body
 import io.github.devjardins.sidespeed.companion.resources.tv_try_caveat
 import io.github.devjardins.sidespeed.companion.resources.tv_try_hint
@@ -286,20 +288,45 @@ private fun TrySpeedCard(pkg: String, s: TvPageState, controller: TvRemoteContro
 @Composable
 private fun ShareCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, controller: TvRemoteController) {
     if (detail.share == RemoteWire.SHARE_NONE) return
+    var confirm by remember { mutableStateOf(false) }
     val key = remoteJobKey(RemoteWire.JOB_TOPIC_SHARE, RemoteWire.ACTION_SHARE_SEND)
     val sent = detail.share == RemoteWire.SHARE_SENT
     SsCard {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (key in s.running) SsSpinner()
-            SsButton(
-                label = if (sent) {
-                    stringResource(Res.string.tv_share_sent)
-                } else {
-                    stringResource(Res.string.tv_share_button)
-                },
-                onClick = { controller.shareLaunch(pkg) },
-                enabled = !sent && key !in s.running,
-            )
+        if (sent) {
+            SsText(stringResource(Res.string.tv_share_sent), Ss.body)
+            return@SsCard
+        }
+        if (!confirm) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (key in s.running) SsSpinner()
+                SsButton(
+                    stringResource(Res.string.tv_share_button),
+                    { confirm = true },
+                    enabled = key !in s.running,
+                )
+            }
+        } else {
+            // The same state rows the TV's confirm view shows: what will be sent.
+            detail.beforeFilter?.let {
+                SsText(
+                    UiText.Res(Res.string.tv_share_state_before, listOf(UiText.Ltr(it))).resolve(),
+                    Ss.body,
+                )
+            }
+            detail.afterFilter?.let {
+                SsText(
+                    UiText.Res(Res.string.tv_share_state_after, listOf(UiText.Ltr(it))).resolve(),
+                    Ss.body,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SsButton(
+                    stringResource(Res.string.tv_share_button),
+                    { confirm = false; controller.shareLaunch(pkg) },
+                    enabled = key !in s.running,
+                )
+                SsButton(stringResource(Res.string.common_cancel), { confirm = false }, enabled = key !in s.running)
+            }
         }
         s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
     }

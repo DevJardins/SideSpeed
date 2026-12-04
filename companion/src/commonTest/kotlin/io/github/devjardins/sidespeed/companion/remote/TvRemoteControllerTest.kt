@@ -841,7 +841,7 @@ class TvRemoteControllerTest {
 
     private fun appRows(pkg: String = "com.example.one") =
         "Row: 0 v=1, kind=head, badge=speed_ok, kept=1, left_alone=0, before_ms=1200, after_ms=900, " +
-            "runs=7, verdict=faster, gain_low=20, gain_high=30, " +
+            "runs=7, verdict=faster, gain_low=20, gain_high=30, before_filter=verify, after_filter=speed, " +
             "stale=0, launchable=1, home_section=0, share=ready"
 
     private fun fullFakeApi3(extra: Map<String, String> = emptyMap()) = FakeTvSession(

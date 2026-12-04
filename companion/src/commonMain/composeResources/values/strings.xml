@@ -891,6 +891,10 @@
     <string name="tv_try_reverted">The home screen is back at its usual compile.</string>
     <!-- Share button sending the stored launch result. -->
     <string name="tv_share_button">Share this result</string>
+    <!-- Confirm view line naming the compile state before the measurement. %1$s is the filter. -->
+    <string name="tv_share_state_before">State before: %1$s</string>
+    <!-- Confirm view line naming the compile state after the measurement. %1$s is the filter. -->
+    <string name="tv_share_state_after">State after: %1$s</string>
     <!-- The launch result was shared; the button stays disabled for that result. -->
     <string name="tv_share_sent">Shared</string>
     <!-- The launch result could not be sent. -->

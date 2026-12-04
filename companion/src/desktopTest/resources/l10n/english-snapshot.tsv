@@ -410,6 +410,8 @@ tv_share_button	Share this result
 tv_share_failed	Couldn't send. Check the TV's internet connection.
 tv_share_launches_title	Share launch times
 tv_share_sent	Shared
+tv_share_state_after	State after: %1$s
+tv_share_state_before	State before: %1$s
 tv_space_auto_caption	Clears app caches only when free space drops below this. Checked every few hours while the helper is running.
 tv_space_auto_title	Automatic cleanup
 tv_space_cleaning	Cleaning…

@@ -556,6 +556,7 @@ class RemoteReadsTest {
                 beforeMs = 1200L, afterMs = 900L, atMs = 5_000L,
                 benchmarkMode = CompileMode.SPEED, verdict = Verdict.FASTER,
                 gainLowPct = 20, gainHighPct = 30, launchesEach = 1,
+                beforeFilter = "verify", afterFilter = "speed",
             ),
         )
         fixture.reads.refreshApps()
@@ -565,6 +566,8 @@ class RemoteReadsTest {
         assertEquals("1200", row[RemoteWire.COL_BEFORE_MS])
         assertEquals("900", row[RemoteWire.COL_AFTER_MS])
         assertEquals("1", row[RemoteWire.COL_RUNS])
+        assertEquals("verify", row[RemoteWire.COL_BEFORE_FILTER])
+        assertEquals("speed", row[RemoteWire.COL_AFTER_FILTER])
         assertEquals("0", row[RemoteWire.COL_STALE])
         assertEquals("1", row[RemoteWire.COL_LAUNCHABLE])
         assertEquals("0", row[RemoteWire.COL_HOME_SECTION])
@@ -577,6 +580,26 @@ class RemoteReadsTest {
         // The fixture's home holder gets its Try speed section.
         val home = rowToMap(RemoteWire.appColumns, fixture.reads.appRow(fixture.currentHome.pkg)!!.single())
         assertEquals("1", home[RemoteWire.COL_HOME_SECTION])
+    }
+
+    @Test fun appRowFiltersAreKnownTokensOnly() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.toolsStore.setLaunchResult(
+            LaunchResult(
+                pkg = "com.example.one", versionCode = 7L, lastUpdateTime = 1000L,
+                beforeMs = 1200L, afterMs = 900L, atMs = 5_000L,
+                benchmarkMode = CompileMode.SPEED, verdict = Verdict.FASTER,
+                gainLowPct = 20, gainHighPct = 30, launchesEach = 1,
+                beforeFilter = "mystery-filter", afterFilter = "speed",
+            ),
+        )
+        fixture.reads.refreshApps()
+        val row = rowToMap(RemoteWire.appColumns, fixture.reads.appRow("com.example.one")!!.single())
+        // Unknown filters are sent empty, never across the wire; without a known pair
+        // the TV's own check refuses the send and the row reads as nothing to share.
+        assertEquals("", row[RemoteWire.COL_BEFORE_FILTER])
+        assertEquals("speed", row[RemoteWire.COL_AFTER_FILTER])
+        assertEquals(RemoteWire.SHARE_NONE, row[RemoteWire.COL_SHARE])
     }
 
     @Test fun aboutRowsReflectSettings() = runTest {

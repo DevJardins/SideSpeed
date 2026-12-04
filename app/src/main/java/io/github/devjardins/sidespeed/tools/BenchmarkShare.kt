@@ -2,6 +2,7 @@ package io.github.devjardins.sidespeed.tools
 
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.PackageName
+import io.github.devjardins.sidespeed.remote.RemoteWire
 import org.json.JSONObject
 import java.security.SecureRandom
 
@@ -11,22 +12,8 @@ internal const val MAX_TIME_MS = 600_000L
 private const val MAX_MODEL_CHARS = 120
 private val APP_VERSION_RE = Regex("^[0-9A-Za-z.+-]{1,20}$")
 
-/** ART compiler filters accepted by the benchmarks API (excludes `unknown` and `error`). */
-val KNOWN_COMPILER_FILTERS: Set<String> = setOf(
-    "speed",
-    "speed-profile",
-    "verify",
-    "quicken",
-    "run-from-apk",
-    "run-from-apk-fallback",
-    "run-from-vdex-fallback",
-    "extract",
-    "assume-verified",
-    "everything",
-    "everything-profile",
-    "space-profile",
-    "space",
-)
+/** ART compiler filters accepted by the benchmarks API; single-sourced in [RemoteWire]. */
+val KNOWN_COMPILER_FILTERS: Set<String> = RemoteWire.KNOWN_COMPILER_FILTERS
 
 /** One launch result ready to share: the exact fields the confirm view shows and the POST sends. */
 data class BenchmarkSubmission(

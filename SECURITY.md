@@ -156,7 +156,7 @@ It can also install apps and trigger compiles over the same ADB link:
 - `launch_measure <pkg>` measures one app's launch time using the same runner as the Compile screen's Measure now, refusing SideSpeed's own package, unknown packages, and apps SideSpeed cannot open.
 - `launch_compile_timed <pkg>` takes the `mode` string extra (`speed` or `speed_profile`) and times the launch before and after a compile, with the same refusals as `launch_measure`.
 - `try_speed <pkg>` runs the measured speed experiment for the current Home holder through the same runner as the Compile screen, refused unless the package is the current Home. Fire OS refuses it.
-- `share_launch <pkg>` sends the stored launch result for one app through the same sender as the Compile screen, refused with `not_showing` when nothing is ready to send.
+- `share_launch <pkg>` sends the stored launch result for one app through the same sender as the Compile screen (payload v2, filters included), refused with `not_showing` when nothing is ready. The `app` row carries the stored `before_filter`/`after_filter` (known ART filter names only, empty otherwise) and reads `none` unless the TV's own share check passes.
 - `launch_reading <on|off>` starts or stops reading launch times like the TV's About toggle.
 - `share_launches <on|off>` turns the daily launch-time sharing on or off like the TV's About switch.
 - `remove_shared` (no argument) removes every result this TV shared.

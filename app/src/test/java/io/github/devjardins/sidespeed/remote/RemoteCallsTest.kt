@@ -371,6 +371,10 @@ internal class RemoteToolsFixture(
         },
         readingStore = readingStore,
         shareSettings = shareSettings,
+        benchmarkShares = shares,
+        tvModel = "Box",
+        androidApi = 34,
+        appVersion = "1.0",
     )
     val calls = RemoteCalls(
         checkup, jobs, reads, cleanup, animations, home, { homeCompileBusy || homeCompileRunner.isBusy() }, { extras },
@@ -609,6 +613,29 @@ class RemoteCallsTest {
         val stale = fixture.calls.call(RemoteWire.METHOD_SHARE_LAUNCH, "com.example.one")
         assertEquals(RemoteWire.ERR_NOT_SHOWING, stale.error)
         assertTrue(fixture.jobs.snapshot().isEmpty())
+    }
+
+    @Test fun shareLaunchSendsReadyResult() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.toolsStore.setLaunchResult(
+            LaunchResult(
+                pkg = "com.example.one", versionCode = 7L, lastUpdateTime = 1000L,
+                beforeMs = 1200L, afterMs = 900L, atMs = 5_000L,
+                benchmarkMode = CompileMode.SPEED, verdict = Verdict.FASTER,
+                gainLowPct = 20, gainHighPct = 30, launchesEach = 1,
+                beforeFilter = "verify", afterFilter = "speed",
+            ),
+        )
+        val result = fixture.calls.call(RemoteWire.METHOD_SHARE_LAUNCH, "com.example.one")
+        assertTrue(result.ok)
+        assertEquals(RemoteWire.JOB_TOPIC_SHARE, result.job)
+        runCurrent()
+        val done = fixture.jobs.snapshot().single()
+        assertEquals(RemoteWire.CODE_OK, done.code)
+        assertEquals(5_000L, fixture.toolsStore.benchmarkSharedAt("com.example.one").first())
+        // The same result sent again has nothing new to send.
+        val again = fixture.calls.call(RemoteWire.METHOD_SHARE_LAUNCH, "com.example.one")
+        assertEquals(RemoteWire.ERR_NOT_SHOWING, again.error)
     }
 
     @Test fun launchReadingOnSurvivesGrantRestart() = runTest {

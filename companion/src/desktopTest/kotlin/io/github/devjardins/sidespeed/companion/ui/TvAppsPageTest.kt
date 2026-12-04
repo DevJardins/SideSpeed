@@ -88,7 +88,7 @@ class TvAppsPageTest {
 
     private fun appRows(homeSection: String = "0") =
         "Row: 0 v=1, kind=head, badge=speed_ok, kept=1, left_alone=0, before_ms=1200, after_ms=900, " +
-            "runs=7, verdict=faster, gain_low=20, gain_high=30, " +
+            "runs=7, verdict=faster, gain_low=20, gain_high=30, before_filter=verify, after_filter=speed, " +
             "stale=0, launchable=1, home_section=$homeSection, share=ready"
 
     private fun api3Outputs(
@@ -209,6 +209,31 @@ class TvAppsPageTest {
                 // The extras card's Open comes first; the app row's Open opens its page.
                 assertTrue(scene.clickText("Open", 1))
                 assertTrue(opened == "com.example.one")
+            } finally {
+                scene.close()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun shareNeedsConfirmAndShowsFilters() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val (ctrl, fake) = loadedController(api3Outputs(), scope)
+            val share = TvCommands.callShareLaunch("com.example.one")
+            val scene = renderAppPage(ctrl)
+            try {
+                assertTrue(scene.clickText("Share this result"))
+                scene.render()
+                // The inline confirm opens with the TV's state rows; declining dispatches nothing.
+                assertTrue(scene.hasText("State before: verify"))
+                assertTrue(scene.hasText("State after: speed"))
+                assertFalse(share in fake.sent)
+                assertTrue(scene.clickText("Cancel"))
+                scene.render()
+                assertFalse(share in fake.sent)
+                assertFalse(scene.hasText("State before: verify"))
             } finally {
                 scene.close()
             }

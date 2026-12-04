@@ -503,6 +503,10 @@ class AppContainer(context: Context) {
             appVersionOf = installedApps::versionOf,
             readingStore = launchReadingStore,
             shareSettings = launchShareStore,
+            benchmarkShares = benchmarkShares,
+            tvModel = Build.MODEL,
+            androidApi = Build.VERSION.SDK_INT,
+            appVersion = BuildConfig.VERSION_NAME,
         )
     }
 

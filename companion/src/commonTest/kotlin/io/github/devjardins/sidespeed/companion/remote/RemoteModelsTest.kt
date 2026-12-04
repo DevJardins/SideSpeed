@@ -512,6 +512,8 @@ class RemoteModelsTest {
                     "verdict" to "faster",
                     "gain_low" to "20",
                     "gain_high" to "30",
+                    "before_filter" to "verify",
+                    "after_filter" to "speed",
                     "stale" to "0",
                     "launchable" to "1",
                     "home_section" to "1",
@@ -530,6 +532,8 @@ class RemoteModelsTest {
                 verdict = "faster",
                 gainLow = 20,
                 gainHigh = 30,
+                beforeFilter = "verify",
+                afterFilter = "speed",
                 stale = false,
                 launchable = true,
                 homeSection = true,
@@ -539,6 +543,7 @@ class RemoteModelsTest {
         )
         assertNull(parseAppDetail(listOf(head("share" to "eventually"))))
         assertNull(parseAppDetail(listOf(head("verdict" to "eventually"))))
+        assertNull(parseAppDetail(listOf(head("before_filter" to "eventually"))))
     }
 
     @Test fun aboutRoundTrip() {

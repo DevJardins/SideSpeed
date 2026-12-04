@@ -36,9 +36,8 @@ import io.github.devjardins.sidespeed.tools.ExtrasIndex
 import io.github.devjardins.sidespeed.tools.ExtrasMatchResult
 import io.github.devjardins.sidespeed.tools.ExtrasRowKind
 import io.github.devjardins.sidespeed.tools.HomeCardState
+import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.HomeSwitcher
-import io.github.devjardins.sidespeed.tools.LaunchResult
-import io.github.devjardins.sidespeed.tools.MAX_TIME_MS
 import io.github.devjardins.sidespeed.tools.RebootRecoveryController
 import io.github.devjardins.sidespeed.tools.benchmarkSubmission
 import io.github.devjardins.sidespeed.tools.RecoveryNotice
@@ -140,6 +139,10 @@ class RemoteReads(
     private val appVersionOf: ((String) -> PkgVersion?)? = null,
     private val readingStore: LaunchReadingStore? = null,
     private val shareSettings: LaunchShareStore? = null,
+    private val benchmarkShares: BenchmarkShareRepository? = null,
+    private val tvModel: String = "",
+    private val androidApi: Int = 0,
+    private val appVersion: String = "",
 ) {
     private data class SpaceSnapshot(val threshold: CleanupThreshold, val last: CleanupRecord?)
     private class Sample(val rows: List<List<String>>) {
@@ -714,7 +717,23 @@ class RemoteReads(
             val ver = withContext(io) { appVersionOf?.invoke(app.packageName) }
             val stale = stored != null && ver != null &&
                 (stored.versionCode != ver.versionCode || stored.lastUpdateTime != ver.lastUpdateTime)
-            val shareable = stored != null && !stale && isShareableResult(stored, ver?.versionCode ?: -1L)
+            val removalId = try {
+                benchmarkShares?.previewRemovalId().orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ""
+            }
+            // The TV's own shareability check: the same builder the send path uses.
+            val shareable = stored != null && !stale && try {
+                benchmarkSubmission(
+                    stored, ver?.versionCode ?: -1L, tvModel, androidApi, appVersion, removalId,
+                ) != null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
             val share = when {
                 !shareable -> RemoteWire.SHARE_NONE
                 sharedAt[app.packageName] == stored!!.atMs -> RemoteWire.SHARE_SENT
@@ -738,6 +757,10 @@ class RemoteReads(
                 },
                 RemoteWire.COL_GAIN_LOW to stored?.gainLowPct?.toString().orEmpty(),
                 RemoteWire.COL_GAIN_HIGH to stored?.gainHighPct?.toString().orEmpty(),
+                RemoteWire.COL_BEFORE_FILTER to stored?.beforeFilter
+                    ?.takeIf { it in RemoteWire.KNOWN_COMPILER_FILTERS }.orEmpty(),
+                RemoteWire.COL_AFTER_FILTER to stored?.afterFilter
+                    ?.takeIf { it in RemoteWire.KNOWN_COMPILER_FILTERS }.orEmpty(),
                 RemoteWire.COL_STALE to stale.toBit(),
                 RemoteWire.COL_LAUNCHABLE to (withContext(io) { launchActivityOf?.invoke(app.packageName) } != null).toBit(),
                 RemoteWire.COL_HOME_SECTION to (!fireOs && home?.pkg == app.packageName).toBit(),
@@ -758,14 +781,6 @@ class RemoteReads(
             pkg in state.lowStorage -> RemoteWire.APPS_PHASE_LOW_STORAGE
             else -> RemoteWire.APPS_PHASE_IDLE
         }
-    }
-
-    /** Mirrors [benchmarkSubmission]'s result checks so the `app` share column matches the send gate. */
-    private fun isShareableResult(stored: LaunchResult, installedVersionCode: Long): Boolean {
-        val before = stored.beforeMs ?: return false
-        if (stored.benchmarkMode == null) return false
-        if (before !in 1..MAX_TIME_MS || stored.afterMs !in 1..MAX_TIME_MS) return false
-        return stored.versionCode >= 1 && installedVersionCode == stored.versionCode
     }
 
     private fun launchRefresh(topic: String, refresh: suspend () -> Unit) {

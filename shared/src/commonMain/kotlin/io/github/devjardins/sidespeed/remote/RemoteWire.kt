@@ -421,6 +421,8 @@ object RemoteWire {
     const val COL_VERDICT = "verdict"
     const val COL_GAIN_LOW = "gain_low"
     const val COL_GAIN_HIGH = "gain_high"
+    const val COL_BEFORE_FILTER = "before_filter"
+    const val COL_AFTER_FILTER = "after_filter"
     const val COL_STALE = "stale"
     const val COL_LAUNCHABLE = "launchable"
     const val COL_HOME_SECTION = "home_section"
@@ -428,6 +430,7 @@ object RemoteWire {
     val appColumns: List<String> = listOf(
         COL_V, COL_KIND, COL_BADGE, COL_KEPT, COL_LEFT_ALONE,
         COL_BEFORE_MS, COL_AFTER_MS, COL_RUNS, COL_VERDICT, COL_GAIN_LOW, COL_GAIN_HIGH,
+        COL_BEFORE_FILTER, COL_AFTER_FILTER,
         COL_STALE, COL_LAUNCHABLE, COL_HOME_SECTION, COL_SHARE,
     )
 
@@ -436,6 +439,26 @@ object RemoteWire {
     const val VERDICT_SLOWER = "slower"
     const val VERDICT_UNCLEAR = "unclear"
     val APP_VERDICTS: Set<String> = setOf(VERDICT_FASTER, VERDICT_SLOWER, VERDICT_UNCLEAR)
+
+    /**
+     * ART compiler filters accepted by the benchmarks API (excludes `unknown` and `error`).
+     * Single source for the TV's sender and the Companion's app rows; mirrors the API contract.
+     */
+    val KNOWN_COMPILER_FILTERS: Set<String> = setOf(
+        "speed",
+        "speed-profile",
+        "verify",
+        "quicken",
+        "run-from-apk",
+        "run-from-apk-fallback",
+        "run-from-vdex-fallback",
+        "extract",
+        "assume-verified",
+        "everything",
+        "everything-profile",
+        "space-profile",
+        "space",
+    )
 
     /**
      * Per-result share state: `none` (nothing shareable), `ready` (a current result not yet
