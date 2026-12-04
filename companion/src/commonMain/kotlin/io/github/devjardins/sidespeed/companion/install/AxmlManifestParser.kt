@@ -30,6 +30,18 @@ object AxmlManifestParser {
 
     private const val ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android"
 
+    /** Resource-id map entries. A real manifest has a few hundred at most. */
+    internal const val MAX_RESOURCE_IDS = 8_192
+
+    /** Strings in one pool. The offset table is four bytes each, so this caps that allocation. */
+    internal const val MAX_STRING_COUNT = 100_000
+
+    /** Decoded bytes of one string. Manifest names and labels are far smaller. */
+    internal const val MAX_STRING_BYTES = 256 * 1024
+
+    /** Attributes on one XML element. */
+    internal const val MAX_ATTRIBUTES = 8_192
+
     /** Thrown when a string pool decodes to more bytes than it holds, which no real manifest does. */
     private class StringBudgetExceeded : RuntimeException()
 
@@ -84,7 +96,13 @@ object AxmlManifestParser {
                 CHUNK_RESOURCE_MAP -> {
                     val dataStart = pos + headerSize
                     if (dataStart > chunkEnd) return null
-                    val count = (chunkEnd - dataStart) / 4
+                    val available = chunkEnd - dataStart
+                    if (available < 0) return null
+                    val count = available / 4
+                    // Count comes from the chunk the file declared. Refuse a map bigger than a
+                    // real manifest, and never allocate past the bytes still in this chunk.
+                    if (count > MAX_RESOURCE_IDS) return null
+                    if (dataStart.toLong() + count.toLong() * 4L > chunkEnd.toLong()) return null
                     resourceIds = IntArray(count) { i -> i32(bytes, dataStart + i * 4) }
                 }
                 CHUNK_XML_START_ELEMENT -> {
@@ -109,12 +127,14 @@ object AxmlManifestParser {
                     val inspectUsesSdk = depth == 2 && elemName == "uses-sdk"
 
                     if (inspectManifest || inspectApplication || inspectUsesSdk) {
+                        if (attrCount > MAX_ATTRIBUTES) return null
                         if (attrCount > 0 && attrSize < 20) return null
                         val attrsEnd = attrExt.toLong() + attrStart.toLong() + attrCount.toLong() * attrSize.toLong()
                         if (attrsEnd > chunkEnd.toLong()) return null
 
                         for (i in 0 until attrCount) {
                             val aOff = attrExt + attrStart + i * attrSize
+                            if (aOff < 0 || aOff.toLong() + 20L > chunkEnd.toLong()) return null
                             val attrNsIdx = i32(bytes, aOff)
                             val attrNameIdx = i32(bytes, aOff + 4)
                             val dataType = bytes[aOff + 15].toInt() and 0xFF
@@ -224,6 +244,7 @@ object AxmlManifestParser {
         val flags = i32(bytes, pos + 16)
         val stringsStartL = u32(bytes, pos + 20)
 
+        if (stringCountL > MAX_STRING_COUNT || styleCountL > MAX_STRING_COUNT) return null
         val maxOffsetEntries = (chunkEnd - pos - headerSize) / 4L
         if (stringCountL > maxOffsetEntries || styleCountL > maxOffsetEntries - stringCountL) return null
         if (stringsStartL < headerSize.toLong() || pos.toLong() + stringsStartL > chunkEnd.toLong()) return null
@@ -276,7 +297,8 @@ object AxmlManifestParser {
             val byteLenPair = readUtf8Length(afterCharLen) ?: return null
             val byteLen = byteLenPair.first
             val dataStart = byteLenPair.second
-            if (byteLen < 0 || dataStart.toLong() + byteLen.toLong() > chunkEnd.toLong()) return null
+            if (byteLen < 0 || byteLen > MAX_STRING_BYTES) throw StringBudgetExceeded()
+            if (dataStart < 0 || dataStart.toLong() + byteLen.toLong() > chunkEnd.toLong()) return null
             spend(byteLen.toLong())
             return String(bytes, dataStart, byteLen, Charsets.UTF_8)
         }
@@ -309,8 +331,10 @@ object AxmlManifestParser {
                 charLen = u0
                 dataStart = start + 2
             }
+            if (charLen < 0) return null
             val byteLen = charLen.toLong() * 2L
-            if (charLen < 0 || dataStart.toLong() + byteLen > chunkEnd.toLong()) return null
+            if (byteLen > MAX_STRING_BYTES) throw StringBudgetExceeded()
+            if (dataStart < 0 || dataStart.toLong() + byteLen > chunkEnd.toLong()) return null
             spend(byteLen)
             return String(bytes, dataStart, byteLen.toInt(), Charsets.UTF_16LE)
         }

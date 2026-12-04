@@ -312,14 +312,20 @@ class CompanionViewModelInstallTest {
     }
 
     @Test fun cancelInstall_aborts_transferring_but_ignores_committing() = runTest(UnconfinedTestDispatcher()) {
-        // Cancel mid-upload: the first read after the phase turned to Transferring cancels.
-        lateinit var cancelRig: Rig
-        var sentChunks = 0
-        val source = TrackedSource("Example.apk", apkBytes(padding = 200_000)) {
-            val phase = cancelRig.vm.state.value.install?.phase
-            if (phase is InstallPhase.Transferring && ++sentChunks == 2) cancelRig.vm.cancelInstall()
+        // Cancel once the upload has started. The original file is copied and checked before
+        // the TV session exists, so the cancel has to come from the transfer itself.
+        val source = TrackedSource("Example.apk", apkBytes(padding = 200_000))
+        val cancelRig = Rig(this)
+        var cancelled = false
+        val probe = cancelRig.host.phaseProbe
+        cancelRig.host.phaseProbe = {
+            val name = probe()
+            if (!cancelled && name == "Transferring") {
+                cancelled = true
+                cancelRig.vm.cancelInstall()
+            }
+            name
         }
-        cancelRig = Rig(this)
         cancelRig.vm.beginInstall("tv-1", source)
         runCurrent()
         cancelRig.vm.confirmInstall()
@@ -346,11 +352,19 @@ class CompanionViewModelInstallTest {
 
     @Test fun cleanup_does_not_open_a_new_connection_after_the_network_changes() = runTest(UnconfinedTestDispatcher()) {
         val r = Rig(this)
-        val source = TrackedSource("Example.apk", apkBytes()) {
-            if (r.args.any { it.first() == "install-write" }) {
+        val source = TrackedSource("Example.apk", apkBytes())
+        var cancelled = false
+        val probe = r.host.phaseProbe
+        r.host.phaseProbe = {
+            val name = probe()
+            // The bytes are already on their way to the TV. Leaving the trusted network now
+            // must not open another connection to abandon the session.
+            if (!cancelled && r.args.any { it.first() == "install-write" }) {
+                cancelled = true
                 r.fp = elsewhere
                 r.vm.cancelInstall()
             }
+            name
         }
         r.vm.beginInstall("tv-1", source)
         runCurrent()

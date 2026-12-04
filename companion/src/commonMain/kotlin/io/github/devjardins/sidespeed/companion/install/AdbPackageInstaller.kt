@@ -28,6 +28,12 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -86,6 +92,47 @@ class AdbPackageInstaller(
     private val abortScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     private class LocalSourceReadException(cause: Throwable? = null) : Exception(cause)
+
+    /**
+     * Bytes copied from the picked file into a private temp file, checked, then read again
+     * from the same open channel. Nothing reopens the path, so a swap of the original
+     * after the check cannot change what is sent.
+     */
+    private class VerifiedCopy(
+        private val channel: FileChannel,
+        private val path: Path,
+    ) : AutoCloseable {
+        private val closed = AtomicBoolean(false)
+
+        fun readStream(): InputStream {
+            channel.position(0)
+            return object : InputStream() {
+                private val one = ByteBuffer.allocate(1)
+
+                override fun read(): Int {
+                    one.clear()
+                    val n = channel.read(one)
+                    if (n < 0) return -1
+                    return one.get(0).toInt() and 0xFF
+                }
+
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (len == 0) return 0
+                    return channel.read(ByteBuffer.wrap(b, off, len))
+                }
+
+                override fun close() {
+                    runCatching { channel.close() }
+                }
+            }
+        }
+
+        override fun close() {
+            if (!closed.compareAndSet(false, true)) return
+            runCatching { channel.close() }
+            runCatching { Files.deleteIfExists(path) }
+        }
+    }
 
     suspend fun preflight(session: TvSession, pkg: InspectedPackage): Result<PreflightResult> {
         if (!PackageNames.isValid(pkg.packageName)) return InstallError.NotAnApk.asFailure()
@@ -213,6 +260,7 @@ class AdbPackageInstaller(
         try {
             coroutineScope {
                 val cleanExit = AtomicBoolean(false)
+                val copies = ArrayList<VerifiedCopy>(selection.splits.size)
                 val cancelWatcher = launch(Dispatchers.Unconfined) {
                     try {
                         awaitCancellation()
@@ -229,6 +277,32 @@ class AdbPackageInstaller(
                     }
                 }
                 try {
+                    val zipFile = if (pkg.isBundle) {
+                        source.asZipFile() ?: throw InstallException(InstallError.CorruptArchive)
+                    } else {
+                        null
+                    }
+                    // Copy each reviewed split onto a private file and check it before the TV
+                    // session exists. The original path is not opened again for the send.
+                    withContext(ioDispatcher) {
+                        val ctx = currentCoroutineContext()
+                        for (split in selection.splits) {
+                            ctx.ensureActive()
+                            val expectedDigest = expectedDigestFor(split)
+                                ?: throw InstallException(InstallError.CorruptArchive)
+                            val copy = openSplitStream(pkg.isBundle, source, zipFile, split).use { src ->
+                                activeInput.set(src)
+                                try {
+                                    ctx.ensureActive()
+                                    copyVerified(src, split.entry.sizeBytes, expectedDigest)
+                                } finally {
+                                    activeInput.compareAndSet(src, null)
+                                }
+                            }
+                            copies += copy
+                        }
+                    }
+
                     val createOut = withContext(ioDispatcher) {
                         val ctx = currentCoroutineContext()
                         val stream = session.openPackageCmd(*TvCommands.installCreateArgs(pkg.packageName, selection.totalBytes))
@@ -238,12 +312,6 @@ class AdbPackageInstaller(
                     val createdId = parseCreatedSessionId(createOut)
                         ?: throw InstallException(mapInstallFailure(createOut))
                     sessionId = createdId
-
-                    val zipFile = if (pkg.isBundle) {
-                        source.asZipFile() ?: throw InstallException(InstallError.CorruptArchive)
-                    } else {
-                        null
-                    }
 
                     val totalBytes = selection.totalBytes
                     val splitCount = selection.splits.size
@@ -271,7 +339,7 @@ class AdbPackageInstaller(
                             val splitSize = split.entry.sizeBytes
                             val expectedDigest = expectedDigestFor(split)
                             val digest = MessageDigest.getInstance("SHA-256")
-                            val writeOut = openSplitStream(pkg.isBundle, source, zipFile, split).use { src ->
+                            val writeOut = copies[index].readStream().use { src ->
                                 activeInput.set(src)
                                 ctx.ensureActive()
                                 val stream = session.openPackageCmd(
@@ -356,6 +424,7 @@ class AdbPackageInstaller(
                 } finally {
                     cleanExit.set(true)
                     cancelWatcher.cancel()
+                    copies.forEach { runCatching { it.close() } }
                 }
             }
         } catch (e: InstallException) {
@@ -481,12 +550,66 @@ class AdbPackageInstaller(
             }
         }
         val entryName = split.entry.zipEntryName ?: throw LocalSourceReadException()
-        val entry = zipFile?.getEntry(entryName) ?: throw LocalSourceReadException()
+        val zip = zipFile ?: throw LocalSourceReadException()
+        // Both calls take the archive's lock separately. Hold it across them so the
+        // entry opened is the entry just found.
         return try {
-            zipFile.getInputStream(entry)
+            synchronized(zip) {
+                val entry = zip.getEntry(entryName) ?: throw LocalSourceReadException()
+                zip.getInputStream(entry)
+            }
+        } catch (e: LocalSourceReadException) {
+            throw e
         } catch (e: ZipException) {
             throw LocalSourceReadException(e)
         } catch (e: IOException) {
+            throw LocalSourceReadException(e)
+        }
+    }
+
+    /**
+     * Copies [source] into a private temp file while hashing it. The copy is kept open
+     * and returned only when the size and digest match the bytes that were reviewed.
+     */
+    private fun copyVerified(source: InputStream, expectedSize: Long, expectedDigest: String): VerifiedCopy {
+        val path = Files.createTempFile("sidespeed-install-", ".apk")
+        path.toFile().deleteOnExit()
+        runCatching {
+            Files.setPosixFilePermissions(
+                path,
+                setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
+            )
+        }
+        val channel = FileChannel.open(path, StandardOpenOption.READ, StandardOpenOption.WRITE)
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buf = ByteArray(CHUNK_BYTES)
+            var total = 0L
+            while (total < expectedSize) {
+                val toRead = minOf(buf.size.toLong(), expectedSize - total).toInt()
+                val n = source.read(buf, 0, toRead)
+                if (n < 0) throw LocalSourceReadException()
+                if (n == 0) continue
+                digest.update(buf, 0, n)
+                val data = ByteBuffer.wrap(buf, 0, n)
+                while (data.hasRemaining()) {
+                    channel.write(data)
+                }
+                total += n.toLong()
+            }
+            val trailing = source.read()
+            if (trailing != -1 || digest.digest().toHexString() != expectedDigest) {
+                throw LocalSourceReadException()
+            }
+            channel.position(0)
+            return VerifiedCopy(channel, path)
+        } catch (e: LocalSourceReadException) {
+            runCatching { channel.close() }
+            runCatching { Files.deleteIfExists(path) }
+            throw e
+        } catch (e: IOException) {
+            runCatching { channel.close() }
+            runCatching { Files.deleteIfExists(path) }
             throw LocalSourceReadException(e)
         }
     }

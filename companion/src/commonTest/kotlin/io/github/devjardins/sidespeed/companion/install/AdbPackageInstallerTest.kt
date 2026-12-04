@@ -513,7 +513,7 @@ class AdbPackageInstallerTest {
     }
 
     @Test
-    fun install_abandons_if_single_apk_bytes_change_after_review() = runTest {
+    fun install_refuses_changed_bytes_before_opening_a_session() = runTest {
         val bytes = InstallTestFixtures.buildApkBytes(InstallTestFixtures.AxmlSpec())
         val source = InstallTestFixtures.ByteArrayInstallSource("Example.apk", bytes)
         val pkg = ApkInspector.inspect(source).getOrThrow()
@@ -523,19 +523,49 @@ class AdbPackageInstallerTest {
         val commands = mutableListOf<String>()
         val session = FakeTvSession(packageCmdHandler = {
             commands += it.first()
-            RecordingInstallStream(if (it.first() == "install-create") "Success: created install session [11]" else "Success")
+            RecordingInstallStream("Success")
         })
         val abandoned = mutableListOf<String>()
 
         val result = AdbPackageInstaller().install(session, "SER-1", pkg, selection, source, false, {}, { abandoned += it })
 
         assertEquals(InstallError.CorruptArchive, result.installErrorOrNull())
-        assertEquals(listOf("11"), abandoned)
-        assertFalse("install-commit" in commands)
+        assertTrue(commands.isEmpty())
+        assertTrue(abandoned.isEmpty())
     }
 
     @Test
-    fun install_abandons_if_a_bundle_apk_changes_after_review() = runTest {
+    fun install_refuses_a_file_replaced_on_disk_before_any_command() = runTest {
+        val original = ByteArray(64) { (it + 1).toByte() }
+        val file = java.io.File.createTempFile("sidespeed-toctou-", ".apk")
+        file.writeBytes(original)
+        val source = object : InstallSource {
+            override val displayName: String = file.name
+            override val sizeBytes: Long = file.length()
+            override fun openStream(): InputStream = file.inputStream()
+            override fun asZipFile(): java.util.zip.ZipFile? = null
+            override fun close() {
+                file.delete()
+            }
+        }
+        val (pkg, selection) = singlePkg("com.example.replace", 3L, original)
+        // Same length, different bytes: the path that was reviewed is no longer that file.
+        file.writeBytes(ByteArray(original.size) { 9 })
+        val commands = mutableListOf<String>()
+        val session = FakeTvSession(packageCmdHandler = {
+            commands += it.first()
+            RecordingInstallStream("Success")
+        })
+
+        val result = AdbPackageInstaller().install(session, "SER-1", pkg, selection, source, false, {}, {})
+
+        assertEquals(InstallError.CorruptArchive, result.installErrorOrNull())
+        assertTrue(commands.isEmpty())
+        source.close()
+    }
+
+    @Test
+    fun install_refuses_a_bundle_whose_digest_does_not_match_before_opening_a_session() = runTest {
         val spec = InstallTestFixtures.AxmlSpec(packageName = "com.example.bundle")
         val bundle = InstallTestFixtures.buildZipBytes(
             listOf(
@@ -560,8 +590,8 @@ class AdbPackageInstallerTest {
             val result = AdbPackageInstaller().install(session, "SER-1", pkg, tampered, source, false, {}, { abandoned += it })
 
             assertEquals(InstallError.CorruptArchive, result.installErrorOrNull())
-            assertEquals(listOf("12"), abandoned)
-            assertFalse("install-commit" in commands)
+            assertTrue(commands.isEmpty())
+            assertTrue(abandoned.isEmpty())
         }
     }
 
