@@ -19,6 +19,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -123,6 +125,7 @@ class RebootRecoveryController(
     private val sdkInt: Int = Build.VERSION.SDK_INT,
     private val isWifiConnected: () -> Boolean,
     private val probeWirelessTls: suspend () -> Boolean = { false },
+    private val remoteRunning: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     private val recoveryLock = Mutex()
 
@@ -188,7 +191,9 @@ class RebootRecoveryController(
             .distinctUntilChanged()
             .collect { pending ->
                 if (pending) {
-                    while (!runPendingRevokesIfNeeded(allowKill = true)) {
+                    while (true) {
+                        remoteRunning.first { !it }
+                        if (runPendingRevokesIfNeeded(allowKill = true)) break
                         delay(REVOKE_RETRY_MS)
                     }
                 }
@@ -213,6 +218,7 @@ class RebootRecoveryController(
             store.setPendingRevokes(true)
         }
         if (allowKill) {
+            if (remoteRunning.value) return false
             commands.revokeRebootRecovery()
         } else {
             if (permissions.hasSecureSettings()) {

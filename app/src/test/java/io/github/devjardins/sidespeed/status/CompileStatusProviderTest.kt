@@ -11,10 +11,18 @@ import io.github.devjardins.sidespeed.data.SelfCompile
 import io.github.devjardins.sidespeed.launch.LaunchTuple
 import io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.MaintenanceEngine
+import io.github.devjardins.sidespeed.remote.RemoteCalls
+import io.github.devjardins.sidespeed.remote.RemoteJobs
+import io.github.devjardins.sidespeed.remote.RemoteWire
 import io.github.devjardins.sidespeed.testing.EnglishStrings
+import io.github.devjardins.sidespeed.tools.CheckupSource
+import io.github.devjardins.sidespeed.tools.CleanupRecord
+import io.github.devjardins.sidespeed.tools.Snapshot
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -22,10 +30,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -580,5 +591,225 @@ class CompileStatusProviderTest {
         val result = provider.dispatchCall(CompileStatusProvider.METHOD_COMPILE_PACKAGE, "com.example.app", true)
         assertEquals(RemoteCallResult(ok = true, queued = 1, reqSeq = 7L), result)
         assertEquals("7", provider.currentRows().toMap()["req_seq"])
+    }
+
+    private fun testCheckupSource(
+        snapshot: Snapshot = Snapshot(
+            freeBytes = 300_000_000L,
+            totalBytes = 8_000_000_000L,
+            optimizationLost = listOf("App A"),
+            badgesReadable = true,
+            gaveUpApps = emptyList(),
+            restorePendingLabel = null,
+            updateCount = 0,
+            recoveryFailed = false,
+        ),
+        clean: suspend () -> CleanupRecord = { CleanupRecord(1L, 412_000_000L, null) },
+        io: CoroutineDispatcher = Dispatchers.IO,
+    ): CheckupSource = CheckupSource(
+        gather = { snapshot },
+        clean = clean,
+        optimizeNow = { 1 },
+        retry = {},
+        gaveUpPackages = { emptySet() },
+        restore = {},
+        helperUp = { true },
+        io = io,
+    )
+
+    @Test fun nowRowEndsWithApi() {
+        val rows = CompileStatusProvider().currentRows()
+        assertEquals(18, rows.size)
+        assertEquals(RemoteWire.COL_API to RemoteWire.API_LEVEL.toString(), rows.last())
+    }
+
+    @Test fun topicQueryRefusesNonShell() {
+        for (uid in listOf(10123, 0)) {
+            val provider = CompileStatusProvider().apply { callingUid = { uid } }
+            for (topic in RemoteWire.TOPICS) {
+                val ex = assertThrows(SecurityException::class.java) {
+                    provider.dispatchQuery(topic)
+                }
+                assertEquals("Shell only", ex.message)
+            }
+        }
+    }
+
+    @Test fun nowQueryStillWorksForNonShell() {
+        for (uid in listOf(10123, 0)) {
+            val provider = CompileStatusProvider().apply { callingUid = { uid } }
+            for (segment in listOf(RemoteWire.PATH_NOW, "")) {
+                val table = provider.dispatchQuery(segment)
+                assertNotNull(table)
+                assertEquals(18, table!!.columns.size)
+                assertEquals(RemoteWire.COL_API, table.columns.last())
+                assertEquals(RemoteWire.API_LEVEL.toString(), table.rows.single().last())
+            }
+        }
+    }
+
+    @Test fun unknownPathRefusesNonShellAndIsNullForShell() {
+        for (uid in listOf(10123, 0)) {
+            val provider = CompileStatusProvider().apply { callingUid = { uid } }
+            for (segment in listOf("unknown", "checkup/extra", null)) {
+                val ex = assertThrows(SecurityException::class.java) {
+                    provider.dispatchQuery(segment)
+                }
+                assertEquals("Shell only", ex.message)
+            }
+        }
+        val shellProvider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+        }
+        assertNull(shellProvider.dispatchQuery("unknown"))
+        assertNull(shellProvider.dispatchQuery(null))
+    }
+
+    @Test fun checkupFixRefusesBadArg() = runTest {
+        val checkup = testCheckupSource()
+        checkup.refresh()
+        val calls = RemoteCalls(checkup, RemoteJobs(backgroundScope))
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteCalls = { calls }
+        }
+        val badArgs = listOf(
+            RemoteWire.FIX_OPEN_MY_APPS,
+            RemoteWire.FIX_OPEN_REBOOT_RECOVERY,
+            "CLEAN_UP",
+            "clean_up;x",
+            "",
+            null,
+            "a".repeat(300),
+        )
+        for (bad in badArgs) {
+            val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, bad, false)
+            assertFalse("expected refusal for $bad", res.ok)
+            assertEquals(RemoteWire.ERR_INVALID_ARG, res.error)
+        }
+    }
+
+    @Test fun checkupFixRefusesWhenNotShowing() = runTest {
+        val cold = testCheckupSource()
+        val calls = RemoteCalls(cold, RemoteJobs(backgroundScope))
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteCalls = { calls }
+        }
+        // Cold (result == null): not_showing.
+        val coldRes = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_CLEAN_UP, false)
+        assertFalse(coldRes.ok)
+        assertEquals(RemoteWire.ERR_NOT_SHOWING, coldRes.error)
+
+        // Refreshed with only storage_low + optimize_lost: restore_app is not showing.
+        cold.refresh()
+        val missingRes = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_RESTORE_APP, false)
+        assertFalse(missingRes.ok)
+        assertEquals(RemoteWire.ERR_NOT_SHOWING, missingRes.error)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun checkupFixStartsJob() = runTest {
+        val checkup = testCheckupSource(io = StandardTestDispatcher(testScheduler))
+        checkup.refresh()
+        val jobs = RemoteJobs(backgroundScope, clock = { 5_000L })
+        val calls = RemoteCalls(checkup, jobs)
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteCalls = { calls }
+        }
+
+        val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_CLEAN_UP, false)
+        assertTrue(res.ok)
+        assertEquals(RemoteWire.TOPIC_CHECKUP, res.job)
+        assertNull(res.error)
+
+        runCurrent()
+        val slot = jobs.snapshot().single()
+        assertFalse(slot.running)
+        assertEquals(RemoteWire.CODE_FREED, slot.code)
+        assertEquals(412_000_000L, slot.bytes)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun secondFixWhileBusyIsRefused() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val checkup = testCheckupSource(
+            clean = {
+                gate.await()
+                CleanupRecord(1L, 100L, null)
+            },
+        )
+        checkup.refresh()
+        val jobs = RemoteJobs(backgroundScope)
+        val calls = RemoteCalls(checkup, jobs)
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteCalls = { calls }
+        }
+
+        val first = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_CLEAN_UP, false)
+        assertTrue(first.ok)
+        assertEquals(RemoteWire.TOPIC_CHECKUP, first.job)
+
+        val second = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.FIX_OPTIMIZE_NOW, false)
+        assertFalse(second.ok)
+        assertEquals(RemoteWire.ERR_BUSY, second.error)
+
+        val refreshWhileBusy = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_REFRESH, null, false)
+        assertFalse(refreshWhileBusy.ok)
+        assertEquals(RemoteWire.ERR_BUSY, refreshWhileBusy.error)
+
+        gate.complete(Unit)
+        runCurrent()
+    }
+
+    @Test fun refreshRefusesArg() = runTest {
+        val checkup = testCheckupSource()
+        val calls = RemoteCalls(checkup, RemoteJobs(backgroundScope))
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteCalls = { calls }
+        }
+        val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_REFRESH, "force", false)
+        assertFalse(res.ok)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, res.error)
+
+        val fixAllBad = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX_ALL, "extra", false)
+        assertFalse(fixAllBad.ok)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, fixAllBad.error)
+    }
+
+    @Test fun callRefusesRoot() {
+        val provider = CompileStatusProvider().apply { callingUid = { 0 } }
+        for (method in RemoteWire.METHODS) {
+            val ex = assertThrows(SecurityException::class.java) {
+                provider.dispatchCall(method, null, false)
+            }
+            assertEquals("Shell only", ex.message)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun checkupFixAllReportsEachFixAndFinishesOk() = runTest {
+        val checkup = testCheckupSource(io = StandardTestDispatcher(testScheduler))
+        val jobs = RemoteJobs(backgroundScope, clock = { 10_000L })
+        val calls = RemoteCalls(checkup, jobs)
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteCalls = { calls }
+        }
+
+        val res = provider.dispatchCall(RemoteWire.METHOD_CHECKUP_FIX_ALL, null, false)
+        assertTrue(res.ok)
+        assertEquals(RemoteWire.TOPIC_CHECKUP, res.job)
+
+        runCurrent()
+        val byAction = jobs.snapshot().associateBy { it.action }
+        assertEquals(RemoteWire.CODE_OK, byAction[RemoteWire.ACTION_FIX_ALL]?.code)
+        assertEquals(RemoteWire.CODE_FREED, byAction[RemoteWire.FIX_CLEAN_UP]?.code)
+        assertEquals(412_000_000L, byAction[RemoteWire.FIX_CLEAN_UP]?.bytes)
+        assertEquals(RemoteWire.CODE_QUEUED, byAction[RemoteWire.FIX_OPTIMIZE_NOW]?.code)
+        assertEquals(1, byAction[RemoteWire.FIX_OPTIMIZE_NOW]?.count)
     }
 }

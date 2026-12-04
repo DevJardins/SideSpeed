@@ -171,7 +171,7 @@ class CompileStatusTest {
             listOf(
                 "v", "state", "pkg", "label", "mode", "started_ms", "queue",
                 "last_pkg", "last_label", "last_result", "last_ms", "self", "version",
-                "req_seq", "remote", "retrying", "helper",
+                "req_seq", "remote", "retrying", "helper", "api",
             ),
             cols.map { it.first },
         )
@@ -193,6 +193,7 @@ class CompileStatusTest {
         assertEquals("1", byName["remote"])
         assertEquals("0", byName["retrying"])
         assertEquals("up", byName["helper"])
+        assertEquals("1", byName["api"])
     }
 
     @Test fun wire_map_reports_helper_down() {

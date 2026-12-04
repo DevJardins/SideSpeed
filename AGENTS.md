@@ -63,6 +63,8 @@ tag, check the draft, publish, update the site.
 - `app/` is the Android TV app.
   Entry points: `app/src/main/java/io/github/devjardins/sidespeed/MainActivity.kt`
   (navigation and screens) and `SideSpeedApp.kt` (own DI graph in `AppContainer.kt`).
+- `app/.../remote/` serves the Companion's remote-control reads and actions through
+  `CompileStatusProvider` (`RemoteWire` in `shared/.../remote/`).
 - `shared/` is toolkit-free Kotlin shared by all targets:
   theme tokens in `shared/.../theme/SsTokens.kt`,
   helper wire protocol in `shared/.../helper/HelperProtocol.kt`.
@@ -82,6 +84,10 @@ tag, check the draft, publish, update the site.
 
 ## 2. UI copy
 
+- Every TV control that acts on the TV or changes SideSpeed's behaviour there
+  ships its Companion control in the same release, through `CompileStatusProvider`'s
+  remote paths and methods. Exceptions: setup and pairing, the TV app's language,
+  and the Home placeholder's revert button.
 - Write plain, honest English with no jargon.
 - Use short sentences.
 - Use sentence case.
@@ -253,7 +259,7 @@ Keep it true when you change anything below.
   exactly the same IPv4 DNS servers, ignoring IPv6 and Tailscale's
   100.64.0.0/10. A recorded hardware address is never changed.
 - `bench-lab` validates every value it passes to `adb shell` (`requireSafe`) and refuses devices not in its git-ignored `lab-devices.json`.
-- `CompileStatusProvider.call()` exposes only `compile_package`, `optimize_now`, `reset_package` and `add_launches` and throws `SecurityException` unless `Binder.getCallingUid() == 2000` (shell). The check is the first statement of both `call()` and `dispatchCall()` (`app/.../status/CompileStatusProvider.kt`), before any argument or state is read. Non-shell callers, including apps and root (uid 0), are refused. The shell command is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method <method> --arg <pkg> --extra keep:b:<true|false>` built by `TvCommands.kt`; `compile_package` runs in the verified install session from `TvSessions.openForInstall` (120 s install timeout); `optimize_now` runs in a normal verified session from `TvSessions.open`. `reset_package` is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method reset_package --arg <pkg>` built by `TvCommands.kt`, run in a normal verified session from `TvSessions.open`, and it refuses SideSpeed's own package. `add_launches` is the fixed `--method add_launches --arg '<lines>'` (up to 50 `;`-joined `LaunchLog.format` tuples, one bad line refuses the whole call) built by `TvCommands.kt`, run in the same verified session as the status card at most every 15 minutes per TV and only when the status row's `helper` column reads `down` (missing reads as up).
+- `CompileStatusProvider.call()` exposes only `compile_package`, `optimize_now`, `reset_package`, `add_launches`, `checkup_refresh`, `checkup_fix`, and `checkup_fix_all` and throws `SecurityException` unless `Binder.getCallingUid() == 2000` (shell). The check is the first statement of `call()`, `dispatchCall()`, and of `query()`/`dispatchQuery()` for every path except `now` (including `checkup`, `health`, `jobs`, and unknown paths) (`app/.../status/CompileStatusProvider.kt`), before any argument or state is read. Non-shell callers, including apps and root (uid 0), are refused. The shell command is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method <method> --arg <pkg> --extra keep:b:<true|false>` built by `TvCommands.kt`; `compile_package` runs in the verified install session from `TvSessions.openForInstall` (120 s install timeout); `optimize_now` runs in a normal verified session from `TvSessions.open`. `reset_package` is the fixed `content call --uri content://io.github.devjardins.sidespeed.status/now --method reset_package --arg <pkg>` built by `TvCommands.kt`, run in a normal verified session from `TvSessions.open`, and it refuses SideSpeed's own package. `add_launches` is the fixed `--method add_launches --arg '<lines>'` (up to 50 `;`-joined `LaunchLog.format` tuples, one bad line refuses the whole call) built by `TvCommands.kt`, run in the same verified session as the status card at most every 15 minutes per TV and only when the status row's `helper` column reads `down` (missing reads as up). `query()` serves `checkup`, `health`, and `jobs` read-only from in-memory snapshots (`RemoteReads`), and `checkup_refresh`, `checkup_fix <clean_up|optimize_now|retry_failed|restore_app>` (refused unless the current check-up shows that fix), and `checkup_fix_all` run the TV's `CheckupSource` through `RemoteCalls` and `RemoteJobs`.
 
 ## 6. Versions and releases
 

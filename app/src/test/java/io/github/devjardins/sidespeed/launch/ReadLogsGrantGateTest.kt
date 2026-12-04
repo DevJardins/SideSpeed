@@ -16,4 +16,9 @@ class ReadLogsGrantGateTest {
     @Test fun waitsDuringALaunchSequence() {
         assertFalse(mayGrantReadLogs(activitiesOnScreen = 0, measuring = "a.b"))
     }
+
+    @Test fun waitsWhileRemoteJobRuns() {
+        assertFalse(mayGrantReadLogs(activitiesOnScreen = 0, measuring = null, remoteRunning = true))
+        assertTrue(mayGrantReadLogs(activitiesOnScreen = 0, measuring = null, remoteRunning = false))
+    }
 }

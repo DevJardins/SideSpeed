@@ -107,7 +107,8 @@ class MaintenanceService : Service() {
             val anyMeasuring = combine(
                 container.launchRunner.measuring,
                 container.homeCompileRunner.measuring,
-            ) { meas, homeMeas -> meas != null || homeMeas != null }
+                container.remoteJobs.anyRunning,
+            ) { meas, homeMeas, remoteRunning -> meas != null || homeMeas != null || remoteRunning }
             combine(
                 engine.state,
                 container.maintenanceStore.maintained,

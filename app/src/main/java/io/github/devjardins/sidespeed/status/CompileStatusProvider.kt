@@ -20,6 +20,9 @@ import io.github.devjardins.sidespeed.launch.LaunchTuple
 import io.github.devjardins.sidespeed.data.DataStorePrefs
 import io.github.devjardins.sidespeed.maintenance.MaintenanceService
 import io.github.devjardins.sidespeed.maintenance.RemoteCompileJob
+import io.github.devjardins.sidespeed.remote.RemoteCalls
+import io.github.devjardins.sidespeed.remote.RemoteReads
+import io.github.devjardins.sidespeed.remote.RemoteWire
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,23 +43,27 @@ data class RemoteCallResult(
     val queued: Int = 0,
     val reqSeq: Long = 0L,
     val error: String? = null,
+    val job: String? = null,
 )
 
 /**
- * Shell-only live compile status and remote compile trigger endpoint, for the Companion's TV card.
+ * Shell-only live compile status and remote control endpoint, for the Companion.
  *
- * One row of 17 columns, all strings, empty when absent: `v state pkg label mode started_ms queue
- * last_pkg last_label last_result last_ms self version req_seq remote retrying helper`
- * (`helper` is `up` or `down`). Labels are percent-encoded ([encodeStatusLabel]);
- * see [StatusRow.toWireMap].
+ * The `/now` row has 18 columns, all strings, empty when absent: `v state pkg label mode
+ * started_ms queue last_pkg last_label last_result last_ms self version req_seq remote retrying
+ * helper api` (`helper` is `up` or `down`, `api` is [RemoteWire.API_LEVEL]). Labels are
+ * percent-encoded ([encodeStatusLabel]); see [StatusRow.toWireMap].
  *
  * The provider is exported so ADB shell can reach it:
- * - [query] is gated by `android.permission.DUMP` (the shell holds DUMP, normal third-party apps
- *   cannot get it), so only `adb shell content query` and privileged readers can query the row.
- * - [call] accepts `compile_package`, `optimize_now`, `reset_package`, and `add_launches`
- *   requests and enforces `Binder.getCallingUid() == SHELL_UID` (`2000`) as its first check
- *   before reading arguments or touching state, rejecting non-shell callers (including apps
- *   and root) with [SecurityException].
+ * - [query] on `/now` (or empty path) is gated by `android.permission.DUMP` (the shell holds DUMP,
+ *   normal third-party apps cannot get it).
+ * - [query] on `/checkup`, `/health`, `/jobs` (and any unknown path) enforces
+ *   `Binder.getCallingUid() == SHELL_UID` (`2000`) as its first check, rejecting non-shell callers
+ *   (including apps and root) with [SecurityException].
+ * - [call] accepts `compile_package`, `optimize_now`, `reset_package`, `add_launches`,
+ *   `checkup_refresh`, `checkup_fix`, and `checkup_fix_all` requests and enforces
+ *   `Binder.getCallingUid() == SHELL_UID` (`2000`) as its first check before reading arguments or
+ *   touching state, rejecting non-shell callers (including apps and root) with [SecurityException].
  * - [insert], [delete], and [update] always throw [UnsupportedOperationException] so the status
  *   row can never be forged through ContentValues writes.
  *
@@ -66,6 +73,8 @@ data class RemoteCallResult(
  * then reads as `interrupted`, never `compiling`.
  */
 class CompileStatusProvider : ContentProvider() {
+    internal data class QueryTable(val columns: List<String>, val rows: List<List<String>>)
+
     internal interface CallTarget {
         val ownPackage: String
         fun isInstalled(pkg: String): Boolean
@@ -99,6 +108,12 @@ class CompileStatusProvider : ContentProvider() {
     /** Test seam: replaces the production [SideSpeedApp.container] target used by [defaultCall]. */
     internal var callTarget: (() -> CallTarget?)? = null
 
+    /** Test seam: replaces the production [RemoteReads] used by topic queries. */
+    internal var remoteReads: (() -> RemoteReads?)? = null
+
+    /** Test seam: replaces the production [RemoteCalls] used by remote-control calls. */
+    internal var remoteCalls: (() -> RemoteCalls?)? = null
+
     /** Test seam: overrides the 5 s [dispatchCall] timeout. */
     internal var callTimeoutMs: Long = CALL_TIMEOUT_MS
 
@@ -114,12 +129,50 @@ class CompileStatusProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor? {
-        // Served from memory: no runBlocking, no disk, so a binder thread never waits here.
-        ensureCollector()
-        val pairs = currentRows()
-        return MatrixCursor(pairs.map { it.first }.toTypedArray()).apply {
-            val values: List<Any?> = pairs.map { it.second }
-            addRow(values.toTypedArray())
+        val segments = uri.pathSegments
+        val segment = when (segments.size) {
+            0 -> ""
+            1 -> segments[0]
+            else -> null
+        }
+        if (segment != "" && segment != RemoteWire.PATH_NOW && callingUid() != SHELL_UID) {
+            throw SecurityException("Shell only")
+        }
+        val table = dispatchQuery(segment) ?: return null
+        return MatrixCursor(table.columns.toTypedArray()).apply {
+            for (row in table.rows) {
+                addRow(row.toTypedArray())
+            }
+        }
+    }
+
+    internal fun dispatchQuery(segment: String?): QueryTable? {
+        if (segment != "" && segment != RemoteWire.PATH_NOW && callingUid() != SHELL_UID) {
+            throw SecurityException("Shell only")
+        }
+        return when (segment) {
+            "", RemoteWire.PATH_NOW -> {
+                // Served from memory: no runBlocking, no disk, so a binder thread never waits here.
+                ensureCollector()
+                val pairs = currentRows()
+                QueryTable(
+                    columns = pairs.map { it.first },
+                    rows = listOf(pairs.map { it.second }),
+                )
+            }
+            RemoteWire.TOPIC_CHECKUP -> {
+                val rows = remoteReadsTarget()?.checkupRows() ?: listOf(RemoteReads.loadingCheckupRow())
+                QueryTable(RemoteWire.checkupColumns, rows)
+            }
+            RemoteWire.TOPIC_HEALTH -> {
+                val reads = remoteReadsTarget() ?: return null
+                QueryTable(RemoteWire.healthColumns, reads.healthRows())
+            }
+            RemoteWire.TOPIC_JOBS -> {
+                val rows = remoteReadsTarget()?.jobsRows().orEmpty()
+                QueryTable(RemoteWire.jobsColumns, rows)
+            }
+            else -> null
         }
     }
 
@@ -200,7 +253,26 @@ class CompileStatusProvider : ContentProvider() {
             val added = target.requestAddLaunches(tuples)
             RemoteCallResult(ok = true, queued = added, reqSeq = target.currentReqSeq())
         }
+        in RemoteWire.METHODS -> {
+            RemoteCalls.validateArg(method, arg)?.let { err ->
+                return RemoteCallResult(ok = false, error = err)
+            }
+            val remote = remoteCalls?.invoke() ?: appRemoteCalls()
+                ?: return RemoteCallResult(ok = false, error = RemoteWire.ERR_NOT_READY)
+            remote.call(method, arg)
+        }
         else -> RemoteCallResult(ok = false, error = "unknown_method")
+    }
+
+    private fun remoteReadsTarget(): RemoteReads? {
+        remoteReads?.invoke()?.let { return it }
+        val app = context?.applicationContext as? SideSpeedApp ?: return null
+        return runCatching { app.container.remoteReads }.getOrNull()
+    }
+
+    private suspend fun appRemoteCalls(): RemoteCalls? {
+        val app = context?.applicationContext as? SideSpeedApp ?: return null
+        return awaitContainer(app)?.remoteCalls
     }
 
     private suspend fun appTarget(): CallTarget? {
@@ -343,6 +415,7 @@ class CompileStatusProvider : ContentProvider() {
         putInt(KEY_QUEUED, queued)
         putLong(KEY_REQ_SEQ, reqSeq)
         if (error != null) putString(KEY_ERROR, error)
+        if (job != null) putString(RemoteWire.KEY_JOB, job)
     }
 
     companion object {

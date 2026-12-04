@@ -81,16 +81,16 @@ fun CheckupCard(
     queueLength: Int,
     waitingForPlayback: Boolean,
     cleaning: Boolean,
-    fix: suspend (FixAction) -> FixOutcome,
-    fixAll: suspend () -> List<FixOutcome>,
+    busy: FixAction?,
+    fixAllBusy: Boolean,
+    fix: suspend (FixAction) -> FixOutcome?,
+    fixAll: suspend () -> List<Pair<FixAction, FixOutcome>>?,
     onOpenMyApps: () -> Unit,
     onOpenRebootRecovery: () -> Unit,
     myAppsButtonFocus: FocusRequester,
     backFocus: FocusRequester,
 ) {
     val scope = rememberCoroutineScope()
-    var running by remember { mutableStateOf<FixAction?>(null) }
-    var fixAllRunning by remember { mutableStateOf(false) }
     var flashes by remember { mutableStateOf<Map<FixAction, UiText>>(emptyMap()) }
     var focusAfterFix by remember { mutableStateOf(false) }
     val focusers = remember { mutableMapOf<FindingId, FocusRequester>() }
@@ -100,8 +100,8 @@ fun CheckupCard(
     val items = (result as? CheckupResult.Findings)?.items.orEmpty()
     val incomplete = (result as? CheckupResult.Findings)?.incomplete == true
 
-    LaunchedEffect(result, focusAfterFix) {
-        if (!focusAfterFix || running != null || fixAllRunning) return@LaunchedEffect
+    LaunchedEffect(result, focusAfterFix, busy, fixAllBusy) {
+        if (!focusAfterFix || busy != null || fixAllBusy) return@LaunchedEffect
         focusAfterFix = false
         // The first finding whose button is on screen; a hidden or missing button would leave
         // nothing focused once the pressed one is gone, so fall back to Back.
@@ -114,12 +114,10 @@ fun CheckupCard(
     }
 
     fun startFix(action: FixAction) {
-        if (running != null || fixAllRunning) return
+        if (busy != null || fixAllBusy) return
         scope.launch {
-            running = action
-            val outcome = runCatching { fix(action) }.getOrNull()
-            running = null
-            if (outcome != null && outcome != FixOutcome.Opened) {
+            val outcome = runCatching { fix(action) }.getOrNull() ?: return@launch
+            if (outcome != FixOutcome.Opened) {
                 flashes = flashes + (action to outcomeText(outcome))
                 launch {
                     delay(4_000)
@@ -131,24 +129,29 @@ fun CheckupCard(
     }
 
     fun startFixAll() {
-        if (running != null || fixAllRunning) return
+        if (busy != null || fixAllBusy) return
         scope.launch {
-            fixAllRunning = true
-            runCatching { fixAll() }
-            fixAllRunning = false
+            runCatching { fixAll() }.getOrNull() ?: return@launch
             focusAfterFix = true
         }
     }
 
     SsCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     stringResource(R.string.checkup_title),
                     style = SsType.Title,
                     color = SsColors.TextPrimary,
                     modifier = Modifier.weight(1f),
                 )
+                if (busy != null || fixAllBusy) {
+                    SsSpinner()
+                }
                 if (fixAllOrder(items).size >= 2) {
                     SsButton(
                         stringResource(R.string.checkup_fix_all),

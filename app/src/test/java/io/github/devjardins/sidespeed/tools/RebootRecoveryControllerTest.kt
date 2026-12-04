@@ -853,6 +853,38 @@ class RebootRecoveryControllerTest {
         assertTrue(ctrlDown.hasPendingSecureSettingsRevoke())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun retryPendingRevokesWaitsWhileRemoteJobRuns() = runTest {
+        val perms = FakePermissions(secureSettings = true, location = true)
+        val store = FakeStore(initialPendingRevokes = true)
+        val commands = FakeCommands(perms, revokeAllResult = ToolResult.Ok(Unit))
+        val remoteRunning = MutableStateFlow(true)
+        val ctrl = RebootRecoveryController(
+            commands = commands,
+            store = store,
+            prefs = FakePrefs(tls = true),
+            bssidReader = BssidReader { BssidState.Found(BSSID_1) },
+            settings = SettingsReader { 1 },
+            secureWriter = SecureSettingsWriter { true },
+            permissions = perms,
+            jobs = FakeJobs(),
+            isFireOs = false,
+            sdkInt = 35,
+            isWifiConnected = { true },
+            remoteRunning = remoteRunning,
+        )
+
+        backgroundScope.launch { ctrl.retryPendingRevokes() }
+        runCurrent()
+        assertTrue(commands.calls.isEmpty())
+        assertTrue(store.pendingRevokes.first())
+
+        remoteRunning.value = false
+        runCurrent()
+        assertEquals(listOf("revoke-all"), commands.calls)
+        assertFalse(store.pendingRevokes.first())
+    }
+
     private fun pairedController(store: FakeStore, perms: FakePermissions, commands: FakeCommands) =
         RebootRecoveryController(
             commands = commands,
