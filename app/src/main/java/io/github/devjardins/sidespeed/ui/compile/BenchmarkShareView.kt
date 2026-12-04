@@ -45,6 +45,8 @@ private fun fieldLabel(field: BenchmarkField): Int = when (field) {
     BenchmarkField.APP -> R.string.compile_share_field_app
     BenchmarkField.APP_VERSION -> R.string.compile_share_field_app_version
     BenchmarkField.MODE -> R.string.compile_share_field_mode
+    BenchmarkField.BEFORE_FILTER -> R.string.compile_share_field_before_filter
+    BenchmarkField.AFTER_FILTER -> R.string.compile_share_field_after_filter
     BenchmarkField.BEFORE -> R.string.compile_share_field_before
     BenchmarkField.AFTER -> R.string.compile_share_field_after
     BenchmarkField.SIDESPEED_VERSION -> R.string.compile_share_field_sidespeed
@@ -57,6 +59,8 @@ internal fun fieldValue(field: BenchmarkField, sub: BenchmarkSubmission): UiText
     BenchmarkField.APP -> UiText.Ltr(sub.pkg)
     BenchmarkField.APP_VERSION -> UiText.Integer(sub.versionCode)
     BenchmarkField.MODE -> UiText.Ltr(sub.mode.arg)
+    BenchmarkField.BEFORE_FILTER -> UiText.Ltr(sub.beforeFilter)
+    BenchmarkField.AFTER_FILTER -> UiText.Ltr(sub.afterFilter)
     BenchmarkField.BEFORE -> formatLaunchMs(sub.beforeMs, digits = 3)
     BenchmarkField.AFTER -> formatLaunchMs(sub.afterMs, digits = 3)
     BenchmarkField.SIDESPEED_VERSION -> UiText.Ltr(sub.appVersion)

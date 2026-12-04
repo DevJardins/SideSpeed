@@ -477,6 +477,15 @@ class AppContainer(context: Context) {
                     reset = { p -> resetApp(compileRunner, maintenanceStore, p, prefs::clearLastCompile) },
                 )
             },
+            readFilter = { pkg ->
+                try {
+                    statusChecker.check(pkg).filter
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            },
         )
     }
 

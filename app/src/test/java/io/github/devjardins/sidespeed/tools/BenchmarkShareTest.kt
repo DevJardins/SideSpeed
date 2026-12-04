@@ -16,6 +16,8 @@ class BenchmarkShareTest {
         afterMs = 1000,
         atMs = 456,
         benchmarkMode = CompileMode.SPEED,
+        beforeFilter = "verify",
+        afterFilter = "speed",
     )
 
     private fun submission(
@@ -35,6 +37,8 @@ class BenchmarkShareTest {
         assertEquals("com.example.tv", s.pkg)
         assertEquals(10L, s.versionCode)
         assertEquals(CompileMode.SPEED, s.mode)
+        assertEquals("verify", s.beforeFilter)
+        assertEquals("speed", s.afterFilter)
         assertEquals(800L, s.beforeMs)
         assertEquals(1000L, s.afterMs)
         assertEquals("0.9.0", s.appVersion)
@@ -63,10 +67,70 @@ class BenchmarkShareTest {
         assertEquals("Shield  TV", JSONObject(s.toJson()).getString("tv_model"))
     }
 
+    @Test fun submission_missingOrInvalidFilters_isNull() {
+        assertNull(submission(r = result.copy(beforeFilter = null)))
+        assertNull(submission(r = result.copy(afterFilter = null)))
+        for (bad in listOf("unknown", "error", "fast", "")) {
+            assertNull(submission(r = result.copy(beforeFilter = bad)))
+            assertNull(submission(r = result.copy(afterFilter = bad)))
+        }
+    }
+
+    @Test fun submission_sameBeforeAndAfterFilter_isNull() {
+        assertNull(submission(r = result.copy(benchmarkMode = CompileMode.SPEED, beforeFilter = "speed", afterFilter = "speed")))
+        assertNull(
+            submission(
+                r = result.copy(
+                    benchmarkMode = CompileMode.SPEED_PROFILE,
+                    beforeFilter = "speed-profile",
+                    afterFilter = "speed-profile",
+                ),
+            ),
+        )
+    }
+
+    @Test fun submission_mismatchedModeAndAfterFilter_isNull() {
+        assertNull(
+            submission(
+                r = result.copy(
+                    benchmarkMode = CompileMode.SPEED,
+                    beforeFilter = "verify",
+                    afterFilter = "speed-profile",
+                ),
+            ),
+        )
+        assertNull(
+            submission(
+                r = result.copy(
+                    benchmarkMode = CompileMode.SPEED_PROFILE,
+                    beforeFilter = "verify",
+                    afterFilter = "speed",
+                ),
+            ),
+        )
+    }
+
+    @Test fun submission_speedProfileToSpeed_isValid() {
+        val s = submission(
+            r = result.copy(
+                benchmarkMode = CompileMode.SPEED,
+                beforeFilter = "speed-profile",
+                afterFilter = "speed",
+            ),
+        )!!
+        assertEquals("speed-profile", s.beforeFilter)
+        assertEquals("speed", s.afterFilter)
+    }
+
     @Test fun json_hasExactlyContractKeys() {
+        val obj = JSONObject(submission()!!.toJson())
+        assertEquals(2, obj.getInt("v"))
         assertEquals(
-            setOf("v", "removal_id", "tv_model", "api", "package", "version_code", "mode", "before_ms", "after_ms", "app_version"),
-            JSONObject(submission()!!.toJson()).keys().asSequence().toSet(),
+            setOf(
+                "v", "removal_id", "tv_model", "api", "package", "version_code",
+                "mode", "before_filter", "after_filter", "before_ms", "after_ms", "app_version",
+            ),
+            obj.keys().asSequence().toSet(),
         )
     }
 

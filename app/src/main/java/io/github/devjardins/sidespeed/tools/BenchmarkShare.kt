@@ -11,6 +11,23 @@ private const val MAX_TIME_MS = 600_000L
 private const val MAX_MODEL_CHARS = 120
 private val APP_VERSION_RE = Regex("^[0-9A-Za-z.+-]{1,20}$")
 
+/** ART compiler filters accepted by the benchmarks API (excludes `unknown` and `error`). */
+val KNOWN_COMPILER_FILTERS: Set<String> = setOf(
+    "speed",
+    "speed-profile",
+    "verify",
+    "quicken",
+    "run-from-apk",
+    "run-from-apk-fallback",
+    "run-from-vdex-fallback",
+    "extract",
+    "assume-verified",
+    "everything",
+    "everything-profile",
+    "space-profile",
+    "space",
+)
+
 /** One launch result ready to share: the exact fields the confirm view shows and the POST sends. */
 data class BenchmarkSubmission(
     val removalId: String,
@@ -19,6 +36,8 @@ data class BenchmarkSubmission(
     val pkg: String,
     val versionCode: Long,
     val mode: CompileMode,
+    val beforeFilter: String,
+    val afterFilter: String,
     val beforeMs: Long,
     val afterMs: Long,
     val appVersion: String,
@@ -31,6 +50,8 @@ enum class BenchmarkField(val jsonKey: String) {
     APP("package"),
     APP_VERSION("version_code"),
     MODE("mode"),
+    BEFORE_FILTER("before_filter"),
+    AFTER_FILTER("after_filter"),
     BEFORE("before_ms"),
     AFTER("after_ms"),
     SIDESPEED_VERSION("app_version"),
@@ -45,8 +66,9 @@ fun cleanTvModel(raw: String): String =
 
 /**
  * Builds the submission for [result], or null when it must not be shared: no
- * complete measurement yet, out-of-range times, a stale version, a bad package
- * or model, an API level outside 21..99, or an unexpected SideSpeed version.
+ * complete measurement yet, missing/invalid/unchanged compile states, out-of-range
+ * times, a stale version, a bad package or model, an API level outside 21..99,
+ * or an unexpected SideSpeed version.
  */
 fun benchmarkSubmission(
     result: LaunchResult,
@@ -57,6 +79,9 @@ fun benchmarkSubmission(
     removalId: String,
 ): BenchmarkSubmission? {
     val mode = result.benchmarkMode ?: return null
+    val beforeFilter = result.beforeFilter?.takeIf { it in KNOWN_COMPILER_FILTERS } ?: return null
+    val afterFilter = result.afterFilter?.takeIf { it in KNOWN_COMPILER_FILTERS } ?: return null
+    if (beforeFilter == afterFilter || afterFilter != mode.arg) return null
     val before = result.beforeMs ?: return null
     if (before !in 1..MAX_TIME_MS || result.afterMs !in 1..MAX_TIME_MS) return null
     if (result.versionCode < 1 || installedVersionCode != result.versionCode) return null
@@ -71,6 +96,8 @@ fun benchmarkSubmission(
         pkg = pkg.value,
         versionCode = result.versionCode,
         mode = mode,
+        beforeFilter = beforeFilter,
+        afterFilter = afterFilter,
         beforeMs = before,
         afterMs = result.afterMs,
         appVersion = appVersion,
@@ -79,13 +106,15 @@ fun benchmarkSubmission(
 
 /** Exactly the POST contract keys, nothing else. */
 fun BenchmarkSubmission.toJson(): String = JSONObject()
-    .put("v", 1)
+    .put("v", 2)
     .put("removal_id", removalId)
     .put("tv_model", tvModel)
     .put("api", api)
     .put("package", pkg)
     .put("version_code", versionCode)
     .put("mode", mode.arg)
+    .put("before_filter", beforeFilter)
+    .put("after_filter", afterFilter)
     .put("before_ms", beforeMs)
     .put("after_ms", afterMs)
     .put("app_version", appVersion)

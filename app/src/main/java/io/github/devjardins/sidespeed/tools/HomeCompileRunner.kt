@@ -11,8 +11,6 @@ import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.status.CompileStatus
-import io.github.devjardins.sidespeed.status.DexoptParser
-import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.status.StatusChecker
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
@@ -236,7 +234,8 @@ class HomeCompileRunner(
             // Already at speed (compiled before it became Home): nothing to fix, and the
             // experiment would only risk demoting a working setup.
             setBusy(pkg.value, UiText.Res(R.string.compile_home_busy_checking))
-            if (readBadge(pkg.value) == StatusBadge.SPEED_OK) {
+            val beforeFilter = readFilter(pkg.value)
+            if (beforeFilter == CompileMode.SPEED.arg) {
                 _progress.value = _progress.value +
                     (pkg.value to LaunchProgress(note = UiText.Res(R.string.compile_home_already_speed)))
                 return null
@@ -264,9 +263,10 @@ class HomeCompileRunner(
             // The screen shows the compile failure; the finally restores the Home.
             if (!result.success) return null
             // A successful exit is not proof: Android 14 replaces the requested filter for the
-            // Home holder, so verify the badge really reads speed before trusting it.
+            // Home holder, so verify the filter really reads speed before trusting it.
             setBusy(pkg.value, UiText.Res(R.string.compile_home_busy_checking))
-            if (readBadge(pkg.value) != StatusBadge.SPEED_OK) {
+            val afterFilter = readFilter(pkg.value)
+            if (afterFilter != CompileMode.SPEED.arg) {
                 return uiText(R.string.compile_result_android_used, UiText.Ltr(CompileMode.SPEED_PROFILE.arg))
             }
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_timing_after))
@@ -301,12 +301,14 @@ class HomeCompileRunner(
                 beforeMs = v.before.medianMs.roundToLong(),
                 afterMs = v.after.medianMs.roundToLong(),
                 atMs = clock(),
-                benchmarkMode = if (v.verdict == Verdict.FASTER) CompileMode.SPEED else null,
+                benchmarkMode = CompileMode.SPEED,
                 verdict = v.verdict,
                 gainLowPct = rangeForVerdict(v).first,
                 gainHighPct = rangeForVerdict(v).second,
                 launchesEach = runs,
                 homeCompile = true,
+                beforeFilter = beforeFilter,
+                afterFilter = afterFilter,
             )
             return try {
                 store.setLaunchResult(stored)
@@ -385,9 +387,9 @@ class HomeCompileRunner(
         _measuring.compareAndSet(pkg, null)
     }
 
-    /** The package's current badge; null when the status can't be read. */
-    private suspend fun readBadge(pkg: String): StatusBadge? = try {
-        DexoptParser.badge(checker.check(pkg))
+    /** The package's current compiler filter; null when the status can't be read. */
+    private suspend fun readFilter(pkg: String): String? = try {
+        checker.check(pkg).filter
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

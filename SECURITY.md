@@ -20,7 +20,7 @@ and the release files on GitHub.
 ## What SideSpeed sends and keeps
 
 - No accounts and no ads. Launch times are shared only if you say yes; see below.
-- One exception you choose each time: **Share this result** sends one launch result to sidespeed.app only after you see every field and press Send. It sends the TV model, Android version, app package and version, compile mode, the two launch times, SideSpeed's version and a random sharing ID. The server keeps no IP address. **Remove my shared results** in About deletes everything that ID sent.
+- One exception you choose each time: **Share this result** sends one launch result to sidespeed.app only after you see every field and press Send. It sends the TV model, Android version, app package and version, compile mode, the app's compilation state before and after, the two launch times, SideSpeed's version and a random sharing ID. The server keeps no IP address. **Remove my shared results** in About deletes everything that ID sent.
 - The TV app downloads release info and updates from GitHub,
   and one update list from `sidespeed.app/updates.json`.
   An app update downloads from the address that list gives.

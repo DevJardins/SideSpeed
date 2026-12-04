@@ -176,10 +176,12 @@ compile_share_button	Share this result
 compile_share_cancel	Cancel
 compile_share_failed	Couldn\\'t send. Check the TV\\'s internet connection.
 compile_share_field_after	Launch after
+compile_share_field_after_filter	State after
 compile_share_field_android	Android version
 compile_share_field_app	App
 compile_share_field_app_version	App version
 compile_share_field_before	Launch before
+compile_share_field_before_filter	State before
 compile_share_field_id	Sharing ID
 compile_share_field_id_note	A random ID made for sharing, so you can remove your results.
 compile_share_field_mode	Compile mode

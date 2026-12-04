@@ -127,6 +127,58 @@ class ToolsStoreTest {
         )
     }
 
+    @Test fun encodesAndParsesBeforeAndAfterFilters() {
+        val base = LaunchResult(
+            pkg = "com.x.y",
+            versionCode = 12,
+            lastUpdateTime = 345,
+            beforeMs = 1900,
+            afterMs = 1100,
+            atMs = 678,
+            benchmarkMode = CompileMode.SPEED,
+            verdict = Verdict.FASTER,
+            gainLowPct = 25,
+            gainHighPct = 34,
+            launchesEach = 7,
+            beforeFilter = "verify",
+            afterFilter = "speed",
+        )
+        assertEquals(
+            "12|345|1900|1100|678|speed|FASTER|25|34|7||verify|speed",
+            encodeLaunchResult(base),
+        )
+        assertEquals(base, parseLaunchResult("com.x.y", encodeLaunchResult(base)))
+
+        val home = base.copy(
+            homeCompile = true,
+            beforeFilter = "speed-profile",
+            afterFilter = "speed",
+        )
+        assertEquals(
+            "12|345|1900|1100|678|speed|FASTER|25|34|7|h|speed-profile|speed",
+            encodeLaunchResult(home),
+        )
+        assertEquals(home, parseLaunchResult("com.x.y", encodeLaunchResult(home)))
+
+        val partial = base.copy(beforeFilter = "verify", afterFilter = null)
+        assertEquals(partial, parseLaunchResult("com.x.y", encodeLaunchResult(partial)))
+
+        // Malformed filter tokens decode as null while preserving the record.
+        assertEquals(
+            base.copy(beforeFilter = null, afterFilter = "speed"),
+            parseLaunchResult("com.x.y", "12|345|1900|1100|678|speed|FASTER|25|34|7||bad 1|speed"),
+        )
+        // Legacy 10- and 11-field records decode null filters.
+        assertEquals(
+            base.copy(beforeFilter = null, afterFilter = null),
+            parseLaunchResult("com.x.y", "12|345|1900|1100|678|speed|FASTER|25|34|7"),
+        )
+        assertEquals(
+            base.copy(homeCompile = true, beforeFilter = null, afterFilter = null),
+            parseLaunchResult("com.x.y", "12|345|1900|1100|678|speed|FASTER|25|34|7|h"),
+        )
+    }
+
     @Test fun parsesLegacyLaunchResult() {
         // 5-field records from 0.9.x have no mode and no verdict.
         assertEquals(

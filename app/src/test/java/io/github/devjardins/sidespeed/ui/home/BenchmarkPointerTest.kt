@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.ui.home
 
+import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.maintenance.JobRecord
 import io.github.devjardins.sidespeed.tools.LaunchResult
@@ -63,6 +64,18 @@ class BenchmarkPointerTest {
             shouldShowBenchmarkPointer(
                 listOf(record(true)),
                 mapOf("com.example.tv" to unmeasured()),
+                done = false,
+            ),
+        )
+    }
+
+    @Test fun pointer_hiddenAfterHomeCompileEvenWhenReverted() {
+        // Home results always store SPEED now; a reverted one is still a measured launch.
+        val revertedHome = measured().copy(homeCompile = true, verdict = Verdict.CANT_TELL)
+        assertFalse(
+            shouldShowBenchmarkPointer(
+                listOf(record(true)),
+                mapOf("com.example.tv" to revertedHome),
                 done = false,
             ),
         )
