@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.devjardins.sidespeed.BuildConfig
+import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileEvent
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.CompileOutcome
@@ -115,10 +116,10 @@ data class HomeUiState(
     val note: UiText? = null,
 ) {
     /** The faster compile was kept for this home app. */
-    val kept: Boolean get() = stored != null && !stale && stored.benchmarkMode == CompileMode.SPEED
+    val kept: Boolean get() = stored != null && !stale && stored.verdict == Verdict.FASTER
 
     /** Measured and put back at its usual compile. */
-    val reverted: Boolean get() = stored != null && !stale && stored.benchmarkMode == null
+    val reverted: Boolean get() = stored != null && !stale && stored.verdict != null && stored.verdict != Verdict.FASTER
 }
 
 class CompileViewModel(

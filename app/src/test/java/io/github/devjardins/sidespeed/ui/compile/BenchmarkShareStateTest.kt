@@ -3,6 +3,7 @@ package io.github.devjardins.sidespeed.ui.compile
 import io.github.devjardins.sidespeed.adb.CommandRunner
 import io.github.devjardins.sidespeed.adb.ShellEvent
 import io.github.devjardins.sidespeed.apps.PkgVersion
+import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.CompileRunner
 import io.github.devjardins.sidespeed.compile.PackageName
@@ -137,6 +138,8 @@ class BenchmarkShareStateTest {
         afterMs = 1100,
         atMs = atMs,
         benchmarkMode = CompileMode.SPEED,
+        beforeFilter = "verify",
+        afterFilter = "speed",
     )
 
     private val posts = mutableListOf<Triple<String, String, String?>>()
@@ -326,5 +329,55 @@ class BenchmarkShareStateTest {
         v.onCancelShare(); settle()
         assertEquals(ShareState.Ready, v.share.value)
         assertTrue(posts.isEmpty())
+    }
+
+    @Test fun share_hiddenWhenMissingFiltersOrSameFilter() = runTest(timeout = 10.seconds) {
+        val store = FakeShareStore()
+        store.seed(result().copy(beforeFilter = null))
+        val v = vm(store, backgroundScope)
+        v.loadLaunch("com.nuvio.tv"); settle()
+        assertEquals(ShareState.Hidden, v.share.value)
+
+        store.seed(result().copy(afterFilter = null)); settle()
+        assertEquals(ShareState.Hidden, v.share.value)
+
+        store.seed(result().copy(beforeFilter = "speed", afterFilter = "speed")); settle()
+        assertEquals(ShareState.Hidden, v.share.value)
+    }
+
+    @Test fun confirmation_showsBeforeAndAfterFilters() = runTest(timeout = 10.seconds) {
+        val store = FakeShareStore()
+        store.seed(result())
+        val v = vm(store, backgroundScope)
+        v.loadLaunch(pkg.value); settle()
+        v.onShare(); settle()
+        val shown = (v.share.value as ShareState.Confirming).sub
+        v.onSendShare(); settle()
+        val body = JSONObject(posts.single().third!!)
+
+        assertEquals("verify", fieldValue(BenchmarkField.BEFORE_FILTER, shown).english())
+        assertEquals("speed", fieldValue(BenchmarkField.AFTER_FILTER, shown).english())
+        assertEquals(2, body.getInt("v"))
+        assertEquals("verify", body.getString("before_filter"))
+        assertEquals("speed", body.getString("after_filter"))
+    }
+
+    @Test fun share_readyAfterHomeCompileReverted_andHomeUiStateShowsReverted() = runTest(timeout = 10.seconds) {
+        val reverted = result().copy(
+            homeCompile = true,
+            benchmarkMode = CompileMode.SPEED,
+            verdict = Verdict.CANT_TELL,
+            beforeFilter = "speed-profile",
+            afterFilter = "speed",
+        )
+        val homeUi = HomeUiState(visible = true, stored = reverted, stale = false)
+        assertTrue(homeUi.reverted)
+        assertFalse(homeUi.kept)
+
+        val store = FakeShareStore()
+        store.seed(reverted)
+        val v = vm(store, backgroundScope)
+        v.loadLaunch("com.nuvio.tv"); settle()
+        assertEquals(ShareState.Ready, v.share.value)
     }
 }

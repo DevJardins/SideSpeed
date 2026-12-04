@@ -55,6 +55,10 @@ data class LaunchResult(
     val launchesEach: Int? = null,
     /** True when this result came from the home-compile experiment, not a plain timed compile. */
     val homeCompile: Boolean = false,
+    /** App's compiler filter read from dexopt right before the before-timing, or null when not read. */
+    val beforeFilter: String? = null,
+    /** App's compiler filter read from dexopt right after compiling (before the after-timing), or null when not read. */
+    val afterFilter: String? = null,
 )
 
 data class AnimationOriginals(val window: String?, val transition: String?, val animator: String?)
@@ -145,26 +149,40 @@ internal fun parseCleanupRecord(raw: String?): CleanupRecord? {
     return CleanupRecord(atMs = atMs, freedBytes = freed, skipped = parts[2].ifEmpty { null })
 }
 
+private val FILTER_TOKEN = Regex("^[A-Za-z-]+$")
+
 /**
- * 5 fields, 6 with a mode arg, or 10 with the engine verdict appended as
- * `|<mode arg or empty>|<verdict name>|<low>|<high>|<launches each>|`, and an
- * 11th `h` field when the result came from the home-compile experiment. Old
- * 5-, 6- and 10-field records still parse; unknown verdict names decode as null.
+ * 5 fields, 6 with a mode arg, 10 with the engine verdict appended as
+ * `|<mode arg or empty>|<verdict name>|<low>|<high>|<launches each>`, 11 with
+ * `h` when the result came from the home-compile experiment, or 13 with
+ * `|<beforeFilter or empty>|<afterFilter or empty>`. Old 5-, 6-, 10- and
+ * 11-field records still parse; unknown verdict names or bad filter tokens
+ * decode as null.
  */
-internal fun encodeLaunchResult(r: LaunchResult): String =
-    "${r.versionCode}|${r.lastUpdateTime}|${r.beforeMs?.toString().orEmpty()}|${r.afterMs}|${r.atMs}" +
-        if (r.verdict != null) {
-            "|${r.benchmarkMode?.arg.orEmpty()}|${r.verdict.name}" +
-                "|${r.gainLowPct?.toString().orEmpty()}|${r.gainHighPct?.toString().orEmpty()}" +
-                "|${r.launchesEach?.toString().orEmpty()}" +
-                if (r.homeCompile) "|h" else ""
-        } else {
-            (r.benchmarkMode?.let { "|${it.arg}" } ?: "")
-        }
+internal fun encodeLaunchResult(r: LaunchResult): String {
+    val bf = r.beforeFilter?.takeIf { FILTER_TOKEN.matches(it) }
+    val af = r.afterFilter?.takeIf { FILTER_TOKEN.matches(it) }
+    val core = "${r.versionCode}|${r.lastUpdateTime}|${r.beforeMs?.toString().orEmpty()}|${r.afterMs}|${r.atMs}"
+    if (bf != null || af != null) {
+        return "$core|${r.benchmarkMode?.arg.orEmpty()}|${r.verdict?.name.orEmpty()}" +
+            "|${r.gainLowPct?.toString().orEmpty()}|${r.gainHighPct?.toString().orEmpty()}" +
+            "|${r.launchesEach?.toString().orEmpty()}|${if (r.homeCompile) "h" else ""}" +
+            "|${bf.orEmpty()}|${af.orEmpty()}"
+    }
+    return core + if (r.verdict != null) {
+        "|${r.benchmarkMode?.arg.orEmpty()}|${r.verdict.name}" +
+            "|${r.gainLowPct?.toString().orEmpty()}|${r.gainHighPct?.toString().orEmpty()}" +
+            "|${r.launchesEach?.toString().orEmpty()}" +
+            if (r.homeCompile) "|h" else ""
+    } else {
+        (r.benchmarkMode?.let { "|${it.arg}" } ?: "")
+    }
+}
 
 internal fun parseLaunchResult(pkg: String, raw: String?): LaunchResult? {
-    val parts = raw?.split("|", limit = 12)
-        ?.takeIf { it.size == 5 || it.size == 6 || it.size == 10 || it.size == 11 } ?: return null
+    val parts = raw?.split("|", limit = 14)
+        ?.takeIf { it.size == 5 || it.size == 6 || it.size == 10 || it.size == 11 || it.size == 13 }
+        ?: return null
     return LaunchResult(
         pkg = pkg,
         versionCode = parts[0].toLongOrNull() ?: return null,
@@ -172,17 +190,20 @@ internal fun parseLaunchResult(pkg: String, raw: String?): LaunchResult? {
         beforeMs = parts[2].ifEmpty { null }?.let { it.toLongOrNull() ?: return null },
         afterMs = parts[3].toLongOrNull() ?: return null,
         atMs = parts[4].toLongOrNull() ?: return null,
-        benchmarkMode = if (parts.size == 10) {
+        benchmarkMode = if (parts.size >= 10) {
             parts[5].ifEmpty { null }
                 ?.let { arg -> CompileMode.entries.firstOrNull { it.arg == arg } }
         } else {
             CompileMode.entries.firstOrNull { it.arg == parts.getOrNull(5) }
         },
-        verdict = parts.getOrNull(6)?.let { name -> Verdict.entries.firstOrNull { it.name == name } },
+        verdict = parts.getOrNull(6)?.ifEmpty { null }
+            ?.let { name -> Verdict.entries.firstOrNull { it.name == name } },
         gainLowPct = parts.getOrNull(7)?.ifEmpty { null }?.toIntOrNull(),
         gainHighPct = parts.getOrNull(8)?.ifEmpty { null }?.toIntOrNull(),
         launchesEach = parts.getOrNull(9)?.ifEmpty { null }?.toIntOrNull(),
         homeCompile = parts.getOrNull(10) == "h",
+        beforeFilter = parts.getOrNull(11)?.takeIf { FILTER_TOKEN.matches(it) },
+        afterFilter = parts.getOrNull(12)?.takeIf { FILTER_TOKEN.matches(it) },
     )
 }
 

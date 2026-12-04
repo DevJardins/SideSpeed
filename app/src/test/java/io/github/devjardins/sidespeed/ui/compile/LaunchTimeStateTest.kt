@@ -173,6 +173,7 @@ class LaunchTimeStateTest {
         prefs: FakePrefs = FakePrefs(),
         scope: CoroutineScope,
         status: CompileStatus? = null,
+        readFilter: suspend (String) -> String? = { null },
     ) = LaunchRunner(
         commands = ToolsCommands(script) { true },
         store = store,
@@ -184,6 +185,7 @@ class LaunchTimeStateTest {
         versionOf = { PkgVersion(7, 100) },
         status = status,
         labelOf = { "Nuvio" },
+        readFilter = readFilter,
     )
 
     private suspend fun uiCollect(script: ScriptRunner, pkg: PackageName, mode: CompileMode): CompileEvent.Finished {
@@ -550,5 +552,44 @@ class LaunchTimeStateTest {
     @Test fun formatLaunchMsOneDecimal() {
         assertEquals("1.9 s", formatLaunchMs(1900).english())
         assertEquals("1.1 s", formatLaunchMs(1100).english())
+    }
+
+    @Test fun timedAndMeasurePopulateFiltersThroughStatusChecker() = runTest(timeout = 10.seconds) {
+        var currentFilter = "speed-profile"
+        val script = ScriptRunner { command, n ->
+            when {
+                command == launchCmd && n % 16 < 8 -> totalTime(1900) to 0
+                command == launchCmd -> totalTime(1100) to 0
+                command == resetCmd -> {
+                    currentFilter = "verify"
+                    listOf("Success") to 0
+                }
+                command == speedCmd -> {
+                    currentFilter = "speed"
+                    listOf("Success") to 0
+                }
+                command == "bring-back" -> emptyList<String>() to 0
+                command == "dumpsys package dexopt" ->
+                    listOf("  [com.nuvio.tv]", "      arm64: [status=$currentFilter]") to 0
+                else -> emptyList<String>() to 127
+            }
+        }
+        val checker = StatusChecker(script)
+        val store = FakeToolsStore()
+        val r = runnerFor(script, store, scope = backgroundScope) { p -> checker.check(p).filter }
+        val v = vm(script, store, launches = r)
+
+        v.loadLaunch("com.nuvio.tv"); settle()
+        v.startMaybeTimed(pkg, CompileMode.SPEED, "Nuvio")!!.join(); settle()
+        val timedSaved = store.saved.last()
+        assertEquals("speed-profile", timedSaved.beforeFilter)
+        assertEquals("speed", timedSaved.afterFilter)
+        assertEquals(CompileMode.SPEED, timedSaved.benchmarkMode)
+
+        v.measure(pkg, "Nuvio")!!.join(); settle()
+        val measureSaved = store.saved.last()
+        assertEquals("verify", measureSaved.beforeFilter)
+        assertEquals("speed", measureSaved.afterFilter)
+        assertEquals(CompileMode.SPEED, measureSaved.benchmarkMode)
     }
 }

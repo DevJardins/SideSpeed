@@ -215,6 +215,10 @@
     <string name="compile_share_field_app_version">App version</string>
     <!-- Label for the compile mode row in the sharing confirm view. -->
     <string name="compile_share_field_mode">Compile mode</string>
+    <!-- Label for the app's compilation state before compiling, in the sharing confirm view (e.g. verify, speed-profile). -->
+    <string name="compile_share_field_before_filter">State before</string>
+    <!-- Label for the app's compilation state after compiling, in the sharing confirm view (e.g. speed, speed-profile). -->
+    <string name="compile_share_field_after_filter">State after</string>
     <!-- Label for the before-compile launch time row in the sharing confirm view. -->
     <string name="compile_share_field_before">Launch before</string>
     <!-- Label for the after-compile launch time row in the sharing confirm view. -->

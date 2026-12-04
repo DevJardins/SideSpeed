@@ -80,6 +80,8 @@ class LaunchRunner(
     private val labelOf: (String) -> String? = { null },
     /** Called after a stored result shows no gain (slower or no clear difference); resets the app when it applies. */
     private val onNoGain: suspend (PackageName) -> Unit = {},
+    /** Reads the package's current ART compiler filter from dexopt, or null when unavailable. */
+    private val readFilter: suspend (String) -> String? = { null },
 ) {
     companion object {
         /** Timed launches per side of a measurement. */
@@ -207,6 +209,7 @@ class LaunchRunner(
             } catch (_: Exception) {
                 return UiText.Res(R.string.compile_launch_error_start)
             }
+            val beforeFilter = currentFilter(pkg.value)
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_timing_before))
             val beforeSamples = when (val r = timer.samplesMs(pkg.value, cls, warmups)) {
                 is ToolResult.Ok -> r.value
@@ -216,13 +219,23 @@ class LaunchRunner(
             val result = uiCompile(pkg, mode)
             // The screen shows the compile failure; no reset ran, so nothing to restore.
             if (!result.success) return null
+            val afterFilter = currentFilter(pkg.value)
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_timing_after))
             val afterSamples = when (val r = timer.samplesMs(pkg.value, cls, warmups)) {
                 is ToolResult.Ok -> r.value
                 else -> return timingMessage(r)
             }
+            val effectiveMode = afterFilter?.let { f -> CompileMode.entries.firstOrNull { it.arg == f } }
             val stored = try {
-                verdictResult(pkg.value, ver, beforeSamples, afterSamples, mode = null)
+                verdictResult(
+                    pkg.value,
+                    ver,
+                    beforeSamples,
+                    afterSamples,
+                    mode = effectiveMode,
+                    beforeFilter = beforeFilter,
+                    afterFilter = afterFilter,
+                )
             } catch (_: IllegalArgumentException) {
                 return UiText.Res(R.string.compile_launch_error_measure)
             }
@@ -286,6 +299,7 @@ class LaunchRunner(
                 is ToolResult.Ok -> {}
                 else -> return timingMessage(reset)
             }
+            val beforeFilter = currentFilter(pkg.value)
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_timing))
             val beforeSamples = when (val r = timer.samplesMs(pkg.value, cls, warmups)) {
                 is ToolResult.Ok -> r.value
@@ -300,13 +314,27 @@ class LaunchRunner(
             // a redundant immediate recompile.
             clearPendingQuietly()
             inFlightRecompiled = true
+            val afterFilter = currentFilter(pkg.value)
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_timing_again))
             val afterSamples = when (val r = timer.samplesMs(pkg.value, cls, warmups)) {
                 is ToolResult.Ok -> r.value
                 else -> return timingMessage(r)
             }
+            val effectiveMode = if (afterFilter != null) {
+                CompileMode.entries.firstOrNull { it.arg == afterFilter }
+            } else {
+                mode
+            }
             val stored = try {
-                verdictResult(pkg.value, ver, beforeSamples, afterSamples, mode = mode)
+                verdictResult(
+                    pkg.value,
+                    ver,
+                    beforeSamples,
+                    afterSamples,
+                    mode = effectiveMode,
+                    beforeFilter = beforeFilter,
+                    afterFilter = afterFilter,
+                )
             } catch (_: IllegalArgumentException) {
                 return UiText.Res(R.string.compile_launch_error_measure)
             }
@@ -454,6 +482,14 @@ class LaunchRunner(
 
     private fun setBusy(pkg: String, label: UiText) = setProgress(pkg, LaunchProgress(busy = label))
 
+    private suspend fun currentFilter(pkg: String): String? = try {
+        readFilter(pkg)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
     /**
      * Stored result for both timed sides: rounded medians plus the engine verdict
      * and its shown range. Throws [IllegalArgumentException] when the samples
@@ -466,6 +502,8 @@ class LaunchRunner(
         beforeSamples: List<Long>,
         afterSamples: List<Long>,
         mode: CompileMode?,
+        beforeFilter: String? = null,
+        afterFilter: String? = null,
     ): LaunchResult {
         val v = BenchStats.compare(beforeSamples, afterSamples)
         val (low, high) = rangeForVerdict(v)
@@ -481,6 +519,8 @@ class LaunchRunner(
             gainLowPct = low,
             gainHighPct = high,
             launchesEach = runs,
+            beforeFilter = beforeFilter,
+            afterFilter = afterFilter,
         )
     }
 

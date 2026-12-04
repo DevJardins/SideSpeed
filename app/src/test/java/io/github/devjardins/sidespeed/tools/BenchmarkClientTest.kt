@@ -14,6 +14,8 @@ class BenchmarkClientTest {
         pkg = "com.example.tv",
         versionCode = 10,
         mode = CompileMode.SPEED,
+        beforeFilter = "verify",
+        afterFilter = "speed",
         beforeMs = 800,
         afterMs = 1000,
         appVersion = "0.9.0",

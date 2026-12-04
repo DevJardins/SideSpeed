@@ -482,6 +482,8 @@ class HomeCompileRunnerTest {
         assertEquals(1900L, saved.beforeMs)
         assertEquals(1100L, saved.afterMs)
         assertEquals(CompileMode.SPEED, saved.benchmarkMode)
+        assertEquals("speed-profile", saved.beforeFilter)
+        assertEquals("speed", saved.afterFilter)
         assertEquals(Verdict.FASTER, saved.verdict)
         assertNull(store.homePending.value)
         assertTrue(r.progress.value.isEmpty())
@@ -510,10 +512,23 @@ class HomeCompileRunnerTest {
             sequence(script),
         )
         val saved = store.saved.single()
-        assertNull(saved.benchmarkMode)
+        assertEquals(CompileMode.SPEED, saved.benchmarkMode)
+        assertEquals("speed-profile", saved.beforeFilter)
+        assertEquals("speed", saved.afterFilter)
         assertEquals(Verdict.CANT_TELL, saved.verdict)
         assertNull(store.homePending.value)
         assertTrue(r.progress.value.isEmpty())
+    }
+
+    @Test fun capturesNonSpeedProfileInitialFilter() = runTest(timeout = 10.seconds) {
+        val script = homeScript(initialFilter = "verify")
+        val store = FakeToolsStore()
+        val r = runner(script, store, scope = backgroundScope)
+        r.start(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        val saved = store.saved.single()
+        assertEquals("verify", saved.beforeFilter)
+        assertEquals("speed", saved.afterFilter)
+        assertEquals(CompileMode.SPEED, saved.benchmarkMode)
     }
 
     @Test fun alreadyAtSpeedShowsNoteAndDoesNothing() = runTest(timeout = 10.seconds) {
