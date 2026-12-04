@@ -283,6 +283,12 @@ object TvCommands {
         return capped("content call --uri $STATUS_URI --method auto_mode --arg $mode")
     }
 
+    /** Turns learned compile picks on or off; only the switch positions the TV offers are accepted. */
+    fun callAutoLearned(on: Boolean): String {
+        val arg = if (on) RemoteWire.AUTO_LEARNED_ON else RemoteWire.AUTO_LEARNED_OFF
+        return capped("content call --uri $STATUS_URI --method auto_learned --arg $arg")
+    }
+
     /** Measures one app's launch time now, resetting it first like the TV's Measure now. */
     fun callLaunchMeasure(pkg: String): String {
         requirePackage(pkg)

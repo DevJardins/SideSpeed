@@ -115,6 +115,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import io.github.devjardins.sidespeed.status.TvAddress
 import io.github.devjardins.sidespeed.updates.AppUpdateCheck
@@ -199,6 +200,19 @@ class AppContainer(context: Context) {
     suspend fun setAutoModeAndStart(mode: AutoOptimizeMode) {
         maintenanceStore.setMode(mode)
         startServiceIfNeeded()
+    }
+
+    /** Turns learned compile picks on or off, then starts the service like the TV's Auto-optimize switch. */
+    suspend fun setLearnedPicksAndStart(on: Boolean) {
+        maintenanceStore.setLearnedPicks(on)
+        startServiceIfNeeded()
+    }
+
+    /** True when any listed app has learned data, using each app's installed version. */
+    suspend fun hasLearnedData(): Boolean = withContext(Dispatchers.IO) {
+        installedApps.list().any { app ->
+            compileTargets.hasLearned(app.packageName, app.versionCode)
+        }
     }
 
     /** Turns the daily launch-time sharing on or off, like the TV's About switch. */
@@ -497,6 +511,7 @@ class AppContainer(context: Context) {
             appEntries = installedApps::list,
             maintenanceStore = maintenanceStore,
             maintenanceState = maintenance.state,
+            hasLearnedData = ::hasLearnedData,
             lastCompiles = prefs.lastCompiles(),
             badgeSource = statusChecker,
             launchActivityOf = installedApps::launchActivity,
@@ -527,6 +542,8 @@ class AppContainer(context: Context) {
             ownPackage = ownPackage,
             setKeep = ::setKeepAndStart,
             setAutoMode = ::setAutoModeAndStart,
+            setLearnedPicks = ::setLearnedPicksAndStart,
+            hasLearnedData = ::hasLearnedData,
             launchRunner = launchRunner,
             homeCompileRunner = homeCompileRunner,
             appCompile = appCompile,

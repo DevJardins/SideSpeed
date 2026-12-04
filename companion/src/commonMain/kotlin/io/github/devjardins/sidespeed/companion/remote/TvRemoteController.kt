@@ -24,6 +24,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_home_restored
 import io.github.devjardins.sidespeed.companion.resources.tv_app_reset_done
 import io.github.devjardins.sidespeed.companion.resources.tv_app_reset_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_home_stock_disabled_elsewhere
+import io.github.devjardins.sidespeed.companion.resources.tv_learned_none
 import io.github.devjardins.sidespeed.companion.resources.tv_page_busy
 import io.github.devjardins.sidespeed.companion.resources.tv_page_cant_reach
 import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
@@ -402,6 +403,12 @@ class TvRemoteController(
     fun setAutoMode(mode: String) {
         if (session == null) return
         runJob(RemoteWire.TOPIC_APPS, TvCommands.callAutoMode(mode), RemoteWire.METHOD_AUTO_MODE)
+    }
+
+    /** Turns learned compile picks on or off, like the TV's Auto-optimize switch. */
+    fun setAutoLearned(on: Boolean) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_APPS, TvCommands.callAutoLearned(on), RemoteWire.METHOD_AUTO_LEARNED)
     }
 
     /** Measures one app's launch time now, resetting it first like the TV's Measure now. */
@@ -863,6 +870,7 @@ class TvRemoteController(
                         updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
                     RemoteWire.ERR_BUSY -> showNotice(key, UiText.Res(Res.string.tv_page_busy), gen, tvId)
                     RemoteWire.ERR_NOT_SHOWING -> onNotShowing(topic, action, gen, tvId)
+                    RemoteWire.CODE_NO_LEARNED -> showNotice(key, UiText.Res(Res.string.tv_learned_none), gen, tvId)
                     else -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
                 }
                 is ContentCallResult.Ok -> {

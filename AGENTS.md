@@ -271,11 +271,11 @@ Keep it true when you change anything below.
   TV's effective list, and only `/app` permits a single required `?pkg=<pkg>`
   naming an installed app in the TV's list. Unknown paths and malformed
   parameters return no cursor. Read failures and job outcomes use codes.
-- `RemoteCalls` accepts twenty-four methods: `checkup_refresh`, `checkup_fix`,
+- `RemoteCalls` accepts twenty-five methods: `checkup_refresh`, `checkup_fix`,
   `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
   `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
   `extras_restore_all`, `extras_suggestion`, `recovery_on`, `recovery_off`,
-  `keep_set`, `auto_mode`, `launch_measure`, `launch_compile_timed`, `try_speed`,
+  `keep_set`, `auto_mode`, `auto_learned`, `launch_measure`, `launch_compile_timed`, `try_speed`,
   `share_launch`, `launch_reading`, `share_launches`, and `remove_shared`.
   `checkup_fix` accepts only a runnable fix currently shown on the TV. Home
   changes require an eligible installed component or the recorded original, and

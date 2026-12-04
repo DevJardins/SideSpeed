@@ -82,6 +82,7 @@ object RemoteWire {
     // Methods (phase 3, Apps).
     const val METHOD_KEEP_SET = "keep_set"
     const val METHOD_AUTO_MODE = "auto_mode"
+    const val METHOD_AUTO_LEARNED = "auto_learned"
     const val METHOD_LAUNCH_MEASURE = "launch_measure"
     const val METHOD_LAUNCH_COMPILE_TIMED = "launch_compile_timed"
     const val METHOD_TRY_SPEED = "try_speed"
@@ -96,7 +97,7 @@ object RemoteWire {
         METHOD_HOME_MAKE, METHOD_HOME_BACK,
         METHOD_EXTRAS_OFF, METHOD_EXTRAS_ON, METHOD_EXTRAS_RESTORE_ALL, METHOD_EXTRAS_SUGGESTION,
         METHOD_RECOVERY_ON, METHOD_RECOVERY_OFF,
-        METHOD_KEEP_SET, METHOD_AUTO_MODE,
+        METHOD_KEEP_SET, METHOD_AUTO_MODE, METHOD_AUTO_LEARNED,
         METHOD_LAUNCH_MEASURE, METHOD_LAUNCH_COMPILE_TIMED, METHOD_TRY_SPEED,
         METHOD_SHARE_LAUNCH, METHOD_LAUNCH_READING, METHOD_SHARE_LAUNCHES, METHOD_REMOVE_SHARED,
     )
@@ -107,6 +108,11 @@ object RemoteWire {
     /** Typed `--extra` keys on phase 3 calls: a boolean on `keep_set`, a string on `launch_compile_timed`. */
     const val EXTRA_KEEP = "keep"
     const val EXTRA_MODE = "mode"
+
+    /** On/off argument for `auto_learned`. */
+    const val AUTO_LEARNED_ON = "on"
+    const val AUTO_LEARNED_OFF = "off"
+    val AUTO_LEARNED_ARGS: Set<String> = setOf(AUTO_LEARNED_ON, AUTO_LEARNED_OFF)
 
     /** The whole shell command the companion sends must fit in this many bytes. */
     const val MAX_COMMAND_BYTES = 4_096
@@ -239,6 +245,7 @@ object RemoteWire {
     const val CODE_HELPER_OUTDATED = "helper_outdated"
     const val CODE_REFUSED = "refused"
     const val CODE_FAILED = "failed"
+    const val CODE_NO_LEARNED = "no_learned"
 
     // space columns (head only; storage bytes stay on `health`).
     const val COL_THRESHOLD = "threshold"
@@ -352,9 +359,12 @@ object RemoteWire {
     const val COL_LAST_MS = "last_ms"
     const val COL_LAST_MODE = "last_mode"
     const val COL_BADGE = "badge"
+    const val COL_LEARNED = "learned"
+    const val COL_LEARNED_AVAILABLE = "learned_available"
     val appsColumns: List<String> = listOf(
         COL_V, COL_KIND, COL_MODE, COL_PKG, COL_LABEL, COL_SIDELOADED, COL_BOX,
         COL_PHASE, COL_LAST_MS, COL_LAST_MODE, COL_BADGE,
+        COL_LEARNED, COL_LEARNED_AVAILABLE,
     )
 
     /** Auto-optimize modes: the lowercase `AutoOptimizeMode` names. */

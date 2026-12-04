@@ -380,6 +380,9 @@ tv_launch_verdict_same	about the same
 tv_launch_verdict_slower	no faster
 tv_launch_verdict_slower_range	slower by %1$d–%2$d%
 tv_launch_verdict_unclear	no clear difference
+tv_learned_body	Picks the faster setting for each app from launch times on this TV and TVs of the same model. When off, apps use Speed unless you chose a setting.
+tv_learned_none	No launch data for your apps yet.
+tv_learned_title	Auto
 tv_page_busy	Already running on your TV.
 tv_page_cant_reach	Couldn't reach this TV.
 tv_page_failed	Couldn't do that on your TV.

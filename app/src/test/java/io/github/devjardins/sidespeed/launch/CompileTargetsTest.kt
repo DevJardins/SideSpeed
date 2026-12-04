@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,9 +26,13 @@ class CompileTargetsTest {
 
     private val pkg = "com.example.game"
 
-    private fun targets(store: FakeMaintenanceStore) = CompileTargets(
-        launches = FakeLaunchStore(emptyList()),
-        summary = FakeSummaryStore(emptyList()),
+    private fun targets(
+        store: FakeMaintenanceStore,
+        samples: List<LaunchSample> = emptyList(),
+        groups: List<ModelGroup> = emptyList(),
+    ) = CompileTargets(
+        launches = FakeLaunchStore(samples),
+        summary = FakeSummaryStore(groups),
         maintenance = store,
     )
 
@@ -62,6 +67,29 @@ class CompileTargetsTest {
             lastCompiles = { mapOf(pkg to CompileMode.SPEED_PROFILE) },
         )
         assertEquals(Pick(CompileMode.SPEED_PROFILE, PickReason.MANUAL), t.current(pkg, 1L))
+    }
+
+    @Test fun learnedOffUsesDefaultUnlessManual() = runTest {
+        val groups = listOf(
+            ModelGroup(pkg, "speed", 1, 120),
+            ModelGroup(pkg, "speed-profile", 1, 100),
+        )
+        val store = FakeMaintenanceStore()
+        store.setLearnedPicks(false)
+        assertEquals(Pick(CompileMode.SPEED, PickReason.DEFAULT), targets(store, groups = groups).current(pkg, 1L))
+        store.setManualMode(pkg, CompileMode.SPEED_PROFILE)
+        assertEquals(Pick(CompileMode.SPEED_PROFILE, PickReason.MANUAL), targets(store, groups = groups).current(pkg, 1L))
+    }
+
+    @Test fun hasLearnedIgnoresSwitch() = runTest {
+        val groups = listOf(
+            ModelGroup(pkg, "speed", 1, 120),
+            ModelGroup(pkg, "speed-profile", 1, 100),
+        )
+        val store = FakeMaintenanceStore()
+        store.setLearnedPicks(false)
+        assertTrue(targets(store, groups = groups).hasLearned(pkg, 1L))
+        assertFalse(targets(FakeMaintenanceStore()).hasLearned(pkg, 1L))
     }
 
     @Test fun recordChoiceSurvivesLaterSeed() = runTest {

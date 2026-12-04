@@ -80,14 +80,32 @@ class PickTargetTest {
         )
     }
 
-    @Test fun modelNeedsFiveTvsEach() {
+    @Test fun modelPickFromOneTv() {
         val model = listOf(
-            ModelGroup(pkg, "speed", 4, 1000),
-            ModelGroup(pkg, "speed-profile", 9, 2000),
+            ModelGroup(pkg, "speed", 1, 120),
+            ModelGroup(pkg, "speed-profile", 1, 100),
+        )
+        assertEquals(
+            Pick(CompileMode.SPEED_PROFILE, PickReason.MODEL, tvs = 1),
+            pickTarget(null, emptyList(), 1L, model),
+        )
+    }
+
+    @Test fun modelNeedsOneTvEachSide() {
+        val oneSided = listOf(
+            ModelGroup(pkg, "speed", 1, 1000),
         )
         assertEquals(
             Pick(CompileMode.SPEED, PickReason.DEFAULT),
-            pickTarget(null, emptyList(), 1L, model),
+            pickTarget(null, emptyList(), 1L, oneSided),
+        )
+        val bothSides = listOf(
+            ModelGroup(pkg, "speed", 1, 1000),
+            ModelGroup(pkg, "speed-profile", 1, 2000),
+        )
+        assertEquals(
+            Pick(CompileMode.SPEED, PickReason.MODEL, tvs = 1),
+            pickTarget(null, emptyList(), 1L, bothSides),
         )
     }
 

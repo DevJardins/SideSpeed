@@ -328,6 +328,14 @@ class TvCommandsTest {
         assertFailsWith<IllegalArgumentException> { TvCommands.callAutoMode("") }
         assertFailsWith<IllegalArgumentException> { TvCommands.callAutoMode("selected;reboot") }
         assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method auto_learned --arg on",
+            TvCommands.callAutoLearned(true),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method auto_learned --arg off",
+            TvCommands.callAutoLearned(false),
+        )
+        assertEquals(
             "content call --uri content://io.github.devjardins.sidespeed.status/now --method launch_measure --arg com.example.app",
             TvCommands.callLaunchMeasure("com.example.app"),
         )

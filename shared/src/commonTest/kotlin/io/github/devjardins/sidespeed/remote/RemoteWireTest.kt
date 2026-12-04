@@ -143,7 +143,7 @@ class RemoteWireTest {
                 RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON,
                 RemoteWire.METHOD_EXTRAS_RESTORE_ALL, RemoteWire.METHOD_EXTRAS_SUGGESTION,
                 RemoteWire.METHOD_RECOVERY_ON, RemoteWire.METHOD_RECOVERY_OFF,
-                RemoteWire.METHOD_KEEP_SET, RemoteWire.METHOD_AUTO_MODE,
+                RemoteWire.METHOD_KEEP_SET, RemoteWire.METHOD_AUTO_MODE, RemoteWire.METHOD_AUTO_LEARNED,
                 RemoteWire.METHOD_LAUNCH_MEASURE, RemoteWire.METHOD_LAUNCH_COMPILE_TIMED,
                 RemoteWire.METHOD_TRY_SPEED, RemoteWire.METHOD_SHARE_LAUNCH,
                 RemoteWire.METHOD_LAUNCH_READING, RemoteWire.METHOD_SHARE_LAUNCHES,
@@ -151,9 +151,11 @@ class RemoteWireTest {
             ),
             RemoteWire.METHODS,
         )
-        assertEquals(24, RemoteWire.METHODS.size)
+        assertEquals(25, RemoteWire.METHODS.size)
         assertEquals("pkg", RemoteWire.QUERY_PARAM_PKG)
         assertTrue(RemoteWire.APPS_MODES.containsAll(listOf("selected", "sideloaded", "all")))
+        assertTrue(RemoteWire.AUTO_LEARNED_ARGS.containsAll(listOf("on", "off")))
+        assertEquals(listOf(RemoteWire.COL_LEARNED, RemoteWire.COL_LEARNED_AVAILABLE), RemoteWire.appsColumns.takeLast(2))
         assertTrue(RemoteWire.SHARE_STATES.containsAll(listOf("none", "ready", "sent", "off")))
     }
 
