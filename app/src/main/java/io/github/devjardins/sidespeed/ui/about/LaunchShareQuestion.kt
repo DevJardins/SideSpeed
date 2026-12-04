@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
@@ -42,12 +43,22 @@ fun LaunchShareQuestion(
                 color = SsColors.TextPrimary,
             )
             SsCard(Modifier.fillMaxWidth()) {
-                Text(
-                    uiText(R.string.launch_share_ask_body, UiText.Ltr("api.sidespeed.app")).resolve(),
-                    style = SsType.Body,
-                    color = SsColors.TextBody,
+                Column(
                     modifier = Modifier.padding(24.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.launch_share_ask_lead),
+                        style = SsType.Body,
+                        fontWeight = FontWeight.Bold,
+                        color = SsColors.TextPrimary,
+                    )
+                    Text(
+                        uiText(R.string.launch_share_ask_body_site, UiText.Ltr("api.sidespeed.app"), UiText.Ltr("sidespeed.app/results")).resolve(),
+                        style = SsType.Body,
+                        color = SsColors.TextBody,
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 SsButton(

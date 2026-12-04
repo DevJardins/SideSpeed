@@ -47,9 +47,14 @@ address reaches the server to deliver this but is not kept. Sharing is off
 until you answer. The first screen asks **Share launch times?** with
 **Share** and **Don't share**, and nothing is sent before you answer
 **Share**. **Share launch times** in About turns it on or off at any time.
-The data is never sold or given to anyone; it is only used to tune automatic
-compile settings, and SideSpeed apps only ever download combined per-model
-times from at least five TVs. **Remove my shared results** in About deletes
+The data is never sold or given to anyone; it is used to tune automatic
+compile settings. From SideSpeed 0.9.7, combined times for each TV model are
+also shown at sidespeed.app/results, without the random ID; when few TVs share
+an app, a row can come from one TV. People who were already sharing are asked
+again before anything more is sent. SideSpeed apps only ever download combined
+per-model times; one TV on SideSpeed 0.9.7 or later can set its model's pick,
+while data from older versions needs five TVs. **Remove my shared results**
+in About deletes
 everything this TV sent, launch times included. Once a day SideSpeed also
 downloads the pooled launch-time summary from `api.sidespeed.app/launches/summary`.
 That request sends nothing about your TV; SideSpeed keeps only the rows for its

@@ -16,7 +16,7 @@ interface LaunchShareStore {
     val shareLaunches: Flow<Boolean>
     suspend fun setShareLaunches(v: Boolean)
 
-    /** True once the person answered the first-open sharing question. */
+    /** True once the person answered the sharing question that names the results site. */
     val launchNoticeShown: Flow<Boolean>
     suspend fun setLaunchNoticeShown(v: Boolean)
 
@@ -39,13 +39,21 @@ class DataStoreLaunchShareStore(private val store: DataStore<Preferences>) : Lau
 
     private val shareKey = booleanPreferencesKey("launch_share_on")
     private val noticeKey = booleanPreferencesKey("launch_share_notice_shown")
+    private val siteNoticeKey = booleanPreferencesKey("launch_share_site_notice_shown")
     private val lastKey = longPreferencesKey("launch_share_last_upload_ms")
 
     override val shareLaunches: Flow<Boolean> = store.data.map { it[shareKey] ?: false }
     override suspend fun setShareLaunches(v: Boolean) { store.edit { it[shareKey] = v } }
 
-    override val launchNoticeShown: Flow<Boolean> = store.data.map { it[noticeKey] ?: false }
-    override suspend fun setLaunchNoticeShown(v: Boolean) { store.edit { it[noticeKey] = v } }
+    override val launchNoticeShown: Flow<Boolean> = store.data.map {
+        it[siteNoticeKey] == true || (it[noticeKey] == true && it[shareKey] != true)
+    }
+    override suspend fun setLaunchNoticeShown(v: Boolean) {
+        store.edit {
+            it[noticeKey] = v
+            it[siteNoticeKey] = v
+        }
+    }
 
     override val lastLaunchUploadMs: Flow<Long> = store.data.map { it[lastKey] ?: 0L }
     override suspend fun setLastLaunchUploadMs(v: Long) { store.edit { it[lastKey] = v } }

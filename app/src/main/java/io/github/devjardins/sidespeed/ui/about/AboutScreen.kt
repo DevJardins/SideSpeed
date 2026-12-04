@@ -169,7 +169,7 @@ fun AboutScreen(
                         offLabel = stringResource(R.string.tools_reboot_state_off),
                     )
                     Text(
-                        uiText(R.string.launch_share_about_body, UiText.Ltr("api.sidespeed.app")).resolve(),
+                        uiText(R.string.launch_share_about_body_site, UiText.Ltr("api.sidespeed.app"), UiText.Ltr("sidespeed.app/results")).resolve(),
                         style = SsType.Body,
                         color = SsColors.TextBody,
                     )

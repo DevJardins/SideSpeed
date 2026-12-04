@@ -2,21 +2,19 @@ package io.github.devjardins.sidespeed.launch
 
 import io.github.devjardins.sidespeed.bench.BenchStats
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LaunchShareTest {
     private fun sample(pkg: String = "a.b", version: Long = 1L, filter: String = "speed", epoch: Long = 1_000L, ms: Int = 500) =
         LaunchSample(pkg, version, filter, epoch, ms)
 
-    @Test fun rowsNeedThreeSamples() {
-        val samples = listOf(
-            sample(epoch = 1_000L, ms = 500),
-            sample(epoch = 2_000L, ms = 520),
-        )
-        assertTrue(launchRows(samples, "Model", 34, "0.7.0", "r").isEmpty())
-        val three = samples + sample(epoch = 3_000L, ms = 510)
-        assertEquals(1, launchRows(three, "Model", 34, "0.7.0", "r").size)
+    @Test fun rowsKeepSingleSamples() {
+        val rows = launchRows(listOf(sample(epoch = 1_000L, ms = 500)), "Model", 34, "0.7.0", "r")
+        assertEquals(1, rows.size)
+        assertEquals(500, rows[0].medianMs)
+        assertEquals(500, rows[0].q1Ms)
+        assertEquals(500, rows[0].q3Ms)
+        assertEquals(1, rows[0].coldCount)
     }
 
     @Test fun rowsQuartilesMatchBenchStats() {
