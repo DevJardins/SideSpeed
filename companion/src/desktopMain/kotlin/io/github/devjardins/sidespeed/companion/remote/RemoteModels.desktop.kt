@@ -4,6 +4,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** The compiled date ("12 May 2026"): the device locale's medium date, like the TV's card. */
+actual fun formatMediumDate(epochMs: Long): String =
+    java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(Date(epochMs))
+
 /** The TV's Check-up stamp ("14:05"), always in digits 0-9. */
 actual fun formatClockTime(epochMs: Long): String =
     SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(epochMs))

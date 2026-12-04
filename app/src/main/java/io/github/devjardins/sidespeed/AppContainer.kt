@@ -80,9 +80,11 @@ import io.github.devjardins.sidespeed.compile.resetAfterNoGain
 import io.github.devjardins.sidespeed.compile.resetApp
 import io.github.devjardins.sidespeed.status.DexoptParser
 import io.github.devjardins.sidespeed.status.StatusChecker
+import io.github.devjardins.sidespeed.compile.AppCompile
 import io.github.devjardins.sidespeed.maintenance.AndroidBssidReader
 import io.github.devjardins.sidespeed.maintenance.AndroidPlaybackProbe
 import io.github.devjardins.sidespeed.maintenance.AndroidSecureSettingsWriter
+import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.DataStoreMaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.DataStoreRebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.MaintenanceEngine
@@ -185,6 +187,40 @@ class AppContainer(context: Context) {
     suspend fun setCleanupThreshold(threshold: CleanupThreshold) {
         toolsStore.setCleanupThreshold(threshold)
         startServiceIfNeeded()
+    }
+
+    /** Ticks or unticks one keep box, then starts the service like the TV's My Apps row. */
+    suspend fun setKeepAndStart(pkg: String, on: Boolean) {
+        maintenanceStore.setMaintained(pkg, on)
+        startServiceIfNeeded()
+    }
+
+    /** Sets the Auto-optimize mode, then starts the service like the TV's Auto-optimize screen. */
+    suspend fun setAutoModeAndStart(mode: AutoOptimizeMode) {
+        maintenanceStore.setMode(mode)
+        startServiceIfNeeded()
+    }
+
+    /** Turns the daily launch-time sharing on or off, like the TV's About switch. */
+    suspend fun setShareLaunches(on: Boolean) {
+        launchShareStore.setShareLaunches(on)
+    }
+
+    /** The compile pipeline the Compile screen and remote runs share. */
+    val appCompile: AppCompile by lazy {
+        AppCompile(
+            runner = compileRunner,
+            prefs = prefs,
+            store = maintenanceStore,
+            status = compileStatus,
+            helperUp = { helper.ping() != null },
+            beforeCompile = beforeCompilePoll,
+            recordChoice = { pkg, mode ->
+                installedApps.find(pkg)?.versionCode?.let { code ->
+                    compileTargets.recordChoice(pkg, code, mode)
+                }
+            },
+        )
     }
 
     /** The device check-up: one snapshot gather plus one-press fixes over existing actions. */
@@ -458,6 +494,19 @@ class AppContainer(context: Context) {
             device = remoteDevice,
             recovery = rebootRecoveryController,
             recoveryStore = rebootRecoveryStore,
+            appEntries = installedApps::list,
+            maintenanceStore = maintenanceStore,
+            maintenanceState = maintenance.state,
+            lastCompiles = prefs.lastCompiles(),
+            badgeSource = statusChecker,
+            launchActivityOf = installedApps::launchActivity,
+            appVersionOf = installedApps::versionOf,
+            readingStore = launchReadingStore,
+            shareSettings = launchShareStore,
+            benchmarkShares = benchmarkShares,
+            tvModel = Build.MODEL,
+            androidApi = Build.VERSION.SDK_INT,
+            appVersion = BuildConfig.VERSION_NAME,
         )
     }
 
@@ -476,6 +525,22 @@ class AppContainer(context: Context) {
             device = remoteDevice,
             setCleanupThreshold = ::setCleanupThreshold,
             ownPackage = ownPackage,
+            setKeep = ::setKeepAndStart,
+            setAutoMode = ::setAutoModeAndStart,
+            launchRunner = launchRunner,
+            homeCompileRunner = homeCompileRunner,
+            appCompile = appCompile,
+            appEntries = installedApps::list,
+            appVersionOf = installedApps::versionOf,
+            launchActivityOf = installedApps::launchActivity,
+            appLabelOf = { pkg -> runCatching { installedApps.find(pkg)?.label }.getOrNull() },
+            benchmarkShares = benchmarkShares,
+            toolsStore = toolsStore,
+            shareSettings = launchShareStore,
+            setLaunchReading = { on -> if (on) startLaunchReading() else stopLaunchReading() },
+            tvModel = Build.MODEL,
+            androidApi = Build.VERSION.SDK_INT,
+            appVersion = BuildConfig.VERSION_NAME,
         )
     }
 

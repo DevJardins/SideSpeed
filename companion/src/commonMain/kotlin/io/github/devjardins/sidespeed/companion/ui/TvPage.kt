@@ -16,17 +16,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import io.github.devjardins.sidespeed.companion.remote.RemoteAppRow
+import io.github.devjardins.sidespeed.companion.remote.RemoteApps
 import io.github.devjardins.sidespeed.companion.remote.RemoteCheckup
 import io.github.devjardins.sidespeed.companion.remote.RemoteFinding
 import io.github.devjardins.sidespeed.companion.remote.RemoteHealth
+import io.github.devjardins.sidespeed.companion.remote.RemoteHistoryItem
 import io.github.devjardins.sidespeed.companion.remote.RemoteHome
 import io.github.devjardins.sidespeed.companion.remote.RemoteLauncher
 import io.github.devjardins.sidespeed.companion.remote.TvPageState
 import io.github.devjardins.sidespeed.companion.remote.TvRemoteController
 import io.github.devjardins.sidespeed.companion.remote.formatClockTime
+import io.github.devjardins.sidespeed.companion.remote.formatMediumDate
 import io.github.devjardins.sidespeed.companion.remote.formatWeekdayClockTime
 import io.github.devjardins.sidespeed.companion.remote.remoteBytes
 import io.github.devjardins.sidespeed.companion.remote.remoteJobKey
@@ -74,6 +79,27 @@ import io.github.devjardins.sidespeed.companion.resources.tv_checkup_storage_eff
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_storage_evidence
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_storage_title
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_title
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_all
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_compiled
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_empty
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_keep
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_locked
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_pill_not_compiled
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_pill_optimizing
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_pill_retry
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_pill_speed
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_pill_speed_profile
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_pill_waiting
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_sideloaded
+import io.github.devjardins.sidespeed.companion.resources.tv_apps_title
+import io.github.devjardins.sidespeed.companion.resources.tv_auto_all_desc
+import io.github.devjardins.sidespeed.companion.resources.tv_auto_all_title
+import io.github.devjardins.sidespeed.companion.resources.tv_auto_selected_desc
+import io.github.devjardins.sidespeed.companion.resources.tv_auto_selected_title
+import io.github.devjardins.sidespeed.companion.resources.tv_auto_sideloaded_desc
+import io.github.devjardins.sidespeed.companion.resources.tv_auto_sideloaded_title
+import io.github.devjardins.sidespeed.companion.resources.tv_auto_title
+import io.github.devjardins.sidespeed.companion.resources.tv_checkup_fix_open_my_apps
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_updates_evidence
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_updates_title
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_card_body
@@ -93,6 +119,17 @@ import io.github.devjardins.sidespeed.companion.resources.tv_health_last_restart
 import io.github.devjardins.sidespeed.companion.resources.tv_health_ram
 import io.github.devjardins.sidespeed.companion.resources.tv_health_storage
 import io.github.devjardins.sidespeed.companion.resources.tv_health_title
+import io.github.devjardins.sidespeed.companion.resources.tv_history_connection_lost
+import io.github.devjardins.sidespeed.companion.resources.tv_history_empty
+import io.github.devjardins.sidespeed.companion.resources.tv_history_error
+import io.github.devjardins.sidespeed.companion.resources.tv_history_failed
+import io.github.devjardins.sidespeed.companion.resources.tv_history_failure
+import io.github.devjardins.sidespeed.companion.resources.tv_history_low_storage
+import io.github.devjardins.sidespeed.companion.resources.tv_history_not_applied
+import io.github.devjardins.sidespeed.companion.resources.tv_history_other
+import io.github.devjardins.sidespeed.companion.resources.tv_history_success
+import io.github.devjardins.sidespeed.companion.resources.tv_history_success_unchecked
+import io.github.devjardins.sidespeed.companion.resources.tv_history_title
 import io.github.devjardins.sidespeed.companion.resources.tv_home_back_to_stock
 import io.github.devjardins.sidespeed.companion.resources.tv_home_changed
 import io.github.devjardins.sidespeed.companion.resources.tv_home_confirm_back
@@ -111,6 +148,13 @@ import io.github.devjardins.sidespeed.companion.resources.tv_home_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_home_restored
 import io.github.devjardins.sidespeed.companion.resources.tv_home_stock_disabled_elsewhere
 import io.github.devjardins.sidespeed.companion.resources.tv_home_title
+import io.github.devjardins.sidespeed.companion.resources.tv_launch_settings_title
+import io.github.devjardins.sidespeed.companion.resources.tv_reading_start
+import io.github.devjardins.sidespeed.companion.resources.tv_reading_stop
+import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared
+import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_confirm
+import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_yes
+import io.github.devjardins.sidespeed.companion.resources.tv_share_launches_title
 import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_finish_on_tv
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
@@ -147,6 +191,11 @@ import org.jetbrains.compose.resources.stringResource
  * One TV's remote page: its Check-up, Box health and Tools, run through the TV app. The session
  * opens in navigation (shared with Turn off extras) and closes on leaving the TV flow.
  */
+/**
+ * One TV's remote page: its Check-up, Box health and Tools, then its Apps and launch settings,
+ * all run through the TV app. The session opens in navigation (shared with Turn off extras and
+ * the app pages) and closes on leaving the TV flow.
+ */
 @Composable
 fun TvPage(
     tvId: String,
@@ -154,10 +203,12 @@ fun TvPage(
     controller: TvRemoteController,
     onBack: () -> Unit,
     onOpenExtras: () -> Unit,
+    onOpenApp: (String) -> Unit,
 ) {
     val state by controller.state.collectAsState()
     val s = state
     val recoveryBring = remember { BringIntoViewRequester() }
+    val appsBring = remember { BringIntoViewRequester() }
     val bringScope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Header(tvName, onBack = onBack) {
@@ -175,7 +226,11 @@ fun TvPage(
         }
         if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_CHECKUP) return@Column
         SsText(stringResource(Res.string.tv_page_tools), Ss.heading)
-        CheckupCard(s, controller, onOpenRecovery = { bringScope.launch { recoveryBring.bringIntoView() } })
+        CheckupCard(
+            s, controller,
+            onOpenRecovery = { bringScope.launch { recoveryBring.bringIntoView() } },
+            onOpenApps = { bringScope.launch { appsBring.bringIntoView() } },
+        )
         s.health?.let { HealthCard(it) }
         if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_TOOLS) {
             SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
@@ -190,11 +245,17 @@ fun TvPage(
             SsButton(stringResource(Res.string.home_tv_open), onOpenExtras)
         }
         HomeCard(s, controller)
+        if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_APPS) {
+            SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
+            return@Column
+        }
+        AppsSection(s, controller, appsBring, onOpenApp)
+        SettingsSection(s, controller)
     }
 }
 
 /** The failure notices that read as errors; restart notices stay calmer. */
-private fun noticeIsFailure(notice: UiText): Boolean = notice == UiText.Res(Res.string.tv_page_failed) ||
+internal fun noticeIsFailure(notice: UiText): Boolean = notice == UiText.Res(Res.string.tv_page_failed) ||
     notice == UiText.Res(Res.string.tv_checkup_done_helper_down) ||
     notice == UiText.Res(Res.string.tv_checkup_done_helper_outdated) ||
     notice == UiText.Res(Res.string.tv_checkup_done_refused) ||
@@ -209,7 +270,7 @@ private fun noticeIsFailure(notice: UiText): Boolean = notice == UiText.Res(Res.
     notice == UiText.Res(Res.string.tv_reboot_grant_failed) ||
     notice == UiText.Res(Res.string.tv_reboot_need_wifi)
 
-private fun noticeColor(notice: UiText) = when {
+internal fun noticeColor(notice: UiText) = when {
     noticeIsFailure(notice) -> Ss.dangerText
     notice == UiText.Res(Res.string.tv_page_restarted) -> Ss.warnText
     else -> Ss.okText
@@ -222,7 +283,12 @@ private fun isFinishOnTvReason(notice: UiText): Boolean = notice == UiText.Res(R
     notice == UiText.Res(Res.string.tv_reboot_always_allow_toggle)
 
 @Composable
-private fun CheckupCard(s: TvPageState, controller: TvRemoteController, onOpenRecovery: () -> Unit) {
+private fun CheckupCard(
+    s: TvPageState,
+    controller: TvRemoteController,
+    onOpenRecovery: () -> Unit,
+    onOpenApps: () -> Unit,
+) {
     SsCard {
         SsText(stringResource(Res.string.tv_checkup_title), Ss.heading)
         when (val checkup = s.checkup) {
@@ -232,7 +298,7 @@ private fun CheckupCard(s: TvPageState, controller: TvRemoteController, onOpenRe
             RemoteCheckup.AllGood -> SsText(stringResource(Res.string.tv_checkup_all_good), Ss.body)
             is RemoteCheckup.Findings -> {
                 for (finding in checkup.items) {
-                    FindingBlock(finding, s, controller, onOpenRecovery)
+                    FindingBlock(finding, s, controller, onOpenRecovery, onOpenApps)
                 }
                 if (checkup.items.count { it.safeForAll } >= 2) {
                     ActionBlock(
@@ -257,7 +323,13 @@ private fun CheckupCard(s: TvPageState, controller: TvRemoteController, onOpenRe
 }
 
 @Composable
-private fun FindingBlock(finding: RemoteFinding, s: TvPageState, controller: TvRemoteController, onOpenRecovery: () -> Unit) {
+private fun FindingBlock(
+    finding: RemoteFinding,
+    s: TvPageState,
+    controller: TvRemoteController,
+    onOpenRecovery: () -> Unit,
+    onOpenApps: () -> Unit,
+) {
     findingTitle(finding)?.let { SsText(it.resolve(), Ss.body) }
     findingEvidence(finding)?.let { SsText(it.resolve(), Ss.caption) }
     findingEffect(finding)?.let { SsText(it.resolve(), Ss.caption) }
@@ -269,6 +341,10 @@ private fun FindingBlock(finding: RemoteFinding, s: TvPageState, controller: TvR
         ) {
             SsText(stringResource(Res.string.tv_checkup_recovery_effect), Ss.caption)
             SsButton(stringResource(Res.string.home_tv_open), onOpenRecovery)
+        } else if (finding.fix == RemoteWire.FIX_OPEN_MY_APPS &&
+            (s.api ?: 0) >= RemoteWire.API_LEVEL_APPS
+        ) {
+            SsButton(stringResource(Res.string.tv_checkup_fix_open_my_apps), onOpenApps)
         } else {
             SsText(stringResource(Res.string.tv_page_finish_on_tv), Ss.caption)
         }
@@ -697,3 +773,246 @@ private fun currentHomeText(home: RemoteHome): UiText {
 
 private fun launcherText(launcher: RemoteLauncher): UiText =
     if (launcher.label.isNotEmpty()) UiText.Fsi(launcher.label) else UiText.Ltr(launcher.component)
+
+@Composable
+private fun AppsSection(
+    s: TvPageState,
+    controller: TvRemoteController,
+    appsBring: BringIntoViewRequester,
+    onOpenApp: (String) -> Unit,
+) {
+    val apps = s.apps
+    if (apps == null) {
+        SsCard(Modifier.bringIntoViewRequester(appsBring)) {
+            SsText(stringResource(Res.string.tv_checkup_loading), Ss.body)
+        }
+        return
+    }
+    SsCard(Modifier.bringIntoViewRequester(appsBring)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SsText(stringResource(Res.string.tv_apps_title), Ss.heading, Modifier.weight(1f))
+            if (s.running.any { it.startsWith(RemoteWire.TOPIC_APPS + ":") }) SsSpinner()
+        }
+        AutoOptimizeBlock(s, controller)
+        AppsList(apps, s, controller, onOpenApp)
+        HistoryBlock(s)
+    }
+}
+
+@Composable
+private fun AutoOptimizeBlock(s: TvPageState, controller: TvRemoteController) {
+    val apps = s.apps ?: return
+    val modeKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_AUTO_MODE)
+    SsText(stringResource(Res.string.tv_auto_title), Ss.heading)
+    SsSegmented(
+        options = listOf(
+            stringResource(Res.string.tv_auto_selected_title),
+            stringResource(Res.string.tv_auto_sideloaded_title),
+            stringResource(Res.string.tv_auto_all_title),
+        ),
+        selectedIndex = when (apps.mode) {
+            RemoteWire.APPS_MODE_SIDELOADED -> 1
+            RemoteWire.APPS_MODE_ALL -> 2
+            else -> 0
+        },
+        onSelect = { index ->
+            controller.setAutoMode(
+                when (index) {
+                    1 -> RemoteWire.APPS_MODE_SIDELOADED
+                    2 -> RemoteWire.APPS_MODE_ALL
+                    else -> RemoteWire.APPS_MODE_SELECTED
+                },
+            )
+        },
+        enabled = modeKey !in s.running,
+    )
+    SsText(
+        stringResource(
+            when (apps.mode) {
+                RemoteWire.APPS_MODE_SIDELOADED -> Res.string.tv_auto_sideloaded_desc
+                RemoteWire.APPS_MODE_ALL -> Res.string.tv_auto_all_desc
+                else -> Res.string.tv_auto_selected_desc
+            },
+        ),
+        Ss.caption,
+    )
+    s.notices[modeKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+}
+
+@Composable
+private fun AppsList(
+    apps: RemoteApps,
+    s: TvPageState,
+    controller: TvRemoteController,
+    onOpenApp: (String) -> Unit,
+) {
+    var sideloadedOnly by remember { mutableStateOf(false) }
+    SsSegmented(
+        options = listOf(
+            stringResource(Res.string.tv_apps_all),
+            stringResource(Res.string.tv_apps_sideloaded),
+        ),
+        selectedIndex = if (sideloadedOnly) 1 else 0,
+        onSelect = { sideloadedOnly = it == 1 },
+    )
+    val rows = if (sideloadedOnly) apps.rows.filter { it.sideloaded } else apps.rows
+    if (rows.isEmpty()) {
+        SsText(stringResource(Res.string.tv_apps_empty), Ss.body)
+    }
+    for (row in rows) {
+        AppRow(row, apps.mode, s, controller, onOpenApp)
+    }
+}
+
+@Composable
+private fun AppRow(
+    row: RemoteAppRow,
+    mode: String,
+    s: TvPageState,
+    controller: TvRemoteController,
+    onOpenApp: (String) -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        SsText(appName(row).resolve(), Ss.body, Modifier.weight(1f))
+        appPill(row)?.let { (text, bg, fg) -> SsPill(text.resolve(), bg, fg) }
+    }
+    row.lastMs?.let { ms ->
+        SsText(
+            UiText.Res(Res.string.tv_apps_compiled, listOf(UiText.Ltr(formatMediumDate(ms)))).resolve(),
+            Ss.caption,
+        )
+    }
+    val keepKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_KEEP_SET)
+    val locked = mode == RemoteWire.APPS_MODE_SIDELOADED && row.sideloaded && !row.kept
+    SsSwitchRow(
+        label = stringResource(Res.string.tv_apps_keep),
+        checked = row.kept,
+        enabled = !locked && keepKey !in s.running,
+        onChange = { on -> controller.keepToggle(row.pkg, on) },
+    )
+    if (locked) {
+        SsText(
+            UiText.Res(
+                Res.string.tv_apps_locked,
+                listOf(modeTitle(mode)),
+            ).resolve(),
+            Ss.caption,
+        )
+    }
+    SsButton(stringResource(Res.string.home_tv_open), { onOpenApp(row.pkg) })
+    s.notices[keepKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+}
+
+private fun appName(row: RemoteAppRow): UiText =
+    if (row.label.isNotEmpty()) UiText.Fsi(row.label) else UiText.Ltr(row.pkg)
+
+/** The row pill: the maintenance state while Auto-optimize owns the app, else its compile badge. */
+private fun appPill(row: RemoteAppRow): Triple<UiText, Color, Color>? = when (row.phase) {
+    RemoteWire.APPS_PHASE_RUNNING ->
+        Triple(UiText.Res(Res.string.tv_apps_pill_optimizing), Ss.button, Ss.textSecondary)
+    RemoteWire.APPS_PHASE_WAITING ->
+        Triple(UiText.Res(Res.string.tv_apps_pill_waiting), Ss.button, Ss.textSecondary)
+    RemoteWire.APPS_PHASE_RETRY ->
+        Triple(UiText.Res(Res.string.tv_apps_pill_retry), Ss.warnBg, Ss.warnText)
+    else -> when (row.badge) {
+        RemoteWire.BADGE_SPEED_OK -> Triple(UiText.Res(Res.string.tv_apps_pill_speed), Ss.okBg, Ss.okText)
+        RemoteWire.BADGE_SPEED_PROFILE ->
+            Triple(UiText.Res(Res.string.tv_apps_pill_speed_profile), Ss.warnBg, Ss.warnText)
+        RemoteWire.BADGE_NEEDS_RECOMPILE ->
+            Triple(UiText.Res(Res.string.tv_apps_pill_not_compiled), Ss.warnBg, Ss.warnText)
+        else -> null
+    }
+}
+
+private fun modeTitle(mode: String): UiText = UiText.Res(
+    when (mode) {
+        RemoteWire.APPS_MODE_SIDELOADED -> Res.string.tv_auto_sideloaded_title
+        RemoteWire.APPS_MODE_ALL -> Res.string.tv_auto_all_title
+        else -> Res.string.tv_auto_selected_title
+    },
+)
+
+@Composable
+private fun HistoryBlock(s: TvPageState) {
+    SsText(stringResource(Res.string.tv_history_title), Ss.heading)
+    if (s.history.isEmpty()) {
+        SsText(stringResource(Res.string.tv_history_empty), Ss.body)
+        return
+    }
+    for (item in s.history) {
+        val label: UiText = if (item.label.isNotEmpty()) UiText.Fsi(item.label) else UiText.Ltr(item.pkg)
+        SsText(label.resolve(), Ss.body)
+        SsText(historyLine(item).resolve(), Ss.caption)
+        SsText(
+            UiText.Ltr(formatWeekdayClockTime(item.ms)).resolve(),
+            Ss.caption,
+        )
+    }
+}
+
+private fun historyLine(item: RemoteHistoryItem): UiText {
+    val reason = when (item.code) {
+        "success" -> UiText.Res(Res.string.tv_history_success)
+        "failure" -> UiText.Res(Res.string.tv_history_failure)
+        "connection_lost" -> UiText.Res(Res.string.tv_history_connection_lost)
+        "error" -> UiText.Res(Res.string.tv_history_error)
+        "success_unchecked" -> UiText.Res(Res.string.tv_history_success_unchecked)
+        "not_applied" -> UiText.Res(Res.string.tv_history_not_applied)
+        "low_storage" -> UiText.Res(Res.string.tv_history_low_storage)
+        else -> UiText.Res(Res.string.tv_history_other)
+    }
+    return if (item.ok) {
+        reason
+    } else {
+        UiText.Res(Res.string.tv_history_failed, listOf(reason))
+    }
+}
+
+@Composable
+private fun SettingsSection(s: TvPageState, controller: TvRemoteController) {
+    val about = s.about ?: return
+    var confirmRemove by remember { mutableStateOf(false) }
+    val readingKey = remoteJobKey(RemoteWire.TOPIC_ABOUT, RemoteWire.METHOD_LAUNCH_READING)
+    val sharingKey = remoteJobKey(RemoteWire.TOPIC_ABOUT, RemoteWire.METHOD_SHARE_LAUNCHES)
+    val removeKey = remoteJobKey(RemoteWire.JOB_TOPIC_SHARE, RemoteWire.ACTION_SHARE_REMOVE)
+    val busy = readingKey in s.running || sharingKey in s.running || removeKey in s.running
+    SsCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SsText(stringResource(Res.string.tv_launch_settings_title), Ss.heading, Modifier.weight(1f))
+            if (busy) SsSpinner()
+        }
+        SsButton(
+            stringResource(
+                if (about.readingOff) Res.string.tv_reading_start else Res.string.tv_reading_stop,
+            ),
+            { controller.setLaunchReading(about.readingOff) },
+            enabled = readingKey !in s.running,
+        )
+        s.notices[readingKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+        SsSwitchRow(
+            label = stringResource(Res.string.tv_share_launches_title),
+            checked = about.shareLaunches,
+            enabled = sharingKey !in s.running,
+            onChange = { on -> controller.setShareLaunches(on) },
+        )
+        s.notices[sharingKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+        if (!confirmRemove) {
+            SsButton(
+                stringResource(Res.string.tv_remove_shared),
+                { confirmRemove = true },
+                enabled = removeKey !in s.running,
+            )
+        } else {
+            SsText(stringResource(Res.string.tv_remove_shared_confirm), Ss.caption)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SsButton(
+                    stringResource(Res.string.tv_remove_shared_yes),
+                    { confirmRemove = false; controller.removeShared() },
+                    enabled = removeKey !in s.running,
+                )
+                SsButton(stringResource(Res.string.common_cancel), { confirmRemove = false }, enabled = removeKey !in s.running)
+            }
+        }
+        s.notices[removeKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+    }
+}

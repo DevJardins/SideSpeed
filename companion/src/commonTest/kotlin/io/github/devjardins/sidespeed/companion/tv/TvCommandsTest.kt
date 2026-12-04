@@ -283,4 +283,104 @@ class TvCommandsTest {
         assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasSuggestion(true, "Bad_Folder") }
         assertFailsWith<IllegalArgumentException> { TvCommands.callExtrasSuggestion(true, "a/b") }
     }
+
+    @Test fun appsBuildersRejectBadPackagesAndTokens() {
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/apps",
+            TvCommands.QUERY_APPS,
+        )
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/history",
+            TvCommands.QUERY_HISTORY,
+        )
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/about",
+            TvCommands.QUERY_ABOUT,
+        )
+        assertEquals(
+            "content query --uri 'content://io.github.devjardins.sidespeed.status/app?pkg=com.example.app'",
+            TvCommands.queryApp("com.example.app"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.queryApp("") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.queryApp("not a package!") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.queryApp("com.example.app'; reboot; echo '") }
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method keep_set --arg com.example.app --extra keep:b:true",
+            TvCommands.callKeepSet("com.example.app", true),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method keep_set --arg com.example.app --extra keep:b:false",
+            TvCommands.callKeepSet("com.example.app", false),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callKeepSet("", true) }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callKeepSet("not a package!", false) }
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method auto_mode --arg selected",
+            TvCommands.callAutoMode("selected"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method auto_mode --arg all",
+            TvCommands.callAutoMode("all"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callAutoMode("everything") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callAutoMode("") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callAutoMode("selected;reboot") }
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method launch_measure --arg com.example.app",
+            TvCommands.callLaunchMeasure("com.example.app"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callLaunchMeasure("not a package!") }
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method try_speed --arg com.example.app",
+            TvCommands.callTrySpeed("com.example.app"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callTrySpeed("") }
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method share_launch --arg com.example.app",
+            TvCommands.callShareLaunch("com.example.app"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callShareLaunch("com.example.app; reboot") }
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method launch_reading --arg on",
+            TvCommands.callLaunchReading(true),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method share_launches --arg off",
+            TvCommands.callShareLaunches(false),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method remove_shared",
+            TvCommands.CALL_REMOVE_SHARED,
+        )
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callKeepSet("com.example.${"a".repeat(4096)}", true)
+        }
+    }
+
+    @Test fun timedCompileModeIsTypedExtra() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method launch_compile_timed --arg com.example.app --extra mode:s:speed",
+            TvCommands.callLaunchCompileTimed("com.example.app", "speed"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method launch_compile_timed --arg com.example.app --extra mode:s:speed_profile",
+            TvCommands.callLaunchCompileTimed("com.example.app", "speed_profile"),
+        )
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callLaunchCompileTimed("com.example.app", "speed-profile")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callLaunchCompileTimed("com.example.app", "turbo")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callLaunchCompileTimed("not a package!", "speed")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callLaunchCompileTimed("com.example.app", "speed; reboot")
+        }
+    }
 }

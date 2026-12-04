@@ -77,6 +77,12 @@ data class TvPageState(
     val selectedExtrasVariant: String? = null,
     val extrasLoading: Boolean = false,
     val recovery: RemoteRecovery? = null,
+    val apps: RemoteApps? = null,
+    val history: List<RemoteHistoryItem> = emptyList(),
+    /** The open app page's package, or null on the per-TV page. */
+    val openApp: String? = null,
+    val appDetail: RemoteAppDetail? = null,
+    val about: RemoteAbout? = null,
     /** Actions running, keyed by [remoteJobKey]. */
     val running: Set<String> = emptySet(),
     /** Per action key, shown under its button for 4 s. */
@@ -151,6 +157,65 @@ data class RemoteRecovery(
     val pendingRevoke: Boolean,
     val fireOs: Boolean,
     val notice: String,
+)
+
+/** One My Apps row from the TV: its keep box, filter flag and status, in the TV's order. */
+data class RemoteAppRow(
+    val pkg: String,
+    val label: String,
+    val sideloaded: Boolean,
+    val kept: Boolean,
+    val phase: String,
+    val lastMs: Long?,
+    val lastMode: String?,
+    /** A [RemoteWire.APP_BADGES] token, or null when the status can't be read. */
+    val badge: String?,
+)
+
+/** The TV's My Apps list: its Auto-optimize mode plus rows in the TV's order. */
+data class RemoteApps(
+    val mode: String,
+    val rows: List<RemoteAppRow>,
+)
+
+/** One Auto-optimize history record: its result as a code, newest first. */
+data class RemoteHistoryItem(
+    val pkg: String,
+    val label: String,
+    val ms: Long,
+    val ok: Boolean,
+    /** A [RemoteWire.HISTORY_CODES] token, or [RemoteWire.CODE_OTHER] for anything else. */
+    val code: String,
+)
+
+/** One app's page state from the TV: its compile badge, launch numbers and share state. */
+data class RemoteAppDetail(
+    /** A [RemoteWire.APP_BADGES] token, or null when the status can't be read. */
+    val badge: String?,
+    val kept: Boolean,
+    val leftAlone: Boolean,
+    val beforeMs: Long?,
+    val afterMs: Long?,
+    val runs: Int?,
+    /** An [RemoteWire.APP_VERDICTS] token, or null when the result predates the engine. */
+    val verdict: String?,
+    val gainLow: Int?,
+    val gainHigh: Int?,
+    /** Known ART filter names from the stored result, or null when not recorded. */
+    val beforeFilter: String?,
+    val afterFilter: String?,
+    val stale: Boolean,
+    val launchable: Boolean,
+    /** Try speed is visible: the package holds Home and the TV is not Fire OS. */
+    val homeSection: Boolean,
+    /** A [RemoteWire.SHARE_STATES] token. */
+    val share: String,
+)
+
+/** The TV's launch reading and sharing switches. */
+data class RemoteAbout(
+    val readingOff: Boolean,
+    val shareLaunches: Boolean,
 )
 
 private fun headOf(rows: List<Map<String, String>>): Map<String, String>? =
@@ -387,6 +452,128 @@ fun parseRecovery(rows: List<Map<String, String>>): RemoteRecovery? {
 }
 
 /**
+ * Parses `apps` rows: one head with the Auto-optimize mode plus one item per app. Null when
+ * the head is missing or its mode is unknown (a cold TV reads as loading and is read again);
+ * an app row with an invalid package is dropped, like a bad Check-up finding.
+ */
+fun parseApps(rows: List<Map<String, String>>): RemoteApps? {
+    val head = headOf(rows) ?: return null
+    val mode = head[RemoteWire.COL_MODE]?.takeIf { it in RemoteWire.APPS_MODES } ?: return null
+    return RemoteApps(
+        mode = mode,
+        rows = itemsOf(rows).mapNotNull(::parseAppRow),
+    )
+}
+
+private fun parseAppRow(row: Map<String, String>): RemoteAppRow? {
+    val pkg = row[RemoteWire.COL_PKG]?.takeIf { PackageNames.isValid(it) } ?: return null
+    val phase = row[RemoteWire.COL_PHASE]?.takeIf { it in RemoteWire.APPS_PHASES } ?: return null
+    val lastMs = row.optLong(RemoteWire.COL_LAST_MS) ?: return null
+    val lastModeRaw = row[RemoteWire.COL_LAST_MODE] ?: ""
+    val lastMode = when {
+        lastModeRaw.isEmpty() -> null
+        lastModeRaw == "speed" || lastModeRaw == "speed-profile" -> lastModeRaw
+        else -> return null
+    }
+    val badgeRaw = row[RemoteWire.COL_BADGE] ?: ""
+    val badge = when {
+        badgeRaw.isEmpty() -> null
+        badgeRaw in RemoteWire.APP_BADGES -> badgeRaw
+        else -> return null
+    }
+    return RemoteAppRow(
+        pkg = pkg,
+        label = RemoteWire.decodeText(row[RemoteWire.COL_LABEL] ?: ""),
+        sideloaded = row[RemoteWire.COL_SIDELOADED] == "1",
+        kept = row[RemoteWire.COL_BOX] == "1",
+        phase = phase,
+        lastMs = lastMs.value,
+        lastMode = lastMode,
+        badge = badge,
+    )
+}
+
+/**
+ * Parses `history` rows (items only): one entry per Auto-optimize record, newest first.
+ * Unknown codes stay raw and read as the generic line; free text never crosses.
+ */
+fun parseHistory(rows: List<Map<String, String>>): List<RemoteHistoryItem>? =
+    rows.filter { it[RemoteWire.COL_KIND] == RemoteWire.KIND_ITEM }.map { row ->
+        val ms = row[RemoteWire.COL_MS]?.toLongOrNull()?.takeIf { it >= 0 } ?: return null
+        RemoteHistoryItem(
+            pkg = row[RemoteWire.COL_PKG]?.takeIf { PackageNames.isValid(it) } ?: return null,
+            label = RemoteWire.decodeText(row[RemoteWire.COL_LABEL] ?: ""),
+            ms = ms,
+            ok = row[RemoteWire.COL_OK] == "1",
+            code = row[RemoteWire.COL_CODE] ?: "",
+        )
+    }
+
+/**
+ * Parses one `app` head row. Null when the row is missing or malformed; unknown numbers
+ * and share states fail the parse so the page never shows a code it cannot explain.
+ */
+fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
+    val head = headOf(rows) ?: return null
+    val badgeRaw = head[RemoteWire.COL_BADGE] ?: ""
+    val badge = when {
+        badgeRaw.isEmpty() -> null
+        badgeRaw in RemoteWire.APP_BADGES -> badgeRaw
+        else -> return null
+    }
+    val beforeMs = head.optLong(RemoteWire.COL_BEFORE_MS) ?: return null
+    val afterMs = head.optLong(RemoteWire.COL_AFTER_MS) ?: return null
+    val runs = head.optInt(RemoteWire.COL_RUNS) ?: return null
+    val verdictRaw = head[RemoteWire.COL_VERDICT] ?: ""
+    val verdict = when {
+        verdictRaw.isEmpty() -> null
+        verdictRaw in RemoteWire.APP_VERDICTS -> verdictRaw
+        else -> return null
+    }
+    val gainLow = head.optInt(RemoteWire.COL_GAIN_LOW) ?: return null
+    val gainHigh = head.optInt(RemoteWire.COL_GAIN_HIGH) ?: return null
+    val beforeFilterRaw = head[RemoteWire.COL_BEFORE_FILTER] ?: ""
+    val beforeFilter = when {
+        beforeFilterRaw.isEmpty() -> null
+        beforeFilterRaw in RemoteWire.KNOWN_COMPILER_FILTERS -> beforeFilterRaw
+        else -> return null
+    }
+    val afterFilterRaw = head[RemoteWire.COL_AFTER_FILTER] ?: ""
+    val afterFilter = when {
+        afterFilterRaw.isEmpty() -> null
+        afterFilterRaw in RemoteWire.KNOWN_COMPILER_FILTERS -> afterFilterRaw
+        else -> return null
+    }
+    val share = head[RemoteWire.COL_SHARE]?.takeIf { it in RemoteWire.SHARE_STATES } ?: return null
+    return RemoteAppDetail(
+        badge = badge,
+        kept = head[RemoteWire.COL_KEPT] == "1",
+        leftAlone = head[RemoteWire.COL_LEFT_ALONE] == "1",
+        beforeMs = beforeMs.value,
+        afterMs = afterMs.value,
+        runs = runs.value,
+        verdict = verdict,
+        gainLow = gainLow.value,
+        gainHigh = gainHigh.value,
+        beforeFilter = beforeFilter,
+        afterFilter = afterFilter,
+        stale = head[RemoteWire.COL_STALE] == "1",
+        launchable = head[RemoteWire.COL_LAUNCHABLE] == "1",
+        homeSection = head[RemoteWire.COL_HOME_SECTION] == "1",
+        share = share,
+    )
+}
+
+/** Parses `about` rows (head only): the launch reading and sharing switches. */
+fun parseAbout(rows: List<Map<String, String>>): RemoteAbout? {
+    val head = headOf(rows) ?: return null
+    return RemoteAbout(
+        readingOff = head[RemoteWire.COL_READING_OFF] == "1",
+        shareLaunches = head[RemoteWire.COL_SHARE_LAUNCHES] == "1",
+    )
+}
+
+/**
  * Parses `jobs` rows (items only): one entry per remote-visible job slot. Null when a row is
  * malformed; an empty list means idle (no row without a prior running means idle).
  * `failed_count` is a phase 2 column: missing or empty reads as null, non-numeric fails the row.
@@ -422,6 +609,9 @@ fun remoteBytes(bytes: Long): UiText {
     if (b < 1_000_000_000L) return UiText.Res(Res.string.tv_bytes_mb, listOf((b / 1_000_000L).toInt()))
     return UiText.Res(Res.string.tv_bytes_gb, listOf(UiText.Decimal(b / 1_000_000_000.0, 1)))
 }
+
+/** The compiled date an app row stamps its last compile with ("12 May 2026"), like the TV's card. */
+expect fun formatMediumDate(epochMs: Long): String
 
 /** The clock time the Check-up card stamps its result with ("14:05"), like the TV's card. */
 expect fun formatClockTime(epochMs: Long): String

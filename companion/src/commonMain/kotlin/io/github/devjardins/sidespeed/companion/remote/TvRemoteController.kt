@@ -21,6 +21,8 @@ import io.github.devjardins.sidespeed.companion.resources.tv_home_fire_os
 import io.github.devjardins.sidespeed.companion.resources.tv_home_no_original
 import io.github.devjardins.sidespeed.companion.resources.tv_home_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_home_restored
+import io.github.devjardins.sidespeed.companion.resources.tv_app_reset_done
+import io.github.devjardins.sidespeed.companion.resources.tv_app_reset_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_home_stock_disabled_elsewhere
 import io.github.devjardins.sidespeed.companion.resources.tv_page_busy
 import io.github.devjardins.sidespeed.companion.resources.tv_page_cant_reach
@@ -33,6 +35,9 @@ import io.github.devjardins.sidespeed.companion.resources.tv_reboot_grant_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_location_off
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_need_wifi
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_pair_first
+import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_done
+import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_failed
+import io.github.devjardins.sidespeed.companion.resources.tv_share_failed
 import io.github.devjardins.sidespeed.companion.tv.ContentCallResult
 import io.github.devjardins.sidespeed.companion.tv.TvCommands
 import io.github.devjardins.sidespeed.companion.tv.TvSession
@@ -87,6 +92,12 @@ class TvRemoteController(
     private var foreground = true
     private val active = mutableListOf<Job>()
     private var session: TvSession? = null
+
+    companion object {
+        /** Notice keys for the synchronous legacy app calls, which start no remote job. */
+        const val ACTION_COMPILE = "compile"
+        const val ACTION_RESET = "reset"
+    }
 
     /** Bumps on every show, hide and backgrounding, so a late reply never mutates another state. */
     private var generation = 0L
@@ -340,6 +351,211 @@ class TvRemoteController(
         }
     }
 
+    /**
+     * Opens one app's page: remembers the package and reads its row. Never runs on
+     * an api 2 TV, which has no app topic.
+     */
+    fun openApp(pkg: String) {
+        val tvId = shown?.first ?: return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_APPS) return
+        updateFor(tvId) { it.copy(openApp = pkg, appDetail = null) }
+        val gen = generation
+        active += scope.launch { readAppIntoState(pkg, gen, tvId) }
+    }
+
+    /** Leaves the app page; the per-TV page keeps its cached rows. */
+    fun closeApp() {
+        val tvId = shown?.first ?: return
+        updateFor(tvId) { it.copy(openApp = null, appDetail = null) }
+    }
+
+    /** Re-reads My Apps, its history and the settings, without running Check-up refresh. */
+    fun refreshApps() {
+        val tvId = shown?.first ?: return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_APPS) return
+        val gen = generation
+        active += scope.launch {
+            val peer = session ?: return@launch
+            val apps = readTool(peer, TvCommands.QUERY_APPS, ::parseApps)
+            val history = readTool(peer, TvCommands.QUERY_HISTORY, ::parseHistory)
+            val about = readTool(peer, TvCommands.QUERY_ABOUT, ::parseAbout)
+            val app = readAppDetail(peer)
+            if (!isCurrent(gen, tvId)) return@launch
+            updateFor(tvId) {
+                it.copy(
+                    apps = apps ?: it.apps,
+                    history = history ?: it.history,
+                    about = about ?: it.about,
+                    appDetail = app ?: it.appDetail,
+                )
+            }
+        }
+    }
+
+    /** Ticks or unticks one app's keep box, like the TV's My Apps row. */
+    fun keepToggle(pkg: String, keep: Boolean) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_APPS, TvCommands.callKeepSet(pkg, keep), RemoteWire.METHOD_KEEP_SET)
+    }
+
+    /** Sets the Auto-optimize mode. */
+    fun setAutoMode(mode: String) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_APPS, TvCommands.callAutoMode(mode), RemoteWire.METHOD_AUTO_MODE)
+    }
+
+    /** Measures one app's launch time now, resetting it first like the TV's Measure now. */
+    fun measureLaunch(pkg: String) {
+        if (session == null) return
+        runJob(RemoteWire.JOB_TOPIC_LAUNCH, TvCommands.callLaunchMeasure(pkg), RemoteWire.ACTION_LAUNCH_MEASURE)
+    }
+
+    /** Times one app's launch before and after a compile, like the TV's timed Start compile. */
+    fun timedCompile(pkg: String, mode: String) {
+        if (session == null) return
+        runJob(
+            RemoteWire.JOB_TOPIC_LAUNCH,
+            TvCommands.callLaunchCompileTimed(pkg, mode),
+            RemoteWire.ACTION_LAUNCH_TIMED,
+        )
+    }
+
+    /** Runs the measured speed experiment for the current Home holder. */
+    fun trySpeed(pkg: String) {
+        if (session == null) return
+        runJob(RemoteWire.JOB_TOPIC_LAUNCH, TvCommands.callTrySpeed(pkg), RemoteWire.ACTION_TRY_SPEED)
+    }
+
+    /** Sends the stored launch result for one app. */
+    fun shareLaunch(pkg: String) {
+        if (session == null) return
+        runJob(RemoteWire.JOB_TOPIC_SHARE, TvCommands.callShareLaunch(pkg), RemoteWire.ACTION_SHARE_SEND)
+    }
+
+    /**
+     * Starts or stops reading launch times, like the TV's About toggle. Turning reading on
+     * may need the READ_LOGS grant, which restarts the app; like After a restart off, the
+     * intent is already persisted, so the page reopens once and re-reads instead of failing.
+     */
+    fun setLaunchReading(on: Boolean) {
+        val tvId = shown?.first ?: return
+        val gen = generation
+        val key = remoteJobKey(RemoteWire.TOPIC_ABOUT, RemoteWire.METHOD_LAUNCH_READING)
+        if (key in (_state.value?.running ?: emptySet())) return
+        updateFor(tvId) { it.copy(running = it.running + key) }
+        active += scope.launch {
+            try {
+                val peer = session ?: return@launch
+                val result = try {
+                    withContext(io) {
+                        TvCommands.parseContentCallResult(peer.run(TvCommands.callLaunchReading(on)))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                when (result) {
+                    is ContentCallResult.Unsupported -> updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
+                    is ContentCallResult.Error -> when (result.error) {
+                        RemoteWire.ERR_UNKNOWN_METHOD ->
+                            updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
+                        RemoteWire.ERR_BUSY -> showNotice(key, UiText.Res(Res.string.tv_page_busy), gen, tvId)
+                        else -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+                    }
+                    is ContentCallResult.Ok -> rereadWithReopen(
+                        refreshNamesFor(
+                            RemoteWire.TOPIC_ABOUT,
+                            RemoteWire.METHOD_LAUNCH_READING,
+                            _state.value?.api ?: 0,
+                        ),
+                        gen,
+                        tvId,
+                    )
+                    null -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+                }
+            } finally {
+                if (isCurrent(gen, tvId)) {
+                    updateFor(tvId) { it.copy(running = it.running - key) }
+                }
+            }
+        }
+    }
+
+    /** Turns the daily launch-time sharing on or off, like the TV's About switch. */
+    fun setShareLaunches(on: Boolean) {
+        if (session == null) return
+        runJob(
+            RemoteWire.TOPIC_ABOUT,
+            TvCommands.callShareLaunches(on),
+            RemoteWire.METHOD_SHARE_LAUNCHES,
+        )
+    }
+
+    /** Removes every result this TV shared. */
+    fun removeShared() {
+        if (session == null) return
+        runJob(RemoteWire.JOB_TOPIC_SHARE, TvCommands.CALL_REMOVE_SHARED, RemoteWire.ACTION_SHARE_REMOVE)
+    }
+
+    /** Compiles one app without the keep flag, like the TV's Start compile. */
+    fun compileApp(pkg: String, mode: String) {
+        if (session == null) return
+        runJob(
+            RemoteWire.TOPIC_APP,
+            TvCommands.callCompilePackage(pkg, mode == RemoteWire.TIMED_MODE_SPEED_PROFILE),
+            ACTION_COMPILE,
+        )
+    }
+
+    /** Drops one app's compiled code; the page confirms first, like the TV. */
+    fun resetApp(pkg: String) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_APP, TvCommands.callResetPackage(pkg), ACTION_RESET)
+    }
+
+    /**
+     * Re-reads topics with a reopen when the TV restarted mid-call: After a restart off and
+     * launch reading on both persist before the restart, so a gone session reopens once and
+     * re-reads cleanly instead of reading as a lost job.
+     */
+    private suspend fun rereadWithReopen(names: Set<String>, gen: Long, tvId: String) {
+        val clean = try {
+            rereadStrict(names, gen, tvId)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        if (!clean) {
+            cancelSessionOnly()
+            val reopened = try {
+                shown?.let { withContext(io) { open(it.first) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (reopened == null || !isCurrent(gen, tvId)) {
+                if (isCurrent(gen, tvId)) {
+                    updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
+                }
+                return
+            }
+            session = reopened
+            try {
+                rereadStrict(names, gen, tvId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (isCurrent(gen, tvId)) {
+                    updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
+                }
+            }
+        }
+    }
+
     private fun cancelActive() {
         active.forEach { it.cancel() }
         active.clear()
@@ -416,6 +632,15 @@ class TvRemoteController(
         val animations = readTool(peer, TvCommands.QUERY_ANIMATIONS, ::parseAnimations)
         val home = readTool(peer, TvCommands.QUERY_HOME, ::parseHome)
         val recovery = readTool(peer, TvCommands.QUERY_RECOVERY, ::parseRecovery)
+        val apps = if (activity.api >= RemoteWire.API_LEVEL_APPS) {
+            readTool(peer, TvCommands.QUERY_APPS, ::parseApps)
+        } else null
+        val history = if (activity.api >= RemoteWire.API_LEVEL_APPS) {
+            readTool(peer, TvCommands.QUERY_HISTORY, ::parseHistory)
+        } else null
+        val about = if (activity.api >= RemoteWire.API_LEVEL_APPS) {
+            readTool(peer, TvCommands.QUERY_ABOUT, ::parseAbout)
+        } else null
         if (!isCurrent(gen, tvId)) return
         updateFor(tvId) {
             it.copy(
@@ -425,6 +650,9 @@ class TvRemoteController(
                 animations = animations ?: it.animations,
                 home = home ?: it.home,
                 recovery = recovery ?: it.recovery,
+                apps = apps ?: it.apps,
+                history = history ?: it.history,
+                about = about ?: it.about,
                 loading = false,
                 error = if (health == null) UiText.Res(Res.string.tv_page_cant_reach) else it.error,
             )
@@ -443,18 +671,64 @@ class TvRemoteController(
             if (current?.tvId != tvId) return
             val needAnimations = current.animations?.level == RemoteWire.ANIM_LOADING
             val needHome = current.home?.state == RemoteWire.STATE_LOADING
-            if (!needAnimations && !needHome) return
+            val needApps = (current.api ?: 0) >= RemoteWire.API_LEVEL_APPS && current.apps == null
+            val needAbout = (current.api ?: 0) >= RemoteWire.API_LEVEL_APPS && current.about == null
+            if (!needAnimations && !needHome && !needApps && !needAbout) return
             delay(LOADING_RETRY_MS)
             if (!isCurrent(gen, tvId)) return
             val animations = if (needAnimations) readTool(peer, TvCommands.QUERY_ANIMATIONS, ::parseAnimations) else null
             val home = if (needHome) readTool(peer, TvCommands.QUERY_HOME, ::parseHome) else null
+            val apps = if (needApps) readTool(peer, TvCommands.QUERY_APPS, ::parseApps) else null
+            val history = if (needApps) readTool(peer, TvCommands.QUERY_HISTORY, ::parseHistory) else null
+            val about = if (needAbout) readTool(peer, TvCommands.QUERY_ABOUT, ::parseAbout) else null
             if (!isCurrent(gen, tvId)) return
             updateFor(tvId) {
                 it.copy(
                     animations = animations ?: it.animations,
                     home = home ?: it.home,
+                    apps = apps ?: it.apps,
+                    history = history ?: it.history,
+                    about = about ?: it.about,
                 )
             }
+        }
+    }
+
+    /** Reads one app's row into state, retrying a cold TV like a loading tool. */
+    private suspend fun readAppIntoState(pkg: String, gen: Long, tvId: String) {
+        repeat(MAX_LOADING_RETRIES + 1) { attempt ->
+            val peer = session
+            val parsed = if (peer == null) {
+                null
+            } else {
+                try {
+                    val rows = parseRemoteRows(withContext(io) { peer.run(TvCommands.queryApp(pkg)) })
+                    rows?.let(::parseAppDetail)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (!isCurrent(gen, tvId) || _state.value?.openApp != pkg) return
+            if (parsed != null) {
+                updateFor(tvId) { it.copy(appDetail = parsed) }
+                return
+            }
+            if (attempt < MAX_LOADING_RETRIES) delay(LOADING_RETRY_MS)
+        }
+    }
+
+    /** Reads the open app's row, or null when no app page is open. */
+    private suspend fun readAppDetail(peer: TvSession): RemoteAppDetail? {
+        val pkg = _state.value?.openApp ?: return null
+        return try {
+            val rows = parseRemoteRows(withContext(io) { peer.run(TvCommands.queryApp(pkg)) })
+            rows?.let(::parseAppDetail)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -664,6 +938,32 @@ class TvRemoteController(
         count: Int?,
         failedCount: Int?,
     ): UiText? {
+        // Launch runs reread into the app page, which shows the new numbers; the Timed compile,
+        // measure and Try speed notices would only repeat them.
+        if (topic == RemoteWire.JOB_TOPIC_LAUNCH) return null
+        // A sent result reads as Shared on the app page; a removed one gets one confirmation.
+        if (topic == RemoteWire.JOB_TOPIC_SHARE && action == RemoteWire.ACTION_SHARE_SEND) {
+            return if (code == RemoteWire.CODE_FAILED) {
+                UiText.Res(Res.string.tv_share_failed)
+            } else {
+                null
+            }
+        }
+        if (topic == RemoteWire.JOB_TOPIC_SHARE && action == RemoteWire.ACTION_SHARE_REMOVE &&
+            code == RemoteWire.CODE_OK
+        ) {
+            return UiText.Res(Res.string.tv_remove_shared_done)
+        }
+        if (topic == RemoteWire.JOB_TOPIC_SHARE && action == RemoteWire.ACTION_SHARE_REMOVE) {
+            return UiText.Res(Res.string.tv_remove_shared_failed)
+        }
+        if (topic == RemoteWire.TOPIC_APP && action == ACTION_RESET) {
+            return if (code == RemoteWire.CODE_OK) {
+                UiText.Res(Res.string.tv_app_reset_done)
+            } else {
+                UiText.Res(Res.string.tv_app_reset_failed)
+            }
+        }
         if (topic == RemoteWire.TOPIC_EXTRAS && code == RemoteWire.CODE_OK &&
             (action == RemoteWire.ACTION_EXTRAS_OFF ||
                 action == RemoteWire.ACTION_EXTRAS_ON ||
@@ -762,6 +1062,11 @@ class TvRemoteController(
         RemoteWire.TOPIC_EXTRAS -> setOf(RemoteWire.TOPIC_EXTRAS, RemoteWire.TOPIC_HOME)
         RemoteWire.TOPIC_RECOVERY ->
             setOf(RemoteWire.TOPIC_RECOVERY, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_CHECKUP)
+        RemoteWire.JOB_TOPIC_LAUNCH -> setOf(RemoteWire.TOPIC_APPS, RemoteWire.TOPIC_APP)
+        RemoteWire.JOB_TOPIC_SHARE -> setOf(RemoteWire.TOPIC_APPS, RemoteWire.TOPIC_APP)
+        RemoteWire.TOPIC_APPS -> setOf(RemoteWire.TOPIC_APPS, RemoteWire.TOPIC_HISTORY, RemoteWire.TOPIC_APP)
+        RemoteWire.TOPIC_ABOUT -> setOf(RemoteWire.TOPIC_ABOUT, RemoteWire.TOPIC_APP)
+        RemoteWire.TOPIC_APP -> setOf(RemoteWire.TOPIC_APP, RemoteWire.TOPIC_APPS)
         else -> setOf(RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH)
     }
 
@@ -772,6 +1077,10 @@ class TvRemoteController(
         RemoteWire.TOPIC_ANIMATIONS -> TvCommands.QUERY_ANIMATIONS
         RemoteWire.TOPIC_HOME -> TvCommands.QUERY_HOME
         RemoteWire.TOPIC_RECOVERY -> TvCommands.QUERY_RECOVERY
+        RemoteWire.TOPIC_APPS -> TvCommands.QUERY_APPS
+        RemoteWire.TOPIC_HISTORY -> TvCommands.QUERY_HISTORY
+        RemoteWire.TOPIC_ABOUT -> TvCommands.QUERY_ABOUT
+        RemoteWire.TOPIC_APP -> TvCommands.queryApp(_state.value?.openApp ?: throw IllegalArgumentException())
         else -> TvCommands.queryExtras(_state.value?.selectedExtrasVariant)
     }
 
@@ -793,6 +1102,11 @@ class TvRemoteController(
         val home = if (RemoteWire.TOPIC_HOME in names) readTool(peer, TvCommands.QUERY_HOME, ::parseHome) else null
         val recovery =
             if (RemoteWire.TOPIC_RECOVERY in names) readTool(peer, TvCommands.QUERY_RECOVERY, ::parseRecovery) else null
+        val apps = if (RemoteWire.TOPIC_APPS in names) readTool(peer, TvCommands.QUERY_APPS, ::parseApps) else null
+        val history =
+            if (RemoteWire.TOPIC_HISTORY in names) readTool(peer, TvCommands.QUERY_HISTORY, ::parseHistory) else null
+        val about = if (RemoteWire.TOPIC_ABOUT in names) readTool(peer, TvCommands.QUERY_ABOUT, ::parseAbout) else null
+        val app = if (RemoteWire.TOPIC_APP in names) readAppDetail(peer) else null
         if (!isCurrent(gen, tvId)) return
         updateFor(tvId) {
             it.copy(
@@ -802,6 +1116,10 @@ class TvRemoteController(
                 animations = animations ?: it.animations,
                 home = home ?: it.home,
                 recovery = recovery ?: it.recovery,
+                apps = apps ?: it.apps,
+                history = history ?: it.history,
+                about = about ?: it.about,
+                appDetail = app ?: it.appDetail,
             )
         }
         if (RemoteWire.TOPIC_EXTRAS in names) {
@@ -845,6 +1163,14 @@ class TvRemoteController(
                     ?: it.recovery,
                 extras = outputs[RemoteWire.TOPIC_EXTRAS]?.let { parseRemoteRows(it) }?.let(::parseExtras)
                     ?: it.extras,
+                apps = outputs[RemoteWire.TOPIC_APPS]?.let { parseRemoteRows(it) }?.let(::parseApps)
+                    ?: it.apps,
+                history = outputs[RemoteWire.TOPIC_HISTORY]?.let { parseRemoteRows(it) }?.let(::parseHistory)
+                    ?: it.history,
+                about = outputs[RemoteWire.TOPIC_ABOUT]?.let { parseRemoteRows(it) }?.let(::parseAbout)
+                    ?: it.about,
+                appDetail = outputs[RemoteWire.TOPIC_APP]?.let { parseRemoteRows(it) }?.let(::parseAppDetail)
+                    ?: it.appDetail,
             )
         }
     }

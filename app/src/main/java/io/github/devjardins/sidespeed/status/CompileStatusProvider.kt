@@ -15,6 +15,7 @@ import io.github.devjardins.sidespeed.AppContainer
 import io.github.devjardins.sidespeed.SideSpeedApp
 import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.compile.resetApp
+import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.launch.LaunchLog
 import io.github.devjardins.sidespeed.launch.LaunchTuple
 import io.github.devjardins.sidespeed.data.DataStorePrefs
@@ -152,12 +153,21 @@ class CompileStatusProvider : ContentProvider() {
         queryParams: List<Pair<String, String>> = emptyList(),
     ): QueryTable? {
         if (callingUid() != SHELL_UID && !isNow(segment)) throw SecurityException("Shell only")
-        val variant = if (queryParams.isEmpty()) null else {
-            if (segment != RemoteWire.TOPIC_EXTRAS) return null
-            val (key, value) = queryParams.singleOrNull() ?: return null
-            if (key != RemoteWire.QUERY_PARAM_VARIANT || !RemoteWire.isValidExtrasVariant(value)) return null
-            value
+        val appPkg = if (queryParams.isEmpty()) null else when (segment) {
+            RemoteWire.TOPIC_EXTRAS -> {
+                val (key, value) = queryParams.singleOrNull() ?: return null
+                if (key != RemoteWire.QUERY_PARAM_VARIANT || !RemoteWire.isValidExtrasVariant(value)) return null
+                value
+            }
+            RemoteWire.TOPIC_APP -> {
+                val (key, value) = queryParams.singleOrNull() ?: return null
+                if (key != RemoteWire.QUERY_PARAM_PKG || !PackageNames.isValid(value)) return null
+                value
+            }
+            else -> return null
         }
+        val variant = appPkg.takeIf { segment == RemoteWire.TOPIC_EXTRAS }
+        val pkg = appPkg.takeIf { segment == RemoteWire.TOPIC_APP }
         return when (segment) {
             "", RemoteWire.PATH_NOW -> {
                 // Served from memory: no runBlocking, no disk, so a binder thread never waits here.
@@ -190,6 +200,14 @@ class CompileStatusProvider : ContentProvider() {
                 QueryTable(RemoteWire.extrasColumns, remoteReadsTarget()?.extrasRows(variant) ?: return null)
             RemoteWire.TOPIC_RECOVERY ->
                 QueryTable(RemoteWire.recoveryColumns, remoteReadsTarget()?.recoveryRows() ?: return null)
+            RemoteWire.TOPIC_APPS ->
+                QueryTable(RemoteWire.appsColumns, remoteReadsTarget()?.appsRows() ?: return null)
+            RemoteWire.TOPIC_HISTORY ->
+                QueryTable(RemoteWire.historyColumns, remoteReadsTarget()?.historyRows().orEmpty())
+            RemoteWire.TOPIC_APP ->
+                QueryTable(RemoteWire.appColumns, remoteReadsTarget()?.appRow(pkg ?: return null) ?: return null)
+            RemoteWire.TOPIC_ABOUT ->
+                QueryTable(RemoteWire.aboutColumns, remoteReadsTarget()?.aboutRows() ?: return null)
             else -> null
         }
     }
@@ -198,8 +216,10 @@ class CompileStatusProvider : ContentProvider() {
         if (callingUid() != SHELL_UID) throw SecurityException("Shell only")
         val parsed = try {
             val allowedKey = when (method) {
-                METHOD_COMPILE_PACKAGE -> EXTRA_KEEP
+                METHOD_COMPILE_PACKAGE -> RemoteWire.EXTRA_KEEP
                 RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON -> RemoteWire.EXTRA_VARIANT
+                RemoteWire.METHOD_KEEP_SET -> RemoteWire.EXTRA_KEEP
+                RemoteWire.METHOD_LAUNCH_COMPILE_TIMED -> RemoteWire.EXTRA_MODE
                 else -> null
             }
             @Suppress("DEPRECATION")
@@ -225,14 +245,14 @@ class CompileStatusProvider : ContentProvider() {
         val error = when (method) {
             in RemoteWire.METHODS -> RemoteCalls.validateCall(method, arg, extras)
             METHOD_COMPILE_PACKAGE -> {
-                if (extras.any { (key, value) -> key != EXTRA_KEEP || value !is Boolean }) {
+                if (extras.any { (key, value) -> key != RemoteWire.EXTRA_KEEP || value !is Boolean }) {
                     RemoteWire.ERR_INVALID_ARG
                 } else null
             }
             else -> if (extras.isEmpty()) null else RemoteWire.ERR_INVALID_ARG
         }
         if (error != null) return RemoteCallResult(ok = false, error = error)
-        val keepOptimized = extras[EXTRA_KEEP] as? Boolean ?: false
+        val keepOptimized = extras[RemoteWire.EXTRA_KEEP] as? Boolean ?: false
         return try {
             runBlocking(Dispatchers.Default) {
                 withTimeout(callTimeoutMs) {

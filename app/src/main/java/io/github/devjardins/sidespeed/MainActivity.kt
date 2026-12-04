@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
                     store = c.maintenanceStore,
                     launches = c.launchRunner,
                     homeCompile = c.homeCompileRunner,
+                    appCompile = c.appCompile,
                     status = c.compileStatus, helperUp = { c.helper.ping() != null },
                     benchmarkShares = c.benchmarkShares,
                     tvModel = android.os.Build.MODEL,
@@ -497,8 +498,7 @@ class MainActivity : ComponentActivity() {
                         onMode = { chosen ->
                             lifecycleScope.launch {
                                 val c = (application as SideSpeedApp).container
-                                c.maintenanceStore.setMode(chosen)
-                                c.startServiceIfNeeded()
+                                c.setAutoModeAndStart(chosen)
                             }
                         },
                         history = (application as SideSpeedApp).container.maintenanceStore.history,
@@ -515,8 +515,7 @@ class MainActivity : ComponentActivity() {
                         onToggleKeep = { pkg, on ->
                             lifecycleScope.launch {
                                 val c = (application as SideSpeedApp).container
-                                c.maintenanceStore.setMaintained(pkg, on)
-                                c.startServiceIfNeeded()
+                                c.setKeepAndStart(pkg, on)
                             }
                         },
                         onSelect = { a, m ->
