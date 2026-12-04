@@ -7,7 +7,7 @@ import java.security.SecureRandom
 
 private const val MIN_API = 21
 private const val MAX_API = 99
-private const val MAX_TIME_MS = 600_000L
+internal const val MAX_TIME_MS = 600_000L
 private const val MAX_MODEL_CHARS = 120
 private val APP_VERSION_RE = Regex("^[0-9A-Za-z.+-]{1,20}$")
 

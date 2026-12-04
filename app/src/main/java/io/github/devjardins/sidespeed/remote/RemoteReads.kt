@@ -1,8 +1,22 @@
 package io.github.devjardins.sidespeed.remote
 
+import io.github.devjardins.sidespeed.apps.AppEntry
+import io.github.devjardins.sidespeed.apps.PkgVersion
+import io.github.devjardins.sidespeed.apps.sortForPicker
+import io.github.devjardins.sidespeed.bench.Verdict
+import io.github.devjardins.sidespeed.data.LastCompile
+import io.github.devjardins.sidespeed.helper.PackageNames
+import io.github.devjardins.sidespeed.launch.LaunchReadingStore
+import io.github.devjardins.sidespeed.launch.LaunchShareStore
+import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
+import io.github.devjardins.sidespeed.maintenance.JobPhase
+import io.github.devjardins.sidespeed.maintenance.JobRecord
+import io.github.devjardins.sidespeed.maintenance.MaintenanceState
+import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
+import io.github.devjardins.sidespeed.status.BadgeSource
 import io.github.devjardins.sidespeed.tools.CheckupResult
 import io.github.devjardins.sidespeed.tools.CheckupSource
 import io.github.devjardins.sidespeed.tools.DeviceInfo
@@ -23,7 +37,10 @@ import io.github.devjardins.sidespeed.tools.ExtrasMatchResult
 import io.github.devjardins.sidespeed.tools.ExtrasRowKind
 import io.github.devjardins.sidespeed.tools.HomeCardState
 import io.github.devjardins.sidespeed.tools.HomeSwitcher
+import io.github.devjardins.sidespeed.tools.LaunchResult
+import io.github.devjardins.sidespeed.tools.MAX_TIME_MS
 import io.github.devjardins.sidespeed.tools.RebootRecoveryController
+import io.github.devjardins.sidespeed.tools.benchmarkSubmission
 import io.github.devjardins.sidespeed.tools.RecoveryNotice
 import io.github.devjardins.sidespeed.tools.SkipReason
 import io.github.devjardins.sidespeed.tools.ToolsStore
@@ -113,6 +130,16 @@ class RemoteReads(
     private val recovery: RebootRecoveryController? = null,
     private val recoveryStore: RebootRecoveryStore? = null,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    // Phase 3 (Apps) sources: the same list, filters and stores the TV's My Apps screens use.
+    private val appEntries: (() -> List<AppEntry>)? = null,
+    private val maintenanceStore: MaintenanceStore? = null,
+    private val maintenanceState: StateFlow<MaintenanceState>? = null,
+    private val lastCompiles: Flow<Map<String, LastCompile>>? = null,
+    private val badgeSource: BadgeSource? = null,
+    private val launchActivityOf: ((String) -> String?)? = null,
+    private val appVersionOf: ((String) -> PkgVersion?)? = null,
+    private val readingStore: LaunchReadingStore? = null,
+    private val shareSettings: LaunchShareStore? = null,
 ) {
     private data class SpaceSnapshot(val threshold: CleanupThreshold, val last: CleanupRecord?)
     private class Sample(val rows: List<List<String>>) {
@@ -135,6 +162,7 @@ class RemoteReads(
     private val extrasLock = Mutex()
     private val extrasGeneration = AtomicLong()
     private val recoveryLock = Mutex()
+    private val appsLock = Mutex()
     private val pendingRefreshes = mutableSetOf<String>()
 
     private val summary by lazy { deviceInfo.summary() }
@@ -157,6 +185,21 @@ class RemoteReads(
         dailyRefreshFailed = (dailyRefreshFailed as? StateFlow<Boolean>)?.value ?: false,
     )
 
+    private data class AppsData(
+        val mode: AutoOptimizeMode,
+        val rows: List<List<String>>,
+        val details: Map<String, List<String>>,
+    )
+
+    @Volatile private var appsData: AppsData? = null
+    @Volatile private var appsTakenAt: TimeSource.Monotonic.ValueTimeMark? = null
+    @Volatile private var cachedHistory: List<JobRecord> = emptyList()
+    @Volatile private var cachedReadingOff: Boolean = false
+    @Volatile private var cachedShareLaunches: Boolean = false
+
+    private fun appsFresh(): Boolean =
+        appsTakenAt?.elapsedNow()?.let { it < refreshIntervalMs.milliseconds } == true
+
     /** Keeps health's helper, storage, memory, device name and recovery fields fresh while the process lives. */
     fun startRefresher(scope: CoroutineScope) {
         if (!refresherStarted.compareAndSet(false, true)) return
@@ -166,6 +209,15 @@ class RemoteReads(
             }.collect { cachedRecovery = it }
         }
         if (recovery != null) launchRefresh(RemoteWire.TOPIC_RECOVERY) { refreshRecovery() }
+        maintenanceStore?.let { store ->
+            scope.launch { store.history.collect { cachedHistory = it } }
+        }
+        readingStore?.let { store ->
+            scope.launch { store.readingOff.collect { cachedReadingOff = it } }
+        }
+        shareSettings?.let { settings ->
+            scope.launch { settings.shareLaunches.collect { cachedShareLaunches = it } }
+        }
         toolsStore?.let { store ->
             scope.launch {
                 combine(store.cleanupThreshold, store.lastCleanup) { _, _ -> Unit }.collect { refreshSpace() }
@@ -556,6 +608,164 @@ class RemoteReads(
 
     internal fun scheduleHealthRefresh() {
         launchRefresh(RemoteWire.TOPIC_HEALTH) { refreshHealthOnce() }
+    }
+
+    /**
+     * `apps` rows: one head with the Auto-optimize mode plus one item per app in the TV's
+     * My Apps order. Cold or stale snapshots trigger a background sample and serve what the
+     * last one held; an empty mode reads as loading on the Companion, which reads again.
+     */
+    fun appsRows(): List<List<String>>? {
+        startRefresher(scope)
+        if (appEntries == null || maintenanceStore == null) return null
+        val data = appsData
+        if (data == null || !appsFresh()) launchRefresh(RemoteWire.TOPIC_APPS) { refreshApps() }
+        return data?.rows ?: listOf(wireRow(RemoteWire.appsColumns))
+    }
+
+    /** One `app` row for [pkg], or null when it is not in the TV's apps list (no cursor). */
+    fun appRow(pkg: String): List<List<String>>? {
+        startRefresher(scope)
+        if (!PackageNames.isValid(pkg)) return null
+        val data = appsData
+        if (data == null || !appsFresh()) launchRefresh(RemoteWire.TOPIC_APPS) { refreshApps() }
+        return data?.details?.get(pkg)?.let { listOf(it) }
+    }
+
+    /** One `history` item per Auto-optimize record, newest first; codes only, never free text. */
+    fun historyRows(): List<List<String>> {
+        startRefresher(scope)
+        return cachedHistory.map { record ->
+            RemoteWire.row(
+                RemoteWire.historyColumns,
+                mapOf(
+                    RemoteWire.COL_V to RemoteWire.WIRE_VERSION,
+                    RemoteWire.COL_KIND to RemoteWire.KIND_ITEM,
+                    RemoteWire.COL_PKG to record.pkg,
+                    RemoteWire.COL_LABEL to RemoteWire.encodeText(record.label),
+                    RemoteWire.COL_MS to record.epochMs.toString(),
+                    RemoteWire.COL_OK to if (record.success) "1" else "0",
+                    RemoteWire.COL_CODE to RemoteWire.historyCode(record.messageKey),
+                ),
+            )
+        }
+    }
+
+    /** One `about` head row with the launch reading and sharing switches, once wired. */
+    fun aboutRows(): List<List<String>>? {
+        startRefresher(scope)
+        if (readingStore == null || shareSettings == null) return null
+        return listOf(
+            wireRow(
+                RemoteWire.aboutColumns,
+                RemoteWire.COL_READING_OFF to cachedReadingOff.toBit(),
+                RemoteWire.COL_SHARE_LAUNCHES to cachedShareLaunches.toBit(),
+            ),
+        )
+    }
+
+    suspend fun refreshApps() = appsLock.withLock {
+        val listFn = appEntries ?: return@withLock
+        val store = maintenanceStore ?: return@withLock
+        val apps = withContext(io) { sortForPicker(listFn()) }
+        val mode = store.mode.first()
+        val ticked = store.maintained.first()
+        val leftAlone = store.leftAlone.first()
+        val state = maintenanceState?.value
+        val last = lastCompiles?.first().orEmpty()
+        val badges = try {
+            withContext(io) { badgeSource?.badges(apps.map { it.packageName }) }.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        val results = toolsStore?.launchResults()?.first().orEmpty()
+        val sharedAt = results.keys.associateWith { pkg ->
+            try {
+                toolsStore?.benchmarkSharedAt(pkg)?.first()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val home = withContext(io) { homeSwitcher?.currentWithFallback() }
+        val fireOs = homeSwitcher?.isFireOs == true
+        val head = wireRow(RemoteWire.appsColumns, RemoteWire.COL_MODE to mode.name.lowercase())
+        val rows = apps.map { app ->
+            val lastCompile = last[app.packageName]
+            wireRow(
+                RemoteWire.appsColumns,
+                RemoteWire.COL_PKG to app.packageName,
+                RemoteWire.COL_LABEL to RemoteWire.encodeText(app.label),
+                RemoteWire.COL_SIDELOADED to app.isSideloaded.toBit(),
+                RemoteWire.COL_BOX to (app.packageName in ticked).toBit(),
+                RemoteWire.COL_PHASE to phaseFor(app.packageName, state),
+                RemoteWire.COL_LAST_MS to lastCompile?.epochMs?.toString().orEmpty(),
+                RemoteWire.COL_LAST_MODE to lastCompile?.mode?.arg.orEmpty(),
+                RemoteWire.COL_BADGE to badges[app.packageName]?.name?.lowercase()
+                    ?.takeIf { it in RemoteWire.APP_BADGES }.orEmpty(),
+                kind = RemoteWire.KIND_ITEM,
+            )
+        }
+        val details = apps.associate { app ->
+            val stored = results[app.packageName]
+            val ver = withContext(io) { appVersionOf?.invoke(app.packageName) }
+            val stale = stored != null && ver != null &&
+                (stored.versionCode != ver.versionCode || stored.lastUpdateTime != ver.lastUpdateTime)
+            val shareable = stored != null && !stale && isShareableResult(stored, ver?.versionCode ?: -1L)
+            val share = when {
+                !shareable -> RemoteWire.SHARE_NONE
+                sharedAt[app.packageName] == stored!!.atMs -> RemoteWire.SHARE_SENT
+                cachedShareLaunches -> RemoteWire.SHARE_READY
+                else -> RemoteWire.SHARE_OFF
+            }
+            app.packageName to wireRow(
+                RemoteWire.appColumns,
+                RemoteWire.COL_BADGE to badges[app.packageName]?.name?.lowercase()
+                    ?.takeIf { it in RemoteWire.APP_BADGES }.orEmpty(),
+                RemoteWire.COL_KEPT to (app.packageName in ticked).toBit(),
+                RemoteWire.COL_LEFT_ALONE to (app.packageName in leftAlone).toBit(),
+                RemoteWire.COL_BEFORE_MS to stored?.beforeMs?.toString().orEmpty(),
+                RemoteWire.COL_AFTER_MS to stored?.afterMs?.toString().orEmpty(),
+                RemoteWire.COL_RUNS to stored?.launchesEach?.toString().orEmpty(),
+                RemoteWire.COL_VERDICT to when (stored?.verdict) {
+                    Verdict.FASTER -> RemoteWire.VERDICT_FASTER
+                    Verdict.SLOWER -> RemoteWire.VERDICT_SLOWER
+                    Verdict.CANT_TELL -> RemoteWire.VERDICT_UNCLEAR
+                    null -> ""
+                },
+                RemoteWire.COL_GAIN_LOW to stored?.gainLowPct?.toString().orEmpty(),
+                RemoteWire.COL_GAIN_HIGH to stored?.gainHighPct?.toString().orEmpty(),
+                RemoteWire.COL_STALE to stale.toBit(),
+                RemoteWire.COL_LAUNCHABLE to (withContext(io) { launchActivityOf?.invoke(app.packageName) } != null).toBit(),
+                RemoteWire.COL_HOME_SECTION to (!fireOs && home?.pkg == app.packageName).toBit(),
+                RemoteWire.COL_SHARE to share,
+            )
+        }
+        appsData = AppsData(mode, listOf(head) + rows, details)
+        appsTakenAt = TimeSource.Monotonic.markNow()
+    }
+
+    private fun phaseFor(pkg: String, state: MaintenanceState?): String {
+        if (state == null) return RemoteWire.APPS_PHASE_IDLE
+        return when {
+            state.phases[pkg] == JobPhase.RUNNING -> RemoteWire.APPS_PHASE_RUNNING
+            state.phases[pkg] == JobPhase.WAITING -> RemoteWire.APPS_PHASE_WAITING
+            state.phases[pkg] == JobPhase.RETRY -> RemoteWire.APPS_PHASE_RETRY
+            pkg in state.gaveUp -> RemoteWire.APPS_PHASE_GAVE_UP
+            pkg in state.lowStorage -> RemoteWire.APPS_PHASE_LOW_STORAGE
+            else -> RemoteWire.APPS_PHASE_IDLE
+        }
+    }
+
+    /** Mirrors [benchmarkSubmission]'s result checks so the `app` share column matches the send gate. */
+    private fun isShareableResult(stored: LaunchResult, installedVersionCode: Long): Boolean {
+        val before = stored.beforeMs ?: return false
+        if (stored.benchmarkMode == null) return false
+        if (before !in 1..MAX_TIME_MS || stored.afterMs !in 1..MAX_TIME_MS) return false
+        return stored.versionCode >= 1 && installedVersionCode == stored.versionCode
     }
 
     private fun launchRefresh(topic: String, refresh: suspend () -> Unit) {

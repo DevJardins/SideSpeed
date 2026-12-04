@@ -735,6 +735,43 @@ class CompileStatusProviderTest {
         }
     }
 
+    @Test fun appQueryRejectsBadOrDuplicateParam() {
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteReads = { error("target read before validation") }
+        }
+        val pkg = RemoteWire.QUERY_PARAM_PKG to "com.example.app"
+        for (params in listOf(
+            listOf(pkg, pkg),
+            listOf("other" to "com.example.app"),
+            listOf(RemoteWire.QUERY_PARAM_VARIANT to "keep-cast"),
+            listOf(RemoteWire.QUERY_PARAM_PKG to "not a package!"),
+            listOf(RemoteWire.QUERY_PARAM_PKG to ""),
+            listOf(RemoteWire.QUERY_PARAM_PKG to "com.example.app'; reboot; echo '"),
+        )) {
+            assertNull(params.toString(), provider.dispatchQuery(RemoteWire.TOPIC_APP, params))
+        }
+    }
+
+    @Test fun appsQueryRefusesNonShellIncludingRoot() {
+        for (uid in listOf(0, 1000)) {
+            val provider = CompileStatusProvider().apply { callingUid = { uid } }
+            for (topic in listOf(
+                RemoteWire.TOPIC_APPS, RemoteWire.TOPIC_HISTORY,
+                RemoteWire.TOPIC_APP, RemoteWire.TOPIC_ABOUT,
+            )) {
+                val ex = assertThrows(SecurityException::class.java) {
+                    provider.dispatchQuery(topic)
+                }
+                assertEquals(topic, "Shell only", ex.message)
+            }
+            val callEx = assertThrows(SecurityException::class.java) {
+                provider.dispatchCall(RemoteWire.METHOD_KEEP_SET, "com.example.app")
+            }
+            assertEquals("Shell only", callEx.message)
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test fun shellToolsCallsRouteJobsAndSynchronousActions() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
