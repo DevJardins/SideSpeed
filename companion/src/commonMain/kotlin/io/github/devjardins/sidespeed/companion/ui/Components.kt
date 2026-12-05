@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -615,6 +616,72 @@ fun SsSwitchRow(label: String, checked: Boolean, enabled: Boolean = true, onChan
             Box(Modifier.offset(x = knob, y = 3.dp).size(20.dp).background(thumbColor, CircleShape))
         }
     }
+}
+
+/** One cell in [SsEqualTiles]: label, click, and optional selected / busy / style. */
+data class SsEqualTile(
+    val label: String,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    val selected: Boolean = false,
+    val primary: Boolean = false,
+    val style: SsButtonStyle? = null,
+    val busy: Boolean = false,
+)
+
+/**
+ * Equal-width action / mode tiles in rows of [columns], matching the Home TV-card grid.
+ * Optional [primary] spans the full width above the grid.
+ */
+@Composable
+fun SsEqualTiles(
+    tiles: List<SsEqualTile>,
+    modifier: Modifier = Modifier,
+    columns: Int = 2,
+    minHeight: Dp = 52.dp,
+    gap: Dp = 10.dp,
+    primary: SsEqualTile? = null,
+) {
+    require(columns >= 1)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        if (primary != null) {
+            SsEqualTileButton(primary, Modifier.fillMaxWidth().heightIn(min = minHeight))
+        }
+        for (pair in tiles.chunked(columns)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                for (tile in pair) {
+                    SsEqualTileButton(tile, Modifier.weight(1f).heightIn(min = minHeight))
+                }
+                repeat(columns - pair.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SsEqualTileButton(tile: SsEqualTile, modifier: Modifier) {
+    SsButton(
+        label = tile.label,
+        onClick = tile.onClick,
+        primary = tile.primary,
+        selected = tile.selected,
+        enabled = tile.enabled,
+        style = tile.style,
+        modifier = modifier,
+        content = if (tile.busy) {
+            {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SsSpinner()
+                    SsText(tile.label, Ss.body)
+                }
+            }
+        } else {
+            null
+        },
+    )
 }
 
 /** A row of options with one selected; the choice is shown by an accent-tinted pill. */

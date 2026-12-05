@@ -58,6 +58,7 @@ import io.github.devjardins.sidespeed.ui.text.uiText
 import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsColors
+import io.github.devjardins.sidespeed.ui.theme.SsEqualTileRows
 import io.github.devjardins.sidespeed.ui.theme.SsIcon
 import io.github.devjardins.sidespeed.ui.theme.SsIconKind
 import io.github.devjardins.sidespeed.ui.theme.SsRow
@@ -247,63 +248,76 @@ fun ExtrasScreen(
                         style = SsType.Body,
                         color = SsColors.TextBody,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SsButton(
-                            stringResource(R.string.extras_use_this_list),
-                            enabled = !busy,
-                            modifier = Modifier.focusRequester(useListFocus),
-                            onClick = {
-                                scope.launch {
-                                    if (extras.tryDecideSuggestion(true, m.folderId, device) == true) {
-                                        acceptedIds = acceptedIds + m.folderId
+                    SsEqualTileRows(itemCount = 2, columns = 2) { index, tileModifier ->
+                        when (index) {
+                            0 -> SsButton(
+                                stringResource(R.string.extras_use_this_list),
+                                enabled = !busy,
+                                modifier = tileModifier.focusRequester(useListFocus),
+                                onClick = {
+                                    scope.launch {
+                                        if (extras.tryDecideSuggestion(true, m.folderId, device) == true) {
+                                            acceptedIds = acceptedIds + m.folderId
+                                        }
                                     }
-                                }
-                            },
-                        )
-                        SsButton(
-                            stringResource(R.string.extras_not_my_tv),
-                            enabled = !busy,
-                            onClick = {
-                                scope.launch {
-                                    if (extras.tryDecideSuggestion(false, m.folderId, device) == true) {
-                                        dismissedIds = dismissedIds + m.folderId
+                                },
+                            )
+                            else -> SsButton(
+                                stringResource(R.string.extras_not_my_tv),
+                                enabled = !busy,
+                                modifier = tileModifier,
+                                onClick = {
+                                    scope.launch {
+                                        if (extras.tryDecideSuggestion(false, m.folderId, device) == true) {
+                                            dismissedIds = dismissedIds + m.folderId
+                                        }
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
                 is ExtrasMatchResult.Matched -> {
                     val meta = m.variants.getOrNull(variantIndex) ?: m.variants.first()
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SsButton(
-                            stringResource(R.string.extras_filter_all),
-                            onClick = {
-                                if (filter != ExtrasFilter.ALL) {
-                                    checked.clear()
-                                    filter = ExtrasFilter.ALL
-                                }
-                            },
-                            selected = filter == ExtrasFilter.ALL,
-                        )
-                        SsButton(
-                            stringResource(R.string.extras_filter_turned_off),
-                            onClick = {
-                                if (filter != ExtrasFilter.TURNED_OFF) {
-                                    checked.clear()
-                                    filter = ExtrasFilter.TURNED_OFF
-                                }
-                            },
-                            selected = filter == ExtrasFilter.TURNED_OFF,
-                        )
-                        if (m.variants.size > 1) {
-                            m.variants.forEachIndexed { i, v ->
-                                SsButton(
-                                    v.variant,
-                                    onClick = { variantIndex = i },
-                                    selected = i == variantIndex,
-                                )
-                            }
+                    SsEqualTileRows(itemCount = 2, columns = 2, horizontalSpacing = 8.dp) { index, tileModifier ->
+                        when (index) {
+                            0 -> SsButton(
+                                stringResource(R.string.extras_filter_all),
+                                onClick = {
+                                    if (filter != ExtrasFilter.ALL) {
+                                        checked.clear()
+                                        filter = ExtrasFilter.ALL
+                                    }
+                                },
+                                selected = filter == ExtrasFilter.ALL,
+                                modifier = tileModifier,
+                            )
+                            else -> SsButton(
+                                stringResource(R.string.extras_filter_turned_off),
+                                onClick = {
+                                    if (filter != ExtrasFilter.TURNED_OFF) {
+                                        checked.clear()
+                                        filter = ExtrasFilter.TURNED_OFF
+                                    }
+                                },
+                                selected = filter == ExtrasFilter.TURNED_OFF,
+                                modifier = tileModifier,
+                            )
+                        }
+                    }
+                    if (m.variants.size > 1) {
+                        SsEqualTileRows(
+                            itemCount = m.variants.size,
+                            columns = 2,
+                            horizontalSpacing = 8.dp,
+                        ) { index, tileModifier ->
+                            val v = m.variants[index]
+                            SsButton(
+                                v.variant,
+                                onClick = { variantIndex = index },
+                                selected = index == variantIndex,
+                                modifier = tileModifier,
+                            )
                         }
                     }
                     Text(
@@ -360,39 +374,43 @@ fun ExtrasScreen(
                         val turnOffEnabled = !actionsBlocked && tickedOn.isNotEmpty()
                         val turnOnEnabled = !actionsBlocked && tickedOff.isNotEmpty()
                         val restoreAllEnabled = !actionsBlocked && restoreEnabled
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SsButton(
-                                stringResource(R.string.extras_turn_off_selected),
-                                style = SsButtonStyle.PRIMARY,
-                                enabled = turnOffEnabled,
-                                modifier = Modifier.focusProperties { canFocus = turnOffEnabled },
-                                onClick = {
-                                    scope.launch {
-                                        showResult(extras.tryTurnOff(meta.variant, tickedOn, device), R.plurals.extras_turned_off)
-                                    }
-                                },
-                            )
-                            SsButton(
-                                stringResource(R.string.extras_turn_on_selected),
-                                enabled = turnOnEnabled,
-                                modifier = Modifier.focusProperties { canFocus = turnOnEnabled },
-                                onClick = {
-                                    scope.launch {
-                                        showResult(extras.tryTurnOn(meta.variant, tickedOff, device), R.plurals.extras_turned_on)
-                                    }
-                                },
-                            )
-                            SsButton(
-                                stringResource(R.string.extras_restore_everything),
-                                style = SsButtonStyle.SUBTLE,
-                                enabled = restoreAllEnabled,
-                                modifier = Modifier.focusProperties { canFocus = restoreAllEnabled },
-                                onClick = {
-                                    scope.launch {
-                                        showResult(extras.tryRestoreEverything(), R.plurals.extras_turned_back_on)
-                                    }
-                                },
-                            )
+                        SsButton(
+                            stringResource(R.string.extras_turn_off_selected),
+                            style = SsButtonStyle.PRIMARY,
+                            enabled = turnOffEnabled,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusProperties { canFocus = turnOffEnabled },
+                            onClick = {
+                                scope.launch {
+                                    showResult(extras.tryTurnOff(meta.variant, tickedOn, device), R.plurals.extras_turned_off)
+                                }
+                            },
+                        )
+                        SsEqualTileRows(itemCount = 2, columns = 2) { index, tileModifier ->
+                            when (index) {
+                                0 -> SsButton(
+                                    stringResource(R.string.extras_turn_on_selected),
+                                    enabled = turnOnEnabled,
+                                    modifier = tileModifier.focusProperties { canFocus = turnOnEnabled },
+                                    onClick = {
+                                        scope.launch {
+                                            showResult(extras.tryTurnOn(meta.variant, tickedOff, device), R.plurals.extras_turned_on)
+                                        }
+                                    },
+                                )
+                                else -> SsButton(
+                                    stringResource(R.string.extras_restore_everything),
+                                    style = SsButtonStyle.SUBTLE,
+                                    enabled = restoreAllEnabled,
+                                    modifier = tileModifier.focusProperties { canFocus = restoreAllEnabled },
+                                    onClick = {
+                                        scope.launch {
+                                            showResult(extras.tryRestoreEverything(), R.plurals.extras_turned_back_on)
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }

@@ -60,6 +60,7 @@ import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsRow
 import io.github.devjardins.sidespeed.ui.theme.SsColors
 import io.github.devjardins.sidespeed.ui.theme.SsDimens
+import io.github.devjardins.sidespeed.ui.theme.SsEqualTileRows
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsSpinner
 import io.github.devjardins.sidespeed.ui.theme.SsType
@@ -266,23 +267,21 @@ fun CompileScreen(
                     )
                 }
                 if (!state.running) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(stringResource(R.string.compile_mode_label), style = SsType.Caption, color = SsColors.TextSecondary)
-                        CompileMode.entries.forEach { m ->
-                            SsButton(
-                                onClick = { onModeChange(m) },
-                                selected = m == mode,
-                                enabled = !seqBusy,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            ) {
-                                Text(
-                                    if (m == mode) stringResource(R.string.compile_selected, m.arg) else m.arg,
-                                    style = SsType.Caption,
-                                )
-                            }
+                    Text(stringResource(R.string.compile_mode_label), style = SsType.Caption, color = SsColors.TextSecondary)
+                    val modes = CompileMode.entries
+                    SsEqualTileRows(itemCount = modes.size, columns = 2) { index, tileModifier ->
+                        val m = modes[index]
+                        SsButton(
+                            onClick = { onModeChange(m) },
+                            selected = m == mode,
+                            enabled = !seqBusy,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = tileModifier,
+                        ) {
+                            Text(
+                                if (m == mode) stringResource(R.string.compile_selected, m.arg) else m.arg,
+                                style = SsType.Caption,
+                            )
                         }
                     }
                     autoPickLine(autoPick, mode)?.let { line ->
@@ -310,6 +309,7 @@ fun CompileScreen(
                             onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
                             enabled = pkg != null && !seqBusy,
                             modifier = Modifier
+                                .fillMaxWidth()
                                 .focusRequester(startFocus)
                                 .bringIntoViewRequester(startInView)
                                 .onFocusChanged { startFocused = it.isFocused },

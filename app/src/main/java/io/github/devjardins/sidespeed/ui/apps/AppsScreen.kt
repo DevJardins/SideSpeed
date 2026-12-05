@@ -50,6 +50,7 @@ import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsColors
 import io.github.devjardins.sidespeed.ui.theme.SsDimens
+import io.github.devjardins.sidespeed.ui.theme.SsEqualTileRows
 import io.github.devjardins.sidespeed.ui.theme.SsIcon
 import io.github.devjardins.sidespeed.ui.theme.SsIconKind
 import io.github.devjardins.sidespeed.ui.theme.SsRow
@@ -139,19 +140,18 @@ fun AppsScreen(
                     )
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AppsFilter.entries.forEach { f ->
-                    SsButton(
-                        onClick = { onFilterChange(f.name) },
-                        selected = f == filter,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        modifier = if (f == filter) Modifier.focusRequester(filterFocus) else Modifier,
-                    ) {
-                        Text(stringResource(f.label), style = SsType.Body)
-                    }
+            val filters = AppsFilter.entries
+            SsEqualTileRows(itemCount = filters.size, columns = 2, horizontalSpacing = 8.dp) { index, tileModifier ->
+                val f = filters[index]
+                SsButton(
+                    onClick = { onFilterChange(f.name) },
+                    selected = f == filter,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = tileModifier.then(
+                        if (f == filter) Modifier.focusRequester(filterFocus) else Modifier,
+                    ),
+                ) {
+                    Text(stringResource(f.label), style = SsType.Body)
                 }
             }
             lockedNote?.let {

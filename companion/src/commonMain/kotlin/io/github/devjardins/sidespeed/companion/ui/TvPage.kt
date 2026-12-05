@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -316,7 +317,12 @@ private fun ExtrasEntryCard(onOpenExtras: () -> Unit) {
     SsCard {
         SsText(stringResource(Res.string.tv_extras_title), Ss.heading)
         SsText(stringResource(Res.string.tv_extras_card_body), Ss.body)
-        SsButton(stringResource(Res.string.home_tv_open), onOpenExtras)
+        SsButton(
+            stringResource(Res.string.home_tv_open),
+            onOpenExtras,
+            primary = true,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        )
     }
 }
 
@@ -420,11 +426,21 @@ private fun FindingBlock(
                 (s.api ?: 0) >= RemoteWire.API_LEVEL_TOOLS && s.recovery?.fireOs != true
             ) {
                 SsText(stringResource(Res.string.tv_checkup_recovery_effect), Ss.caption)
-                SsButton(stringResource(Res.string.home_tv_open), onOpenRecovery)
+                SsButton(
+                    stringResource(Res.string.home_tv_open),
+                    onOpenRecovery,
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                )
             } else if (finding.fix == RemoteWire.FIX_OPEN_MY_APPS &&
                 (s.api ?: 0) >= RemoteWire.API_LEVEL_APPS
             ) {
-                SsButton(stringResource(Res.string.tv_checkup_fix_open_my_apps), onOpenApps)
+                SsButton(
+                    stringResource(Res.string.tv_checkup_fix_open_my_apps),
+                    onOpenApps,
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                )
             } else {
                 SsText(stringResource(Res.string.tv_page_finish_on_tv), Ss.caption)
             }
@@ -450,11 +466,28 @@ private fun ActionBlock(
     primary: Boolean = false,
 ) {
     val key = remoteJobKey(topic, action)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (primary) SsButton(label, onRun, enabled = key !in state.running, style = SsButtonStyle.PRIMARY)
-        else SsButton(label, onRun, enabled = key !in state.running)
-        if (key in state.running) SsSpinner()
-    }
+    val running = key in state.running
+    SsButton(
+        label = label,
+        onClick = onRun,
+        enabled = !running,
+        primary = primary,
+        style = if (primary) SsButtonStyle.PRIMARY else null,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        content = if (running) {
+            {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SsSpinner()
+                    SsText(label, Ss.body)
+                }
+            }
+        } else {
+            null
+        },
+    )
     state.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
 }
 
@@ -666,6 +699,8 @@ private fun SpaceCard(s: TvPageState, controller: TvRemoteController) {
             },
             onClick = { controller.cleanupNow() },
             enabled = cleanupKey !in s.running,
+            primary = true,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         )
         s.notices[cleanupKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
         SsText(stringResource(Res.string.tv_space_auto_title), Ss.heading)
@@ -804,6 +839,7 @@ private fun AnimationsCard(s: TvPageState, controller: TvRemoteController) {
                 stringResource(Res.string.tv_animations_restore),
                 { controller.restoreAnimations() },
                 enabled = !busy && !loading,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             )
         }
         for (key in listOf(setKey, restoreKey)) {
@@ -959,27 +995,28 @@ private fun AutoOptimizeBlock(s: TvPageState, controller: TvRemoteController) {
         ),
         Ss.caption,
     )
-    SsSegmented(
-        options = listOf(
-            stringResource(Res.string.tv_auto_selected_title),
-            stringResource(Res.string.tv_auto_sideloaded_title),
-            stringResource(Res.string.tv_auto_all_title),
+    val modeEnabled = modeKey !in s.running
+    SsEqualTiles(
+        tiles = listOf(
+            SsEqualTile(
+                label = stringResource(Res.string.tv_auto_selected_title),
+                onClick = { controller.setAutoMode(RemoteWire.APPS_MODE_SELECTED) },
+                enabled = modeEnabled,
+                selected = apps.mode != RemoteWire.APPS_MODE_SIDELOADED && apps.mode != RemoteWire.APPS_MODE_ALL,
+            ),
+            SsEqualTile(
+                label = stringResource(Res.string.tv_auto_sideloaded_title),
+                onClick = { controller.setAutoMode(RemoteWire.APPS_MODE_SIDELOADED) },
+                enabled = modeEnabled,
+                selected = apps.mode == RemoteWire.APPS_MODE_SIDELOADED,
+            ),
+            SsEqualTile(
+                label = stringResource(Res.string.tv_auto_all_title),
+                onClick = { controller.setAutoMode(RemoteWire.APPS_MODE_ALL) },
+                enabled = modeEnabled,
+                selected = apps.mode == RemoteWire.APPS_MODE_ALL,
+            ),
         ),
-        selectedIndex = when (apps.mode) {
-            RemoteWire.APPS_MODE_SIDELOADED -> 1
-            RemoteWire.APPS_MODE_ALL -> 2
-            else -> 0
-        },
-        onSelect = { index ->
-            controller.setAutoMode(
-                when (index) {
-                    1 -> RemoteWire.APPS_MODE_SIDELOADED
-                    2 -> RemoteWire.APPS_MODE_ALL
-                    else -> RemoteWire.APPS_MODE_SELECTED
-                },
-            )
-        },
-        enabled = modeKey !in s.running,
     )
     s.notices[modeKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
 }

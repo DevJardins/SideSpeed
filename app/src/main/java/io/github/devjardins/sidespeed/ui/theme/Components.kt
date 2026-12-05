@@ -504,7 +504,7 @@ private fun SpeedComparisonRow(
     }
 }
 
-/** D-pad focusable segmented selector with pill indicator styling. */
+/** D-pad focusable segmented selector with equal-width segments. */
 @Composable
 fun SsSegmented(
     options: List<String>,
@@ -515,6 +515,7 @@ fun SsSegmented(
 ) {
     Row(
         modifier
+            .fillMaxWidth()
             .background(SsColors.Surface, ButtonShape)
             .border(1.dp, SsColors.Border, ButtonShape)
             .padding(4.dp),
@@ -529,7 +530,43 @@ fun SsSegmented(
                 enabled = enabled,
                 selected = selected,
                 style = if (selected) SsButtonStyle.SECONDARY else SsButtonStyle.GHOST,
+                modifier = Modifier.weight(1f),
             )
+        }
+    }
+}
+
+/**
+ * Equal-width tiles in rows of [columns]. Pads a short last row so columns stay aligned
+ * for D-pad. Prefer this over content-sized wrapping buttons for modes and filters.
+ */
+@Composable
+fun SsEqualTileRows(
+    itemCount: Int,
+    columns: Int = 2,
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = 12.dp,
+    verticalSpacing: Dp = 10.dp,
+    item: @Composable (index: Int, modifier: Modifier) -> Unit,
+) {
+    require(columns >= 1)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(verticalSpacing)) {
+        var index = 0
+        while (index < itemCount) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+            ) {
+                repeat(columns) { col ->
+                    val i = index + col
+                    if (i < itemCount) {
+                        item(i, Modifier.weight(1f))
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            index += columns
         }
     }
 }
