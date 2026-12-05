@@ -73,13 +73,14 @@ class CompanionNav(
     focusLanguage: Boolean = false,
     tvId: String? = null,
     appPkg: String? = null,
+    tvTab: TvTab = TvTab.OVERVIEW,
 ) {
     var page by mutableStateOf(page)
     var dismissedFirstRun by mutableStateOf(dismissedFirstRun)
     var focusLanguage by mutableStateOf(focusLanguage)
     var tvId by mutableStateOf(tvId)
     var appPkg by mutableStateOf(appPkg)
-    var tvTab by mutableStateOf(TvTab.OVERVIEW)
+    var tvTab by mutableStateOf(tvTab)
 
     /** Opens the per-TV page for [id]. */
     fun openTv(id: String) {
@@ -102,7 +103,9 @@ class CompanionNav(
 
     companion object {
         val Saver: Saver<CompanionNav, Any> = listSaver(
-            save = { listOf(it.page.name, it.dismissedFirstRun, it.focusLanguage, it.tvId, it.appPkg) },
+            save = {
+                listOf(it.page.name, it.dismissedFirstRun, it.focusLanguage, it.tvId, it.appPkg, it.tvTab.name)
+            },
             restore = {
                 CompanionNav(
                     Page.valueOf(it[0] as String),
@@ -110,6 +113,9 @@ class CompanionNav(
                     it.getOrNull(2) as? Boolean ?: false,
                     it.getOrNull(3) as? String,
                     it.getOrNull(4) as? String,
+                    (it.getOrNull(5) as? String)
+                        ?.let { name -> runCatching { TvTab.valueOf(name) }.getOrNull() }
+                        ?: TvTab.OVERVIEW,
                 )
             },
         )

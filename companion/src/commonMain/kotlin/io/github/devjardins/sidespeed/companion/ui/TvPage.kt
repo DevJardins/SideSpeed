@@ -720,6 +720,16 @@ private fun SpaceCard(s: TvPageState, controller: TvRemoteController) {
     }
 }
 
+internal fun animationsSelectedIndex(level: String): Int = when (level) {
+    RemoteWire.ANIM_NORMAL -> 0
+    RemoteWire.ANIM_FASTER -> 1
+    RemoteWire.ANIM_OFF -> 2
+    else -> -1
+}
+
+internal fun animationsSegmentEnabled(level: String, busy: Boolean): Boolean =
+    !busy && level in RemoteWire.SET_ANIMATION_LEVELS
+
 internal fun companionFreeFraction(freeBytes: Long, totalBytes: Long): Float =
     if (totalBytes > 0L) (freeBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
 
@@ -772,12 +782,7 @@ private fun AnimationsCard(s: TvPageState, controller: TvRemoteController) {
                 stringResource(Res.string.tv_animations_faster),
                 stringResource(Res.string.tv_animations_off),
             ),
-            selectedIndex = when (animations.level) {
-                RemoteWire.ANIM_NORMAL -> 0
-                RemoteWire.ANIM_FASTER -> 1
-                RemoteWire.ANIM_OFF -> 2
-                else -> -1
-            },
+            selectedIndex = animationsSelectedIndex(animations.level),
             onSelect = { index ->
                 controller.setAnimations(
                     when (index) {
@@ -787,7 +792,7 @@ private fun AnimationsCard(s: TvPageState, controller: TvRemoteController) {
                     },
                 )
             },
-            enabled = !busy && !loading,
+            enabled = animationsSegmentEnabled(animations.level, busy),
         )
         if (animations.fireOs) {
             SsText(stringResource(Res.string.tv_animations_fire_tv_note), Ss.caption)
