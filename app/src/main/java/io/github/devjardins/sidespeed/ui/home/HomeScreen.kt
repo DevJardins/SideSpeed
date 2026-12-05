@@ -29,6 +29,7 @@ import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.data.SelfCompile
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.MaintenanceState
+import io.github.devjardins.sidespeed.maintenance.isArmed
 import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.ui.apps.AppsViewModel
 import io.github.devjardins.sidespeed.ui.apps.Pill
@@ -93,10 +94,12 @@ fun HomeScreen(
     onVisible: () -> Unit = {},
     embedded: Boolean = false,
     toolsTone: SsSignalTone = SsSignalTone.NEUTRAL,
+    maintained: Flow<Set<String>> = emptyFlow(),
 ) {
     val state by vm.state.collectAsState()
     val maintenanceState by maintenance.collectAsState()
     val optimizeMode: AutoOptimizeMode? by autoOptimizeMode.collectAsState(initial = null)
+    val ticked by maintained.collectAsState(initial = emptySet())
     val selfRecord by selfCompile.collectAsState(initial = null)
     val catalog by appUpdates.collectAsState(initial = emptyMap())
     val updateCount = remember(state.apps, catalog) { myAppsUpdatesCount(state.apps, catalog) }
@@ -181,7 +184,12 @@ fun HomeScreen(
                     subtitle = autoOptimizeStatus(mode, maintenanceState).resolve(),
                     icon = SsIconKind.BOLT,
                     badgeLabel = mode?.let { autoOptimizeOption(it).title.resolve() },
-                    tone = if (mode != null && mode != AutoOptimizeMode.OFF) SsSignalTone.GREEN else SsSignalTone.NEUTRAL,
+                    tone = when {
+                        mode == null -> SsSignalTone.NEUTRAL
+                        maintenanceState.helperDown && maintenanceState.queueLength > 0 -> SsSignalTone.AMBER
+                        isArmed(mode, ticked) -> SsSignalTone.GREEN
+                        else -> SsSignalTone.NEUTRAL
+                    },
                     onClick = onOpenAutoOptimize,
                     modifier = Modifier.weight(1f).focusRequester(autoOptimizeFocus),
                 )

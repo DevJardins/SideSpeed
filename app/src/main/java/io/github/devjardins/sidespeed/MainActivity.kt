@@ -585,6 +585,7 @@ class MainActivity : ComponentActivity() {
                                     appUpdates = c.appUpdateCatalog,
                                     toolsStatus = toolsTileStatus(checkupResult),
                                     toolsTone = checkupTone(checkupResult),
+                                    maintained = c.maintenanceStore.maintained,
                                     onVisible = {
                                         lifecycleScope.launch(Dispatchers.IO) {
                                             runCatching { c.appUpdateCheck.checkIfDue() }
