@@ -31,16 +31,18 @@ import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.data.SelfCompile
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.MaintenanceState
-import io.github.devjardins.sidespeed.maintenance.isArmed
 import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.ui.apps.AppsViewModel
 import io.github.devjardins.sidespeed.ui.apps.Pill
 import io.github.devjardins.sidespeed.ui.apps.PillTone
 import io.github.devjardins.sidespeed.ui.apps.aboutStatus
+import io.github.devjardins.sidespeed.ui.apps.aboutTone
 import io.github.devjardins.sidespeed.ui.apps.autoOptimizeStatus
+import io.github.devjardins.sidespeed.ui.apps.autoOptimizeTone
 import io.github.devjardins.sidespeed.ui.apps.headerCaption
 import io.github.devjardins.sidespeed.ui.apps.maintenanceLine
 import io.github.devjardins.sidespeed.ui.apps.myAppsStatus
+import io.github.devjardins.sidespeed.ui.apps.myAppsTone
 import io.github.devjardins.sidespeed.ui.apps.selfOptimizedPill
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
@@ -66,6 +68,13 @@ enum class HomeTile { MY_APPS, AUTO_OPTIMIZE, TOOLS, ABOUT }
 /** Restores the saved tile; an unknown or missing name falls back to MY_APPS. */
 fun homeTileFromSaved(name: String?): HomeTile =
     HomeTile.entries.firstOrNull { it.name == name } ?: HomeTile.MY_APPS
+
+/** Overview tile icon: check when green, warning when amber/red, otherwise the tile's own glyph. */
+fun overviewTileIcon(tone: SsSignalTone, idle: SsIconKind): SsIconKind = when (tone) {
+    SsSignalTone.GREEN -> SsIconKind.CHECK_CIRCLE
+    SsSignalTone.AMBER, SsSignalTone.ORANGE, SsSignalTone.RED -> SsIconKind.WARNING
+    else -> idle
+}
 
 /**
  * The Home screen: the SideSpeed header and four big buttons (My Apps,
@@ -175,31 +184,32 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val appsStatus = myAppsStatus(state.apps, state.loading, updateCount).resolve()
+                    val appsTone = myAppsTone(state.loading, updateCount)
                     SsSignalRow(
                         title = stringResource(R.string.home_tile_my_apps),
                         subtitle = appsStatus,
-                        icon = SsIconKind.APPS,
+                        icon = overviewTileIcon(appsTone, SsIconKind.APPS),
                         badgeLabel = if (updateCount > 0) {
                             UiText.Plural(R.plurals.home_updates_count, updateCount, listOf(updateCount)).resolve()
                         } else {
                             UiText.Plural(R.plurals.home_apps_count, state.apps.size, listOf(state.apps.size)).resolve()
                         },
-                        badgeIcon = if (updateCount > 0) SsIconKind.WARNING else null,
-                        tone = if (updateCount > 0) SsSignalTone.AMBER else SsSignalTone.NEUTRAL,
+                        badgeIcon = if (appsTone == SsSignalTone.AMBER || appsTone == SsSignalTone.RED) {
+                            SsIconKind.WARNING
+                        } else {
+                            null
+                        },
+                        tone = appsTone,
                         onClick = onOpenMyApps,
                         modifier = Modifier.weight(1f).focusRequester(myAppsFocus),
                     )
                     val mode = optimizeMode
+                    val optimizeTone = autoOptimizeTone(mode, maintenanceState, ticked)
                     SsSignalRow(
                         title = stringResource(R.string.home_tile_auto_optimize),
                         subtitle = autoOptimizeStatus(mode, maintenanceState).resolve(),
-                        icon = SsIconKind.BOLT,
-                        tone = when {
-                            mode == null -> SsSignalTone.NEUTRAL
-                            maintenanceState.helperDown && maintenanceState.queueLength > 0 -> SsSignalTone.AMBER
-                            isArmed(mode, ticked) -> SsSignalTone.GREEN
-                            else -> SsSignalTone.NEUTRAL
-                        },
+                        icon = overviewTileIcon(optimizeTone, SsIconKind.BOLT),
+                        tone = optimizeTone,
                         onClick = onOpenAutoOptimize,
                         modifier = Modifier.weight(1f).focusRequester(autoOptimizeFocus),
                     )
@@ -211,21 +221,18 @@ fun HomeScreen(
                     SsSignalRow(
                         title = stringResource(R.string.home_tile_tools),
                         subtitle = toolsStatus.resolve(),
-                        icon = when (toolsTone) {
-                            SsSignalTone.GREEN -> SsIconKind.CHECK_CIRCLE
-                            SsSignalTone.AMBER, SsSignalTone.RED -> SsIconKind.WARNING
-                            else -> SsIconKind.TOOLS
-                        },
+                        icon = overviewTileIcon(toolsTone, SsIconKind.TOOLS),
                         tone = toolsTone,
                         onClick = onOpenTools,
                         modifier = Modifier.weight(1f).focusRequester(toolsFocus),
                     )
+                    val aboutTileTone = aboutTone()
                     SsSignalRow(
                         title = stringResource(R.string.home_tile_about),
                         subtitle = aboutStatus(versionName).resolve(),
-                        icon = SsIconKind.INFO,
+                        icon = overviewTileIcon(aboutTileTone, SsIconKind.INFO),
                         badgeLabel = versionName,
-                        tone = SsSignalTone.NEUTRAL,
+                        tone = aboutTileTone,
                         onClick = onOpenAbout,
                         modifier = Modifier.weight(1f).focusRequester(aboutFocus),
                     )
