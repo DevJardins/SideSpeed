@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -481,7 +482,15 @@ private fun ActionBlock(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SsSpinner()
-                    SsText(label, Ss.body)
+                    SsText(
+                        label,
+                        Ss.body.copy(
+                            color = if (primary) Ss.accentInk else Ss.textPrimary,
+                            fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         } else {

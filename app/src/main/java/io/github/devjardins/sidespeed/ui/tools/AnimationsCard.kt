@@ -84,7 +84,7 @@ fun AnimationsCard(animations: Animations, store: ToolsStore) {
                 )
             }
             val levels = AnimationLevel.entries
-            SsEqualTileRows(itemCount = levels.size, columns = 3) { index, tileModifier ->
+            SsEqualTileRows(itemCount = levels.size, columns = 2) { index, tileModifier ->
                 val level = levels[index]
                 val base = stringResource(
                     when (level) {

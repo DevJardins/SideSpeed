@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.ui.nav
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -15,10 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -146,6 +151,10 @@ fun TvRailShell(
     railFocusers: Map<TvSection, FocusRequester>,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val currentSelected by rememberUpdatedState(selected)
+    val itemFocusers = railItems.associate { item ->
+        item.section to (railFocusers[item.section] ?: remember(item.section) { FocusRequester() })
+    }
     SsScreen(padded = false) {
         Row(
             Modifier
@@ -157,6 +166,16 @@ fun TvRailShell(
                 Modifier
                     .width(SsDimens.RailWidth)
                     .fillMaxHeight()
+                    // Returning to the rail from content lands on the active destination instead of
+                    // whichever item sits horizontally adjacent.
+                    .focusProperties {
+                        onEnter = {
+                            if (requestedFocusDirection != FocusDirection.Enter) {
+                                runCatching { itemFocusers.getValue(currentSelected).requestFocus() }
+                            }
+                        }
+                    }
+                    .focusGroup()
                     .border(1.dp, SsColors.Border, CardShape)
                     .padding(horizontal = 14.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -178,13 +197,12 @@ fun TvRailShell(
                 Spacer(Modifier.height(10.dp))
                 railItems.forEach { item ->
                     val active = item.section == selected
-                    val focuser = railFocusers[item.section] ?: remember(item.section) { FocusRequester() }
                     RailDestination(
                         label = stringResource(item.labelRes),
                         icon = item.icon,
                         active = active,
                         onClick = { onSelect(item.section) },
-                        modifier = Modifier.focusRequester(focuser),
+                        modifier = Modifier.focusRequester(itemFocusers.getValue(item.section)),
                     )
                 }
             }

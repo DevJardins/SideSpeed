@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -200,13 +201,21 @@ fun RebootRecoveryCard(
                     onClick = onToggle,
                     enabled = buttonEnabled,
                     selected = enabled,
-                    modifier = Modifier.focusRequester(switchFocus),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(switchFocus)
+                        .focusProperties { canFocus = buttonEnabled },
                 ) {
                     Row(
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(stringResource(R.string.tools_reboot_switch), style = SsType.Body)
+                        Text(
+                            stringResource(R.string.tools_reboot_switch),
+                            style = SsType.Body,
+                            modifier = Modifier.weight(1f),
+                        )
                         SsPill(
                             label = stringResource(if (enabled) R.string.tools_reboot_state_on else R.string.tools_reboot_state_off),
                             background = if (enabled) SsColors.OkPillBg else SsColors.Surface,

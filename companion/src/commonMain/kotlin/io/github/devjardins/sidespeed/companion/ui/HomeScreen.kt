@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -323,6 +324,8 @@ fun HomeScreen(
                                     tile.onClick,
                                     enabled = tile.enabled,
                                     style = tile.style,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    maxLines = 2,
                                     modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                                     content = if (tile.busy) {
                                         {
@@ -331,7 +334,7 @@ fun HomeScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 SsSpinner()
-                                                SsText(tile.label, Ss.body)
+                                                SsText(tile.label, Ss.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     } else {
