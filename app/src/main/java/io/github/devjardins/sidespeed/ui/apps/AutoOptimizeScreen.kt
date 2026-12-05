@@ -39,6 +39,7 @@ import io.github.devjardins.sidespeed.ui.theme.SsRow
 import io.github.devjardins.sidespeed.ui.theme.SsSwitchRow
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsType
+import io.github.devjardins.sidespeed.ui.theme.tabular
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.flow.Flow
@@ -58,12 +59,34 @@ fun AutoOptimizeScreen(
     history: Flow<List<JobRecord>>,
     onBack: () -> Unit,
 ) {
+    SsScreen {
+        AutoOptimizePane(mode, onMode, learnedPicks, learnedAvailable, onLearned, history, onBack = onBack)
+    }
+}
+
+/**
+ * The same Auto-optimize content as a pane for the Tools Master-Detail workspace.
+ * With [onBack] set it draws its own Back button and handles Back; embedded under
+ * Tools it draws the title only and the workspace owns Back.
+ */
+@Composable
+fun AutoOptimizePane(
+    mode: Flow<AutoOptimizeMode>,
+    onMode: (AutoOptimizeMode) -> Unit,
+    learnedPicks: Flow<Boolean>,
+    learnedAvailable: Flow<Boolean>,
+    onLearned: (Boolean) -> Unit,
+    history: Flow<List<JobRecord>>,
+    onBack: (() -> Unit)? = null,
+) {
     var showHistory by remember { mutableStateOf(false) }
     val current by mode.collectAsState(initial = null)
     val learnedOn by learnedPicks.collectAsState(initial = true)
     val learnedData by learnedAvailable.collectAsState(initial = false)
-    // Give the D-pad a starting point: the current mode takes focus when the screen opens,
-    // and the History button takes it back when you return from History.
+    val embedded = onBack == null
+    // Give the D-pad a starting point: when standalone, the current mode takes focus on open,
+    // and the History button takes it back when returning from History. Embedded inside Tools,
+    // category browsing keeps initial focus on the category list.
     val modeFocus = remember { FocusRequester() }
     val historyFocus = remember { FocusRequester() }
     var returnToHistory by remember { mutableStateOf(false) }
@@ -72,7 +95,7 @@ fun AutoOptimizeScreen(
         if (returnToHistory) {
             returnToHistory = false
             runCatching { historyFocus.requestFocus() }
-        } else {
+        } else if (!embedded) {
             runCatching { modeFocus.requestFocus() }
         }
     }
@@ -81,30 +104,37 @@ fun AutoOptimizeScreen(
         if (showHistory) runCatching { historyBackFocus.requestFocus() }
     }
 
+    val paneSizeModifier = if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     if (showHistory) {
         BackHandler { showHistory = false }
-        SsScreen {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Back sits beside the title, as on About, so a long history can't push it off screen.
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    SsButton(stringResource(R.string.common_back), onClick = { showHistory = false }, modifier = Modifier.focusRequester(historyBackFocus))
-                    Spacer(Modifier.width(16.dp))
-                    Text(stringResource(R.string.maint_history_title), style = SsType.Headline, color = SsColors.TextPrimary)
-                }
-                HistoryList(history)
+        Column(paneSizeModifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Back sits beside the title, as on About, so a long history can't push it off screen.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SsButton(stringResource(R.string.common_back), onClick = { showHistory = false }, modifier = Modifier.focusRequester(historyBackFocus))
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    stringResource(R.string.maint_history_title),
+                    style = if (embedded) SsType.Title else SsType.Headline,
+                    color = SsColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+            HistoryList(history, embedded = embedded)
         }
         return
     }
 
-    BackHandler(onBack = onBack)
-    SsScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SsButton(stringResource(R.string.common_back), onClick = onBack)
+    val goBack = onBack
+    if (goBack != null) BackHandler(onBack = goBack)
+    Column(paneSizeModifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (goBack != null) {
+                SsButton(stringResource(R.string.common_back), onClick = goBack)
                 Spacer(Modifier.width(16.dp))
-                Text(stringResource(R.string.maint_auto_optimize_title), style = SsType.Headline, color = SsColors.TextPrimary)
             }
+            Text(stringResource(R.string.maint_auto_optimize_title), style = SsType.Headline, color = SsColors.TextPrimary)
+        }
             current?.let {
                 AutoOptimizeMode.entries.forEach { m ->
                     val optionTitle = autoOptimizeOption(m).title.resolve()
@@ -171,45 +201,81 @@ fun AutoOptimizeScreen(
                 modifier = Modifier.focusRequester(historyFocus),
             )
         }
-    }
 }
 
 @Composable
-private fun HistoryList(history: Flow<List<JobRecord>>) {
+private fun HistoryList(history: Flow<List<JobRecord>>, embedded: Boolean) {
     val records by history.collectAsState(initial = emptyList())
     if (records.isEmpty()) {
         Text(stringResource(R.string.maint_history_empty), style = SsType.Body, color = SsColors.TextSecondary)
         return
     }
     val format = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
-    ) {
-        items(records) { r ->
-            // Focusable so the D-pad can scroll the list.
-            SsRow(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(r.label, style = SsType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(format.format(Date(r.epochMs)), style = SsType.Caption, color = SsColors.TextSecondary)
-                    }
-                    when {
-                        r.messageKey == JobMessage.SUCCESS_UNCHECKED.name || r.messageKey == JobMessage.LOW_STORAGE.name ->
-                            SsPill(r.display.resolve(), SsColors.Button, SsColors.TextSecondary)
-                        r.messageKey == JobMessage.NOT_APPLIED.name ->
-                            SsPill(r.display.resolve(), SsColors.WarnPillBg, SsColors.WarnPillText)
-                        r.success ->
-                            SsPill(stringResource(R.string.maint_history_optimized), SsColors.OkPillBg, SsColors.OkPillText)
-                        else ->
-                            SsPill(stringResource(R.string.maint_history_failed, r.display.resolve()), SsColors.WarnPillBg, SsColors.WarnPillText)
-                    }
-                }
+    if (embedded) {
+        // Parent Tools pane owns vertical scrolling; nested LazyColumn would throw under infinite height.
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            records.forEach { HistoryRecordRow(it, format, embedded = true) }
+        }
+    } else {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
+        ) {
+            items(records) { r -> HistoryRecordRow(r, format, embedded = false) }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRecordRow(r: JobRecord, format: DateFormat, embedded: Boolean) {
+    // The label owns its own full-width line so the date can never squeeze it
+    // (e.g. "SideSpeed Companion"); the date and its pill share the second row.
+    // Focusable so the D-pad can scroll the list.
+    SsRow(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                r.label,
+                style = SsType.Body,
+                color = SsColors.TextBody,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    format.format(Date(r.epochMs)),
+                    style = SsType.Caption.tabular(),
+                    color = SsColors.TextSecondary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                HistoryRecordPill(r)
             }
         }
+    }
+}
+
+@Composable
+private fun HistoryRecordPill(r: JobRecord) {
+    when {
+        r.messageKey == JobMessage.SUCCESS_UNCHECKED.name || r.messageKey == JobMessage.LOW_STORAGE.name ->
+            SsPill(r.display.resolve(), SsColors.Button, SsColors.TextSecondary)
+        r.messageKey == JobMessage.NOT_APPLIED.name ->
+            SsPill(r.display.resolve(), SsColors.WarnPillBg, SsColors.WarnPillText)
+        r.success ->
+            SsPill(stringResource(R.string.maint_history_optimized), SsColors.OkPillBg, SsColors.OkPillText)
+        else ->
+            SsPill(stringResource(R.string.maint_history_failed, r.display.resolve()), SsColors.WarnPillBg, SsColors.WarnPillText)
     }
 }

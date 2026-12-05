@@ -47,6 +47,7 @@ private class FakeExtrasQueries(
     var tvInputFails: Boolean = false,
     val keyboard: String? = null,
     val webView: String? = null,
+    val activeAccessibility: Set<String>? = emptySet(),
 ) : ExtrasQueries {
     var settingsCallCount = 0
     var tvInputCallCount = 0
@@ -55,6 +56,7 @@ private class FakeExtrasQueries(
     override fun isInstalled(pkg: String): Boolean = pkg in installed
     override fun activeKeyboardPackage(): String? = keyboard
     override fun activeWebViewPackage(): String? = webView
+    override fun activeAccessibilityPackages(): Set<String>? = activeAccessibility
     override fun settingsHandlerPackages(): Set<String>? {
         settingsCallCount++
         return if (settingsFails) null else settings
@@ -364,6 +366,41 @@ class ExtrasTest {
         assertFalse(onRow.selectable)
     }
 
+    @Test fun accessibilityReadFailureBlocksDisables() = runTest {
+        val pkg = ONN_ENTRIES[0].pkg
+        val q = FakeExtrasQueries(
+            installed = ONN_ENTRIES.map { it.pkg }.toMutableSet(),
+            activeAccessibility = null,
+        )
+        val commands = FakeExtrasCommands()
+        val e = extras(queries = q, commands = commands)
+        assertNull(e.loadProtectionFacts())
+        val result = e.refresh(sampleIndex().lists.first())
+        assertTrue(result.protectionCheckFailed)
+        assertNull(result.helperMessage)
+        assertFalse(result.rows.first { it.entry.pkg == pkg }.selectable)
+        assertEquals(
+            ExtrasActionResult.ProtectionCheckFailed,
+            e.tryTurnOff("default", listOf(pkg), MATCH_ONN),
+        )
+        assertTrue(commands.disableCalls.isEmpty())
+    }
+
+    @Test fun accessibilityGenuineEmptySetDoesNotFailProtection() = runTest {
+        val pkg = ONN_ENTRIES[0].pkg
+        val q = FakeExtrasQueries(
+            installed = ONN_ENTRIES.map { it.pkg }.toMutableSet(),
+            activeAccessibility = emptySet(),
+        )
+        val e = extras(queries = q)
+        val facts = e.loadProtectionFacts()
+        assertTrue(facts != null)
+        assertEquals(emptySet<String>(), facts!!.activeAccessibility)
+        val result = e.refresh(sampleIndex().lists.first())
+        assertFalse(result.protectionCheckFailed)
+        assertTrue(result.rows.first { it.entry.pkg == pkg }.selectable)
+    }
+
     @Test fun refreshHelperDownShowsMessageNotRows() = runTest {
         val commands = FakeExtrasCommands().apply { disabledResult = ToolResult.HelperDown }
         val e = extras(commands = commands)
@@ -554,6 +591,41 @@ class ExtrasTest {
         val offRows = e.rows(meta, disabled = setOf("com.example.bloat", "com.example.optional"), NO_PROTECTION)
         assertEquals("Safe to turn off", offRows.first { it.entry.pkg == "com.example.bloat" }.caption?.english())
         assertEquals("Optional", offRows.first { it.entry.pkg == "com.example.optional" }.caption?.english())
+    }
+
+    @Test fun activeAccessibilityServiceIsProtected() = runTest {
+        val pkg = "com.google.android.marvin.talkback"
+        val q = FakeExtrasQueries(
+            installed = mutableSetOf(pkg),
+            activeAccessibility = setOf(pkg),
+        )
+        val e = extras(queries = q)
+        val facts = e.loadProtectionFacts()!!
+        assertTrue(e.isProtected(pkg, setupFlag = false, homePkg = null, facts = facts))
+        val row = e.rows(
+            sampleIndex().lists.first(),
+            emptySet(),
+            facts,
+        )
+        // Verify with explicit TalkBack entry
+        val entries = listOf(ExtrasEntry(pkg, "re-enable if you need the screen reader", home = false, setup = false, optional = false))
+        val e2 = extras(entries = { entries }, queries = q)
+        val talkBackRow = e2.rows(sampleIndex().lists.first(), emptySet(), facts).single()
+        assertEquals(ExtrasRowKind.Protected, talkBackRow.kind)
+        assertFalse(talkBackRow.selectable)
+        assertEquals(null, talkBackRow.caption)
+        assertTrue(row.isNotEmpty())
+    }
+
+    @Test fun talkBackCautionNoteGetsOptionalCaption() = runTest {
+        val pkg = "com.google.android.marvin.talkback"
+        val entries = listOf(
+            ExtrasEntry(pkg, "re-enable if you need the screen reader", home = false, setup = false, optional = false),
+        )
+        val e = extras(entries = { entries }, queries = FakeExtrasQueries(installed = mutableSetOf(pkg)))
+        val row = e.rows(sampleIndex().lists.first(), emptySet(), NO_PROTECTION).single()
+        assertEquals(ExtrasRowKind.On, row.kind)
+        assertEquals("Optional", row.caption?.english())
     }
 
     @Test fun turnOnSelectedEnablesOnlyTickedOffRows() = runTest {

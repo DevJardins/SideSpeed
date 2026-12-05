@@ -1,13 +1,8 @@
 package io.github.devjardins.sidespeed.companion.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.devjardins.sidespeed.companion.net.NetworkFingerprint
 import io.github.devjardins.sidespeed.companion.resources.Res
@@ -30,10 +25,7 @@ fun FirstRunScreen(
     onTrustTailnet: () -> Unit,
     onNotNow: () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxSize().padding(28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
-    ) {
+    CenteredWideColumn(padding = 28.dp, spacedBy = 18.dp, centerContent = true) {
         SsLogoMark(56.dp)
         SsText(stringResource(Res.string.first_run_title), Ss.title)
         SsText(stringResource(Res.string.first_run_body))

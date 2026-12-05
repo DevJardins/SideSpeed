@@ -4,38 +4,62 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import io.github.devjardins.sidespeed.ui.theme.bleed
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
-import io.github.devjardins.sidespeed.ui.theme.SsButton
+import io.github.devjardins.sidespeed.theme.SsSignalTone
+import io.github.devjardins.sidespeed.ui.nav.ToolCategory
 import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsColors
+import io.github.devjardins.sidespeed.ui.theme.SsIcon
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
+import io.github.devjardins.sidespeed.ui.theme.SsRow
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsType
+import io.github.devjardins.sidespeed.ui.theme.bleed
+import io.github.devjardins.sidespeed.ui.theme.signalAccent
+
+/** Where Tools focus lands when the workspace opens: the card that opened a sub-screen. */
+enum class ToolsFocusTarget { NONE, EXTRAS, REBOOT_RECOVERY, CHECKUP }
+
+private data class ToolItem(val category: ToolCategory, val labelRes: Int, val icon: SsIconKind)
+
+private val toolItems = listOf(
+    ToolItem(ToolCategory.CHECKUP, R.string.checkup_title, SsIconKind.CHECK_CIRCLE),
+    ToolItem(ToolCategory.AUTO_OPTIMIZE, R.string.maint_auto_optimize_title, SsIconKind.BOLT),
+    ToolItem(ToolCategory.HEALTH, R.string.tools_health_title, SsIconKind.TV),
+    ToolItem(ToolCategory.REBOOT_RECOVERY, R.string.tools_reboot_title, SsIconKind.POWER),
+    ToolItem(ToolCategory.SPACE, R.string.tools_space_title, SsIconKind.STORAGE),
+    ToolItem(ToolCategory.ANIMATIONS, R.string.tools_animations_title, SsIconKind.TIMER),
+    ToolItem(ToolCategory.EXTRAS, R.string.extras_title, SsIconKind.TRASH),
+    ToolItem(ToolCategory.HOME, R.string.tools_home_title, SsIconKind.HOME),
+)
 
 /**
- * The Tools screen shell: a scrollable column with a title and card slots in fixed order —
- * [checkup] (Check-up), [health] (Box health), [space] (Free up space),
- * [animations] (Animations), [extras] (Turn off extras), [home] (Home screen).
- *
- * [initialFocus] is the control to focus when the screen opens, such as the button that opened
- * a screen you are coming back from; with none, the Back button takes focus.
+ * The Tools Master-Detail workspace: the category list on the left, the active
+ * tool card scrolling on the right. [initialFocus] names the sub-screen being
+ * returned from: D-pad focus lands on the inner control that opened it (from
+ * [innerFocusRequesters]) so focus is restored where you were, falling back to
+ * its category row when that control is not on screen. Otherwise the active
+ * category takes focus.
  */
 @Composable
 fun ToolsScreen(
@@ -47,40 +71,113 @@ fun ToolsScreen(
     extras: @Composable () -> Unit,
     home: @Composable () -> Unit,
     onBack: () -> Unit,
-    initialFocus: FocusRequester? = null,
-    backFocus: FocusRequester? = null,
+    autoOptimize: @Composable () -> Unit = {},
+    categoryName: String = ToolCategory.CHECKUP.name,
+    onCategoryChange: (String) -> Unit = {},
+    initialFocus: ToolsFocusTarget = ToolsFocusTarget.NONE,
+    innerFocusRequesters: Map<ToolsFocusTarget, FocusRequester> = emptyMap(),
+    embedded: Boolean = false,
 ) {
     BackHandler(onBack = onBack)
-    // Give the D-pad a starting point: the Back button, or [initialFocus] when coming back.
-    val back = backFocus ?: remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { (initialFocus ?: back).requestFocus() } }
-    SsScreen {
-        // The scroll clips to the column bounds, which would cut the first and last
-        // focusables' 2dp focus ring and focus scale: bleed the column out
-        // symmetrically and pad the scroll content by the same amount, so resting
-        // edges stay aligned.
-        val scrollInset = 8.dp
-        Column(
-            Modifier
-                .fillMaxSize()
-                .bleed(horizontal = scrollInset, vertical = scrollInset)
-                .verticalScroll(rememberScrollState())
-                .padding(scrollInset),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SsButton(stringResource(R.string.common_back), onClick = onBack, modifier = Modifier.focusRequester(back))
-                Spacer(Modifier.width(16.dp))
-                Text(stringResource(R.string.tools_title), style = SsType.Headline, color = SsColors.TextPrimary)
-            }
-            checkup()
-            health()
-            rebootRecovery()
-            space()
-            animations()
-            extras()
-            home()
+    val active = ToolCategory.fromSaved(categoryName)
+    val panes: Map<ToolCategory, @Composable () -> Unit> = mapOf(
+        ToolCategory.CHECKUP to checkup,
+        ToolCategory.AUTO_OPTIMIZE to autoOptimize,
+        ToolCategory.HEALTH to health,
+        ToolCategory.REBOOT_RECOVERY to rebootRecovery,
+        ToolCategory.SPACE to space,
+        ToolCategory.ANIMATIONS to animations,
+        ToolCategory.EXTRAS to extras,
+        ToolCategory.HOME to home,
+    )
+    val categoryFocus = remember { ToolCategory.entries.associateWith { FocusRequester() } }
+    // Returning from a sub-screen lands on its category; moving between
+    // categories focuses the new one. The target resets as soon as a category
+    // is picked, so browsing never yanks focus back.
+    LaunchedEffect(initialFocus) {
+        val target = when (initialFocus) {
+            ToolsFocusTarget.EXTRAS -> ToolCategory.EXTRAS
+            ToolsFocusTarget.REBOOT_RECOVERY -> ToolCategory.REBOOT_RECOVERY
+            ToolsFocusTarget.CHECKUP -> ToolCategory.CHECKUP
+            ToolsFocusTarget.NONE -> null
         }
+        if (target != null) {
+            // The screen just left releases D-pad focus a frame after it goes;
+            // wait that out so this request wins instead of being reset away.
+            withFrameNanos { }
+            withFrameNanos { }
+            val inner = innerFocusRequesters[initialFocus]
+            val innerFocused = inner != null && runCatching { inner.requestFocus() }.getOrDefault(false)
+            if (!innerFocused) runCatching { categoryFocus.getValue(target).requestFocus() }
+        }
+    }
+    LaunchedEffect(active) {
+        if (initialFocus == ToolsFocusTarget.NONE) {
+            runCatching { categoryFocus.getValue(active).requestFocus() }
+        }
+    }
+
+    val body: @Composable () -> Unit = {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(
+                Modifier
+                    .width(250.dp)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                toolItems.forEach { item ->
+                    val selected = item.category == active
+                    val tone = if (selected) SsSignalTone.GREEN else SsSignalTone.NEUTRAL
+                    SsRow(
+                        onClick = { onCategoryChange(item.category.name) },
+                        tone = tone,
+                        modifier = Modifier.focusRequester(categoryFocus.getValue(item.category)),
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            SsIcon(
+                                item.icon,
+                                tint = if (selected) signalAccent(tone) else SsColors.TextSecondary,
+                                size = 20.dp,
+                            )
+                            Text(
+                                stringResource(item.labelRes),
+                                style = SsType.Body.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                ),
+                                color = if (selected) SsColors.TextPrimary else SsColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            val scrollInset = 8.dp
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .bleed(horizontal = scrollInset, vertical = scrollInset)
+                    .verticalScroll(rememberScrollState())
+                    .padding(scrollInset),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                panes.getValue(active)()
+            }
+        }
+    }
+
+    if (embedded) {
+        body()
+    } else {
+        SsScreen { body() }
     }
 }
 

@@ -2,17 +2,20 @@ package io.github.devjardins.sidespeed.ui.tools
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,16 +27,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.tools.DeviceMatch
 import io.github.devjardins.sidespeed.tools.Extras
 import io.github.devjardins.sidespeed.tools.ExtrasActionResult
@@ -45,18 +50,52 @@ import io.github.devjardins.sidespeed.tools.ExtrasRowKind
 import io.github.devjardins.sidespeed.tools.ExtrasRunStop
 import io.github.devjardins.sidespeed.tools.HomeSwitcher
 import io.github.devjardins.sidespeed.tools.formatOutcome
+import io.github.devjardins.sidespeed.tools.hasCautionNote
 import io.github.devjardins.sidespeed.tools.upstreamCommitShort
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.text.uiText
 import io.github.devjardins.sidespeed.ui.theme.SsButton
+import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsColors
-import io.github.devjardins.sidespeed.ui.theme.SsPill
+import io.github.devjardins.sidespeed.ui.theme.SsIcon
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
+import io.github.devjardins.sidespeed.ui.theme.SsRow
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
+import io.github.devjardins.sidespeed.ui.theme.SsSignalBadge
 import io.github.devjardins.sidespeed.ui.theme.SsSpinner
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.bleed
+import io.github.devjardins.sidespeed.ui.theme.signalAccent
 import kotlinx.coroutines.launch
+
+/** The only two filters on Turn off extras: everything, or only what is turned off. */
+enum class ExtrasFilter {
+    ALL,
+    TURNED_OFF,
+}
+
+/** Narrows [rows] to [filter]: everything for ALL, only Off rows for TURNED_OFF. */
+fun filterExtrasRows(rows: List<ExtrasRow>, filter: ExtrasFilter): List<ExtrasRow> = when (filter) {
+    ExtrasFilter.ALL -> rows
+    ExtrasFilter.TURNED_OFF -> rows.filter { it.kind == ExtrasRowKind.Off }
+}
+
+/** The uniform perimeter signal tone of an extras tile. */
+fun extrasRowTone(row: ExtrasRow): SsSignalTone = when {
+    row.kind == ExtrasRowKind.Protected -> SsSignalTone.RED
+    row.kind == ExtrasRowKind.NotInstalled -> SsSignalTone.NEUTRAL
+    row.entry.home || row.entry.optional || row.entry.hasCautionNote() -> SsSignalTone.AMBER
+    else -> SsSignalTone.GREEN
+}
+
+/** The inline status glyph of an extras tile, or null when it carries none. */
+fun extrasRowIcon(row: ExtrasRow): SsIconKind? = when {
+    row.kind == ExtrasRowKind.Protected -> SsIconKind.SHIELD_ALERT
+    row.kind == ExtrasRowKind.NotInstalled -> null
+    row.entry.home || row.entry.optional || row.entry.hasCautionNote() -> SsIconKind.WARNING
+    else -> SsIconKind.CHECK_CIRCLE
+}
 
 @Composable
 fun ExtrasScreen(
@@ -73,6 +112,7 @@ fun ExtrasScreen(
     var status by remember { mutableStateOf<UiText?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var variantIndex by remember { mutableIntStateOf(0) }
+    var filter by remember { mutableStateOf(ExtrasFilter.ALL) }
     var rows by remember { mutableStateOf<List<ExtrasRow>>(emptyList()) }
     var activeMeta by remember { mutableStateOf<ExtrasListMeta?>(null) }
     val checked = remember { mutableStateMapOf<String, Boolean>() }
@@ -83,8 +123,6 @@ fun ExtrasScreen(
     var rowFailures by remember { mutableStateOf<Map<String, UiText>>(emptyMap()) }
     var helperBlock by remember { mutableStateOf<UiText?>(null) }
     var protectionFailed by remember { mutableStateOf(false) }
-
-    val actionsBringIntoView = remember { BringIntoViewRequester() }
 
     val device = remember { DeviceMatch(Build.MANUFACTURER, Build.MODEL, Build.DEVICE) }
     val match = remember(extras, device) { extras.match(device.manufacturer, device.model, device.device) }
@@ -140,13 +178,6 @@ fun ExtrasScreen(
         }
     }
 
-    LaunchedEffect(status) {
-        if (status != null) {
-            withFrameNanos { }
-            runCatching { actionsBringIntoView.bringIntoView() }
-        }
-    }
-
     LaunchedEffect(confirmHome) {
         if (confirmHome != null) {
             val pkg = homeSwitcher.currentWithFallback()?.pkg
@@ -185,7 +216,6 @@ fun ExtrasScreen(
             Modifier
                 .fillMaxSize()
                 .bleed(horizontal = scrollInset, vertical = scrollInset)
-                .verticalScroll(rememberScrollState())
                 .padding(scrollInset),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -193,7 +223,14 @@ fun ExtrasScreen(
                 SsButton(stringResource(R.string.common_back), onClick = onBack, modifier = Modifier.focusRequester(backFocus))
                 Spacer(Modifier.width(16.dp))
                 Text(stringResource(R.string.extras_title), style = SsType.Headline, color = SsColors.TextPrimary)
-                if (busy) androidx.compose.foundation.layout.Box(Modifier.padding(start = 12.dp)) { SsSpinner() }
+                if (busy) Box(Modifier.padding(start = 12.dp)) { SsSpinner() }
+                val badgeMeta = (effectiveMatch as? ExtrasMatchResult.Matched)
+                    ?.variants?.getOrNull(variantIndex)
+                    ?: (effectiveMatch as? ExtrasMatchResult.Matched)?.variants?.firstOrNull()
+                if (badgeMeta != null) {
+                    Spacer(Modifier.width(12.dp))
+                    SsSignalBadge(shortHeader(badgeMeta), tone = SsSignalTone.NEUTRAL)
+                }
             }
             when (val m = effectiveMatch) {
                 ExtrasMatchResult.NoList -> {
@@ -238,14 +275,28 @@ fun ExtrasScreen(
                 }
                 is ExtrasMatchResult.Matched -> {
                     val meta = m.variants.getOrNull(variantIndex) ?: m.variants.first()
-                    Text(shortHeader(meta), style = SsType.Title, color = SsColors.TextPrimary)
-                    Text(
-                        uiText(R.string.extras_list_credit, UiText.Ltr(upstreamCommitShort(index.upstreamCommit))).resolve(),
-                        style = SsType.Caption,
-                        color = SsColors.TextSecondary,
-                    )
-                    if (m.variants.size > 1) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SsButton(
+                            stringResource(R.string.extras_filter_all),
+                            onClick = {
+                                if (filter != ExtrasFilter.ALL) {
+                                    checked.clear()
+                                    filter = ExtrasFilter.ALL
+                                }
+                            },
+                            selected = filter == ExtrasFilter.ALL,
+                        )
+                        SsButton(
+                            stringResource(R.string.extras_filter_turned_off),
+                            onClick = {
+                                if (filter != ExtrasFilter.TURNED_OFF) {
+                                    checked.clear()
+                                    filter = ExtrasFilter.TURNED_OFF
+                                }
+                            },
+                            selected = filter == ExtrasFilter.TURNED_OFF,
+                        )
+                        if (m.variants.size > 1) {
                             m.variants.forEachIndexed { i, v ->
                                 SsButton(
                                     v.variant,
@@ -255,39 +306,66 @@ fun ExtrasScreen(
                             }
                         }
                     }
+                    Text(
+                        uiText(R.string.extras_list_credit, UiText.Ltr(upstreamCommitShort(index.upstreamCommit))).resolve(),
+                        style = SsType.Caption,
+                        color = SsColors.TextSecondary,
+                    )
                     helperBlock?.let { msg ->
                         Text(msg.resolve(), style = SsType.Body, color = SsColors.DangerCardText)
                     }
                     if (protectionFailed) {
                         Text(Extras.PROTECTION_CHECK_FAILED_MSG.resolve(), style = SsType.Body, color = SsColors.DangerCardText)
                     }
-                    rows.forEach { row ->
-                        ExtrasRowUi(
-                            row = row,
-                            checked = checked[row.entry.pkg] == true,
-                            onToggle = {
-                                if (row.entry.home && row.selectable && checked[row.entry.pkg] != true) {
-                                    if (row.kind == ExtrasRowKind.On) confirmHome = row else confirmHomeOn = row
-                                } else {
-                                    checked[row.entry.pkg] = !(checked[row.entry.pkg] == true)
-                                }
-                            },
-                        )
-                    }
+                    val visibleRows = filterExtrasRows(rows, filter)
+                    val listInset = 8.dp
                     Column(
-                        Modifier.bringIntoViewRequester(actionsBringIntoView),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .bleed(horizontal = listInset, vertical = listInset)
+                            .verticalScroll(rememberScrollState())
+                            .padding(listInset),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (visibleRows.isEmpty()) {
+                            Text(
+                                stringResource(R.string.apps_empty),
+                                style = SsType.Body,
+                                color = SsColors.TextSecondary,
+                            )
+                        } else {
+                            visibleRows.forEach { row ->
+                                ExtrasRowUi(
+                                    row = row,
+                                    checked = checked[row.entry.pkg] == true,
+                                    onToggle = {
+                                        if (row.entry.home && row.selectable && checked[row.entry.pkg] != true) {
+                                            if (row.kind == ExtrasRowKind.On) confirmHome = row else confirmHomeOn = row
+                                        } else {
+                                            checked[row.entry.pkg] = !(checked[row.entry.pkg] == true)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         status?.let { Text(it.resolve(), style = SsType.Body, color = SsColors.TextBody) }
                         val actionsBlocked = busy || activeMeta != meta || helperBlock != null || protectionFailed
-                        val selectable = rows.filter { it.selectable }.associateBy { it.entry.pkg }
+                        val selectable = visibleRows.filter { it.selectable }.associateBy { it.entry.pkg }
                         val ticked = checked.filterValues { it }.keys
                         val tickedOn = ticked.filter { selectable[it]?.kind == ExtrasRowKind.On }
                         val tickedOff = ticked.filter { selectable[it]?.kind == ExtrasRowKind.Off }
+                        val turnOffEnabled = !actionsBlocked && tickedOn.isNotEmpty()
+                        val turnOnEnabled = !actionsBlocked && tickedOff.isNotEmpty()
+                        val restoreAllEnabled = !actionsBlocked && restoreEnabled
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             SsButton(
                                 stringResource(R.string.extras_turn_off_selected),
-                                enabled = !actionsBlocked && tickedOn.isNotEmpty(),
+                                style = SsButtonStyle.PRIMARY,
+                                enabled = turnOffEnabled,
+                                modifier = Modifier.focusProperties { canFocus = turnOffEnabled },
                                 onClick = {
                                     scope.launch {
                                         showResult(extras.tryTurnOff(meta.variant, tickedOn, device), R.plurals.extras_turned_off)
@@ -296,7 +374,8 @@ fun ExtrasScreen(
                             )
                             SsButton(
                                 stringResource(R.string.extras_turn_on_selected),
-                                enabled = !actionsBlocked && tickedOff.isNotEmpty(),
+                                enabled = turnOnEnabled,
+                                modifier = Modifier.focusProperties { canFocus = turnOnEnabled },
                                 onClick = {
                                     scope.launch {
                                         showResult(extras.tryTurnOn(meta.variant, tickedOff, device), R.plurals.extras_turned_on)
@@ -305,7 +384,9 @@ fun ExtrasScreen(
                             )
                             SsButton(
                                 stringResource(R.string.extras_restore_everything),
-                                enabled = !actionsBlocked && restoreEnabled,
+                                style = SsButtonStyle.SUBTLE,
+                                enabled = restoreAllEnabled,
+                                modifier = Modifier.focusProperties { canFocus = restoreAllEnabled },
                                 onClick = {
                                     scope.launch {
                                         showResult(extras.tryRestoreEverything(), R.plurals.extras_turned_back_on)
@@ -365,25 +446,58 @@ private fun shortHeader(meta: ExtrasListMeta): String {
 
 @Composable
 private fun ExtrasRowUi(row: ExtrasRow, checked: Boolean, onToggle: () -> Unit) {
+    val tone = extrasRowTone(row)
+    if (row.selectable) {
+        SsRow(onClick = onToggle, modifier = Modifier.fillMaxWidth(), tone = tone) {
+            ExtrasRowContent(row, checked, tone)
+        }
+    } else {
+        SsCard(modifier = Modifier.fillMaxWidth(), tone = tone) {
+            ExtrasRowContent(row, checked, tone)
+        }
+    }
+}
+
+@Composable
+private fun ExtrasRowContent(row: ExtrasRow, checked: Boolean, tone: SsSignalTone) {
     val greyed = row.kind == ExtrasRowKind.NotInstalled
     val textColor = if (greyed) SsColors.TextSecondary else SsColors.TextBody
-    val (pillLabelRes, pillBg, pillFg) = pillFor(row)
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    val icon = extrasRowIcon(row)
+    val (pillLabelRes, pillTone, pillIcon) = badgeFor(row)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (row.selectable) {
-                SsButton(if (checked) "☑" else "☐", onClick = onToggle)
-            } else {
-                Spacer(Modifier.width(4.dp))
+                Box(
+                    Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (checked) signalAccent(SsSignalTone.GREEN) else SsColors.SurfaceAlt)
+                        .border(
+                            1.5.dp,
+                            if (checked) signalAccent(SsSignalTone.GREEN) else SsColors.BorderStrong,
+                            RoundedCornerShape(6.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (checked) {
+                        SsIcon(SsIconKind.CHECK, tint = SsColors.AccentInk, size = 14.dp)
+                    }
+                }
+            }
+            if (icon != null && (!row.selectable || tone != SsSignalTone.GREEN)) {
+                SsIcon(icon, tint = signalAccent(tone), size = 18.dp)
             }
             Column(Modifier.weight(1f)) {
-                Text(row.label, style = SsType.Body, color = textColor)
-                Text(row.entry.pkg, style = SsType.Caption, color = SsColors.TextSecondary)
+                Text(row.label, style = SsType.Title, color = textColor)
+                if (row.label != row.entry.pkg) {
+                    Text(row.entry.pkg, style = SsType.Caption, color = SsColors.TextSecondary)
+                }
             }
-            SsPill(stringResource(pillLabelRes), pillBg, pillFg)
+            SsSignalBadge(stringResource(pillLabelRes), tone = pillTone, icon = pillIcon)
         }
         if (row.entry.note.isNotBlank()) {
             Text(row.entry.note, style = SsType.Caption, color = SsColors.TextSecondary)
@@ -393,9 +507,9 @@ private fun ExtrasRowUi(row: ExtrasRow, checked: Boolean, onToggle: () -> Unit) 
     }
 }
 
-private fun pillFor(row: ExtrasRow): Triple<Int, Color, Color> = when (row.kind) {
-    ExtrasRowKind.On -> Triple(R.string.extras_pill_on, SsColors.OkPillBg, SsColors.OkPillText)
-    ExtrasRowKind.Off -> Triple(R.string.extras_pill_off, SsColors.Surface, SsColors.TextSecondary)
-    ExtrasRowKind.NotInstalled -> Triple(R.string.extras_pill_not_installed, SsColors.Surface, SsColors.TextSecondary)
-    ExtrasRowKind.Protected -> Triple(R.string.extras_pill_protected, SsColors.WarnPillBg, SsColors.WarnPillText)
+private fun badgeFor(row: ExtrasRow): Triple<Int, SsSignalTone, SsIconKind?> = when (row.kind) {
+    ExtrasRowKind.On -> Triple(R.string.extras_pill_on, SsSignalTone.GREEN, null)
+    ExtrasRowKind.Off -> Triple(R.string.extras_pill_off, SsSignalTone.NEUTRAL, null)
+    ExtrasRowKind.NotInstalled -> Triple(R.string.extras_pill_not_installed, SsSignalTone.NEUTRAL, null)
+    ExtrasRowKind.Protected -> Triple(R.string.extras_pill_protected, SsSignalTone.RED, null)
 }

@@ -1,12 +1,7 @@
 package io.github.devjardins.sidespeed.companion.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.companion.remote.RemoteAppDetail
 import io.github.devjardins.sidespeed.companion.remote.TvPageState
 import io.github.devjardins.sidespeed.companion.remote.TvRemoteController
@@ -84,7 +81,7 @@ fun TvAppPage(
     val state by controller.state.collectAsState()
     val s = state
     val label = s?.apps?.rows?.firstOrNull { it.pkg == pkg }?.label?.takeIf { it.isNotEmpty() } ?: pkg
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    CenteredWideColumn {
         Header(label, onBack = onBack) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (s?.loading == true) SsSpinner()
@@ -93,19 +90,19 @@ fun TvAppPage(
         }
         if (s == null) {
             SsCard { SsText(stringResource(Res.string.tv_checkup_loading), Ss.body) }
-            return@Column
+            return@CenteredWideColumn
         }
         s.error?.let {
             SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText))
         }
         if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_APPS) {
             SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
-            return@Column
+            return@CenteredWideColumn
         }
         val detail = s.appDetail
         if (detail == null) {
             SsCard { SsText(stringResource(Res.string.tv_checkup_loading), Ss.body) }
-            return@Column
+            return@CenteredWideColumn
         }
         CompileCard(pkg, s, controller)
         ResetCard(pkg, s, controller)
@@ -138,8 +135,21 @@ private fun CompileCard(pkg: String, s: TvPageState, controller: TvRemoteControl
                     if (speedProfile) RemoteWire.TIMED_MODE_SPEED_PROFILE else RemoteWire.TIMED_MODE_SPEED,
                 )
             },
+            style = SsButtonStyle.PRIMARY,
         )
-        s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
+        s.notices[key]?.let { AppNotice(it) }
+    }
+}
+
+/** An action notice: failures read as a uniform red signal card, other outcomes as plain text. */
+@Composable
+private fun AppNotice(notice: UiText) {
+    if (noticeColor(notice) == Ss.dangerText) {
+        SsSignalCard(tone = SsSignalTone.RED, icon = SsIconKind.SHIELD_ALERT) {
+            SsText(notice.resolve(), Ss.body)
+        }
+    } else {
+        SsText(notice.resolve(), Ss.body.copy(color = noticeColor(notice)))
     }
 }
 
@@ -148,19 +158,27 @@ private fun ResetCard(pkg: String, s: TvPageState, controller: TvRemoteControlle
     var confirm by remember { mutableStateOf(false) }
     val key = remoteJobKey(RemoteWire.TOPIC_APP, TvRemoteController.ACTION_RESET)
     SsCard {
-        if (!confirm) {
-            SsButton(stringResource(Res.string.tv_app_reset), { confirm = true })
-        } else {
-            SsText(stringResource(Res.string.tv_app_reset_confirm), Ss.caption)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SsButton(
-                    stringResource(Res.string.tv_app_reset),
-                    { confirm = false; controller.resetApp(pkg) },
-                )
-                SsButton(stringResource(Res.string.common_cancel), { confirm = false })
-            }
+        SsButton(
+            stringResource(Res.string.tv_app_reset), { confirm = true },
+            style = SsButtonStyle.DANGER,
+        )
+        s.notices[key]?.let { AppNotice(it) }
+    }
+    SsModalSheet(
+        visible = confirm,
+        onDismiss = { confirm = false },
+        title = stringResource(Res.string.tv_app_reset),
+        closeLabel = stringResource(Res.string.common_cancel),
+    ) {
+        SsText(stringResource(Res.string.tv_app_reset_confirm), Ss.caption)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SsButton(
+                stringResource(Res.string.tv_app_reset),
+                { confirm = false; controller.resetApp(pkg) },
+                style = SsButtonStyle.DANGER,
+            )
+            SsButton(stringResource(Res.string.common_cancel), { confirm = false })
         }
-        s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
     }
 }
 
@@ -179,13 +197,30 @@ private fun LaunchCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, con
             SsText(stringResource(Res.string.tv_launch_not_launchable), Ss.body)
             return@SsCard
         }
-        launchResult(detail)?.let { SsText(it.resolve(), Ss.body) }
+        launchResult(detail)?.let { SsText(it.resolve(), Ss.body.tabular()) }
+        val beforeMs = detail.beforeMs
+        val afterMs = detail.afterMs
+        val beforeFilter = detail.beforeFilter
+        val afterFilter = detail.afterFilter
+        if (beforeMs != null && afterMs != null && beforeFilter != null && afterFilter != null) {
+            val peak = maxOf(beforeMs, afterMs).toFloat().coerceAtLeast(1f)
+            SsSpeedComparison(
+                beforeLabel = beforeFilter,
+                beforeValue = launchSeconds(beforeMs).resolve(),
+                beforeFraction = beforeMs / peak,
+                afterLabel = afterFilter,
+                afterValue = launchSeconds(afterMs).resolve(),
+                afterFraction = afterMs / peak,
+                tone = SsSignalTone.GREEN,
+            )
+        }
         SsButton(
             stringResource(Res.string.tv_launch_measure),
             { controller.measureLaunch(pkg) },
             enabled = !busy,
+            style = SsButtonStyle.SUBTLE,
         )
-        s.notices[measureKey]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
+        s.notices[measureKey]?.let { AppNotice(it) }
         SsSegmented(
             options = listOf(
                 stringResource(Res.string.tv_app_mode_speed),
@@ -204,13 +239,14 @@ private fun LaunchCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, con
                 )
             },
             enabled = !busy,
+            style = SsButtonStyle.SUBTLE,
         )
         SsText(stringResource(Res.string.tv_launch_timed_hint), Ss.caption)
         SsText(
             UiText.Res(Res.string.tv_launch_caveat, listOf(detail.runs ?: 7)).resolve(),
             Ss.caption,
         )
-        s.notices[timedKey]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
+        s.notices[timedKey]?.let { AppNotice(it) }
     }
 }
 
@@ -279,9 +315,10 @@ private fun TrySpeedCard(pkg: String, s: TvPageState, controller: TvRemoteContro
             stringResource(Res.string.tv_try_speed),
             { controller.trySpeed(pkg) },
             enabled = key !in s.running,
+            style = SsButtonStyle.PRIMARY,
         )
         SsText(stringResource(Res.string.tv_try_caveat), Ss.caption)
-        s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+        s.notices[key]?.let { AppNotice(it) }
     }
 }
 
@@ -328,6 +365,6 @@ private fun ShareCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, cont
                 SsButton(stringResource(Res.string.common_cancel), { confirm = false }, enabled = key !in s.running)
             }
         }
-        s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
+        s.notices[key]?.let { AppNotice(it) }
     }
 }

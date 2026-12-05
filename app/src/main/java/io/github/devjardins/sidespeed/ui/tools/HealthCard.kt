@@ -10,16 +10,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.tools.DeviceInfo
 import io.github.devjardins.sidespeed.tools.DeviceSummary
 import io.github.devjardins.sidespeed.tools.MemoryInfo
@@ -28,9 +29,12 @@ import io.github.devjardins.sidespeed.tools.formatBytes
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.text.uiText
-import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsColors
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
+import io.github.devjardins.sidespeed.ui.theme.SsMeterBar
+import io.github.devjardins.sidespeed.ui.theme.SsSignalCard
 import io.github.devjardins.sidespeed.ui.theme.SsType
+import io.github.devjardins.sidespeed.ui.theme.tabular
 
 /**
  * Slot for the Tools screen health card: a snapshot of the box, refreshed every time the
@@ -113,6 +117,29 @@ fun deviceLine(deviceName: String?, manufacturer: String, model: String, android
         UiText.Ltr("Android $androidVersion"),
     )
 
+internal fun freeFraction(freeBytes: Long, totalBytes: Long): Float =
+    if (totalBytes > 0L) (freeBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
+
+internal fun ramFreeTone(availBytes: Long, totalBytes: Long): SsSignalTone {
+    if (totalBytes <= 0L) return SsSignalTone.NEUTRAL
+    val frac = freeFraction(availBytes, totalBytes)
+    return when {
+        frac < 0.15f -> SsSignalTone.RED
+        frac < 0.25f -> SsSignalTone.AMBER
+        else -> SsSignalTone.CYAN
+    }
+}
+
+internal fun storageFreeTone(freeBytes: Long, totalBytes: Long): SsSignalTone {
+    if (totalBytes <= 0L) return SsSignalTone.NEUTRAL
+    val frac = freeFraction(freeBytes, totalBytes)
+    return when {
+        frac < 0.15f || freeBytes < 500_000_000L -> SsSignalTone.RED
+        frac < 0.25f || freeBytes < 1_500_000_000L -> SsSignalTone.AMBER
+        else -> SsSignalTone.CYAN
+    }
+}
+
 /** Box health at a glance: model, RAM, storage and helper status. No helper needed. */
 @Composable
 fun HealthCard(
@@ -124,42 +151,50 @@ fun HealthCard(
     recoveryLine: UiText? = null,
     dailyRefreshLine: UiText? = null,
 ) {
-    SsCard(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(stringResource(R.string.tools_health_title), style = SsType.Title, color = SsColors.TextPrimary)
-            Text(
-                deviceLine(deviceName, Build.MANUFACTURER, summary.model, summary.androidVersion).resolve(),
-                style = SsType.Body,
-                color = SsColors.TextBody,
-            )
-            Text(
-                uiText(R.string.tools_health_ram, formatBytes(memory.availBytes), formatBytes(memory.totalBytes)).resolve(),
-                style = SsType.Body,
-                color = SsColors.TextBody,
-            )
-            Text(
-                uiText(R.string.tools_health_storage, formatBytes(storage.freeBytes), formatBytes(storage.totalBytes)).resolve(),
-                style = SsType.Body,
-                color = SsColors.TextBody,
-            )
-            Text(
-                when (helperRunning) {
-                    true -> stringResource(R.string.tools_health_helper_running)
-                    false -> stringResource(R.string.tools_health_helper_not_running)
-                    null -> stringResource(R.string.tools_health_helper_checking)
-                },
-                style = SsType.Body,
-                color = SsColors.TextBody,
-            )
-            recoveryLine?.let { line ->
-                Text(line.resolve(), style = SsType.Body, color = SsColors.TextBody)
-            }
-            dailyRefreshLine?.let { line ->
-                Text(line.resolve(), style = SsType.Body, color = SsColors.WarnPillText)
-            }
+    val tone = if (helperRunning == true) SsSignalTone.GREEN else SsSignalTone.NEUTRAL
+    SsSignalCard(
+        tone = tone,
+        title = stringResource(R.string.tools_health_title),
+        icon = SsIconKind.TV,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            deviceLine(deviceName, Build.MANUFACTURER, summary.model, summary.androidVersion).resolve(),
+            style = SsType.Body,
+            color = SsColors.TextBody,
+        )
+        Text(
+            uiText(R.string.tools_health_ram, formatBytes(memory.availBytes), formatBytes(memory.totalBytes)).resolve(),
+            style = SsType.Body.tabular(),
+            color = SsColors.TextBody,
+        )
+        SsMeterBar(
+            fraction = freeFraction(memory.availBytes, memory.totalBytes),
+            tone = ramFreeTone(memory.availBytes, memory.totalBytes),
+        )
+        Text(
+            uiText(R.string.tools_health_storage, formatBytes(storage.freeBytes), formatBytes(storage.totalBytes)).resolve(),
+            style = SsType.Body.tabular(),
+            color = SsColors.TextBody,
+        )
+        SsMeterBar(
+            fraction = freeFraction(storage.freeBytes, storage.totalBytes),
+            tone = storageFreeTone(storage.freeBytes, storage.totalBytes),
+        )
+        Text(
+            when (helperRunning) {
+                true -> stringResource(R.string.tools_health_helper_running)
+                false -> stringResource(R.string.tools_health_helper_not_running)
+                null -> stringResource(R.string.tools_health_helper_checking)
+            },
+            style = SsType.Body,
+            color = SsColors.TextBody,
+        )
+        recoveryLine?.let { line ->
+            Text(line.resolve(), style = SsType.Body, color = SsColors.TextBody)
+        }
+        dailyRefreshLine?.let { line ->
+            Text(line.resolve(), style = SsType.Body, color = SsColors.WarnPillText)
         }
     }
 }

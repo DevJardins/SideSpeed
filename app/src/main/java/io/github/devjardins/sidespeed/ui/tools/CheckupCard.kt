@@ -20,19 +20,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.tools.CheckupResult
 import io.github.devjardins.sidespeed.tools.FindingId
 import io.github.devjardins.sidespeed.tools.FixAction
 import io.github.devjardins.sidespeed.tools.FixOutcome
+import io.github.devjardins.sidespeed.tools.Severity
 import io.github.devjardins.sidespeed.tools.fixAllOrder
 import io.github.devjardins.sidespeed.tools.formatBytes
+import io.github.devjardins.sidespeed.tools.reviewCount
 import io.github.devjardins.sidespeed.tools.toolsTileStatus
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.text.uiText
 import io.github.devjardins.sidespeed.ui.theme.SsButton
-import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsColors
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
+import io.github.devjardins.sidespeed.ui.theme.SsSignalCard
 import io.github.devjardins.sidespeed.ui.theme.SsSpinner
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import java.text.SimpleDateFormat
@@ -137,30 +142,30 @@ fun CheckupCard(
         }
     }
 
-    SsCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.checkup_title),
-                    style = SsType.Title,
-                    color = SsColors.TextPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                if (busy != null || fixAllBusy) {
-                    SsSpinner()
-                }
-                if (fixAllOrder(items).size >= 2) {
-                    SsButton(
-                        stringResource(R.string.checkup_fix_all),
-                        onClick = { startFixAll() },
-                        modifier = Modifier.focusRequester(fixAllFocus),
-                    )
-                }
+    val tone = checkupTone(result)
+    SsSignalCard(
+        tone = tone,
+        title = stringResource(R.string.checkup_title),
+        icon = if (tone == SsSignalTone.GREEN) SsIconKind.CHECK_CIRCLE else SsIconKind.WARNING,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (busy != null || fixAllBusy) {
+                SsSpinner()
             }
+            if (fixAllOrder(items).size >= 2) {
+                SsButton(
+                    stringResource(R.string.checkup_fix_all),
+                    style = SsButtonStyle.PRIMARY,
+                    onClick = { startFixAll() },
+                    modifier = Modifier.focusRequester(fixAllFocus),
+                )
+            }
+        }
             Text(
                 toolsTileStatus(result).resolve(),
                 style = SsType.Body,
@@ -246,5 +251,14 @@ fun CheckupCard(
                 }
             }
         }
-    }
+}
+
+/** The uniform perimeter signal tone of the Check-up card: calm when clear, urgent when not. */
+fun checkupTone(result: CheckupResult?): SsSignalTone = when {
+    result == null -> SsSignalTone.NEUTRAL
+    result is CheckupResult.AllGood -> SsSignalTone.GREEN
+    result is CheckupResult.Findings && result.items.any { it.severity == Severity.NEEDS_ACTION } ->
+        SsSignalTone.RED
+    result is CheckupResult.Findings && reviewCount(result) > 0 -> SsSignalTone.AMBER
+    else -> SsSignalTone.GREEN
 }

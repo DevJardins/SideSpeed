@@ -1,10 +1,10 @@
 package io.github.devjardins.sidespeed.ui.tools
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.tools.AnimationLevel
 import io.github.devjardins.sidespeed.tools.Animations
 import io.github.devjardins.sidespeed.tools.ToolResult
@@ -25,8 +26,9 @@ import io.github.devjardins.sidespeed.tools.ToolsStore
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.theme.SsButton
-import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsColors
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
+import io.github.devjardins.sidespeed.ui.theme.SsSignalCard
 import io.github.devjardins.sidespeed.ui.theme.SsSpinner
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import kotlinx.coroutines.launch
@@ -59,14 +61,16 @@ fun AnimationsCard(animations: Animations, store: ToolsStore) {
         is ToolResult.Failed -> UiText.Raw(result.message)
     }
 
-    SsCard(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.tools_animations_title), style = SsType.Title, color = SsColors.TextPrimary, modifier = Modifier.weight(1f))
-                if (busy) SsSpinner()
+    SsSignalCard(
+        tone = SsSignalTone.NEUTRAL,
+        title = stringResource(R.string.tools_animations_title),
+        icon = SsIconKind.TIMER,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+            if (busy) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SsSpinner()
+                }
             }
             Text(
                 stringResource(R.string.tools_animations_body),
@@ -80,7 +84,11 @@ fun AnimationsCard(animations: Animations, store: ToolsStore) {
                     color = SsColors.TextSecondary,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 AnimationLevel.entries.forEach { level ->
                     val base = stringResource(
                         when (level) {
@@ -132,6 +140,5 @@ fun AnimationsCard(animations: Animations, store: ToolsStore) {
             status?.let {
                 Text(it.resolve(), style = SsType.Body, color = SsColors.DangerCardText)
             }
-        }
     }
 }

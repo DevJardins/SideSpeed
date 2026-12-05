@@ -15,6 +15,7 @@ about_remove_shared_failed	Couldn\\'t remove. Check the TV\\'s internet connecti
 about_remove_shared_yes	Remove
 about_scan_phone	Scan with your phone.
 about_support_kofi	Support SideSpeed on Ko-fi
+about_support_pitch	Free, ad-free, and built by one person. Optional one-time or monthly tips help keep SideSpeed going.
 about_title	About
 about_up_to_date	You have the latest version.
 about_update_available	SideSpeed %1$s is available
@@ -221,6 +222,8 @@ extras_confirm_home_on_title	Turn on a home screen app?
 extras_current_home_fallback	your current home screen
 extras_failed_count#one	Failed %1$d.
 extras_failed_count#other	Failed %1$d.
+extras_filter_all	All
+extras_filter_turned_off	Turned off
 extras_list_credit	List from CleanYourTV, %1$s.
 extras_no_list	No list for this TV yet.
 extras_not_my_tv	Not my TV
@@ -321,6 +324,8 @@ maint_notif_optimizing#one	Optimizing apps (%1$d left)
 maint_notif_optimizing#other	Optimizing apps (%1$d left)
 maint_notif_waiting_helper	Waiting for the helper
 maint_notif_watching	Watching for apps to optimize
+nav_overview	Overview
+nav_settings	Settings
 setup_adb_warning	ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access. SideSpeed uses ADB to start its helper. The helper compiles apps, installs updates, and applies changes in Tools. It stops when the TV restarts.
 setup_checking	Checking…
 setup_fire_os_companion_hint	Open SideSpeed Companion on your phone or computer. It starts the helper for you. Get it from %1$s

@@ -14,8 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -101,15 +99,9 @@ fun UpdateBanner(
     onCancel: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    // Dismiss keeps the initial focus, as before: starting an update is never one press away.
-    val dismissFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        try {
-            dismissFocus.requestFocus()
-        } catch (_: IllegalStateException) {
-            // Not yet attached; the next focus pass lands on Dismiss first anyway.
-        }
-    }
+    // No auto-focus: a banner that arrives late must not steal Overview focus
+    // from the Home tile that already took it. Dismiss stays reachable by D-pad
+    // in natural order, so starting an update is never one press away on arrival.
     SsCard(Modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
@@ -149,11 +141,11 @@ fun UpdateBanner(
             when (state) {
                 is UpdateUiState.Available -> {
                     SsButton(stringResource(R.string.update_banner_update_now), onClick = onUpdate, enabled = updateEnabled)
-                    SsButton(stringResource(R.string.update_banner_dismiss), onClick = onDismiss, modifier = Modifier.focusRequester(dismissFocus))
+                    SsButton(stringResource(R.string.update_banner_dismiss), onClick = onDismiss)
                 }
                 is UpdateUiState.Busy -> {
                     SsButton(stringResource(R.string.update_banner_update_now), onClick = onUpdate, enabled = false)
-                    SsButton(stringResource(R.string.update_banner_dismiss), onClick = onDismiss, modifier = Modifier.focusRequester(dismissFocus))
+                    SsButton(stringResource(R.string.update_banner_dismiss), onClick = onDismiss)
                 }
                 is UpdateUiState.Downloading -> {
                     SsButton(stringResource(R.string.update_banner_cancel), onClick = onCancel)

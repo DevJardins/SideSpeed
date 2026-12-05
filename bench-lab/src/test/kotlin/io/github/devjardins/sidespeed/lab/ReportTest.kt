@@ -46,7 +46,7 @@ class ReportTest {
         assertFalse(html.contains("ABCD1234EFGH"))
         // Every sample is a dot: 8 circles plus one dashed median line per state.
         assertEquals(8, Regex("<circle").findAll(html).count())
-        assertTrue(html.contains("#93BFA2"), "report uses the SsTokens sage accent")
+        assertTrue(html.contains("#34D399"), "report uses the SsTokens emerald accent")
     }
 
     @Test

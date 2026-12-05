@@ -24,6 +24,16 @@ class AndroidExtrasQueries(context: Context, private val ownPackage: String) : E
         null
     }
 
+    override fun activeAccessibilityPackages(): Set<String>? = try {
+        Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.split(':')
+            ?.mapNotNull { it.trim().substringBefore('/').takeIf(String::isNotBlank) }
+            ?.toSet()
+            ?: emptySet()
+    } catch (_: Exception) {
+        null
+    }
+
     override fun labelOf(pkg: String): String? = try {
         val info = pm.getApplicationInfo(pkg, 0)
         pm.getApplicationLabel(info).toString().takeIf { it.isNotBlank() }

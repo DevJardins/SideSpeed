@@ -2,6 +2,8 @@ package io.github.devjardins.sidespeed.companion.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,8 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.devjardins.sidespeed.companion.remote.RemoteExtras
 import io.github.devjardins.sidespeed.companion.remote.RemoteExtrasRow
 import io.github.devjardins.sidespeed.companion.remote.TvPageState
 import io.github.devjardins.sidespeed.companion.remote.TvRemoteController
@@ -52,8 +55,13 @@ import io.github.devjardins.sidespeed.companion.resources.tv_extras_row_optional
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_row_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_row_safe_caption
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_source_note
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_empty_turned_off
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_filter_all
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_filter_turned_off
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_suggested_prompt
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_title
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_turn_off
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_turn_off_selected
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_turn_on
@@ -80,7 +88,7 @@ fun TvExtrasPage(tvId: String, tvName: String, controller: TvRemoteController, o
     LaunchedEffect(tvId) { controller.showExtras() }
     val state by controller.state.collectAsState()
     val s = state
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Header(tvName, onBack = onBack) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (s?.extrasLoading == true || extrasBusy(s)) SsSpinner()
@@ -116,6 +124,33 @@ fun TvExtrasPage(tvId: String, tvName: String, controller: TvRemoteController, o
             RemoteWire.EXTRAS_MATCH_MATCHED -> ExtrasMatched(s, controller)
         }
     }
+}
+
+/** The Turn off extras list filter: every row, or only turned-off rows. */
+enum class TvExtrasFilter { ALL, TURNED_OFF }
+
+/** The visible rows for [filter]: everything, or only rows that are turned off. */
+fun filterRemoteExtrasRows(rows: List<RemoteExtrasRow>, filter: TvExtrasFilter): List<RemoteExtrasRow> =
+    when (filter) {
+        TvExtrasFilter.ALL -> rows
+        TvExtrasFilter.TURNED_OFF -> rows.filter { it.kind == RemoteWire.EXTRAS_ROW_OFF }
+    }
+
+/** The signal tone for a Turn off extras row: red when protected, amber for home or optional rows. */
+fun remoteExtrasRowTone(row: RemoteExtrasRow): SsSignalTone = when {
+    row.kind == RemoteWire.EXTRAS_ROW_PROTECTED -> SsSignalTone.RED
+    row.kind == RemoteWire.EXTRAS_ROW_NOT_INSTALLED -> SsSignalTone.NEUTRAL
+    row.homeFlag || row.homeBlocked || row.optional -> SsSignalTone.AMBER
+    row.kind == RemoteWire.EXTRAS_ROW_ON || row.kind == RemoteWire.EXTRAS_ROW_OFF -> SsSignalTone.GREEN
+    else -> SsSignalTone.NEUTRAL
+}
+
+/** The inline icon for a Turn off extras row, matching its tone; null when neutral. */
+fun remoteExtrasRowIcon(row: RemoteExtrasRow): SsIconKind? = when (remoteExtrasRowTone(row)) {
+    SsSignalTone.RED -> SsIconKind.SHIELD_ALERT
+    SsSignalTone.AMBER -> SsIconKind.WARNING
+    SsSignalTone.GREEN -> SsIconKind.CHECK_CIRCLE
+    else -> null
 }
 
 private fun extrasBusy(s: TvPageState?): Boolean {
@@ -168,8 +203,9 @@ private fun ExtrasSuggested(s: TvPageState, controller: TvRemoteController) {
 }
 
 @Composable
-private fun ExtrasMatched(s: TvPageState, controller: TvRemoteController) {
+private fun ColumnScope.ExtrasMatched(s: TvPageState, controller: TvRemoteController) {
     val extras = s.extras ?: return
+    var filter by remember { mutableStateOf(TvExtrasFilter.ALL) }
     var checked by remember { mutableStateOf(mapOf<String, Boolean>()) }
     var pendingConfirm by remember { mutableStateOf<RemoteExtrasRow?>(null) }
     val activeVariant = s.selectedExtrasVariant ?: extras.variant
@@ -178,72 +214,102 @@ private fun ExtrasMatched(s: TvPageState, controller: TvRemoteController) {
         checked = emptyMap()
         pendingConfirm = null
     }
-    SsCard {
-        if (extras.header.isNotEmpty()) {
-            SsText(UiText.Fsi(extras.header).resolve(), Ss.heading)
-        }
-        SsText(
-            UiText.Res(Res.string.tv_extras_list_credit, listOf(UiText.Ltr(extras.commit))).resolve(),
-            Ss.caption,
-        )
-        if (extras.variants.size > 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (variant in extras.variants) {
-                    SsButton(
-                        variant,
-                        { controller.showExtras(variant) },
-                        enabled = !busy && !s.extrasLoading,
-                        selected = variant == activeVariant,
-                    )
-                }
+    SsSegmented(
+        options = listOf(
+            stringResource(Res.string.tv_extras_filter_all),
+            stringResource(Res.string.tv_extras_filter_turned_off),
+        ),
+        selectedIndex = if (filter == TvExtrasFilter.ALL) 0 else 1,
+        onSelect = {
+            val next = if (it == 1) TvExtrasFilter.TURNED_OFF else TvExtrasFilter.ALL
+            if (next != filter) {
+                checked = emptyMap()
+                filter = next
             }
+        },
+    )
+    val visibleRows = filterRemoteExtrasRows(extras.rows, filter)
+    if (extras.variants.size > 1) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (variant in extras.variants) {
+                SsButton(
+                    variant,
+                    { controller.showExtras(variant) },
+                    enabled = !busy && !s.extrasLoading,
+                    selected = variant == activeVariant,
+                )
+            }
+        }
+    }
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SsCard {
+            if (extras.header.isNotEmpty()) {
+                SsText(UiText.Fsi(extras.header).resolve(), Ss.heading)
+            }
+            SsText(
+                UiText.Res(Res.string.tv_extras_list_credit, listOf(UiText.Ltr(extras.commit))).resolve(),
+                Ss.caption,
+            )
         }
         when (extras.helperBlock) {
             RemoteWire.CODE_HELPER_DOWN ->
-                SsText(stringResource(Res.string.tv_tools_helper_down), Ss.body.copy(color = Ss.dangerText))
+                SsSignalCard(tone = SsSignalTone.RED, icon = SsIconKind.SHIELD_ALERT) {
+                    SsText(stringResource(Res.string.tv_tools_helper_down), Ss.body)
+                }
             RemoteWire.CODE_HELPER_OUTDATED ->
-                SsText(stringResource(Res.string.tv_checkup_done_helper_outdated), Ss.body.copy(color = Ss.dangerText))
+                SsSignalCard(tone = SsSignalTone.RED, icon = SsIconKind.SHIELD_ALERT) {
+                    SsText(stringResource(Res.string.tv_checkup_done_helper_outdated), Ss.body)
+                }
         }
         if (extras.protectionFailed) {
-            SsText(stringResource(Res.string.tv_extras_protection_check_failed), Ss.body.copy(color = Ss.dangerText))
+            SsSignalCard(tone = SsSignalTone.RED, icon = SsIconKind.SHIELD_ALERT) {
+                SsText(stringResource(Res.string.tv_extras_protection_check_failed), Ss.body)
+            }
         }
-        for (row in extras.rows) {
-            ExtrasRow(
-                row = row,
-                isChecked = checked[row.pkg] == true,
-                extras = extras,
-                pendingConfirm = pendingConfirm,
-                onToggle = { on ->
-                    if (on && row.homeFlag) {
-                        pendingConfirm = row
-                    } else {
-                        checked = if (on) checked + (row.pkg to true) else checked - row.pkg
-                    }
-                },
-                onConfirm = { pendingConfirm = null },
-                onTickConfirmed = { checked = checked + (row.pkg to true); pendingConfirm = null },
-            )
+        if (visibleRows.isEmpty()) {
+            SsCard {
+                SsText(stringResource(Res.string.tv_extras_empty_turned_off), Ss.body)
+            }
+        } else {
+            for (row in visibleRows) {
+                ExtrasRowCard(
+                    row = row,
+                    isChecked = checked[row.pkg] == true,
+                    onToggle = { on ->
+                        if (on && row.homeFlag) {
+                            pendingConfirm = row
+                        } else {
+                            checked = if (on) checked + (row.pkg to true) else checked - row.pkg
+                        }
+                    },
+                )
+            }
         }
-        val tickedOn = extras.rows.filter { it.kind == RemoteWire.EXTRAS_ROW_ON && checked[it.pkg] == true }
-        val tickedOff = extras.rows.filter { it.kind == RemoteWire.EXTRAS_ROW_OFF && checked[it.pkg] == true }
-        val blocked = busy || s.extrasLoading || extras.protectionFailed ||
-            extras.helperBlock in RemoteWire.EXTRAS_HELPER_BLOCKS
+    }
+    val tickedOn = visibleRows.filter { it.kind == RemoteWire.EXTRAS_ROW_ON && checked[it.pkg] == true }
+    val tickedOff = visibleRows.filter { it.kind == RemoteWire.EXTRAS_ROW_OFF && checked[it.pkg] == true }
+    val blocked = busy || s.extrasLoading || extras.protectionFailed ||
+        extras.helperBlock in RemoteWire.EXTRAS_HELPER_BLOCKS
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SsButton(
                 stringResource(Res.string.tv_extras_turn_off_selected),
                 { controller.extrasTurnOff(tickedOn.map { it.pkg }, activeVariant) },
                 enabled = !blocked && tickedOn.isNotEmpty() && tickedOn.size <= RemoteWire.MAX_EXTRAS_PACKAGES,
+                style = SsButtonStyle.PRIMARY,
             )
             SsButton(
                 stringResource(Res.string.tv_extras_turn_on_selected),
                 { controller.extrasTurnOn(tickedOff.map { it.pkg }, activeVariant) },
                 enabled = !blocked && tickedOff.isNotEmpty() && tickedOff.size <= RemoteWire.MAX_EXTRAS_PACKAGES,
             )
+            if (busy) SsSpinner()
         }
         SsButton(
             stringResource(Res.string.tv_extras_restore_everything),
             { controller.extrasRestoreAll() },
             enabled = !blocked && extras.recorded > 0,
+            style = SsButtonStyle.SUBTLE,
         )
         val noticeKeys = listOf(
             remoteJobKey(RemoteWire.TOPIC_EXTRAS, RemoteWire.ACTION_EXTRAS_OFF),
@@ -255,95 +321,126 @@ private fun ExtrasMatched(s: TvPageState, controller: TvRemoteController) {
             s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = extrasNoticeColor(it))) }
         }
     }
-}
-
-@Composable
-private fun ExtrasRow(
-    row: RemoteExtrasRow,
-    isChecked: Boolean,
-    extras: RemoteExtras,
-    pendingConfirm: RemoteExtrasRow?,
-    onToggle: (Boolean) -> Unit,
-    onConfirm: () -> Unit,
-    onTickConfirmed: () -> Unit,
-) {
-    val label: UiText = if (row.label.isNotEmpty()) UiText.Fsi(row.label) else UiText.Ltr(row.pkg)
-    if (row.selectable && !row.homeBlocked) {
-        SsCheckRow(label.resolve(), isChecked, onToggle)
-    } else {
-        SsText(label.resolve(), Ss.body)
-    }
-    SsPill(
-        stringResource(
-            when (row.kind) {
-                RemoteWire.EXTRAS_ROW_ON -> Res.string.tv_extras_pill_on
-                RemoteWire.EXTRAS_ROW_OFF -> Res.string.tv_extras_pill_off
-                RemoteWire.EXTRAS_ROW_NOT_INSTALLED -> Res.string.tv_extras_pill_not_installed
-                else -> Res.string.tv_extras_pill_protected
-            },
-        ),
-        when (row.kind) {
-            RemoteWire.EXTRAS_ROW_ON -> Ss.okBg
-            RemoteWire.EXTRAS_ROW_PROTECTED -> Ss.warnBg
-            else -> Ss.button
-        },
-        when (row.kind) {
-            RemoteWire.EXTRAS_ROW_ON -> Ss.okText
-            RemoteWire.EXTRAS_ROW_PROTECTED -> Ss.warnText
-            else -> Ss.textSecondary
-        },
-    )
-    rowCaption(row)?.let { SsText(it.resolve(), Ss.caption) }
-    if (row.failed.isNotEmpty()) {
-        SsText(
-            UiText.Res(
-                Res.string.tv_extras_row_failed,
-                listOf(
-                    if (row.failed == RemoteWire.CODE_REFUSED) {
-                        UiText.Res(Res.string.tv_extras_row_refused)
-                    } else {
-                        UiText.Res(Res.string.tv_extras_row_failed_generic)
-                    },
-                ),
-            ).resolve(),
-            Ss.caption,
-        )
-    }
-    if (pendingConfirm?.pkg == row.pkg) {
-        val turningOff = row.kind == RemoteWire.EXTRAS_ROW_ON
-        SsText(
+    val confirmRow = pendingConfirm
+    SsModalSheet(
+        visible = confirmRow != null,
+        onDismiss = { pendingConfirm = null },
+        title = confirmRow?.let {
             stringResource(
-                if (turningOff) {
+                if (it.kind == RemoteWire.EXTRAS_ROW_ON) {
                     Res.string.tv_extras_confirm_home_off_title
                 } else {
                     Res.string.tv_extras_confirm_home_on_title
                 },
-            ),
-            Ss.body,
-        )
-        SsText(
-            if (turningOff) {
-                val homeArg: UiText = extras.currentHomeLabel.takeIf { it.isNotEmpty() }?.let { UiText.Fsi(it) }
-                    ?: UiText.Res(Res.string.tv_extras_current_home_fallback)
-                UiText.Res(Res.string.tv_extras_confirm_home_off_body, listOf(homeArg)).resolve()
-            } else {
-                UiText.Res(Res.string.tv_extras_confirm_home_on_body, listOf(label)).resolve()
-            },
-            Ss.caption,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SsButton(
-                stringResource(
-                    if (turningOff) Res.string.tv_extras_turn_off else Res.string.tv_extras_turn_on,
-                ),
-                onTickConfirmed,
             )
-            SsButton(stringResource(Res.string.common_cancel), onConfirm)
+        },
+        closeLabel = stringResource(Res.string.common_cancel),
+    ) {
+        confirmRow?.let { row ->
+            val turningOff = row.kind == RemoteWire.EXTRAS_ROW_ON
+            val label: UiText = if (row.label.isNotEmpty()) UiText.Fsi(row.label) else UiText.Ltr(row.pkg)
+            SsText(
+                if (turningOff) {
+                    val homeArg: UiText = extras.currentHomeLabel.takeIf { it.isNotEmpty() }?.let { UiText.Fsi(it) }
+                        ?: UiText.Res(Res.string.tv_extras_current_home_fallback)
+                    UiText.Res(Res.string.tv_extras_confirm_home_off_body, listOf(homeArg)).resolve()
+                } else {
+                    UiText.Res(Res.string.tv_extras_confirm_home_on_body, listOf(label)).resolve()
+                },
+                Ss.caption,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SsButton(
+                    stringResource(
+                        if (turningOff) Res.string.tv_extras_turn_off else Res.string.tv_extras_turn_on,
+                    ),
+                    { checked = checked + (row.pkg to true); pendingConfirm = null },
+                    style = SsButtonStyle.PRIMARY,
+                )
+                SsButton(stringResource(Res.string.common_cancel), { pendingConfirm = null })
+            }
         }
     }
 }
 
-private fun rowCaption(row: RemoteExtrasRow): UiText? = when {
+/** The pill tone for an extras row's status pill. */
+private fun extrasPillTone(row: RemoteExtrasRow): SsSignalTone = when (row.kind) {
+    RemoteWire.EXTRAS_ROW_ON -> SsSignalTone.GREEN
+    RemoteWire.EXTRAS_ROW_PROTECTED -> SsSignalTone.RED
+    else -> SsSignalTone.NEUTRAL
+}
+
+@Composable
+private fun ExtrasRowCard(
+    row: RemoteExtrasRow,
+    isChecked: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    val tone = remoteExtrasRowTone(row)
+    SsCard(tone = tone) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            remoteExtrasRowIcon(row)?.let { SsIcon(it, tint = signalAccent(tone), size = 20.dp) }
+            val label: UiText = if (row.label.isNotEmpty()) UiText.Fsi(row.label) else UiText.Ltr(row.pkg)
+            SsText(
+                label.resolve(), Ss.body, Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            SsSignalBadge(
+                stringResource(
+                    when (row.kind) {
+                        RemoteWire.EXTRAS_ROW_ON -> Res.string.tv_extras_pill_on
+                        RemoteWire.EXTRAS_ROW_OFF -> Res.string.tv_extras_pill_off
+                        RemoteWire.EXTRAS_ROW_NOT_INSTALLED -> Res.string.tv_extras_pill_not_installed
+                        else -> Res.string.tv_extras_pill_protected
+                    },
+                ),
+                tone = extrasPillTone(row),
+                icon = null,
+            )
+        }
+        if (row.selectable && !row.homeBlocked) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.clickable(
+                    role = Role.Checkbox,
+                    onClick = { onToggle(!isChecked) },
+                ),
+            ) {
+                SsCheckBox(checked = isChecked, onCheckedChange = onToggle, tone = SsSignalTone.GREEN)
+                SsText(
+                    stringResource(
+                        if (row.kind == RemoteWire.EXTRAS_ROW_ON) {
+                            Res.string.tv_extras_turn_off
+                        } else {
+                            Res.string.tv_extras_turn_on
+                        },
+                    ),
+                    Ss.body, Modifier.weight(1f),
+                )
+            }
+        }
+        remoteExtrasRowCaption(row)?.let { SsText(it.resolve(), Ss.caption) }
+        if (row.failed.isNotEmpty()) {
+            SsText(
+                UiText.Res(
+                    Res.string.tv_extras_row_failed,
+                    listOf(
+                        if (row.failed == RemoteWire.CODE_REFUSED) {
+                            UiText.Res(Res.string.tv_extras_row_refused)
+                        } else {
+                            UiText.Res(Res.string.tv_extras_row_failed_generic)
+                        },
+                    ),
+                ).resolve(),
+                Ss.caption,
+            )
+        }
+    }
+}
+
+internal fun remoteExtrasRowCaption(row: RemoteExtrasRow): UiText? = when {
+    row.kind == RemoteWire.EXTRAS_ROW_PROTECTED || row.kind == RemoteWire.EXTRAS_ROW_NOT_INSTALLED -> null
     row.homeBlocked -> UiText.Res(Res.string.tv_extras_row_home_blocked)
     row.homeFlag -> UiText.Res(Res.string.tv_extras_row_home_caption)
     row.optional -> UiText.Res(Res.string.tv_extras_row_optional_caption)

@@ -5,6 +5,12 @@
     <!-- Back button label shown at the top of sub-screens. Keep ‹ as it is, because right-to-left languages mirror it automatically. -->
     <string name="common_back">‹ Back</string>
 
+    <!-- Navigation rail -->
+    <!-- Left rail destination showing the Overview pane. -->
+    <string name="nav_overview">Overview</string>
+    <!-- Left rail destination showing the Settings pane. -->
+    <string name="nav_settings">Settings</string>
+
     <!-- Maintenance -->
     <!-- Android notification channel name for the background optimization service. -->
     <string name="maint_channel_name">Keeping apps optimized</string>
@@ -633,6 +639,10 @@
     <string name="extras_pill_not_installed">Not installed</string>
     <!-- Status pill on Turn off extras for a protected app that cannot be disabled. -->
     <string name="extras_pill_protected">Protected</string>
+    <!-- Turn off extras filter showing every row. -->
+    <string name="extras_filter_all">All</string>
+    <!-- Turn off extras filter showing only rows that are turned off. -->
+    <string name="extras_filter_turned_off">Turned off</string>
     <!-- Summary after turning off selected extras. %1$d is the number turned off. -->
     <plurals name="extras_turned_off">
         <item quantity="one">Turned off %1$d.</item>
@@ -915,6 +925,8 @@
     <string name="about_kofi_qr_cd">QR code for %1$s</string>
     <!-- Caption under the Ko-fi QR code on About. -->
     <string name="about_scan_phone">Scan with your phone.</string>
+    <!-- Short explanation on the About support card: why optional tips help. Keep: SideSpeed -->
+    <string name="about_support_pitch">Free, ad-free, and built by one person. Optional one-time or monthly tips help keep SideSpeed going.</string>
     <!-- Update prompt title on About when a newer SideSpeed release is found. %1$s is the version name. Keep: SideSpeed -->
     <string name="about_update_available">SideSpeed %1$s is available</string>
     <!-- Secondary button dismissing the update prompt on About. -->

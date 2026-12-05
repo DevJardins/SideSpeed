@@ -54,6 +54,13 @@ internal fun extrasHeaderContains(haystack: String, needle: String): Boolean {
     }
 }
 
+/** True when an extras entry is an accessibility/screen-reader package or carries a re-enable caveat. */
+internal fun ExtrasEntry.hasCautionNote(): Boolean {
+    val n = note.lowercase()
+    val p = pkg.lowercase()
+    return "talkback" in p || "accessibility" in p || "screen reader" in n || "re-enable" in n
+}
+
 enum class ExtrasRowKind { On, Off, NotInstalled, Protected }
 
 data class ExtrasRow(
@@ -72,6 +79,8 @@ data class ProtectionFacts(
     /** The keyboard the TV uses now; turning it off would leave no way to type. */
     val activeKeyboard: String? = null,
     val activeWebView: String? = null,
+    /** Currently enabled accessibility services (e.g. screen readers); turning them off disables active assistive tools. */
+    val activeAccessibility: Set<String> = emptySet(),
 )
 
 sealed interface ExtrasActionResult {
@@ -143,6 +152,8 @@ interface ExtrasQueries {
     fun activeKeyboardPackage(): String?
     /** Package the system uses for WebView, if available on this TV. */
     fun activeWebViewPackage(): String?
+    /** Packages with an enabled accessibility service on this TV; null when the read failed. */
+    fun activeAccessibilityPackages(): Set<String>?
 }
 
 interface ExtrasDisableCommands {
@@ -320,7 +331,14 @@ class Extras(
         } catch (_: RuntimeException) {
             return@withContext null
         }
-        ProtectionFacts(settings, tvInput, queries.activeKeyboardPackage(), webView)
+        val accessibility = queries.activeAccessibilityPackages() ?: return@withContext null
+        ProtectionFacts(
+            settings,
+            tvInput,
+            queries.activeKeyboardPackage(),
+            webView,
+            accessibility,
+        )
     }
 
     suspend fun refresh(
@@ -405,7 +423,7 @@ class Extras(
     }
 
     private fun listCaption(entry: ExtrasEntry): UiText =
-        if (entry.optional) UiText.Res(R.string.extras_row_optional_caption)
+        if (entry.optional || entry.hasCautionNote()) UiText.Res(R.string.extras_row_optional_caption)
         else UiText.Res(R.string.extras_row_safe_caption)
 
     private fun homeRowSelectable(
@@ -437,6 +455,7 @@ class Extras(
             if (pkg in facts.tvInputHardware) return true
             if (pkg == facts.activeKeyboard) return true
             if (pkg == facts.activeWebView) return true
+            if (pkg in facts.activeAccessibility) return true
         }
         return false
     }

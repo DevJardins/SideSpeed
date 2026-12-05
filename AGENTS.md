@@ -6,19 +6,31 @@ say which in your PR description and keep going; don't silently change either.
 
 ## Delegation and routing
 
-The orchestrator is the Claude session the owner is talking to.
+The orchestrator is the Claude session the owner is talking to
+(`Muse Wonder`, `reasoning_effort: high`, escalate to `max` only for deep debugging).
 It plans, writes briefs, reviews and merges. Workers build.
 Route for the lowest cost that gets the same result.
 
-### Who builds
+### Execution tiers and agent routing
 
-| Work | Who |
-| --- | --- |
-| A few lines, a typo, a config value | The orchestrator. A brief costs more than the fix. |
-| Everything else, by default | Qwen, from a spelled-out brief (below). Split independent parts across several Qwen workers. |
-| Qwen failed it twice | Muse, from the same brief. |
-| Muse failed it too, or it needs open-ended investigation (a race, a root cause nobody has found, a design with no settled answer yet) | Codex or Antigravity. |
-| Qwen is unavailable and Muse is out of quota | Copilot, from the same brief. |
+Route work across three execution tiers in T3 Code based on task scope:
+
+| Tier | Executor | Assign to | Rules |
+| --- | --- | --- | --- |
+| Tier 1 — Local Fast Worker | `OpenCode` → RTX 5090 `Qwen3.8-27B` (local Tailscale endpoint, `131K` context, `temperature: 0.1`) | Single-file edits, unit tests, boilerplate, type fixes, docstrings, and isolated utility functions | Keep prompts strictly scoped to exact file paths and acceptance criteria. |
+| Tier 2 — Multi-File Implementation & Diff Review (primary) | `Cursor` → Grok / Composer models | Multi-file feature execution from an approved plan and PR/diff audits | Uses included X Subscription weekly pool — do not select third-party Claude/GPT models in Cursor. Execute against the orchestrator's written plan in `docs/notes/plans/` (the private notes repo, §7); escalate architectural changes to Tier 3. |
+| Tier 2 — Multi-File Implementation & Diff Review (secondary) | `Muse Code` → `muse-spark-1.3` Standard, `reasoning_effort: high` | 1M-context sweeps, multimodal UI/screenshot fixes, or overflow when Cursor's weekly pool is low | Same plan and escalation rules as the Tier 2 primary. |
+| Tier 3 — Lead Orchestrator | `Claude Opus`, `Antigravity`, or `Muse Wonder` (`reasoning_effort: high`, escalate to `max` only for deep debugging) | System architecture, cross-module refactors, ambiguous debugging, and breaking features into Tier 1 / Tier 2 tasks. Wonder also takes long-running multi-step agent runs, 1M-context whole-repo sweeps, and computer-use/UI verification. | See the Tier 3 rules below. |
+
+A few lines, a typo, or a config value stays with the orchestrator: a brief costs more than the fix.
+
+Tier 3 rules:
+
+1. For tasks touching 3+ files, write a concise markdown plan with checkboxes in `docs/notes/plans/<feature>.md` (the private notes repo, §7) before editing code.
+2. Delegate scoped sub-tasks to Tier 1 and Tier 2 workers, then verify diffs and tests before closing.
+3. Update the architecture notes in `docs/notes/` (the private notes repo, §7) whenever core design decisions or invariants change.
+
+Escalation: Qwen failed it twice → Muse, from the same brief. Muse failed it too, or it needs open-ended investigation (a race, a root cause nobody has found, a design with no settled answer yet) → Codex or Antigravity. Qwen is unavailable and Muse is out of quota → Copilot, from the same brief.
 
 Sensitive code (the helper, `CommandAllowlist`, installs and updates,
 `TvIdentity`/`TvSessions`/`TrustedNetworks`, signing, CI) follows the same
@@ -48,11 +60,13 @@ Delegate with T3's `delegate_task`, each in its own worktree
 
 | Worker | Provider and model | Notes |
 | --- | --- | --- |
-| Qwen | `opencode`, `lmstudio/qwen3.8-27b` | Default builder for app and site. Runs locally in LM Studio on the Mac, so it has no quota. Give it the emulator path (§7). |
-| Muse | `muse`, `muse-spark-1.3`, `reasoningEffort` high | Fallback builder. Not Wonder: it drains the quota. Give it the emulator path (§7). |
+| Qwen (Tier 1) | `opencode`, RTX 5090 `Qwen3.8-27B` (local Tailscale endpoint, `131K` context, `temperature: 0.1`) | Default builder for app and site. Runs locally, so it has no quota. Give it the emulator path (§7). |
+| Muse (Tier 2 secondary) | `muse`, `muse-spark-1.3` Standard, `reasoningEffort` high | Fallback builder. Not Wonder: it drains the quota. Give it the emulator path (§7). |
+| Cursor (Tier 2 primary) | `cursor`, Grok / Composer models | Multi-file features from an approved plan and PR/diff audits. Included X Subscription weekly pool; do not select third-party Claude/GPT models in Cursor. |
 | Codex | `codex`, `gpt-6.2-sol` | Hard work and second reviews. `high` for most tasks; `xhigh` only when needed. |
 | Antigravity | `antigravity`, `gemini-4-neon`, `thought_level` high | Hard work, site builds, second reviews. |
 | Copilot | `acpRegistry_github_copilot` | When Qwen is unavailable and Muse is out of quota. Set `allow_all` to on. |
+| Muse Wonder (Tier 3 orchestrator) | `muse`, `muse-wonder-1.0`, `reasoning_effort` high (`max` only for deep debugging) | The orchestrator itself: long-running multi-step agent runs, 1M-context whole-repo sweeps, and computer-use/UI verification. Plans, briefs, reviews and merges; does not count as a Tier 2 Muse builder. |
 
 The orchestrator reviews every worker PR and runs the tests before merging (§7).
 A release the owner approved in this session is run by the orchestrator:
@@ -171,15 +185,13 @@ tag, check the draft, publish, update the site.
 - All colours come from `SsTokens` (`shared/.../theme/SsTokens.kt`).
 - The TV mirrors them in `ui/theme/Theme.kt` (`SsColors`).
 - The companion mirrors them in `companion/.../ui/Theme.kt` (`Ss`).
-- `textPrimary` is `#EEF1F5`. Pure white is never used.
-- No bright fills and no lime.
-- Pills and cards use the muted `*_PILL_BG` / `*_CARD_BG` tokens.
-- Focus is a lighter surface (`FOCUS_BUTTON #2A3644` over `BUTTON #1A222E`).
-- Focus adds the 2dp sage ring (`ACCENT #93BFA2`);
-  see `SsButton` in `ui/theme/Components.kt`.
-- Reuse the existing `Ss*` components (`SsButton`, `SsCard`, `SsRow`,
-  `SsPill`, `SsSwitchRow`, `SsSegmented` in `companion/.../ui/Components.kt`
-  and their TV twins in `app/.../ui/theme/Components.kt`).
+- Revision 5 palette uses an obsidian canvas (`BACKGROUND #080C11`) with subtle emerald/cyan ambient washes, layered surfaces (`SURFACE #10161F`, `SURFACE_ALT #161F2B`, `RAISED #1E2A3A`), emerald primary accent (`ACCENT #34D399`), cyan live/Tailnet accent (`CYAN #38BDF8`), amber caution (`WARN_PILL_TEXT #F5B74F`), orange trust (`GLOW_TRUST #FB923C`), and coral danger (`GLOW_UNREACHABLE #F87171`).
+- `textPrimary` is `#EEF2F7`. Pure white is never used. No bright neon fills and no lime.
+- Headings and copy use bundled **Plus Jakarta Sans** (`Regular`/`Medium`/`SemiBold`/`Bold`) with tabular figures (`tabular()`) on numerical readouts and clean system fallback for non-Latin scripts.
+- Branding and iconography use the obsidian-emerald lightning bolt mark (`SsLogoMark`) and resolution-independent `SsIcon` vector glyphs (`SsIcons.kt`).
+- Pills and cards use the muted `*_PILL_BG` / `*_CARD_BG` tokens and soft signal washes. Semantic status and toggle tiles use **uniform perimeter signal borders** (`1.5dp`) with inline status or warning icons inside the tile (never an extra-thick side border).
+- Focus uses a lighter surface (`FOCUS_BUTTON #243346` over `BUTTON #161F2B`) and adds the 2dp emerald ring (`ACCENT #34D399`); `SsButtonStyle.PRIMARY` uses `ACCENT #34D399` fill with dark `ACCENT_INK #052E1F` text.
+- Reuse the `Ss*` components (`SsButton`, `SsCard`, `SsSignalCard`, `SsSignalRow`, `SsSignalBadge`, `SsRow`, `SsPill`, `SsSwitchRow`, `SsSegmented`, `SsMeterBar`, `SsSpeedComparison`, `SsCheckBox`, `SsModalSheet` in `companion/.../ui/Components.kt` and their TV twins in `app/.../ui/theme/Components.kt`).
 - The companion app uses no Material libraries
   (plain `BasicText` and custom widgets); do not add any.
 

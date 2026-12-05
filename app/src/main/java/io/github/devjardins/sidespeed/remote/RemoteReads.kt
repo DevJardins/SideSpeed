@@ -36,6 +36,7 @@ import io.github.devjardins.sidespeed.tools.ExtrasIndex
 import io.github.devjardins.sidespeed.tools.ExtrasMatchResult
 import io.github.devjardins.sidespeed.tools.ExtrasRowKind
 import io.github.devjardins.sidespeed.tools.HomeCardState
+import io.github.devjardins.sidespeed.tools.hasCautionNote
 import io.github.devjardins.sidespeed.tools.BenchmarkShareRepository
 import io.github.devjardins.sidespeed.tools.HomeSwitcher
 import io.github.devjardins.sidespeed.tools.RebootRecoveryController
@@ -552,7 +553,7 @@ class RemoteReads(
                             RemoteWire.COL_LABEL to RemoteWire.encodeText(row.label),
                             RemoteWire.COL_ROW_KIND to kind,
                             RemoteWire.COL_SELECTABLE to row.selectable.toBit(),
-                            RemoteWire.COL_OPTIONAL to row.entry.optional.toBit(),
+                            RemoteWire.COL_OPTIONAL to (row.entry.optional || row.entry.hasCautionNote()).toBit(),
                             RemoteWire.COL_HOME_FLAG to row.entry.home.toBit(),
                             RemoteWire.COL_HOME_BLOCKED to
                                 (row.entry.home && row.kind == ExtrasRowKind.On && !row.selectable).toBit(),

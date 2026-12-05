@@ -10,12 +10,20 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,12 +37,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.devjardins.sidespeed.companion.resources.Res
+import kotlin.math.min
 import io.github.devjardins.sidespeed.companion.resources.about_licence_text
+import io.github.devjardins.sidespeed.companion.resources.about_title
+import io.github.devjardins.sidespeed.companion.resources.brand_sidespeed
 import io.github.devjardins.sidespeed.companion.resources.common_back
+import io.github.devjardins.sidespeed.companion.resources.home_add_tv
+import io.github.devjardins.sidespeed.companion.resources.nav_devices
+import io.github.devjardins.sidespeed.companion.resources.nav_settings
+import io.github.devjardins.sidespeed.companion.store.TvStatus
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
 import io.github.devjardins.sidespeed.companion.l10n.LanguageController
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.companion.update.CompanionUpdateState
@@ -52,15 +73,18 @@ class CompanionNav(
     focusLanguage: Boolean = false,
     tvId: String? = null,
     appPkg: String? = null,
+    tvTab: TvTab = TvTab.OVERVIEW,
 ) {
     var page by mutableStateOf(page)
     var dismissedFirstRun by mutableStateOf(dismissedFirstRun)
     var focusLanguage by mutableStateOf(focusLanguage)
     var tvId by mutableStateOf(tvId)
     var appPkg by mutableStateOf(appPkg)
+    var tvTab by mutableStateOf(tvTab)
 
     /** Opens the per-TV page for [id]. */
     fun openTv(id: String) {
+        if (id != tvId) tvTab = TvTab.OVERVIEW
         tvId = id
         appPkg = null
         page = Page.TV
@@ -79,7 +103,9 @@ class CompanionNav(
 
     companion object {
         val Saver: Saver<CompanionNav, Any> = listSaver(
-            save = { listOf(it.page.name, it.dismissedFirstRun, it.focusLanguage, it.tvId, it.appPkg) },
+            save = {
+                listOf(it.page.name, it.dismissedFirstRun, it.focusLanguage, it.tvId, it.appPkg, it.tvTab.name)
+            },
             restore = {
                 CompanionNav(
                     Page.valueOf(it[0] as String),
@@ -87,6 +113,9 @@ class CompanionNav(
                     it.getOrNull(2) as? Boolean ?: false,
                     it.getOrNull(3) as? String,
                     it.getOrNull(4) as? String,
+                    (it.getOrNull(5) as? String)
+                        ?.let { name -> runCatching { TvTab.valueOf(name) }.getOrNull() }
+                        ?: TvTab.OVERVIEW,
                 )
             },
         )
@@ -206,10 +235,48 @@ fun CompanionApp(
         if (installing) { if (installPhase?.canCancel == true) vm.cancelInstall() } else goUp()
     }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Box(Modifier.fillMaxSize().background(Ss.background)) {
-        AnimatedContent(
+    SideSpeedCompanionTheme {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(Ss.background)
+                .drawBehind {
+                    val minDim = min(size.width, size.height)
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Ss.ambientEmerald, Color.Transparent),
+                            center = Offset(size.width * 0.22f, size.height * 0.14f),
+                            radius = minDim * 0.9f,
+                        ),
+                    )
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Ss.ambientCyan, Color.Transparent),
+                            center = Offset(size.width * 0.84f, size.height * 0.86f),
+                            radius = minDim * 0.85f,
+                        ),
+                    )
+                },
+        ) {
+            val wide = maxWidth >= 600.dp
+            val showSidebar = wide && screen != Screen.LOADING && screen != Screen.FIRST_RUN && screen != Screen.INSTALL
+            val showPhoneBar = !wide && (page == Page.HOME || page == Page.SETTINGS) &&
+                screen != Screen.LOADING && screen != Screen.FIRST_RUN && screen != Screen.INSTALL
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    if (showSidebar) {
+                        CompanionSidebar(
+                            state = state,
+                            nav = nav,
+                            onAddTv = { page = Page.ADD },
+                            onAbout = { page = Page.ABOUT },
+                        )
+                        Box(Modifier.fillMaxHeight().width(1.dp).background(Ss.border))
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+            AnimatedContent(
             targetState = screen,
-            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 val forward = targetState.ordinal > initialState.ordinal
                 val sign = if (rtl) -1 else 1
@@ -245,6 +312,9 @@ fun CompanionApp(
                     dropHighlightTvId = dropHighlightTvId,
                     dropHintVisible = dropHintVisible,
                     installDrop = installDrop,
+                    showBrandHeader = !showSidebar,
+                    showSettingsButton = !showSidebar && !showPhoneBar,
+                    showAddButton = !showSidebar,
                 )
                 Screen.INSTALL -> state.install?.let {
                     InstallScreen(it, vm::setInstallKeepOptimized, vm::confirmInstall, vm::cancelInstall, vm::retryInstall)
@@ -288,6 +358,8 @@ fun CompanionApp(
                     TvPage(
                         id, card.name, vm.tvRemote,
                         onBack = goUp, onOpenExtras = nav::openTvExtras, onOpenApp = nav::openTvApp,
+                        selectedTab = nav.tvTab,
+                        onTabChange = { nav.tvTab = it },
                     )
                 }
             }
@@ -304,14 +376,155 @@ fun CompanionApp(
                 val card = tvCard
                 if (id != null && card != null) TvExtrasPage(id, card.name, vm.tvRemote, onBack = goUp)
             }
-            Screen.ABOUT -> AboutScreen(
-                    aboutText = aboutText,
-                    versionName = aboutVersion,
-                    update = updateState,
-                    onCheckUpdates = onCheckUpdates,
-                    onBack = { nav.goUp() },
-                    updateAction = updateAction,
-                )
+                Screen.ABOUT -> AboutScreen(
+                        aboutText = aboutText,
+                        versionName = aboutVersion,
+                        update = updateState,
+                        onCheckUpdates = onCheckUpdates,
+                        onBack = { nav.goUp() },
+                        updateAction = updateAction,
+                    )
+                }
+                    }
+                    }
+                }
+                if (showPhoneBar) {
+                    CompanionBottomBar(
+                        page = page,
+                        onHome = { page = Page.HOME },
+                        onSettings = { page = Page.SETTINGS },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Persistent left sidebar on wide screens: brand, primary destinations, a compact saved-TV
+ * quick switcher with live status dots, and bottom actions.
+ */
+@Composable
+private fun CompanionSidebar(
+    state: CompanionUiState,
+    nav: CompanionNav,
+    onAddTv: () -> Unit,
+    onAbout: () -> Unit,
+) {
+    val page = nav.page
+    val tvId = nav.tvId
+    Column(
+        Modifier.width(240.dp).fillMaxHeight().background(Ss.surface)
+            .verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SsLogoMark(32.dp)
+            SsText(stringResource(Res.string.brand_sidespeed), Ss.title, Modifier.weight(1f))
+        }
+        SsButton(
+            stringResource(Res.string.nav_devices),
+            { nav.page = Page.HOME },
+            selected = page == Page.HOME,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SsButton(
+            stringResource(Res.string.nav_settings),
+            { nav.page = Page.SETTINGS },
+            selected = page == Page.SETTINGS || page == Page.LANGUAGE,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        for (tv in state.tvs) {
+            val parked = tv.status == TvStatus.CHECK_FAILED
+            val dot = cardDot(tv.status, tv.checkableHere, tv.attention, parked)
+            SsButton(
+                tv.name,
+                { nav.openTv(tv.id) },
+                selected = tv.id == tvId && (page == Page.TV || page == Page.TV_EXTRAS || page == Page.TV_APP),
+                style = SsButtonStyle.GHOST,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SsStatusDot(dot)
+                    SsText(
+                        tv.name, Ss.body, Modifier.weight(1f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        SsButton(
+            stringResource(Res.string.home_add_tv),
+            onAddTv,
+            style = SsButtonStyle.SUBTLE,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SsButton(
+            stringResource(Res.string.about_title),
+            onAbout,
+            selected = page == Page.ABOUT,
+            style = SsButtonStyle.GHOST,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** Sleek bottom navigation bar on phones for the two top-level destinations. */
+@Composable
+private fun CompanionBottomBar(
+    page: Page,
+    onHome: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().background(Ss.surface)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Ss.border))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            val devicesLabel = stringResource(Res.string.nav_devices)
+            val settingsLabel = stringResource(Res.string.nav_settings)
+            val homeSelected = page == Page.HOME
+            val settingsSelected = page == Page.SETTINGS
+            SsButton(
+                devicesLabel,
+                onHome,
+                selected = homeSelected,
+                style = SsButtonStyle.GHOST,
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    SsIcon(SsIconKind.TV, tint = if (homeSelected) Ss.accent else Ss.textSecondary, size = 20.dp)
+                    SsText(
+                        devicesLabel,
+                        Ss.caption.copy(color = if (homeSelected) Ss.accent else Ss.textSecondary),
+                    )
+                }
+            }
+            SsButton(
+                settingsLabel,
+                onSettings,
+                selected = settingsSelected,
+                style = SsButtonStyle.GHOST,
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    SsIcon(SsIconKind.SETTINGS, tint = if (settingsSelected) Ss.accent else Ss.textSecondary, size = 20.dp)
+                    SsText(
+                        settingsLabel,
+                        Ss.caption.copy(color = if (settingsSelected) Ss.accent else Ss.textSecondary),
+                    )
+                }
             }
         }
     }

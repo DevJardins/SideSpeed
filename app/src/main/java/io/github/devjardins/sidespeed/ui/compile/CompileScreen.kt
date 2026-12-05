@@ -52,6 +52,7 @@ import io.github.devjardins.sidespeed.apps.IconSource
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.text.uiText
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
 import io.github.devjardins.sidespeed.l10n.AppLanguage
 import io.github.devjardins.sidespeed.ui.theme.CardShape
 import io.github.devjardins.sidespeed.ui.theme.SsButton
@@ -232,25 +233,28 @@ fun CompileScreen(
         // reported size smaller than the minimum when the content is short, and the
         // layout would then center the content 8dp lower than before.
         val scrollInset = 8.dp
-        // The app header stays put above the scroll: scrolling to a focused control
-        // below it would otherwise cut the header off at the top edge of the screen.
+        // Two independently scrolling columns: actions on the left, launch-time
+        // evidence and the live log on the right.
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                AppIcon(app.packageName, icon, SsDimens.Icon + 12.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(app.label, style = SsType.Headline, color = SsColors.TextPrimary)
-                    Text("${app.packageName} · ${mode.arg}", style = SsType.Caption, color = SsColors.TextSecondary)
-                }
-            }
+            Row(
+                Modifier.fillMaxWidth().weight(1f, fill = false),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
             Column(
                 Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .bleed(horizontal = scrollInset, vertical = scrollInset)
                     .verticalScroll(rememberScrollState())
                     .padding(scrollInset),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    AppIcon(app.packageName, icon, SsDimens.Icon + 12.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(app.label, style = SsType.Headline, color = SsColors.TextPrimary)
+                        Text("${app.packageName} · ${mode.arg}", style = SsType.Caption, color = SsColors.TextSecondary)
+                    }
+                }
                 availableUpdate?.let {
                     UpdateAvailableCard(
                         it,
@@ -261,27 +265,6 @@ fun CompileScreen(
                         onUpdateNow = onUpdateNow,
                     )
                 }
-                if (launch.launchable || launch.stored != null) {
-                    LaunchTimeSection(
-                        launch = launch,
-                        onCheckedChange = vm::setLaunchChecked,
-                        onMeasure = { if (pkg != null) vm.measure(pkg, app.label) },
-                        share = share,
-                        onShare = vm::onShare,
-                        onSendShare = vm::onSendShare,
-                        onCancelShare = vm::onCancelShare,
-                        noGainNote = noGainNote(launch.stored, launch.stale, state.leftAlone, state.badge),
-                        focusMeasureAfterBusy = !focusResultWhenFree,
-                    )
-                }
-                if (home.visible) {
-                    HomeCompileSection(
-                        home = home,
-                        onTrySpeed = { if (pkg != null) vm.trySpeed(pkg, app.label) },
-                        focusTryAfterBusy = !focusResultWhenFree,
-                    )
-                }
-
                 if (!state.running) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -323,6 +306,7 @@ fun CompileScreen(
                         Text(stringResource(R.string.compile_note), style = SsType.Body, color = SsColors.TextBody)
                         SsButton(
                             stringResource(R.string.compile_start),
+                            style = SsButtonStyle.PRIMARY,
                             onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
                             enabled = pkg != null && !seqBusy,
                             modifier = Modifier
@@ -399,10 +383,39 @@ fun CompileScreen(
                         ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
                     }
                 }
-
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .bleed(horizontal = scrollInset, vertical = scrollInset)
+                    .verticalScroll(rememberScrollState())
+                    .padding(scrollInset),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (launch.launchable || launch.stored != null) {
+                    LaunchTimeSection(
+                        launch = launch,
+                        onCheckedChange = vm::setLaunchChecked,
+                        onMeasure = { if (pkg != null) vm.measure(pkg, app.label) },
+                        share = share,
+                        onShare = vm::onShare,
+                        onSendShare = vm::onSendShare,
+                        onCancelShare = vm::onCancelShare,
+                        noGainNote = noGainNote(launch.stored, launch.stale, state.leftAlone, state.badge),
+                        focusMeasureAfterBusy = !focusResultWhenFree,
+                    )
+                }
+                if (home.visible) {
+                    HomeCompileSection(
+                        home = home,
+                        onTrySpeed = { if (pkg != null) vm.trySpeed(pkg, app.label) },
+                        focusTryAfterBusy = !focusResultWhenFree,
+                    )
+                }
                 if (state.running || (result != null && showLog)) {
                     LogView(state.log, Modifier.height(200.dp).focusRequester(logFocus))
                 }
+            }
             }
         }
     }
@@ -635,6 +648,7 @@ private fun ResetSection(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SsButton(
                     stringResource(R.string.compile_reset),
+                    style = SsButtonStyle.DANGER,
                     onClick = { vm.confirmReset(pkg) },
                     enabled = !running && !seqBusy,
                     modifier = Modifier.focusRequester(resetFocus),
