@@ -136,36 +136,27 @@ fun AutoOptimizePane(
             Text(stringResource(R.string.maint_auto_optimize_title), style = SsType.Headline, color = SsColors.TextPrimary)
         }
             current?.let {
-                AutoOptimizeMode.entries.forEach { m ->
-                    val optionTitle = autoOptimizeOption(m).title.resolve()
-                    SsButton(
-                        if (m == it) stringResource(R.string.maint_mode_selected, optionTitle) else optionTitle,
-                        onClick = { onMode(m) },
-                        selected = m == it,
-                        modifier = if (m == it) Modifier.focusRequester(modeFocus) else Modifier,
-                    )
-                }
-                Text(
-                    autoOptimizeOption(it).description.resolve(),
-                    style = SsType.Caption,
-                    color = SsColors.TextSecondary,
-                )
                 if (learnedData) {
-                    SsSwitchRow(
-                        label = stringResource(R.string.maint_learned_title),
-                        checked = learnedOn,
-                        onChange = onLearned,
-                        onLabel = stringResource(R.string.tools_reboot_state_on),
-                        offLabel = stringResource(R.string.tools_reboot_state_off),
-                    )
                     Text(
                         stringResource(R.string.maint_learned_body),
                         style = SsType.Caption,
                         color = SsColors.TextSecondary,
                     )
+                    SsSwitchRow(
+                        label = stringResource(R.string.maint_smart_mode_title),
+                        checked = learnedOn,
+                        onChange = onLearned,
+                        onLabel = stringResource(R.string.tools_reboot_state_on),
+                        offLabel = stringResource(R.string.tools_reboot_state_off),
+                    )
                 } else {
                     // No learned data yet: the row stays focusable with the normal ring,
                     // but OK does nothing and the row reads in the secondary color.
+                    Text(
+                        stringResource(R.string.maint_learned_none),
+                        style = SsType.Caption,
+                        color = SsColors.TextSecondary,
+                    )
                     SsRow(onClick = {}, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -173,7 +164,7 @@ fun AutoOptimizePane(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text(
-                                stringResource(R.string.maint_learned_title),
+                                stringResource(R.string.maint_smart_mode_title),
                                 style = SsType.Body,
                                 color = SsColors.TextSecondary,
                                 modifier = Modifier.weight(1f),
@@ -188,10 +179,19 @@ fun AutoOptimizePane(
                             )
                         }
                     }
-                    Text(
-                        stringResource(R.string.maint_learned_none),
-                        style = SsType.Caption,
-                        color = SsColors.TextSecondary,
+                }
+                Text(
+                    autoOptimizeOption(it).description.resolve(),
+                    style = SsType.Caption,
+                    color = SsColors.TextSecondary,
+                )
+                AutoOptimizeMode.entries.forEach { m ->
+                    val optionTitle = autoOptimizeOption(m).title.resolve()
+                    SsButton(
+                        if (m == it) stringResource(R.string.maint_mode_selected, optionTitle) else optionTitle,
+                        onClick = { onMode(m) },
+                        selected = m == it,
+                        modifier = if (m == it) Modifier.focusRequester(modeFocus) else Modifier,
                     )
                 }
             }

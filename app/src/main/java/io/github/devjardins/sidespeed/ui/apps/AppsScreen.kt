@@ -207,9 +207,13 @@ fun AppsScreen(
                                 app,
                                 lastCompiles[app.packageName],
                                 // An available update wins: a kept app always has a maintenance pill.
-                                available?.let { Pill(updatePillLabel(it.versionName), PillTone.WARN) }
+                                available?.let {
+                                    Pill(updatePillLabel(it.versionName), PillTone.WARN, icon = SsIconKind.WARNING)
+                                }
                                     ?: maintenancePill(app.packageName, maintenanceState, state.statuses[app.packageName], lastCompiles[app.packageName]?.mode ?: CompileMode.SPEED)
-                                    ?: pillFor(state.statusLoading, state.statuses[app.packageName])?.let { Pill(UiText.Res(it.label), it.tone) },
+                                    ?: pillFor(state.statusLoading, state.statuses[app.packageName])?.let {
+                                        Pill(UiText.Res(it.label), it.tone, icon = it.icon)
+                                    },
                                 icon,
                                 Modifier.weight(1f)
                                     .focusRequester(rowFocusers.getOrPut(app.packageName) { FocusRequester() }),
@@ -314,8 +318,13 @@ private fun AppRow(app: AppEntry, last: LastCompile?, pill: Pill?, icon: IconSou
 fun StatusPill(pill: Pill) {
     val label = pill.label.resolve()
     when (pill.tone) {
-        PillTone.OK -> SsSignalBadge(label, SsSignalTone.GREEN, icon = if ('✓' in label) null else SsIconKind.CHECK_CIRCLE)
-        PillTone.WARN -> SsSignalBadge(label, SsSignalTone.AMBER, icon = SsIconKind.WARNING)
-        PillTone.NEUTRAL -> SsSignalBadge(label, SsSignalTone.NEUTRAL)
+        PillTone.OK -> SsSignalBadge(
+            label,
+            SsSignalTone.GREEN,
+            icon = pill.icon ?: if ('✓' in label) null else SsIconKind.CHECK_CIRCLE,
+        )
+        // Amber mode badges (speed-profile) pass icon = null; real warnings set WARNING.
+        PillTone.WARN -> SsSignalBadge(label, SsSignalTone.AMBER, icon = pill.icon)
+        PillTone.NEUTRAL -> SsSignalBadge(label, SsSignalTone.NEUTRAL, icon = pill.icon)
     }
 }

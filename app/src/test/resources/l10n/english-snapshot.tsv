@@ -292,13 +292,20 @@ home_updates_count#one	%1$d update
 home_updates_count#other	%1$d updates
 launch_read_start	Read launch times
 launch_read_stop	Stop reading launch times
-launch_share_about_body_site	If you share, SideSpeed learns how apps open on your TV and picks the fastest setting for each app, for you and everyone with the same TV model. SideSpeed can send how long your apps take to open, once a day, to %1$s. It sends the TV model, Android version, each app\\'s package name and version, its compile setting and launch times, with a random ID. It never sends your name, accounts or what you watch. It is never sold or given to anyone. Combined times for each TV model are shown at %2$s, without the random ID. When few TVs share an app, a row there can come from your TV alone. Your IP address reaches the server to deliver this but is not kept.
-launch_share_ask_body_site	SideSpeed can send how long your apps take to open, once a day, to %1$s. It sends the TV model, Android version, each app\\'s package name and version, its compile setting and launch times, with a random ID. It never sends your name, accounts or what you watch. It is never sold or given to anyone. Combined times for each TV model are shown at %2$s, without the random ID. When few TVs share an app, a row there can come from your TV alone. You can change this any time in About.
-launch_share_ask_lead	If you share, SideSpeed learns how apps open on your TV and picks the fastest setting for each app, for you and everyone with the same TV model.
 launch_share_ask_no	Don\\'t share
 launch_share_ask_title	Share launch times?
 launch_share_ask_yes	Share
+launch_share_bullet	• %1$s
+launch_share_change_about	You can change this any time in About.
+launch_share_ip	Your IP reaches the server to deliver this and is not kept.
+launch_share_not_sent	It does not send your name, accounts or what you watch. This data is never sold.
+launch_share_results	Combined times at %1$s omit the ID. With few TVs, a row can be yours alone.
+launch_share_send_app	App package, version, compile setting and launch times
+launch_share_send_id	A random ID
+launch_share_send_tv	TV model and Android version
+launch_share_sends_to	Once a day it may send to %1$s:
 launch_share_title	Share launch times
+launch_share_why	If you share, SideSpeed uses launch times to pick faster settings for apps on TVs like yours.
 maint_auto_optimize_title	Auto-optimize
 maint_channel_name	Keeping apps optimized
 maint_history_button	History
@@ -315,7 +322,6 @@ maint_job_success	Success
 maint_job_success_unchecked	Done, couldn\\'t confirm
 maint_learned_body	Picks the faster setting for each app from launch times on this TV and TVs of the same model. When off, apps use Speed unless you chose a setting.
 maint_learned_none	No launch data for your apps yet.
-maint_learned_title	Auto
 maint_mode_selected	✓ %1$s
 maint_notif_free_space	Keeping free space above %1$s
 maint_notif_keeping#one	Keeping %1$d app optimized
@@ -324,6 +330,7 @@ maint_notif_optimizing#one	Optimizing apps (%1$d left)
 maint_notif_optimizing#other	Optimizing apps (%1$d left)
 maint_notif_waiting_helper	Waiting for the helper
 maint_notif_watching	Watching for apps to optimize
+maint_smart_mode_title	Smart Mode
 nav_overview	Overview
 nav_settings	Settings
 setup_adb_warning	ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access. SideSpeed uses ADB to start its helper. The helper compiles apps, installs updates, and applies changes in Tools. It stops when the TV restarts.

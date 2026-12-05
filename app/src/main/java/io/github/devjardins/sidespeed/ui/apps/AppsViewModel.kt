@@ -20,6 +20,7 @@ import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.ui.compile.androidChangedFilter
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,15 +46,17 @@ data class AppsUiState(
 
 enum class PillTone { OK, WARN, NEUTRAL }
 
-data class Pill(val label: UiText, val tone: PillTone)
+/** [icon] is drawn inside the badge; speed-profile stays amber with no icon (a mode, not a warning). */
+data class Pill(val label: UiText, val tone: PillTone, val icon: SsIconKind? = null)
 
-data class BadgePill(@StringRes val label: Int, val tone: PillTone)
+data class BadgePill(@StringRes val label: Int, val tone: PillTone, val icon: SsIconKind? = null)
 
 /** The status pill for a row: the badge when known, "Checking…" while loading, otherwise none. */
 fun pillFor(statusLoading: Boolean, badge: StatusBadge?): BadgePill? = when (badge) {
     StatusBadge.SPEED_OK -> BadgePill(R.string.apps_pill_speed_ok, PillTone.OK)
     StatusBadge.SPEED_PROFILE -> BadgePill(R.string.apps_pill_speed_profile, PillTone.WARN)
-    StatusBadge.NEEDS_RECOMPILE -> BadgePill(R.string.apps_pill_not_compiled, PillTone.WARN)
+    StatusBadge.NEEDS_RECOMPILE ->
+        BadgePill(R.string.apps_pill_not_compiled, PillTone.WARN, icon = SsIconKind.WARNING)
     StatusBadge.UNKNOWN, null -> if (statusLoading) BadgePill(R.string.apps_pill_checking, PillTone.NEUTRAL) else null
 }
 
@@ -72,7 +75,7 @@ fun maintenancePill(
     else -> when (state.phases[pkg]) {
         JobPhase.RUNNING -> Pill(UiText.Res(R.string.apps_pill_optimizing), PillTone.NEUTRAL)
         JobPhase.WAITING -> Pill(UiText.Res(R.string.apps_pill_waiting), PillTone.NEUTRAL)
-        JobPhase.RETRY -> Pill(UiText.Res(R.string.apps_pill_retry), PillTone.WARN)
+        JobPhase.RETRY -> Pill(UiText.Res(R.string.apps_pill_retry), PillTone.WARN, icon = SsIconKind.WARNING)
         null -> if (androidChangedFilter(mode, badge)) null else Pill(UiText.Res(R.string.apps_pill_optimized), PillTone.OK)
     }
 }

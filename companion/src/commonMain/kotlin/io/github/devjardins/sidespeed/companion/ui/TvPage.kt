@@ -110,7 +110,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_auto_sideloaded_tit
 import io.github.devjardins.sidespeed.companion.resources.tv_auto_title
 import io.github.devjardins.sidespeed.companion.resources.tv_learned_body
 import io.github.devjardins.sidespeed.companion.resources.tv_learned_none
-import io.github.devjardins.sidespeed.companion.resources.tv_learned_title
+import io.github.devjardins.sidespeed.companion.resources.tv_smart_mode_title
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_fix_open_my_apps
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_updates_evidence
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_updates_title
@@ -162,7 +162,6 @@ import io.github.devjardins.sidespeed.companion.resources.tv_home_stock_disabled
 import io.github.devjardins.sidespeed.companion.resources.tv_home_title
 import io.github.devjardins.sidespeed.companion.resources.tv_launch_settings_title
 import io.github.devjardins.sidespeed.companion.resources.tv_reading_start
-import io.github.devjardins.sidespeed.companion.resources.tv_reading_stop
 import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared
 import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_confirm
 import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_yes
@@ -930,6 +929,34 @@ private fun AutoOptimizeBlock(s: TvPageState, controller: TvRemoteController) {
     val apps = s.apps ?: return
     val modeKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_AUTO_MODE)
     SsText(stringResource(Res.string.tv_auto_title), Ss.heading)
+    val learned = apps.learned
+    val learnedAvailable = apps.learnedAvailable
+    if (learned != null && learnedAvailable != null) {
+        val learnedKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_AUTO_LEARNED)
+        SsText(
+            stringResource(
+                if (learnedAvailable) Res.string.tv_learned_body else Res.string.tv_learned_none,
+            ),
+            Ss.caption,
+        )
+        SsSwitchRow(
+            label = stringResource(Res.string.tv_smart_mode_title),
+            checked = learned,
+            enabled = learnedAvailable && learnedKey !in s.running,
+            onChange = { controller.setAutoLearned(it) },
+        )
+        s.notices[learnedKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+    }
+    SsText(
+        stringResource(
+            when (apps.mode) {
+                RemoteWire.APPS_MODE_SIDELOADED -> Res.string.tv_auto_sideloaded_desc
+                RemoteWire.APPS_MODE_ALL -> Res.string.tv_auto_all_desc
+                else -> Res.string.tv_auto_selected_desc
+            },
+        ),
+        Ss.caption,
+    )
     SsSegmented(
         options = listOf(
             stringResource(Res.string.tv_auto_selected_title),
@@ -952,35 +979,7 @@ private fun AutoOptimizeBlock(s: TvPageState, controller: TvRemoteController) {
         },
         enabled = modeKey !in s.running,
     )
-    SsText(
-        stringResource(
-            when (apps.mode) {
-                RemoteWire.APPS_MODE_SIDELOADED -> Res.string.tv_auto_sideloaded_desc
-                RemoteWire.APPS_MODE_ALL -> Res.string.tv_auto_all_desc
-                else -> Res.string.tv_auto_selected_desc
-            },
-        ),
-        Ss.caption,
-    )
     s.notices[modeKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
-    val learned = apps.learned
-    val learnedAvailable = apps.learnedAvailable
-    if (learned != null && learnedAvailable != null) {
-        val learnedKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_AUTO_LEARNED)
-        SsSwitchRow(
-            label = stringResource(Res.string.tv_learned_title),
-            checked = learned,
-            enabled = learnedAvailable && learnedKey !in s.running,
-            onChange = { controller.setAutoLearned(it) },
-        )
-        SsText(
-            stringResource(
-                if (learnedAvailable) Res.string.tv_learned_body else Res.string.tv_learned_none,
-            ),
-            Ss.caption,
-        )
-        s.notices[learnedKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
-    }
 }
 
 @Composable
@@ -1147,12 +1146,11 @@ private fun SettingsSection(s: TvPageState, controller: TvRemoteController) {
             SsText(stringResource(Res.string.tv_launch_settings_title), Ss.heading, Modifier.weight(1f))
             if (busy) SsSpinner()
         }
-        SsButton(
-            stringResource(
-                if (about.readingOff) Res.string.tv_reading_start else Res.string.tv_reading_stop,
-            ),
-            { controller.setLaunchReading(about.readingOff) },
+        SsSwitchRow(
+            label = stringResource(Res.string.tv_reading_start),
+            checked = !about.readingOff,
             enabled = readingKey !in s.running,
+            onChange = { on -> controller.setLaunchReading(on) },
         )
         s.notices[readingKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
         SsSwitchRow(
@@ -1167,6 +1165,7 @@ private fun SettingsSection(s: TvPageState, controller: TvRemoteController) {
                 stringResource(Res.string.tv_remove_shared),
                 { confirmRemove = true },
                 enabled = removeKey !in s.running,
+                style = SsButtonStyle.DANGER,
             )
         } else {
             SsText(stringResource(Res.string.tv_remove_shared_confirm), Ss.caption)
@@ -1175,6 +1174,7 @@ private fun SettingsSection(s: TvPageState, controller: TvRemoteController) {
                     stringResource(Res.string.tv_remove_shared_yes),
                     { confirmRemove = false; controller.removeShared() },
                     enabled = removeKey !in s.running,
+                    style = SsButtonStyle.DANGER,
                 )
                 SsButton(stringResource(Res.string.common_cancel), { confirmRemove = false }, enabled = removeKey !in s.running)
             }

@@ -58,6 +58,7 @@ import io.github.devjardins.sidespeed.companion.tv.formatActivityElapsed
 import io.github.devjardins.sidespeed.companion.tv.lastCaption
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.companion.ui.text.resolve
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
 import io.github.devjardins.sidespeed.theme.SsSignalTone
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
@@ -214,6 +215,7 @@ private fun IdleRow(
                 stringResource(Res.string.activity_reset),
                 { confirming = true },
                 enabled = !resetting,
+                style = SsButtonStyle.SUBTLE,
             )
         } else {
             val labelArg: UiText =
@@ -224,11 +226,13 @@ private fun IdleRow(
                     stringResource(Res.string.activity_reset),
                     { confirming = false; onReset(tvId, a.lastPkg, a.lastLabel) },
                     enabled = !resetting,
+                    style = SsButtonStyle.SUBTLE,
                 )
                 SsButton(
                     stringResource(Res.string.activity_reset_cancel),
                     { confirming = false },
                     enabled = !resetting,
+                    style = SsButtonStyle.SUBTLE,
                 )
             }
         }

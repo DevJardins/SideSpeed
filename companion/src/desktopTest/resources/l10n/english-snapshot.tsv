@@ -391,7 +391,6 @@ tv_launch_verdict_slower_range	slower by %1$d–%2$d%
 tv_launch_verdict_unclear	no clear difference
 tv_learned_body	Picks the faster setting for each app from launch times on this TV and TVs of the same model. When off, apps use Speed unless you chose a setting.
 tv_learned_none	No launch data for your apps yet.
-tv_learned_title	Auto
 tv_page_busy	Already running on your TV.
 tv_page_cant_reach	Couldn't reach this TV.
 tv_page_failed	Couldn't do that on your TV.
@@ -424,6 +423,7 @@ tv_share_launches_title	Share launch times
 tv_share_sent	Shared
 tv_share_state_after	State after: %1$s
 tv_share_state_before	State before: %1$s
+tv_smart_mode_title	Smart Mode
 tv_space_auto_caption	Clears app caches only when free space drops below this. Checked every few hours while the helper is running.
 tv_space_auto_title	Automatic cleanup
 tv_space_cleaning	Cleaning…

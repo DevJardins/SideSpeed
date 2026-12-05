@@ -43,14 +43,14 @@ times to `api.sidespeed.app/launches` to pick better compile settings for each
 TV model. Each row sends exactly: `removal_id`, `tv_model`, `api`, `package`,
 `version_code`, `filter`, `cold_count`, `median_ms`, `q1_ms`, `q3_ms` and
 `app_version`. It never sends your name, accounts or what you watch. Your IP
-address reaches the server to deliver this but is not kept. Sharing is off
+address reaches the server to deliver this and is not kept. Sharing is off
 until you answer. The first screen asks **Share launch times?** with
 **Share** and **Don't share**, and nothing is sent before you answer
 **Share**. **Share launch times** in About turns it on or off at any time.
-The data is never sold or given to anyone; it is used to tune automatic
-compile settings. From SideSpeed 0.9.7, combined times for each TV model are
-also shown at sidespeed.app/results, without the random ID; when few TVs share
-an app, a row can come from one TV. People who were already sharing are asked
+This data is never sold; it is used to tune automatic compile settings. From
+SideSpeed 0.9.7, combined times for each TV model are also shown at
+sidespeed.app/results, without the random ID; when few TVs share an app, a row
+can come from one TV. People who were already sharing are asked
 again before anything more is sent. SideSpeed apps only ever download combined
 per-model times; one TV on SideSpeed 0.9.7 or later can set its model's pick,
 while data from older versions needs five TVs. **Remove my shared results**

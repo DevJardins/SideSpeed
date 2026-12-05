@@ -15,6 +15,7 @@ import io.github.devjardins.sidespeed.ui.apps.Pill
 import io.github.devjardins.sidespeed.ui.apps.PillTone
 import io.github.devjardins.sidespeed.ui.apps.pillFor
 import io.github.devjardins.sidespeed.ui.text.UiText
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -79,7 +80,10 @@ class AppsViewModelTest {
         assertEquals(1, badges.calls.size)
         assertEquals(setOf("com.nuvio.tv", "com.store.app"), badges.calls.single().toSet())
         assertEquals(BadgePill(R.string.apps_pill_speed_ok, PillTone.OK), v.pill("com.nuvio.tv"))
-        assertEquals(BadgePill(R.string.apps_pill_not_compiled, PillTone.WARN), v.pill("com.store.app"))
+        assertEquals(
+            BadgePill(R.string.apps_pill_not_compiled, PillTone.WARN, icon = SsIconKind.WARNING),
+            v.pill("com.store.app"),
+        )
     }
 
     @Test fun statusFailureMeansNoPills() {
@@ -99,9 +103,13 @@ class AppsViewModelTest {
         val speedProfile = pillFor(false, StatusBadge.SPEED_PROFILE)!!
         assertEquals(BadgePill(R.string.apps_pill_speed_profile, PillTone.WARN), speedProfile)
         assertEquals("speed-profile", UiText.Res(speedProfile.label).english())
+        assertEquals(null, speedProfile.icon)
 
         val notCompiled = pillFor(false, StatusBadge.NEEDS_RECOMPILE)!!
-        assertEquals(BadgePill(R.string.apps_pill_not_compiled, PillTone.WARN), notCompiled)
+        assertEquals(
+            BadgePill(R.string.apps_pill_not_compiled, PillTone.WARN, icon = SsIconKind.WARNING),
+            notCompiled,
+        )
         assertEquals("Not compiled", UiText.Res(notCompiled.label).english())
 
         assertNull(pillFor(false, StatusBadge.UNKNOWN))

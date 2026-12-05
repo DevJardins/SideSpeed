@@ -237,7 +237,7 @@ fun HomeScreen(
                 else Copy.lastSeen(tv.statusLabel).resolve()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SsStatusDot(dot, pulsing = restarting)
-                    SsText(tv.name, Ss.heading, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    SsText(tv.name, Ss.heading, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     SsSignalBadge(statusText, tone = dotTone(dot))
                 }
                 SsText(UiText.Ltr(tv.address).resolve(), Ss.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -256,53 +256,64 @@ fun HomeScreen(
                 val optimizing = tv.id in state.optimizingTvIds
                 @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
-                    Modifier.padding(top = 6.dp),
+                    Modifier.fillMaxWidth().padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     SsButton(stringResource(Res.string.home_tv_open), { onOpen(tv.id) }, primary = true)
                     if (TvCardAction.INSTALL in actions) {
-                        SsButton(stringResource(Res.string.home_install_app), { onInstall(tv.id) }, enabled = state.install == null)
+                        SsButton(
+                            stringResource(Res.string.home_install_app),
+                            { onInstall(tv.id) },
+                            enabled = state.install == null,
+                        )
                     }
                     if (TvCardAction.OPTIMIZE in actions) {
-                        SsButton(
-                            stringResource(Res.string.home_optimize_now), { onOptimize(tv.id) },
-                            enabled = !optimizing, style = SsButtonStyle.SUBTLE,
-                        )
-                        if (optimizing) SsSpinner()
-                    }
-                }
-                if (TvCardAction.RESTART in actions) {
-                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SsButton(
-                            stringResource(Res.string.home_restart_now),
-                            { restartingId = tv.id; onRestart(tv.id) },
-                            enabled = restartingId == null && tv.attention == TvAttention.NONE,
-                            style = SsButtonStyle.SUBTLE,
-                        )
-                        if (restarting) SsSpinner()
-                        when (messages[tv.id]?.outcome) {
-                            RestartOutcome.RESTARTED ->
-                                SsText(stringResource(Res.string.home_restarted), Ss.body.copy(color = Ss.okText))
-                            RestartOutcome.NOT_CHECKED ->
-                                SsText(Copy.NOT_CHECKED_HERE.resolve(), Ss.body.copy(color = Ss.warnText))
-                            else -> Unit
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SsButton(
+                                stringResource(Res.string.home_optimize_now),
+                                { onOptimize(tv.id) },
+                                enabled = !optimizing,
+                            )
+                            if (optimizing) SsSpinner()
                         }
                     }
+                    if (TvCardAction.RESTART in actions) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SsButton(
+                                stringResource(Res.string.home_restart_now),
+                                { restartingId = tv.id; onRestart(tv.id) },
+                                enabled = restartingId == null && tv.attention == TvAttention.NONE,
+                            )
+                            if (restarting) SsSpinner()
+                            when (messages[tv.id]?.outcome) {
+                                RestartOutcome.RESTARTED ->
+                                    SsText(stringResource(Res.string.home_restarted), Ss.body.copy(color = Ss.okText))
+                                RestartOutcome.NOT_CHECKED ->
+                                    SsText(Copy.NOT_CHECKED_HERE.resolve(), Ss.body.copy(color = Ss.warnText))
+                                else -> Unit
+                            }
+                        }
+                    }
+                    SsButton(
+                        stringResource(Res.string.home_remove_tv),
+                        { confirmRemoveId = tv.id },
+                        enabled = !restarting,
+                        style = SsButtonStyle.DANGER,
+                    )
                 }
                 if (highlight || dropHintVisible && tv.id in installableIds) {
                     SsText(stringResource(Res.string.home_drop_on_card), Ss.caption.copy(color = if (highlight) Ss.accent else Ss.textSecondary))
                 }
                 state.installNotice[tv.id]?.let { SsText(it.resolve(), Ss.body.copy(color = if (noticeIsError(it)) Ss.dangerText else Ss.okText)) }
                 state.optimizeNotice[tv.id]?.let { SsText(it.resolve(), Ss.body.copy(color = if (noticeIsError(it)) Ss.dangerText else Ss.okText)) }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Spacer(Modifier.weight(1f))
-                    SsButton(
-                        stringResource(Res.string.home_remove_tv), { confirmRemoveId = tv.id },
-                        enabled = !restarting, style = SsButtonStyle.DANGER,
-                    )
-                }
             }
         }
         if (state.tvs.isEmpty()) {
