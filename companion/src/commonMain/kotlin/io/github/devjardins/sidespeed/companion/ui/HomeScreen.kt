@@ -3,8 +3,10 @@ package io.github.devjardins.sidespeed.companion.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -54,6 +56,8 @@ import io.github.devjardins.sidespeed.companion.resources.settings_title
 import io.github.devjardins.sidespeed.companion.store.TvStatus
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.companion.ui.text.resolve
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
@@ -82,6 +86,15 @@ private const val NOTICE_MS = 8_000L
  * reports success.
  */
 private val ERROR_NOTICES: Set<UiText> = setOf(Copy.OPTIMIZE_FAILED, Copy.NOT_TRUSTED_ERROR)
+
+/** The signal tone matching a TV status dot, for badges on the same card. */
+private fun dotTone(dot: StatusKind): SsSignalTone = when (dot) {
+    StatusKind.GOOD -> SsSignalTone.GREEN
+    StatusKind.WAITING -> SsSignalTone.AMBER
+    StatusKind.TRUST -> SsSignalTone.ORANGE
+    StatusKind.BAD -> SsSignalTone.RED
+    StatusKind.UNKNOWN -> SsSignalTone.NEUTRAL
+}
 
 /** True when [notice] is a failure, shown in the error colour; success notices stay green. */
 fun noticeIsError(notice: UiText): Boolean {
@@ -165,16 +178,20 @@ fun HomeScreen(
             SsIconButton(onSettings, stringResource(Res.string.settings_title)) { SsGlyph(Glyph.SETTINGS) }
         }
         val banner = trustBanner(state)
-        val trusted = banner != null
-        Row(
-            Modifier.fillMaxWidth().background(if (trusted) Ss.okBg else Ss.warnBg, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SsStatusDot(if (trusted) StatusKind.GOOD else StatusKind.WAITING)
+        val bannerTone = when {
+            state.trustedNetworkName != null -> SsSignalTone.GREEN
+            state.tailnet?.trusted == true -> SsSignalTone.CYAN
+            else -> SsSignalTone.AMBER
+        }
+        val bannerIcon = when (bannerTone) {
+            SsSignalTone.GREEN -> SsIconKind.CHECK_CIRCLE
+            SsSignalTone.CYAN -> SsIconKind.TAILNET
+            else -> SsIconKind.WARNING
+        }
+        SsSignalCard(tone = bannerTone, icon = bannerIcon) {
             SsText(
                 banner?.resolve() ?: stringResource(Res.string.home_not_trusted),
-                Ss.body.copy(color = if (trusted) Ss.okText else Ss.warnText),
+                Ss.body.copy(color = signalBadgeFg(bannerTone)),
             )
         }
 
@@ -182,6 +199,88 @@ fun HomeScreen(
             SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText), Modifier.fillMaxWidth().background(Ss.dangerBg, RoundedCornerShape(12.dp)).padding(14.dp))
         }
 
+        @Composable
+        fun TvCardContent(tv: TvCardState) {
+            val restarting = restartingId == tv.id
+            val parked = tv.status == TvStatus.CHECK_FAILED
+            val cardDrop = if (installDrop != null && tv.id in installableIds) installDrop.card(tv.id) else Modifier
+            val highlight = dropHighlightTvId == tv.id
+            state.installNotice[tv.id]?.let { notice ->
+                LaunchedEffect(notice) { delay(NOTICE_MS); onDismissInstallNotice(tv.id) }
+            }
+            SsReachCard(
+                cardGlow(tv.reach, tv.checkableHere, tv.attention, parked),
+                cardDrop
+                    .then(if (highlight) Modifier.border(2.dp, Ss.accent, RoundedCornerShape(16.dp)) else Modifier),
+            ) {
+                val dot = cardDot(tv.status, tv.checkableHere, tv.attention, parked)
+                val statusText = if (restarting) stringResource(Res.string.home_restarting)
+                else if (tv.checkableHere) tv.statusLabel.resolve()
+                else Copy.lastSeen(tv.statusLabel).resolve()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SsStatusDot(dot, pulsing = restarting)
+                    SsText(tv.name, Ss.heading, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    SsSignalBadge(statusText, tone = dotTone(dot))
+                }
+                SsText(UiText.Ltr(tv.address).resolve(), Ss.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                cardCheckedLine(tv.attention, tv.checkableHere, tv.checkedAtEpochMs, now, parked)
+                    ?.let { SsText(it.resolve(), Ss.caption.tabular()) }
+                tv.note?.let { SsText(it.resolve(), Ss.caption.copy(color = Ss.warnText)) }
+                tv.scopeNote?.let { SsText(it.resolve(), Ss.caption) }
+                TvActivityBlock(tv, now, resetting = tv.id in state.resettingTvIds, onReset = onReset)
+                if (tv.attention != TvAttention.NONE) {
+                    AttentionBlock(
+                        tv, state.pairing, onAcknowledge, onPair, onRestart, onPort,
+                        onSubmitPair, onSubmitConnectPort, onCancelPair, onConfirm,
+                    )
+                }
+                val actions = cardActions(tv)
+                val optimizing = tv.id in state.optimizingTvIds
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SsButton(stringResource(Res.string.home_tv_open), { onOpen(tv.id) }, primary = true)
+                    if (TvCardAction.INSTALL in actions) {
+                        SsButton(stringResource(Res.string.home_install_app), { onInstall(tv.id) }, enabled = state.install == null)
+                    }
+                    if (TvCardAction.OPTIMIZE in actions) {
+                        SsButton(
+                            stringResource(Res.string.home_optimize_now), { onOptimize(tv.id) },
+                            enabled = !optimizing, style = SsButtonStyle.SUBTLE,
+                        )
+                        if (optimizing) SsSpinner()
+                    }
+                }
+                if (TvCardAction.RESTART in actions) {
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SsButton(
+                            stringResource(Res.string.home_restart_now),
+                            { restartingId = tv.id; onRestart(tv.id) },
+                            enabled = restartingId == null && tv.attention == TvAttention.NONE,
+                            style = SsButtonStyle.SUBTLE,
+                        )
+                        if (restarting) SsSpinner()
+                        when (messages[tv.id]?.outcome) {
+                            RestartOutcome.RESTARTED ->
+                                SsText(stringResource(Res.string.home_restarted), Ss.body.copy(color = Ss.okText))
+                            RestartOutcome.NOT_CHECKED ->
+                                SsText(Copy.NOT_CHECKED_HERE.resolve(), Ss.body.copy(color = Ss.warnText))
+                            else -> Unit
+                        }
+                    }
+                }
+                if (highlight || dropHintVisible && tv.id in installableIds) {
+                    SsText(stringResource(Res.string.home_drop_on_card), Ss.caption.copy(color = if (highlight) Ss.accent else Ss.textSecondary))
+                }
+                state.installNotice[tv.id]?.let { SsText(it.resolve(), Ss.body.copy(color = if (noticeIsError(it)) Ss.dangerText else Ss.okText)) }
+                state.optimizeNotice[tv.id]?.let { SsText(it.resolve(), Ss.body.copy(color = if (noticeIsError(it)) Ss.dangerText else Ss.okText)) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Spacer(Modifier.weight(1f))
+                    SsButton(
+                        stringResource(Res.string.home_remove_tv), { confirmRemoveId = tv.id },
+                        enabled = !restarting, style = SsButtonStyle.DANGER,
+                    )
+                }
+            }
+        }
         if (state.tvs.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 SsCard {
@@ -193,96 +292,46 @@ fun HomeScreen(
                 }
             }
         } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(state.tvs, key = { it.id }) { tv ->
-                    val restarting = restartingId == tv.id
-                    val parked = tv.status == TvStatus.CHECK_FAILED
-                    val cardDrop = if (installDrop != null && tv.id in installableIds) installDrop.card(tv.id) else Modifier
-                    val highlight = dropHighlightTvId == tv.id
-                    state.installNotice[tv.id]?.let { notice ->
-                        LaunchedEffect(notice) { delay(NOTICE_MS); onDismissInstallNotice(tv.id) }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val wideGrid = maxWidth >= 600.dp
+                if (!wideGrid) {
+                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(state.tvs, key = { it.id }) { tv -> TvCardContent(tv) }
                     }
-                    SsReachCard(
-                        cardGlow(tv.reach, tv.checkableHere, tv.attention, parked),
-                        cardDrop
-                            .then(if (highlight) Modifier.border(2.dp, Ss.accent, RoundedCornerShape(16.dp)) else Modifier),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SsStatusDot(cardDot(tv.status, tv.checkableHere, tv.attention, parked), pulsing = restarting)
-                            SsText(tv.name, Ss.heading, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        SsText(UiText.Ltr(tv.address).resolve(), Ss.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        SsText(
-                            if (restarting) stringResource(Res.string.home_restarting)
-                            else if (tv.checkableHere) tv.statusLabel.resolve()
-                            else Copy.lastSeen(tv.statusLabel).resolve(),
-                        )
-                        cardCheckedLine(tv.attention, tv.checkableHere, tv.checkedAtEpochMs, now, parked)
-                            ?.let { SsText(it.resolve(), Ss.caption) }
-                        tv.note?.let { SsText(it.resolve(), Ss.caption.copy(color = Ss.warnText)) }
-                        tv.scopeNote?.let { SsText(it.resolve(), Ss.caption) }
-                        TvActivityBlock(tv, now, resetting = tv.id in state.resettingTvIds, onReset = onReset)
-                        if (tv.attention != TvAttention.NONE) {
-                            AttentionBlock(
-                                tv, state.pairing, onAcknowledge, onPair, onRestart, onPort,
-                                onSubmitPair, onSubmitConnectPort, onCancelPair, onConfirm,
-                            )
-                        }
-                        if (TvCardAction.RESTART in cardActions(tv)) {
-                            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SsButton(
-                                    stringResource(Res.string.home_restart_now),
-                                    { restartingId = tv.id; onRestart(tv.id) },
-                                    enabled = restartingId == null && tv.attention == TvAttention.NONE,
-                                )
-                                if (restarting) SsSpinner()
-                                when (messages[tv.id]?.outcome) {
-                                    RestartOutcome.RESTARTED ->
-                                        SsText(stringResource(Res.string.home_restarted), Ss.body.copy(color = Ss.okText))
-                                    RestartOutcome.NOT_CHECKED ->
-                                        SsText(Copy.NOT_CHECKED_HERE.resolve(), Ss.body.copy(color = Ss.warnText))
-                                    else -> Unit
-                                }
-                            }
-                        }
-                        val actions = cardActions(tv)
-                        val optimizing = tv.id in state.optimizingTvIds
-                        if (TvCardAction.INSTALL in actions || TvCardAction.OPTIMIZE in actions) {
-                            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                if (TvCardAction.INSTALL in actions) {
-                                    SsButton(stringResource(Res.string.home_install_app), { onInstall(tv.id) }, enabled = state.install == null)
-                                }
-                                if (TvCardAction.OPTIMIZE in actions) {
-                                    SsButton(stringResource(Res.string.home_optimize_now), { onOptimize(tv.id) }, enabled = !optimizing)
-                                    if (optimizing) SsSpinner()
-                                }
-                            }
-                        }
-                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            SsButton(stringResource(Res.string.home_tv_open), { onOpen(tv.id) })
-                        }
-                        if (highlight || dropHintVisible && tv.id in installableIds) {
-                            SsText(stringResource(Res.string.home_drop_on_card), Ss.caption.copy(color = if (highlight) Ss.accent else Ss.textSecondary))
-                        }
-                        state.installNotice[tv.id]?.let { SsText(it.resolve(), Ss.body.copy(color = if (noticeIsError(it)) Ss.dangerText else Ss.okText)) }
-                        state.optimizeNotice[tv.id]?.let { SsText(it.resolve(), Ss.body.copy(color = if (noticeIsError(it)) Ss.dangerText else Ss.okText)) }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (confirmRemoveId == tv.id) {
-                                SsText(
-                                    UiText.Res(Res.string.home_remove_confirm, listOf(UiText.Fsi(tv.name))).resolve(),
-                                    Ss.caption,
-                                    Modifier.weight(1f),
-                                )
-                                SsButton(stringResource(Res.string.common_remove), { confirmRemoveId = null; onRemove(tv.id) })
-                                SsButton(stringResource(Res.string.common_cancel), { confirmRemoveId = null })
-                            } else {
-                                SsButton(stringResource(Res.string.home_remove_tv), { confirmRemoveId = tv.id }, enabled = !restarting)
+                } else {
+                    val pairs = state.tvs.chunked(2)
+                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(pairs, key = { it.first().id }) { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                for (tv in pair) Box(Modifier.weight(1f)) { TvCardContent(tv) }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
                 }
             }
             SsButton(stringResource(Res.string.home_add_tv), onAdd, primary = true, modifier = Modifier.fillMaxWidth())
+        }
+        val confirmTv = state.tvs.firstOrNull { it.id == confirmRemoveId }
+        SsModalSheet(
+            visible = confirmTv != null,
+            onDismiss = { confirmRemoveId = null },
+            title = confirmTv?.name,
+            closeLabel = stringResource(Res.string.common_cancel),
+        ) {
+            confirmTv?.let { tv ->
+                SsText(
+                    UiText.Res(Res.string.home_remove_confirm, listOf(UiText.Fsi(tv.name))).resolve(),
+                    Ss.body,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SsButton(
+                        stringResource(Res.string.common_remove), { confirmRemoveId = null; onRemove(tv.id) },
+                        style = SsButtonStyle.DANGER,
+                    )
+                    SsButton(stringResource(Res.string.common_cancel), { confirmRemoveId = null })
+                }
+            }
         }
     }
 }

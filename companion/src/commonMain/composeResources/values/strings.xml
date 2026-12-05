@@ -926,6 +926,26 @@
     <!-- The last removal failed. -->
     <string name="tv_remove_shared_failed">Couldn't remove. Check the TV's internet connection.</string>
 
+    <!-- Navigation -->
+    <!-- Bottom-bar and sidebar label for the TV list. -->
+    <string name="nav_devices">Devices</string>
+    <!-- Bottom-bar and sidebar label for the Settings screen. -->
+    <string name="nav_settings">Settings</string>
+
+    <!-- Per-TV page tabs -->
+    <!-- First tab on the per-TV page: Check-up and Box health. -->
+    <string name="tv_tab_overview">Overview</string>
+    <!-- Second tab on the per-TV page: My Apps and launch settings. -->
+    <string name="tv_tab_apps">Apps</string>
+    <!-- Third tab on the per-TV page: Free up space, Animations, extras and Home screen. -->
+    <string name="tv_tab_tools">Tools</string>
+
+    <!-- Turn off extras filter -->
+    <!-- Turn off extras filter showing every row. -->
+    <string name="tv_extras_filter_all">All</string>
+    <!-- Turn off extras filter showing only turned-off rows. -->
+    <string name="tv_extras_filter_turned_off">Turned off</string>
+
     <!-- Notifications and desktop tray -->
     <!-- Notification body shown when background upkeep restarts the helper on a TV. %1$s is the TV name. Keep: SideSpeed -->
     <string name="notif_restarted">SideSpeed restarted on %1$s</string>

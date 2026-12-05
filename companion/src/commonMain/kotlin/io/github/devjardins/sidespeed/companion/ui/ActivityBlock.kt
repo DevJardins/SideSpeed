@@ -58,6 +58,7 @@ import io.github.devjardins.sidespeed.companion.tv.formatActivityElapsed
 import io.github.devjardins.sidespeed.companion.tv.lastCaption
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.companion.ui.text.resolve
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -244,9 +245,16 @@ private fun SelfRow(a: TvActivity) {
                 SsSpinner(14.dp)
                 SsText(stringResource(Res.string.activity_self_optimizing), Ss.body, maxLines = 1)
             } else if (a.self == SelfState.OPTIMIZED) {
-                SsPill(stringResource(Res.string.activity_self_optimized), Ss.okBg, Ss.okText)
+                SsSignalBadge(
+                    stringResource(Res.string.activity_self_optimized),
+                    tone = SsSignalTone.GREEN,
+                    icon = SsIconKind.CHECK_CIRCLE,
+                )
             } else {
-                SsPill(stringResource(Res.string.activity_self_not_optimized), Ss.button, Ss.textSecondary)
+                SsSignalBadge(
+                    stringResource(Res.string.activity_self_not_optimized),
+                    tone = SsSignalTone.NEUTRAL,
+                )
             }
         }
         if (!a.selfCompiling && a.self == SelfState.PENDING) {
