@@ -69,7 +69,7 @@ internal fun setupFireOsCompanionHint(): UiText =
 internal fun setupWarningTexts(isFireOs: Boolean, sdkInt: Int): List<UiText> = buildList {
     add(UiText.Res(R.string.setup_adb_warning))
     if (!isFireOs && sdkInt >= Build.VERSION_CODES.R) {
-        add(uiText(R.string.setup_restart_helper_hint, UiText.Res(R.string.tools_reboot_title)))
+        add(uiText(R.string.setup_restart_helper_hint, UiText.Res(R.string.tools_autostart_helper_title)))
     }
 }
 

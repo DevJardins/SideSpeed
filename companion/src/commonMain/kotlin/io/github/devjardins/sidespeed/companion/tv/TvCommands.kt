@@ -211,10 +211,10 @@ object TvCommands {
     /** Restores everything Turn off extras changed; the job is polled through [QUERY_JOBS]. */
     const val CALL_EXTRAS_RESTORE_ALL = "content call --uri $STATUS_URI --method extras_restore_all"
 
-    /** Turns After a restart on. */
+    /** Turns Auto-start helper on. */
     const val CALL_RECOVERY_ON = "content call --uri $STATUS_URI --method recovery_on"
 
-    /** Turns After a restart off (acknowledges the persisted intent). */
+    /** Turns Auto-start helper off (acknowledges the persisted intent). */
     const val CALL_RECOVERY_OFF = "content call --uri $STATUS_URI --method recovery_off"
 
     /** Sets the Automatic cleanup threshold; only the exact threshold tokens are accepted. */

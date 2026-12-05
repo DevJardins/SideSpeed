@@ -247,7 +247,7 @@ Keep it true when you change anything below.
   emits only validated `<epoch-ms> <package> <ms> <cold>` lines; no other log text leaves the helper.
 - `WRITE_SECURE_SETTINGS` is used strictly for `adb_wifi_enabled = 1` inside
   parameterless `SecureSettingsWriter.enableAdbWifi()`, enforced by
-  `SecureSettingsGuardTest`. Turning "After a restart" off persists OFF +
+  `SecureSettingsGuardTest`. Turning "Auto-start helper" off persists OFF +
   `pendingRevokes = true`, clears allowed BSSID hashes, and cancels jobs before
   invoking helper revokes (`enabled == false && !pendingRevokes` implies zero
   recovery permissions remain granted).

@@ -524,7 +524,7 @@
     <!-- Check-up effect line for a restore. -->
     <string name="tv_checkup_restore_effect">Compiles it again the way it was.</string>
     <!-- Check-up finding title when recovery after a restart is not working. -->
-    <string name="tv_checkup_recovery_title">After a restart isn't working</string>
+    <string name="tv_checkup_autostart_helper_title">Auto-start helper isn't working</string>
     <!-- Check-up evidence for broken restart recovery. -->
     <string name="tv_checkup_recovery_evidence">The last attempt didn't start the helper.</string>
     <!-- Check-up finding title counting available app updates. %1$d is the count. -->
@@ -746,29 +746,31 @@
     <!-- Turn off extras banner when the helper is not running. -->
     <string name="tv_tools_helper_down">Helper not running. Start the helper, then try again.</string>
 
-    <!-- After a restart card title. -->
-    <string name="tv_reboot_title">After a restart</string>
-    <!-- After a restart toggle. -->
+    <!-- Auto-start helper card title. -->
+    <string name="tv_autostart_helper_title">Auto-start helper</string>
+    <!-- Plain explanation on the Auto-start helper card. Keep: SideSpeed -->
+    <string name="tv_autostart_helper_body">Starts the helper again after the TV restarts, so you don't have to allow SideSpeed each time.</string>
+    <!-- Auto-start helper toggle. -->
     <string name="tv_reboot_switch">Start the helper again after the TV restarts</string>
-    <!-- After a restart permission caveat. Explains what SideSpeed gets and how it is used. Keep: SideSpeed, Wi-Fi -->
+    <!-- Auto-start helper permission caveat. Explains what SideSpeed gets and how it is used. Keep: SideSpeed, Wi-Fi -->
     <string name="tv_reboot_caveat">SideSpeed gets permission to change system settings and to see which Wi-Fi network you're on. It only uses them to turn wireless debugging back on, on a network you allowed. It doesn't track where you are. Turn this off to take both back.</string>
-    <!-- After a restart button turning it on. -->
+    <!-- Auto-start helper button turning it on. -->
     <string name="tv_reboot_turn_on">Turn on</string>
-    <!-- After a restart note when the permissions go back on the next helper start. -->
+    <!-- Auto-start helper note when the permissions go back on the next helper start. -->
     <string name="tv_reboot_pending_revoke">The permissions go back the next time the helper starts.</string>
-    <!-- After a restart note when the TV cannot support it. Keep: Wi-Fi, Android -->
+    <!-- Auto-start helper note when the TV cannot support it. Keep: Wi-Fi, Android -->
     <string name="tv_reboot_need_wifi">Needs Wi-Fi and Android 11 or later.</string>
-    <!-- After a restart notice when SideSpeed still needs to pair with this TV. Keep: SideSpeed -->
+    <!-- Auto-start helper notice when SideSpeed still needs to pair with this TV. Keep: SideSpeed -->
     <string name="tv_reboot_pair_first">SideSpeed needs to pair with this TV first.</string>
-    <!-- After a restart notice when the permission could not be got. -->
+    <!-- Auto-start helper notice when the permission could not be got. -->
     <string name="tv_reboot_grant_failed">Couldn't get the permission.</string>
-    <!-- After a restart notice when location is off on the TV. -->
+    <!-- Auto-start helper notice when location is off on the TV. -->
     <string name="tv_reboot_location_off">Turn on location in the TV's settings so SideSpeed can tell which network it's on.</string>
-    <!-- After a restart notice prompting the always-allow tick. -->
+    <!-- Auto-start helper notice prompting the always-allow tick. -->
     <string name="tv_reboot_always_allow_prompt">Tick “Always allow on this network”, then press Allow.</string>
-    <!-- After a restart notice when the network is not set to always allow. -->
+    <!-- Auto-start helper notice when the network is not set to always allow. -->
     <string name="tv_reboot_always_allow_toggle">This network isn't set to always allow. Turn wireless debugging off and on in the TV's settings, tick “Always allow on this network”, then come back.</string>
-    <!-- Check-up recovery effect linking to After a restart. -->
+    <!-- Check-up recovery effect linking to Auto-start helper. -->
     <string name="tv_checkup_recovery_effect">Opens its settings so you can see why.</string>
 
     <!-- My Apps -->

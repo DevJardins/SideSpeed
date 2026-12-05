@@ -29,7 +29,7 @@ and the release files on GitHub.
   and to GitHub, for its own updates. Nothing else.
 - The Companion never asks for location.
   The Trusted Network is recognised by its router, not by the Wi-Fi name.
-- The TV app asks for location only when you turn on "After a restart",
+- The TV app asks for location only when you turn on "Auto-start helper",
   to see which Wi-Fi network it is on. It never reads or keeps your position,
   and it sends nothing. It keeps only SHA-256 hashes of the networks Android
   trusts, on the TV. Each successful refresh replaces that list. If a refresh
@@ -88,7 +88,7 @@ It is kept small on purpose.
   and turning it back on is `pm enable`.
 - `pm compile --reset <pkg>` / `cmd package compile --reset <pkg>` drops one
   app's compiled code. The package must be valid and cannot be SideSpeed itself.
-- For "After a restart" on Google TV, the helper accepts four token-free commands
+- For "Auto-start helper" on Google TV, the helper accepts four token-free commands
   targeting only SideSpeed's own trusted package (`grant-reboot-recovery`,
   `revoke-secure-settings`, `revoke-reboot-recovery`, and `adb-trusted-networks`).
   `adb-trusted-networks` runs `/system/bin/dumpsys adb` inside the helper and
@@ -154,7 +154,7 @@ It can also install apps and trigger compiles over the same ADB link:
 - `extras_on <packages>` uses the same variant and batch validation to turn eligible apps back on.
 - `extras_restore_all` (no argument) restores apps from SideSpeed's recorded disabled list.
 - `extras_suggestion <accept|dismiss>:<folder>` acts only on the exact list suggestion the TV currently shows.
-- `recovery_on` (no argument) starts the TV's After a restart setup with the existing pairing and permission checks. Fire OS refuses it.
+- `recovery_on` (no argument) starts the TV's Auto-start helper setup with the existing pairing and permission checks. Fire OS refuses it.
 - `recovery_off` (no argument) acknowledges the persisted Off choice synchronously. The TV clears trusted network hashes and cancels recovery work before revoking permissions. Fire OS refuses it.
 - `keep_set <pkg>` takes the `keep` boolean extra and ticks or unticks that app's keep box through the same setter as My Apps, refusing SideSpeed's own package and unknown packages.
 - `auto_mode <selected|sideloaded|all>` sets the Auto-optimize mode through the same setter as the TV's screen.
@@ -214,7 +214,7 @@ These are known limits. Each one is a choice, and the reason is given.
   Setup says that ADB debugging must stay on,
   and that anyone on the network could ask the TV for access.
   The TV still asks you before it allows a new device.
-- **"After a restart" holds a broad system permission while it is on.**
+- **"Auto-start helper" holds a broad system permission while it is on.**
   While the switch is on, SideSpeed holds `WRITE_SECURE_SETTINGS` (granted only
   after you confirm the warning in Tools) so it can turn wireless debugging back
   on after a reboot on a network you allowed. That permission can change other

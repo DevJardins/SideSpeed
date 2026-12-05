@@ -51,7 +51,7 @@ Store-installed TV apps are compiled to native machine code ahead of time; sidel
 | **Compile & Keep Optimized** | Runs ART `speed` (default) or `speed-profile` compilation per app, remembers your mode, and automatically recompiles kept apps after updates via **Auto-optimize** (`All apps`, `Sideloaded only`, `Selected apps`, or **Smart Mode** model picks + 20-run History). |
 | **Launch Timing & Benchmarks** | Measures cold launch speed before and after compiling (`Measure`, `Try speed` for eligible home screens), resets apps automatically when a measured run isn't faster, and offers opt-in sharing to `api.sidespeed.app` / [sidespeed.app/results](https://sidespeed.app/results). |
 | **Sideloaded App Updates & Bundles** | Checks `sidespeed.app/updates.json` daily on-device (your app list stays private), verifies checksum, package, version, and exact signer equality for same-key TV **Update now** installs, and lets Companion push single `.apk` or split bundles (`.apks`, `.xapk`, `.apkm`, `.zip`) with local inspection and synthetic split names. |
-| **Box Tools** | **Check-up** one-press fixes, **Box health** (Android/memory/storage/helper), **After a restart** auto-recovery (Google TV 11+ on Wi-Fi), **Free up space** manual/scheduled cache cleanup, **Animations** (*menus feel faster; it does not make apps load faster*), **Turn off extras** (disables maker bloat via MIT-licensed [CleanYourTV](https://github.com/Gathin23/cleanyourtv)), and **Home screen** switcher (Google TV / Android TV). |
+| **Box Tools** | **Check-up** one-press fixes, **Box health** (Android/memory/storage/helper), **Auto-start helper** auto-recovery (Google TV 11+ on Wi-Fi), **Free up space** manual/scheduled cache cleanup, **Animations** (*menus feel faster; it does not make apps load faster*), **Turn off extras** (disables maker bloat via MIT-licensed [CleanYourTV](https://github.com/Gathin23/cleanyourtv)), and **Home screen** switcher (Google TV / Android TV). |
 | **SideSpeed Companion** | Remote control across Android, macOS, Windows, and Linux over **Trusted Networks** or desktop **Tailscale** tailnets, displaying uniform green (LAN), blue (Tailnet), orange (attention needed), or red (unreachable) card borders with live compile progress and per-TV Tool/App control. |
 
 ## Reference guides
@@ -61,8 +61,8 @@ Store-installed TV apps are compiled to native machine code ahead of time; sidel
 
 Restarting the TV, turning ADB off, or updating SideSpeed stops the helper process.
 
-- **Google TV / Android TV:** Open SideSpeed again, or enable **After a restart** in **Tools** (Android 11+ on Wi-Fi) so the helper restarts itself after reboots.
-- **onn devices:** Rebooting turns Wireless debugging off; re-enable it or turn on **After a restart** in **Tools**.
+- **Google TV / Android TV:** Open SideSpeed again, or enable **Auto-start helper** in **Tools** (Android 11+ on Wi-Fi) so the helper restarts itself after reboots.
+- **onn devices:** Rebooting turns Wireless debugging off; re-enable it or turn on **Auto-start helper** in **Tools**.
 - **Fire TV:** Open **SideSpeed Companion** on a Trusted Network to restart the helper without needing a PC.
 
 </details>
@@ -92,7 +92,7 @@ Restarting the TV, turning ADB off, or updating SideSpeed stops the helper proce
 <details>
 <summary><b>Tools details &amp; updating SideSpeed</b></summary>
 
-- **After a restart (Google TV / Android TV 11+ on Wi-Fi):** Off by default. Grants system-settings and Wi-Fi SSID read permission strictly to re-enable Wireless debugging on your allowed networks — revoking both permissions when switched off.
+- **Auto-start helper (Google TV / Android TV 11+ on Wi-Fi):** Off by default. Grants system-settings and Wi-Fi SSID read permission strictly to re-enable Wireless debugging on your allowed networks — revoking both permissions when switched off.
 - **Free up space:** **Clean up now** clears app caches while preserving app data (apps may reload artwork); **Automatic cleanup** maintains 500 MB, 1 GB, or 2 GB free.
 - **Turn off extras:** Disables (never uninstalls) manufacturer extras using device-matched [CleanYourTV](https://github.com/Gathin23/cleanyourtv) lists, never selecting anything automatically and protecting Settings, keyboard, WebView, and setup apps. **Turn on selected** and **Restore everything** reverse any change.
 - **Home screen:** Google TV / Android TV lets you pick an installed alternative home screen or **Back to stock** (note Google TV's own home screen must be disabled in **Turn off extras** first; Fire TV displays its restriction notice and makes no changes).

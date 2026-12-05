@@ -487,11 +487,11 @@
     <string name="tools_health_helper_not_running">Helper: Not running</string>
     <!-- Helper status line on Box health while checking. -->
     <string name="tools_health_helper_checking">Helper: …</string>
-    <!-- Box health line when "After a restart" succeeded after the last reboot. -->
+    <!-- Box health line when Auto-start helper succeeded after the last reboot. -->
     <string name="tools_health_last_restart_started">After the last restart: Started again</string>
-    <!-- Box health line when reboot recovery skipped because the TV joined a new Wi-Fi network. Keep: SideSpeed -->
+    <!-- Box health line when Auto-start helper skipped because the TV joined a new Wi-Fi network. Keep: SideSpeed -->
     <string name="tools_health_last_restart_new_network">After the last restart: Couldn\'t start (new Wi-Fi network). Open SideSpeed to allow it.</string>
-    <!-- Box health line when reboot recovery skipped because the TV's location setting is off. -->
+    <!-- Box health line when Auto-start helper skipped because the TV's location setting is off. -->
     <string name="tools_health_last_restart_location_off">After the last restart: Couldn\'t start (location is off)</string>
     <!-- Box health line when the TV asked for permission instead of enabling wireless debugging silently. -->
     <string name="tools_health_last_restart_prompted">After the last restart: Couldn\'t start (the TV asked for permission)</string>
@@ -500,26 +500,30 @@
     <!-- Box health line when the daily wireless debugging keepalive check failed. Keep: SideSpeed -->
     <string name="tools_health_daily_refresh_failed">SideSpeed couldn\'t reach wireless debugging today.</string>
     <!-- Card title on Tools for starting the helper automatically after a TV reboot. -->
-    <string name="tools_reboot_title">After a restart</string>
-    <!-- Switch label on the "After a restart" card in Tools. -->
+    <string name="tools_autostart_helper_title">Auto-start helper</string>
+    <!-- Plain explanation on the Auto-start helper card in Tools. Keep: SideSpeed -->
+    <string name="tools_autostart_helper_body">Starts the helper again after the TV restarts, so you don\'t have to allow SideSpeed each time.</string>
+    <!-- Auto-start helper card on Fire OS: the feature is not offered there. Keep: Fire TV -->
+    <string name="tools_autostart_helper_fire_os">Fire TV doesn\'t support Auto-start helper.</string>
+    <!-- Switch label on the Auto-start helper card in Tools. -->
     <string name="tools_reboot_switch">Start the helper again after the TV restarts</string>
-    <!-- Status pill on the "After a restart" switch when enabled. -->
+    <!-- Status pill on the Auto-start helper switch when enabled. -->
     <string name="tools_reboot_state_on">On</string>
-    <!-- Status pill on the "After a restart" switch when disabled. -->
+    <!-- Status pill on the Auto-start helper switch when disabled. -->
     <string name="tools_reboot_state_off">Off</string>
     <!-- Safety warning: translate the meaning exactly; do not soften or shorten. Keep: SideSpeed -->
     <string name="tools_reboot_caveat">SideSpeed gets permission to change system settings and to see which Wi-Fi network you\'re on. It only uses them to turn wireless debugging back on, on a network you allowed. It doesn\'t track where you are. Turn this off to take both back.</string>
-    <!-- Confirm button on the "After a restart" acknowledgment screen. -->
+    <!-- Confirm button on the Auto-start helper acknowledgment screen. -->
     <string name="tools_reboot_turn_on">Turn on</string>
-    <!-- Note shown on the "After a restart" card when turned off while the helper is down. -->
+    <!-- Note shown on the Auto-start helper card when turned off while the helper is down. -->
     <string name="tools_reboot_pending_revoke">The permissions go back the next time the helper starts.</string>
-    <!-- Shown when "After a restart" is unavailable because the TV is on Ethernet or below Android 11. Keep: Android -->
+    <!-- Shown when Auto-start helper is unavailable because the TV is on Ethernet or below Android 11. Keep: Android -->
     <string name="tools_reboot_need_wifi">Needs Wi-Fi and Android 11 or later.</string>
-    <!-- Intro shown when the user must pair with a code before turning on "After a restart". Keep: SideSpeed -->
+    <!-- Intro shown when the user must pair with a code before turning on Auto-start helper. Keep: SideSpeed -->
     <string name="tools_reboot_pair_first">SideSpeed needs to pair with this TV first.</string>
-    <!-- Error shown when granting reboot-recovery permissions through the helper fails. -->
+    <!-- Error shown when granting Auto-start helper permissions through the helper fails. -->
     <string name="tools_reboot_grant_failed">Couldn\'t get the permission.</string>
-    <!-- Note shown when location is turned off in TV settings while "After a restart" is on. Keep: SideSpeed -->
+    <!-- Note shown when location is turned off in TV settings while Auto-start helper is on. Keep: SideSpeed -->
     <string name="tools_reboot_location_off">Turn on location in the TV\'s settings so SideSpeed can tell which network it\'s on.</string>
     <!-- Instruction shown after triggering Android's wireless debugging prompt for the current network. -->
     <string name="tools_reboot_always_allow_prompt">Tick “Always allow on this network”, then press Allow.</string>
@@ -712,11 +716,11 @@
     <string name="checkup_restore_evidence">A launch time measurement of %1$s was interrupted.</string>
     <!-- What restoring the interrupted app does. -->
     <string name="checkup_restore_effect">Compiles it again the way it was.</string>
-    <!-- "After a restart" is the feature name (tools_reboot_title); keep it identical. -->
-    <string name="checkup_recovery_title">After a restart isn\'t working</string>
-    <!-- Check-up evidence when starting the helper after a restart failed. -->
+    <!-- "Auto-start helper" is the feature name (tools_autostart_helper_title); keep it identical. -->
+    <string name="checkup_autostart_helper_title">Auto-start helper isn\'t working</string>
+    <!-- Check-up evidence when Auto-start helper failed to start the helper. -->
     <string name="checkup_recovery_evidence">The last attempt didn\'t start the helper.</string>
-    <!-- What opening the After a restart settings does. -->
+    <!-- What opening the Auto-start helper settings does. -->
     <string name="checkup_recovery_effect">Opens its settings so you can see why.</string>
     <!-- Check-up finding title counting available app updates. %1$d is the count. -->
     <plurals name="checkup_updates_title">
@@ -750,7 +754,7 @@
     <string name="checkup_fix_retry">Try again</string>
     <!-- Check-up fix button restoring the interrupted app. -->
     <string name="checkup_fix_restore">Restore</string>
-    <!-- Check-up fix button opening After a restart settings. -->
+    <!-- Check-up fix button opening Auto-start helper settings. -->
     <string name="checkup_fix_open">Open</string>
     <!-- Check-up fix button opening My Apps. -->
     <string name="checkup_fix_open_my_apps">Open My Apps</string>
@@ -771,7 +775,7 @@
     <string name="setup_warning_title">Before you start</string>
     <!-- Safety warning: translate the meaning exactly; do not soften or shorten. Keep: ADB, SideSpeed -->
     <string name="setup_adb_warning">ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access. SideSpeed uses ADB to start its helper. The helper compiles apps, installs updates, and applies changes in Tools. It stops when the TV restarts.</string>
-    <!-- Optional setup tip on supported TVs, shown right after the ADB warning. "it" is the helper. %1$s is the exact title of the After a restart card in Tools. -->
+    <!-- Optional setup tip on supported TVs, shown right after the ADB warning. "it" is the helper. %1$s is the exact title of the Auto-start helper card in Tools. -->
     <string name="setup_restart_helper_hint">On Wi-Fi, turn on “%1$s” in Tools to start it again on its own.</string>
     <!-- Button acknowledging the initial ADB safety warning. -->
     <string name="setup_warning_ack">I understand</string>

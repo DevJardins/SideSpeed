@@ -101,7 +101,7 @@ fun assess(s: Snapshot): CheckupResult {
     if (s.recoveryFailed) {
         items += Finding(
             id = FindingId.RESTART_RECOVERY, severity = Severity.RECOMMENDED,
-            title = uiText(R.string.checkup_recovery_title),
+            title = uiText(R.string.checkup_autostart_helper_title),
             evidence = uiText(R.string.checkup_recovery_evidence),
             effect = uiText(R.string.checkup_recovery_effect),
             caveat = null,

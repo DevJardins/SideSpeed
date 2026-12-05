@@ -42,8 +42,8 @@ import io.github.devjardins.sidespeed.ui.theme.SsType
 import kotlinx.coroutines.launch
 
 /**
- * Tools card slot for "After a restart" on Google TV / Android TV 11+.
- * Hidden on Fire OS (Fire TV support waits for a follow-up PR).
+ * Tools card for Auto-start helper on Google TV / Android TV 11+.
+ * On Fire OS the card explains that the feature is not offered.
  */
 @Composable
 fun RebootRecoverySlot(
@@ -55,7 +55,31 @@ fun RebootRecoverySlot(
     onRequestPairing: () -> Unit,
     onRequestConfirm: () -> Unit,
 ) {
-    if (controller.isFireOs) return
+    if (controller.isFireOs) {
+        SsCard(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    stringResource(R.string.tools_autostart_helper_title),
+                    style = SsType.Title,
+                    color = SsColors.TextPrimary,
+                )
+                Text(
+                    stringResource(R.string.tools_autostart_helper_body),
+                    style = SsType.Body,
+                    color = SsColors.TextBody,
+                )
+                Text(
+                    stringResource(R.string.tools_autostart_helper_fire_os),
+                    style = SsType.Body,
+                    color = SsColors.TextSecondary,
+                )
+            }
+        }
+        return
+    }
 
     val enabled by store.enabled.collectAsState(initial = false)
     val pendingRevokes by store.pendingRevokes.collectAsState(initial = false)
@@ -157,7 +181,16 @@ fun RebootRecoveryCard(
             Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(stringResource(R.string.tools_reboot_title), style = SsType.Title, color = SsColors.TextPrimary)
+            Text(
+                stringResource(R.string.tools_autostart_helper_title),
+                style = SsType.Title,
+                color = SsColors.TextPrimary,
+            )
+            Text(
+                stringResource(R.string.tools_autostart_helper_body),
+                style = SsType.Body,
+                color = SsColors.TextBody,
+            )
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -236,7 +269,11 @@ fun RebootConfirmScreen(
 
     SsScreen {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(stringResource(R.string.tools_reboot_title), style = SsType.Headline, color = SsColors.TextPrimary)
+            Text(
+                stringResource(R.string.tools_autostart_helper_title),
+                style = SsType.Headline,
+                color = SsColors.TextPrimary,
+            )
             SsCard(Modifier.fillMaxWidth()) {
                 Text(
                     stringResource(R.string.tools_reboot_caveat),

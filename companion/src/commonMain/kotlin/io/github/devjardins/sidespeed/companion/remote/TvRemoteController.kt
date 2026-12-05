@@ -72,13 +72,13 @@ private const val MAX_LOADING_RETRIES = 5
 /**
  * Drives one per-TV page: one verified ADB session (opened through the view model's trusted-TV
  * gate) for status, Check-up and Box health reads, Check-up actions, and the five Tools
- * (After a restart, Free up space, Animations, Turn off extras, Home screen). No remote logic
+ * (Auto-start helper, Free up space, Animations, Turn off extras, Home screen). No remote logic
  * lives in the view model beyond building this with its gate.
  *
  * Jobs outlive the call that starts them, so after `ok job=<topic>` the action polls `jobs` until
  * its slot stops running, then shows the result code as a notice and re-reads the topics that
  * action touches. A slot the phone saw running that is gone reads as a TV restart, except for
- * After a restart off, whose synchronous acknowledgment is re-read cleanly instead.
+ * Auto-start helper off, whose synchronous acknowledgment is re-read cleanly instead.
  */
 class TvRemoteController(
     private val scope: CoroutineScope,
@@ -255,14 +255,14 @@ class TvRemoteController(
         )
     }
 
-    /** Turns After a restart on. */
+    /** Turns Auto-start helper on. */
     fun recoveryOn() {
         if (session == null) return
         runJob(RemoteWire.TOPIC_RECOVERY, TvCommands.CALL_RECOVERY_ON, RemoteWire.ACTION_RECOVERY_ON)
     }
 
     /**
-     * Turns After a restart off. The TV acknowledges synchronously (no job slot), so this
+     * Turns Auto-start helper off. The TV acknowledges synchronously (no job slot), so this
      * re-reads recovery itself and never shows a restart notice: when the TV process restarts
      * right after acknowledging OFF, the session reopens once and re-reads cleanly.
      */
@@ -441,7 +441,7 @@ class TvRemoteController(
 
     /**
      * Starts or stops reading launch times, like the TV's About toggle. Turning reading on
-     * may need the READ_LOGS grant, which restarts the app; like After a restart off, the
+     * may need the READ_LOGS grant, which restarts the app; like Auto-start helper off, the
      * intent is already persisted, so the page reopens once and re-reads instead of failing.
      */
     fun setLaunchReading(on: Boolean) {
@@ -522,7 +522,7 @@ class TvRemoteController(
     }
 
     /**
-     * Re-reads topics with a reopen when the TV restarted mid-call: After a restart off and
+     * Re-reads topics with a reopen when the TV restarted mid-call: Auto-start helper off and
      * launch reading on both persist before the restart, so a gone session reopens once and
      * re-reads cleanly instead of reading as a lost job.
      */
@@ -1139,7 +1139,7 @@ class TvRemoteController(
     }
 
     /**
-     * Re-reads topics with strict transport: a dead session throws, so After a restart off can
+     * Re-reads topics with strict transport: a dead session throws, so Auto-start helper off can
      * reopen once and re-read cleanly. Unparseable rows still read as null and keep the previous
      * value, like the lenient re-read.
      */

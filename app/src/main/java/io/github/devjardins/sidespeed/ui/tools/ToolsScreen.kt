@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,7 +47,7 @@ private val toolItems = listOf(
     ToolItem(ToolCategory.CHECKUP, R.string.checkup_title, SsIconKind.CHECK_CIRCLE),
     ToolItem(ToolCategory.AUTO_OPTIMIZE, R.string.maint_auto_optimize_title, SsIconKind.BOLT),
     ToolItem(ToolCategory.HEALTH, R.string.tools_health_title, SsIconKind.TV),
-    ToolItem(ToolCategory.REBOOT_RECOVERY, R.string.tools_reboot_title, SsIconKind.POWER),
+    ToolItem(ToolCategory.REBOOT_RECOVERY, R.string.tools_autostart_helper_title, SsIconKind.POWER),
     ToolItem(ToolCategory.SPACE, R.string.tools_space_title, SsIconKind.STORAGE),
     ToolItem(ToolCategory.ANIMATIONS, R.string.tools_animations_title, SsIconKind.TIMER),
     ToolItem(ToolCategory.EXTRAS, R.string.extras_title, SsIconKind.TRASH),
@@ -132,7 +133,10 @@ fun ToolsScreen(
                     SsRow(
                         onClick = { onCategoryChange(item.category.name) },
                         tone = tone,
-                        modifier = Modifier.focusRequester(categoryFocus.getValue(item.category)),
+                        modifier = Modifier
+                            .focusRequester(categoryFocus.getValue(item.category))
+                            // D-pad over a Tools row shows its card on the right.
+                            .onFocusChanged { if (it.isFocused) onCategoryChange(item.category.name) },
                     ) {
                         Row(
                             Modifier
