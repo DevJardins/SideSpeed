@@ -4,9 +4,9 @@
 
 The SideSpeed logo and launcher icons use an obsidian-and-emerald geometric lightning bolt mark designed for SideSpeed. The master raster mark is `docs/brand/sidespeed-logo-2026.png`; launcher, TV banner, desktop bundle, and tray assets below are generated from it by `docs/brand/make-icons.py`, and the in-app `SsLogoMark` renders the matching vector geometry directly in Compose:
 
-- `app/src/main/res/mipmap-*/ic_launcher*.png` (Android TV app icon)
-- `app/src/main/res/drawable-xhdpi/banner.png` (Android TV home screen banner)
-- `companion-android/src/main/res/mipmap-*/ic_launcher*.png` (Android Companion app icon)
+- `app/src/main/res/mipmap-*/ic_sidespeed*.png` (Android TV app icon)
+- `app/src/main/res/drawable-xhdpi/tv_banner.png` (Android TV / Fire TV home screen banner)
+- `companion-android/src/main/res/mipmap-*/ic_sidespeed*.png` (Android Companion app icon)
 - `companion-desktop/src/main/resources/icons/app.{png,ico,icns}` (Desktop installer icons)
 - `companion-desktop/src/main/resources/tray.png` (Desktop tray icon)
 

@@ -38,16 +38,22 @@
     <application
         android:name=".SideSpeedApp"
         android:allowBackup="false"
-        android:banner="@drawable/banner"
-        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/tv_banner"
+        android:icon="@mipmap/ic_sidespeed"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.SideSpeed">
+        <!-- Banner and icon also sit on the leanback activity: Fire TV caches the
+             old names across updates, and an activity without its own banner can
+             keep showing the previous SideSpeed mark after a redesign. -->
         <activity
             android:name=".MainActivity"
+            android:banner="@drawable/tv_banner"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:icon="@mipmap/ic_sidespeed"
+            android:launchMode="singleTask"
+            android:logo="@mipmap/ic_sidespeed">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
