@@ -47,7 +47,7 @@ private class FakeExtrasQueries(
     var tvInputFails: Boolean = false,
     val keyboard: String? = null,
     val webView: String? = null,
-    val activeAccessibility: Set<String> = emptySet(),
+    val activeAccessibility: Set<String>? = emptySet(),
 ) : ExtrasQueries {
     var settingsCallCount = 0
     var tvInputCallCount = 0
@@ -56,7 +56,7 @@ private class FakeExtrasQueries(
     override fun isInstalled(pkg: String): Boolean = pkg in installed
     override fun activeKeyboardPackage(): String? = keyboard
     override fun activeWebViewPackage(): String? = webView
-    override fun activeAccessibilityPackages(): Set<String> = activeAccessibility
+    override fun activeAccessibilityPackages(): Set<String>? = activeAccessibility
     override fun settingsHandlerPackages(): Set<String>? {
         settingsCallCount++
         return if (settingsFails) null else settings
@@ -364,6 +364,41 @@ class ExtrasTest {
         assertNull(result.helperMessage)
         val onRow = result.rows.first { it.entry.pkg == "com.example.bloat" }
         assertFalse(onRow.selectable)
+    }
+
+    @Test fun accessibilityReadFailureBlocksDisables() = runTest {
+        val pkg = ONN_ENTRIES[0].pkg
+        val q = FakeExtrasQueries(
+            installed = ONN_ENTRIES.map { it.pkg }.toMutableSet(),
+            activeAccessibility = null,
+        )
+        val commands = FakeExtrasCommands()
+        val e = extras(queries = q, commands = commands)
+        assertNull(e.loadProtectionFacts())
+        val result = e.refresh(sampleIndex().lists.first())
+        assertTrue(result.protectionCheckFailed)
+        assertNull(result.helperMessage)
+        assertFalse(result.rows.first { it.entry.pkg == pkg }.selectable)
+        assertEquals(
+            ExtrasActionResult.ProtectionCheckFailed,
+            e.tryTurnOff("default", listOf(pkg), MATCH_ONN),
+        )
+        assertTrue(commands.disableCalls.isEmpty())
+    }
+
+    @Test fun accessibilityGenuineEmptySetDoesNotFailProtection() = runTest {
+        val pkg = ONN_ENTRIES[0].pkg
+        val q = FakeExtrasQueries(
+            installed = ONN_ENTRIES.map { it.pkg }.toMutableSet(),
+            activeAccessibility = emptySet(),
+        )
+        val e = extras(queries = q)
+        val facts = e.loadProtectionFacts()
+        assertTrue(facts != null)
+        assertEquals(emptySet<String>(), facts!!.activeAccessibility)
+        val result = e.refresh(sampleIndex().lists.first())
+        assertFalse(result.protectionCheckFailed)
+        assertTrue(result.rows.first { it.entry.pkg == pkg }.selectable)
     }
 
     @Test fun refreshHelperDownShowsMessageNotRows() = runTest {

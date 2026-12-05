@@ -24,14 +24,14 @@ class AndroidExtrasQueries(context: Context, private val ownPackage: String) : E
         null
     }
 
-    override fun activeAccessibilityPackages(): Set<String> = try {
+    override fun activeAccessibilityPackages(): Set<String>? = try {
         Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?.split(':')
             ?.mapNotNull { it.trim().substringBefore('/').takeIf(String::isNotBlank) }
             ?.toSet()
             ?: emptySet()
     } catch (_: Exception) {
-        emptySet()
+        null
     }
 
     override fun labelOf(pkg: String): String? = try {

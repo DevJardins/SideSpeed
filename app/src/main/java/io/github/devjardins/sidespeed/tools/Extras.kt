@@ -152,8 +152,8 @@ interface ExtrasQueries {
     fun activeKeyboardPackage(): String?
     /** Package the system uses for WebView, if available on this TV. */
     fun activeWebViewPackage(): String?
-    /** Packages with an enabled accessibility service on this TV. */
-    fun activeAccessibilityPackages(): Set<String> = emptySet()
+    /** Packages with an enabled accessibility service on this TV; null when the read failed. */
+    fun activeAccessibilityPackages(): Set<String>?
 }
 
 interface ExtrasDisableCommands {
@@ -331,12 +331,13 @@ class Extras(
         } catch (_: RuntimeException) {
             return@withContext null
         }
+        val accessibility = queries.activeAccessibilityPackages() ?: return@withContext null
         ProtectionFacts(
             settings,
             tvInput,
             queries.activeKeyboardPackage(),
             webView,
-            queries.activeAccessibilityPackages(),
+            accessibility,
         )
     }
 

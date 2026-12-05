@@ -143,6 +143,7 @@ internal class RemoteToolsFixture(
             override fun tvInputHardwarePackages() = emptySet<String>()
             override fun activeKeyboardPackage() = "com.example.keyboard"
             override fun activeWebViewPackage() = "com.example.webview"
+            override fun activeAccessibilityPackages() = emptySet<String>()
         },
         commands = object : ExtrasDisableCommands {
             override suspend fun disablePackage(pkg: String): ToolResult<Unit> {
