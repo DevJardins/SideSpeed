@@ -79,6 +79,8 @@ fun SsButton(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
     style: SsButtonStyle? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
+    maxLines: Int = 1,
     /** Shown in place of [label] when given (e.g. a spinner); [label] is then only the fallback text. */
     content: (@Composable () -> Unit)? = null,
 ) {
@@ -159,10 +161,19 @@ fun SsButton(
                 }
             }
             .focusable(enabled, source)
-            .padding(PaddingValues(horizontal = 18.dp, vertical = 11.dp)),
+            .padding(contentPadding),
         contentAlignment = Alignment.Center,
     ) {
-        if (content != null) content() else SsText(label, labelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (content != null) {
+            content()
+        } else {
+            SsText(
+                label,
+                if (maxLines > 1) labelStyle.copy(textAlign = TextAlign.Center) else labelStyle,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -660,6 +671,7 @@ fun SsEqualTiles(
 
 @Composable
 private fun SsEqualTileButton(tile: SsEqualTile, modifier: Modifier) {
+    val isPrimary = tile.style == SsButtonStyle.PRIMARY || (tile.style == null && tile.primary)
     SsButton(
         label = tile.label,
         onClick = tile.onClick,
@@ -667,6 +679,8 @@ private fun SsEqualTileButton(tile: SsEqualTile, modifier: Modifier) {
         selected = tile.selected,
         enabled = tile.enabled,
         style = tile.style,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        maxLines = 2,
         modifier = modifier,
         content = if (tile.busy) {
             {
@@ -675,7 +689,15 @@ private fun SsEqualTileButton(tile: SsEqualTile, modifier: Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SsSpinner()
-                    SsText(tile.label, Ss.body)
+                    SsText(
+                        tile.label,
+                        Ss.body.copy(
+                            color = if (isPrimary) Ss.accentInk else Ss.textPrimary,
+                            fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         } else {
