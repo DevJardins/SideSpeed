@@ -66,4 +66,28 @@ class NavigationTvTest {
         assertEquals(Page.TV, nav.page)
         assertEquals("tv-9", nav.tvId)
     }
+
+    @Test fun tvTabPersistsAcrossChildPagesAndResetsForOtherTv() {
+        val nav = CompanionNav()
+        nav.openTv("tv-1")
+        assertEquals(TvTab.OVERVIEW, nav.tvTab)
+        nav.tvTab = TvTab.TOOLS
+        nav.openTvExtras()
+        assertEquals(Page.TV_EXTRAS, nav.page)
+        nav.goUp()
+        assertEquals(Page.TV, nav.page)
+        assertEquals(TvTab.TOOLS, nav.tvTab)
+
+        nav.tvTab = TvTab.APPS
+        nav.openTvApp("com.example.one")
+        assertEquals(Page.TV_APP, nav.page)
+        nav.goUp()
+        assertEquals(Page.TV, nav.page)
+        assertEquals(TvTab.APPS, nav.tvTab)
+
+        nav.openTv("tv-1")
+        assertEquals(TvTab.APPS, nav.tvTab)
+        nav.openTv("tv-2")
+        assertEquals(TvTab.OVERVIEW, nav.tvTab)
+    }
 }

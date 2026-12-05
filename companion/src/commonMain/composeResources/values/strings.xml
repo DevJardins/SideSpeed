@@ -953,6 +953,8 @@
     <string name="tv_extras_filter_all">All</string>
     <!-- Turn off extras filter showing only turned-off rows. -->
     <string name="tv_extras_filter_turned_off">Turned off</string>
+    <!-- Empty state on Turn off extras when the Turned off filter matches no rows. -->
+    <string name="tv_extras_empty_turned_off">No extras are turned off.</string>
 
     <!-- Notifications and desktop tray -->
     <!-- Notification body shown when background upkeep restarts the helper on a TV. %1$s is the TV name. Keep: SideSpeed -->

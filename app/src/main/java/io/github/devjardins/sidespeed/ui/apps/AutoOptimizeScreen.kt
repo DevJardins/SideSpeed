@@ -39,6 +39,7 @@ import io.github.devjardins.sidespeed.ui.theme.SsRow
 import io.github.devjardins.sidespeed.ui.theme.SsSwitchRow
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsType
+import io.github.devjardins.sidespeed.ui.theme.tabular
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.flow.Flow
@@ -111,7 +112,13 @@ fun AutoOptimizePane(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 SsButton(stringResource(R.string.common_back), onClick = { showHistory = false }, modifier = Modifier.focusRequester(historyBackFocus))
                 Spacer(Modifier.width(16.dp))
-                Text(stringResource(R.string.maint_history_title), style = SsType.Headline, color = SsColors.TextPrimary)
+                Text(
+                    stringResource(R.string.maint_history_title),
+                    style = if (embedded) SsType.Title else SsType.Headline,
+                    color = SsColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             HistoryList(history, embedded = embedded)
         }
@@ -210,41 +217,73 @@ private fun HistoryList(history: Flow<List<JobRecord>>, embedded: Boolean) {
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            records.forEach { HistoryRecordRow(it, format) }
+            records.forEach { HistoryRecordRow(it, format, embedded = true) }
         }
     } else {
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
         ) {
-            items(records) { r -> HistoryRecordRow(r, format) }
+            items(records) { r -> HistoryRecordRow(r, format, embedded = false) }
         }
     }
 }
 
 @Composable
-private fun HistoryRecordRow(r: JobRecord, format: DateFormat) {
+private fun HistoryRecordRow(r: JobRecord, format: DateFormat, embedded: Boolean) {
     // Focusable so the D-pad can scroll the list.
     SsRow(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(r.label, style = SsType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(format.format(Date(r.epochMs)), style = SsType.Caption, color = SsColors.TextSecondary)
+        if (embedded) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        r.label,
+                        style = SsType.Body,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        format.format(Date(r.epochMs)),
+                        style = SsType.Caption.tabular(),
+                        color = SsColors.TextSecondary,
+                    )
+                }
+                HistoryRecordPill(r)
             }
-            when {
-                r.messageKey == JobMessage.SUCCESS_UNCHECKED.name || r.messageKey == JobMessage.LOW_STORAGE.name ->
-                    SsPill(r.display.resolve(), SsColors.Button, SsColors.TextSecondary)
-                r.messageKey == JobMessage.NOT_APPLIED.name ->
-                    SsPill(r.display.resolve(), SsColors.WarnPillBg, SsColors.WarnPillText)
-                r.success ->
-                    SsPill(stringResource(R.string.maint_history_optimized), SsColors.OkPillBg, SsColors.OkPillText)
-                else ->
-                    SsPill(stringResource(R.string.maint_history_failed, r.display.resolve()), SsColors.WarnPillBg, SsColors.WarnPillText)
+        } else {
+            Row(
+                Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(r.label, style = SsType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(format.format(Date(r.epochMs)), style = SsType.Caption, color = SsColors.TextSecondary)
+                }
+                HistoryRecordPill(r)
             }
         }
+    }
+}
+
+@Composable
+private fun HistoryRecordPill(r: JobRecord) {
+    when {
+        r.messageKey == JobMessage.SUCCESS_UNCHECKED.name || r.messageKey == JobMessage.LOW_STORAGE.name ->
+            SsPill(r.display.resolve(), SsColors.Button, SsColors.TextSecondary)
+        r.messageKey == JobMessage.NOT_APPLIED.name ->
+            SsPill(r.display.resolve(), SsColors.WarnPillBg, SsColors.WarnPillText)
+        r.success ->
+            SsPill(stringResource(R.string.maint_history_optimized), SsColors.OkPillBg, SsColors.OkPillText)
+        else ->
+            SsPill(stringResource(R.string.maint_history_failed, r.display.resolve()), SsColors.WarnPillBg, SsColors.WarnPillText)
     }
 }

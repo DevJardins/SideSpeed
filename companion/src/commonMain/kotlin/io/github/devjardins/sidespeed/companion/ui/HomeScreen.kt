@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +54,7 @@ import io.github.devjardins.sidespeed.companion.resources.home_restarting
 import io.github.devjardins.sidespeed.companion.resources.home_trust_banner
 import io.github.devjardins.sidespeed.companion.resources.home_trust_tailnet_banner
 import io.github.devjardins.sidespeed.companion.resources.home_tv_open
+import io.github.devjardins.sidespeed.companion.resources.nav_devices
 import io.github.devjardins.sidespeed.companion.resources.settings_title
 import io.github.devjardins.sidespeed.companion.store.TvStatus
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
@@ -132,6 +135,9 @@ fun HomeScreen(
     dropHighlightTvId: String? = null,
     dropHintVisible: Boolean = false,
     installDrop: InstallDropHook? = null,
+    showBrandHeader: Boolean = true,
+    showSettingsButton: Boolean = true,
+    showAddButton: Boolean = true,
 ) {
     DisposableEffect(Unit) {
         onVisibleChange(true)
@@ -173,9 +179,15 @@ fun HomeScreen(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SsLogoMark(30.dp)
-            SsText(stringResource(Res.string.brand_sidespeed), Ss.title, Modifier.weight(1f))
-            SsIconButton(onSettings, stringResource(Res.string.settings_title)) { SsGlyph(Glyph.SETTINGS) }
+            if (showBrandHeader) {
+                SsLogoMark(30.dp)
+                SsText(stringResource(Res.string.brand_sidespeed), Ss.title, Modifier.weight(1f))
+            } else {
+                SsText(stringResource(Res.string.nav_devices), Ss.title, Modifier.weight(1f))
+            }
+            if (showSettingsButton) {
+                SsIconButton(onSettings, stringResource(Res.string.settings_title)) { SsGlyph(Glyph.SETTINGS) }
+            }
         }
         val banner = trustBanner(state)
         val bannerTone = when {
@@ -242,7 +254,13 @@ fun HomeScreen(
                 }
                 val actions = cardActions(tv)
                 val optimizing = tv.id in state.optimizingTvIds
-                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     SsButton(stringResource(Res.string.home_tv_open), { onOpen(tv.id) }, primary = true)
                     if (TvCardAction.INSTALL in actions) {
                         SsButton(stringResource(Res.string.home_install_app), { onInstall(tv.id) }, enabled = state.install == null)
@@ -316,7 +334,9 @@ fun HomeScreen(
                     }
                 }
             }
-            SsButton(stringResource(Res.string.home_add_tv), onAdd, primary = true, modifier = Modifier.fillMaxWidth())
+            if (showAddButton) {
+                SsButton(stringResource(Res.string.home_add_tv), onAdd, primary = true, modifier = Modifier.fillMaxWidth())
+            }
         }
         val confirmTv = state.tvs.firstOrNull { it.id == confirmRemoveId }
         SsModalSheet(

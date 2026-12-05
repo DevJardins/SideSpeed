@@ -54,7 +54,6 @@ import io.github.devjardins.sidespeed.ui.theme.SsColors
 import io.github.devjardins.sidespeed.ui.theme.SsDimens
 import io.github.devjardins.sidespeed.ui.theme.SsIcon
 import io.github.devjardins.sidespeed.ui.theme.SsIconKind
-import io.github.devjardins.sidespeed.ui.theme.SsLogoMark
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.bleed
@@ -115,6 +114,8 @@ fun AboutScreen(
     // use), driving the QR frame's ring below.
     val qrInteraction = remember { MutableInteractionSource() }
     val qrFocused by qrInteraction.collectIsFocusedAsState()
+    val shareNoteInteraction = remember { MutableInteractionSource() }
+    val shareNoteFocused by shareNoteInteraction.collectIsFocusedAsState()
     // Encoded once, not per recomposition.
     val qr = rememberQrBitmap(KOFI_URL, branded = true)
     val content: @Composable BoxScope.() -> Unit = {
@@ -193,11 +194,26 @@ fun AboutScreen(
                                     onLabel = stringResource(R.string.tools_reboot_state_on),
                                     offLabel = stringResource(R.string.tools_reboot_state_off),
                                 )
-                                Text(
-                                    uiText(R.string.launch_share_about_body_site, UiText.Ltr("api.sidespeed.app"), UiText.Ltr("sidespeed.app/results")).resolve(),
-                                    style = SsType.Body,
-                                    color = SsColors.TextBody,
-                                )
+                                // Focusable so D-pad navigation reaches and scrolls the full disclosure cleanly.
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .focusable(interactionSource = shareNoteInteraction)
+                                        .border(
+                                            BorderStroke(
+                                                SsDimens.FocusRing,
+                                                if (shareNoteFocused) SsColors.Accent else Color.Transparent,
+                                            ),
+                                            RoundedCornerShape(8.dp),
+                                        )
+                                        .padding(6.dp),
+                                ) {
+                                    Text(
+                                        uiText(R.string.launch_share_about_body_site, UiText.Ltr("api.sidespeed.app"), UiText.Ltr("sidespeed.app/results")).resolve(),
+                                        style = SsType.Caption,
+                                        color = SsColors.TextBody,
+                                    )
+                                }
                             }
                         }
                         if (ui.removalId != null || ui.removalDone) {
@@ -344,24 +360,20 @@ fun AboutScreen(
                             }
                         }
                         SsCard(Modifier.fillMaxWidth()) {
-                            Row(
+                            Column(
                                 Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                SsLogoMark(32.dp)
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        stringResource(R.string.about_made_by),
-                                        style = SsType.Body,
-                                        color = SsColors.TextPrimary,
-                                    )
-                                    Text(
-                                        UiText.Ltr("devjardins.com").resolve(),
-                                        style = SsType.Caption,
-                                        color = SsColors.TextSecondary,
-                                    )
-                                }
+                                Text(
+                                    stringResource(R.string.about_made_by).replace("♥", "♥\uFE0E"),
+                                    style = SsType.Body,
+                                    color = SsColors.TextPrimary,
+                                )
+                                Text(
+                                    UiText.Ltr("devjardins.com").resolve(),
+                                    style = SsType.Caption,
+                                    color = SsColors.TextSecondary,
+                                )
                             }
                         }
                     }

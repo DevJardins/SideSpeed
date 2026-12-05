@@ -73,4 +73,23 @@ class ExtrasUiHelpersTest {
         assertEquals(SsSignalTone.NEUTRAL, extrasRowTone(missing))
         assertEquals(null, extrasRowIcon(missing))
     }
+
+    @Test fun cautionNoteMapsToAmberWarning() {
+        val talkback = ExtrasRow(
+            entry = ExtrasEntry(
+                pkg = "com.google.android.marvin.talkback",
+                note = "re-enable if you need the screen reader",
+                home = false,
+                setup = false,
+                optional = false,
+            ),
+            label = "Android Accessibility Suite",
+            kind = ExtrasRowKind.On,
+            selectable = true,
+            checked = false,
+            caption = null,
+        )
+        assertEquals(SsSignalTone.AMBER, extrasRowTone(talkback))
+        assertEquals(SsIconKind.WARNING, extrasRowIcon(talkback))
+    }
 }

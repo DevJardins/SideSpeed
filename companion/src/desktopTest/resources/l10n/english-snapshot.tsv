@@ -292,6 +292,7 @@ tv_extras_confirm_home_off_title	Turn off a home screen app?
 tv_extras_confirm_home_on_body	Your TV may go back to %1$s as its home screen. You can pick your home screen in Tools → Home screen.
 tv_extras_confirm_home_on_title	Turn on a home screen app?
 tv_extras_current_home_fallback	your current home screen
+tv_extras_empty_turned_off	No extras are turned off.
 tv_extras_failed_count#one	Failed %1$d.
 tv_extras_failed_count#other	Failed %1$d.
 tv_extras_filter_all	All

@@ -221,10 +221,17 @@ fun TvPage(
     onOpenExtras: () -> Unit,
     onOpenApp: (String) -> Unit,
     initialTab: TvTab = TvTab.OVERVIEW,
+    selectedTab: TvTab? = null,
+    onTabChange: ((TvTab) -> Unit)? = null,
 ) {
     val state by controller.state.collectAsState()
     val s = state
-    var tab by remember(tvId) { mutableStateOf(initialTab) }
+    var localTab by remember(tvId) { mutableStateOf(initialTab) }
+    val tab = selectedTab ?: localTab
+    val setTab: (TvTab) -> Unit = { next ->
+        localTab = next
+        onTabChange?.invoke(next)
+    }
     val recoveryBring = remember { BringIntoViewRequester() }
     val appsBring = remember { BringIntoViewRequester() }
     val scroll = rememberScrollState()
@@ -253,14 +260,14 @@ fun TvPage(
                     stringResource(Res.string.tv_tab_tools),
                 ),
                 selectedIndex = tab.ordinal,
-                onSelect = { tab = TvTab.entries[it] },
+                onSelect = { setTab(TvTab.entries[it]) },
             )
             when (tab) {
                 TvTab.OVERVIEW -> {
                     CheckupCard(
                         s, controller,
-                        onOpenRecovery = { tab = TvTab.TOOLS },
-                        onOpenApps = { tab = TvTab.APPS },
+                        onOpenRecovery = { setTab(TvTab.TOOLS) },
+                        onOpenApps = { setTab(TvTab.APPS) },
                     )
                     s.health?.let { HealthCard(it) }
                 }
@@ -532,18 +539,20 @@ private fun HealthCard(health: RemoteHealth) {
             ).resolve(),
             Ss.body,
         )
-        val ramUsed = if (health.totalMem > 0L) 1f - health.availMem.toFloat() / health.totalMem else 0f
-        val storageUsed = if (health.totalBytes > 0L) 1f - health.freeBytes.toFloat() / health.totalBytes else 0f
+        val ramFree = companionFreeFraction(health.availMem, health.totalMem)
+        val ramTone = companionRamTone(health.availMem, health.totalMem)
+        val storageFree = companionFreeFraction(health.freeBytes, health.totalBytes)
+        val storageTone = companionStorageTone(health.freeBytes, health.totalBytes)
         SsText(
             UiText.Res(Res.string.tv_health_ram, listOf(remoteBytes(health.availMem), remoteBytes(health.totalMem))).resolve(),
             Ss.body.tabular(),
         )
-        SsMeterBar(fraction = ramUsed, tone = SsSignalTone.GREEN)
+        SsMeterBar(fraction = ramFree, tone = ramTone)
         SsText(
             UiText.Res(Res.string.tv_health_storage, listOf(remoteBytes(health.freeBytes), remoteBytes(health.totalBytes))).resolve(),
             Ss.body.tabular(),
         )
-        SsMeterBar(fraction = storageUsed, tone = SsSignalTone.GREEN)
+        SsMeterBar(fraction = storageFree, tone = storageTone)
         SsText(
             stringResource(
                 when (health.helper) {
@@ -637,7 +646,8 @@ private fun SpaceCard(s: TvPageState, controller: TvRemoteController) {
             if (busy) SsSpinner()
         }
         s.health?.let { health ->
-            val used = if (health.totalBytes > 0L) 1f - health.freeBytes.toFloat() / health.totalBytes else 0f
+            val free = companionFreeFraction(health.freeBytes, health.totalBytes)
+            val tone = companionStorageTone(health.freeBytes, health.totalBytes)
             SsText(
                 UiText.Res(
                     Res.string.tv_space_free_of,
@@ -645,7 +655,7 @@ private fun SpaceCard(s: TvPageState, controller: TvRemoteController) {
                 ).resolve(),
                 Ss.body.tabular(),
             )
-            SsMeterBar(fraction = used, tone = SsSignalTone.GREEN)
+            SsMeterBar(fraction = free, tone = tone)
         }
         SsButton(
             label = if (cleanupKey in s.running) {
@@ -707,6 +717,29 @@ private fun SpaceCard(s: TvPageState, controller: TvRemoteController) {
             if (key == cleanupKey || !key.startsWith(prefix)) continue
             s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
         }
+    }
+}
+
+internal fun companionFreeFraction(freeBytes: Long, totalBytes: Long): Float =
+    if (totalBytes > 0L) (freeBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
+
+internal fun companionRamTone(availMem: Long, totalMem: Long): SsSignalTone {
+    if (totalMem <= 0L) return SsSignalTone.GREEN
+    val fraction = companionFreeFraction(availMem, totalMem)
+    return when {
+        fraction < 0.15f -> SsSignalTone.RED
+        fraction < 0.25f -> SsSignalTone.AMBER
+        else -> SsSignalTone.GREEN
+    }
+}
+
+internal fun companionStorageTone(freeBytes: Long, totalBytes: Long): SsSignalTone {
+    if (totalBytes <= 0L) return SsSignalTone.GREEN
+    val fraction = companionFreeFraction(freeBytes, totalBytes)
+    return when {
+        fraction < 0.15f || freeBytes < 500_000_000L -> SsSignalTone.RED
+        fraction < 0.25f || freeBytes < 1_500_000_000L -> SsSignalTone.AMBER
+        else -> SsSignalTone.GREEN
     }
 }
 

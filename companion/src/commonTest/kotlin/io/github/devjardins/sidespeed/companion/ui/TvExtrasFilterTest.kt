@@ -75,4 +75,11 @@ class TvExtrasFilterTest {
         assertEquals(SsSignalTone.NEUTRAL, remoteExtrasRowTone(row))
         assertNull(remoteExtrasRowIcon(row))
     }
+
+    @Test fun protectedAndNotInstalledRowsHaveNoCaption() {
+        val protectedRow = row("com.example.protected", RemoteWire.EXTRAS_ROW_PROTECTED)
+        val missingRow = row("com.example.missing", RemoteWire.EXTRAS_ROW_NOT_INSTALLED)
+        assertNull(remoteExtrasRowCaption(protectedRow))
+        assertNull(remoteExtrasRowCaption(missingRow))
+    }
 }

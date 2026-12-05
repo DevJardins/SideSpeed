@@ -79,9 +79,11 @@ class CompanionNav(
     var focusLanguage by mutableStateOf(focusLanguage)
     var tvId by mutableStateOf(tvId)
     var appPkg by mutableStateOf(appPkg)
+    var tvTab by mutableStateOf(TvTab.OVERVIEW)
 
     /** Opens the per-TV page for [id]. */
     fun openTv(id: String) {
+        if (id != tvId) tvTab = TvTab.OVERVIEW
         tvId = id
         appPkg = null
         page = Page.TV
@@ -304,6 +306,9 @@ fun CompanionApp(
                     dropHighlightTvId = dropHighlightTvId,
                     dropHintVisible = dropHintVisible,
                     installDrop = installDrop,
+                    showBrandHeader = !showSidebar,
+                    showSettingsButton = !showSidebar && !showPhoneBar,
+                    showAddButton = !showSidebar,
                 )
                 Screen.INSTALL -> state.install?.let {
                     InstallScreen(it, vm::setInstallKeepOptimized, vm::confirmInstall, vm::cancelInstall, vm::retryInstall)
@@ -347,6 +352,8 @@ fun CompanionApp(
                     TvPage(
                         id, card.name, vm.tvRemote,
                         onBack = goUp, onOpenExtras = nav::openTvExtras, onOpenApp = nav::openTvApp,
+                        selectedTab = nav.tvTab,
+                        onTabChange = { nav.tvTab = it },
                     )
                 }
             }

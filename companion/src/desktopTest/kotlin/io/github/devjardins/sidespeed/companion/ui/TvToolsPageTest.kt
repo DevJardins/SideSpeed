@@ -532,6 +532,46 @@ class TvToolsPageTest {
         }
     }
 
+    @Test fun extrasFilterClearsHiddenSelectionAndShowsEmptyTurnedOff() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val extras =
+                "Row: 0 v=1, kind=head, match=matched, folder=google-tv, variant=abc123, variants=abc123, " +
+                    "header=Apps%20for%20TV, commit=abc1234, suggested=, helper_block=, protection_failed=0, " +
+                    "recorded=1, current_home_label=, pkg=, label=, row_kind=, selectable=, optional=, " +
+                    "home_flag=, home_blocked=, failed=\n" +
+                    "Row: 1 v=1, kind=item, match=, folder=, variant=, variants=, header=, commit=, " +
+                    "suggested=, helper_block=, protection_failed=, recorded=, current_home_label=, " +
+                    "pkg=com.example.one, label=First%20App, row_kind=on, selectable=1, optional=0, " +
+                    "home_flag=0, home_blocked=0, failed="
+            val outputs = api2Outputs().toMutableMap()
+            outputs[TvCommands.queryExtras(null)] = extras
+            val (ctrl, _) = loadedController(outputs, scope)
+            val scene = ImageComposeScene(width = 480, height = 1600, density = Density(1f)) {
+                TvExtrasPage("tv-1", "Living Room", ctrl, onBack = {})
+            }
+            try {
+                scene.render()
+                scene.render()
+                scene.render()
+                assertTrue(scene.clickText("Turn off"))
+                scene.render()
+                val turnOffBefore = scene.clickableNodes("Turn off selected").single()
+                assertFalse(turnOffBefore.config.contains(SemanticsProperties.Disabled))
+                assertTrue(scene.clickText("Turned off"))
+                scene.render()
+                assertFalse(scene.hasText("First App"))
+                assertTrue(scene.hasText("No extras are turned off."))
+                val turnOffAfter = scene.clickableNodes("Turn off selected").single()
+                assertTrue(turnOffAfter.config.contains(SemanticsProperties.Disabled))
+            } finally {
+                scene.close()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun homeLoadingDoesNotFlashCurrentHomeUnknown() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

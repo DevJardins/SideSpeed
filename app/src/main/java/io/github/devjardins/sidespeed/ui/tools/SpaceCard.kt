@@ -91,8 +91,8 @@ fun SpaceCard(
             )
             storage?.let {
                 SsMeterBar(
-                    fraction = if (it.totalBytes > 0) 1f - it.freeBytes.toFloat() / it.totalBytes else 0f,
-                    tone = SsSignalTone.CYAN,
+                    fraction = freeFraction(it.freeBytes, it.totalBytes),
+                    tone = storageFreeTone(it.freeBytes, it.totalBytes),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

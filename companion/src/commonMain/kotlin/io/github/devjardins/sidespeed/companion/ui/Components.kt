@@ -693,7 +693,7 @@ fun SsSpinner(size: Dp = 16.dp, stroke: Dp? = null) {
 fun SsGlyph(kind: Glyph) {
     SsIcon(
         kind = when (kind) {
-            Glyph.SETTINGS -> SsIconKind.TOOLS
+            Glyph.SETTINGS -> SsIconKind.SETTINGS
             Glyph.BACK -> SsIconKind.BACK
         },
         tint = Ss.textPrimary,

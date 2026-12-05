@@ -55,6 +55,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_extras_row_optional
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_row_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_row_safe_caption
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_source_note
+import io.github.devjardins.sidespeed.companion.resources.tv_extras_empty_turned_off
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_filter_all
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_filter_turned_off
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_suggested_prompt
@@ -219,8 +220,15 @@ private fun ColumnScope.ExtrasMatched(s: TvPageState, controller: TvRemoteContro
             stringResource(Res.string.tv_extras_filter_turned_off),
         ),
         selectedIndex = if (filter == TvExtrasFilter.ALL) 0 else 1,
-        onSelect = { filter = if (it == 1) TvExtrasFilter.TURNED_OFF else TvExtrasFilter.ALL },
+        onSelect = {
+            val next = if (it == 1) TvExtrasFilter.TURNED_OFF else TvExtrasFilter.ALL
+            if (next != filter) {
+                checked = emptyMap()
+                filter = next
+            }
+        },
     )
+    val visibleRows = filterRemoteExtrasRows(extras.rows, filter)
     if (extras.variants.size > 1) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (variant in extras.variants) {
@@ -258,22 +266,28 @@ private fun ColumnScope.ExtrasMatched(s: TvPageState, controller: TvRemoteContro
                 SsText(stringResource(Res.string.tv_extras_protection_check_failed), Ss.body)
             }
         }
-        for (row in filterRemoteExtrasRows(extras.rows, filter)) {
-            ExtrasRowCard(
-                row = row,
-                isChecked = checked[row.pkg] == true,
-                onToggle = { on ->
-                    if (on && row.homeFlag) {
-                        pendingConfirm = row
-                    } else {
-                        checked = if (on) checked + (row.pkg to true) else checked - row.pkg
-                    }
-                },
-            )
+        if (visibleRows.isEmpty()) {
+            SsCard {
+                SsText(stringResource(Res.string.tv_extras_empty_turned_off), Ss.body)
+            }
+        } else {
+            for (row in visibleRows) {
+                ExtrasRowCard(
+                    row = row,
+                    isChecked = checked[row.pkg] == true,
+                    onToggle = { on ->
+                        if (on && row.homeFlag) {
+                            pendingConfirm = row
+                        } else {
+                            checked = if (on) checked + (row.pkg to true) else checked - row.pkg
+                        }
+                    },
+                )
+            }
         }
     }
-    val tickedOn = extras.rows.filter { it.kind == RemoteWire.EXTRAS_ROW_ON && checked[it.pkg] == true }
-    val tickedOff = extras.rows.filter { it.kind == RemoteWire.EXTRAS_ROW_OFF && checked[it.pkg] == true }
+    val tickedOn = visibleRows.filter { it.kind == RemoteWire.EXTRAS_ROW_ON && checked[it.pkg] == true }
+    val tickedOff = visibleRows.filter { it.kind == RemoteWire.EXTRAS_ROW_OFF && checked[it.pkg] == true }
     val blocked = busy || s.extrasLoading || extras.protectionFailed ||
         extras.helperBlock in RemoteWire.EXTRAS_HELPER_BLOCKS
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -381,7 +395,7 @@ private fun ExtrasRowCard(
                     },
                 ),
                 tone = extrasPillTone(row),
-                icon = if (row.kind == RemoteWire.EXTRAS_ROW_PROTECTED) SsIconKind.SHIELD_ALERT else null,
+                icon = null,
             )
         }
         if (row.selectable && !row.homeBlocked) {
@@ -406,7 +420,7 @@ private fun ExtrasRowCard(
                 )
             }
         }
-        rowCaption(row)?.let { SsText(it.resolve(), Ss.caption) }
+        remoteExtrasRowCaption(row)?.let { SsText(it.resolve(), Ss.caption) }
         if (row.failed.isNotEmpty()) {
             SsText(
                 UiText.Res(
@@ -425,7 +439,8 @@ private fun ExtrasRowCard(
     }
 }
 
-private fun rowCaption(row: RemoteExtrasRow): UiText? = when {
+internal fun remoteExtrasRowCaption(row: RemoteExtrasRow): UiText? = when {
+    row.kind == RemoteWire.EXTRAS_ROW_PROTECTED || row.kind == RemoteWire.EXTRAS_ROW_NOT_INSTALLED -> null
     row.homeBlocked -> UiText.Res(Res.string.tv_extras_row_home_blocked)
     row.homeFlag -> UiText.Res(Res.string.tv_extras_row_home_caption)
     row.optional -> UiText.Res(Res.string.tv_extras_row_optional_caption)

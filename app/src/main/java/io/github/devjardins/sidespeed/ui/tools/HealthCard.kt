@@ -117,6 +117,29 @@ fun deviceLine(deviceName: String?, manufacturer: String, model: String, android
         UiText.Ltr("Android $androidVersion"),
     )
 
+internal fun freeFraction(freeBytes: Long, totalBytes: Long): Float =
+    if (totalBytes > 0L) (freeBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
+
+internal fun ramFreeTone(availBytes: Long, totalBytes: Long): SsSignalTone {
+    if (totalBytes <= 0L) return SsSignalTone.NEUTRAL
+    val frac = freeFraction(availBytes, totalBytes)
+    return when {
+        frac < 0.15f -> SsSignalTone.RED
+        frac < 0.25f -> SsSignalTone.AMBER
+        else -> SsSignalTone.CYAN
+    }
+}
+
+internal fun storageFreeTone(freeBytes: Long, totalBytes: Long): SsSignalTone {
+    if (totalBytes <= 0L) return SsSignalTone.NEUTRAL
+    val frac = freeFraction(freeBytes, totalBytes)
+    return when {
+        frac < 0.15f || freeBytes < 500_000_000L -> SsSignalTone.RED
+        frac < 0.25f || freeBytes < 1_500_000_000L -> SsSignalTone.AMBER
+        else -> SsSignalTone.CYAN
+    }
+}
+
 /** Box health at a glance: model, RAM, storage and helper status. No helper needed. */
 @Composable
 fun HealthCard(
@@ -146,8 +169,8 @@ fun HealthCard(
             color = SsColors.TextBody,
         )
         SsMeterBar(
-            fraction = if (memory.totalBytes > 0) 1f - memory.availBytes.toFloat() / memory.totalBytes else 0f,
-            tone = SsSignalTone.CYAN,
+            fraction = freeFraction(memory.availBytes, memory.totalBytes),
+            tone = ramFreeTone(memory.availBytes, memory.totalBytes),
         )
         Text(
             uiText(R.string.tools_health_storage, formatBytes(storage.freeBytes), formatBytes(storage.totalBytes)).resolve(),
@@ -155,8 +178,8 @@ fun HealthCard(
             color = SsColors.TextBody,
         )
         SsMeterBar(
-            fraction = if (storage.totalBytes > 0) 1f - storage.freeBytes.toFloat() / storage.totalBytes else 0f,
-            tone = SsSignalTone.CYAN,
+            fraction = freeFraction(storage.freeBytes, storage.totalBytes),
+            tone = storageFreeTone(storage.freeBytes, storage.totalBytes),
         )
         Text(
             when (helperRunning) {
