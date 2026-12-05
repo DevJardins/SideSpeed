@@ -53,7 +53,7 @@ class StatusKindTest {
     }
 
     @Test fun trustDotUsesTheOrangeToken() {
-        assertEquals(0xFFD97757, SsTokens.GLOW_TRUST)
+        assertEquals(0xFFFB923C, SsTokens.GLOW_TRUST)
         assertTrue(SsTokens.GLOW_TRUST != SsTokens.WARN_PILL_TEXT)
         assertTrue(SsTokens.GLOW_TRUST != SsTokens.GLOW_UNREACHABLE)
         assertEquals(Ss.glowTrust, statusDotColor(StatusKind.TRUST))

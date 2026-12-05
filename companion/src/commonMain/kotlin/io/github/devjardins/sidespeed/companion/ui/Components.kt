@@ -10,7 +10,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,14 +21,20 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -48,21 +53,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import io.github.devjardins.sidespeed.companion.resources.Res
-import io.github.devjardins.sidespeed.companion.resources.brand_sidespeed
-import org.jetbrains.compose.resources.stringResource
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 
 private const val CLICK_DEBOUNCE_MS = 300L
 
-/** A calm button: press, hover and focus all show; focus and selection draw a sage ring. */
+/** Tactile 2026 button supporting five hierarchy styles, hover/press/focus states, and selection glow. */
 @Composable
 fun SsButton(
     label: String,
@@ -71,31 +74,78 @@ fun SsButton(
     selected: Boolean = false,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    style: SsButtonStyle? = null,
     /** Shown in place of [label] when given (e.g. a spinner); [label] is then only the fallback text. */
     content: (@Composable () -> Unit)? = null,
 ) {
+    val effectiveStyle = style ?: if (primary) SsButtonStyle.PRIMARY else SsButtonStyle.SECONDARY
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val hovered by source.collectIsHoveredAsState()
     val pressed by source.collectIsPressedAsState()
-    val base = if (primary) Ss.raised else Ss.button
+
+    val baseFill = when {
+        effectiveStyle == SsButtonStyle.PRIMARY -> Ss.accent
+        effectiveStyle == SsButtonStyle.DANGER -> Ss.dangerBg
+        selected -> signalWash(SsSignalTone.GREEN)
+        effectiveStyle == SsButtonStyle.SUBTLE -> Ss.surfaceAlt
+        effectiveStyle == SsButtonStyle.GHOST -> Color.Transparent
+        else -> Ss.button
+    }
+    val hoverFill = when (effectiveStyle) {
+        SsButtonStyle.PRIMARY -> Ss.accentSoft
+        SsButtonStyle.DANGER -> Ss.dangerBg.copy(alpha = 0.92f)
+        SsButtonStyle.SUBTLE, SsButtonStyle.GHOST -> Ss.raised
+        SsButtonStyle.SECONDARY -> Ss.focusButton
+    }
     val fill by animateColorAsState(
         when {
-            pressed -> Ss.raised
-            focused || hovered -> Ss.focusButton
-            else -> base
+            pressed -> hoverFill
+            focused || hovered -> hoverFill
+            else -> baseFill
         },
         tween(120),
     )
-    val ring by animateColorAsState(if (focused || selected) Ss.accent else Color.Transparent, tween(150))
+
+    val restingBorder = when {
+        effectiveStyle == SsButtonStyle.PRIMARY -> Color.Transparent
+        effectiveStyle == SsButtonStyle.DANGER -> signalBorder(SsSignalTone.RED)
+        selected -> signalBorder(SsSignalTone.GREEN)
+        effectiveStyle == SsButtonStyle.GHOST -> Color.Transparent
+        effectiveStyle == SsButtonStyle.SUBTLE -> Ss.borderSubtle
+        else -> Ss.border
+    }
+    val focusBorder = when (effectiveStyle) {
+        SsButtonStyle.DANGER -> Ss.signalRed
+        else -> Ss.accent
+    }
+    val borderColor by animateColorAsState(
+        if (focused) focusBorder else restingBorder,
+        tween(150),
+    )
+    val borderWidth = if (focused) 2.dp else 1.dp
+
+    val textColor = when {
+        effectiveStyle == SsButtonStyle.PRIMARY -> Ss.accentInk
+        effectiveStyle == SsButtonStyle.DANGER -> Ss.dangerText
+        selected -> Ss.accent
+        effectiveStyle == SsButtonStyle.GHOST && !hovered && !focused -> Ss.textSecondary
+        else -> Ss.textPrimary
+    }
+    val labelStyle = if (effectiveStyle == SsButtonStyle.PRIMARY) {
+        Ss.body.copy(color = textColor, fontWeight = FontWeight.SemiBold)
+    } else {
+        Ss.body.copy(color = textColor, fontWeight = FontWeight.Medium)
+    }
+
     val scale by animateFloatAsState(if (pressed && enabled) 0.97f else 1f, tween(100))
     var lastClick by remember { mutableStateOf(0L) }
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.5f }
+            .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.48f }
             .background(fill, shape)
-            .border(2.dp, ring, shape)
+            .border(borderWidth, borderColor, shape)
             .hoverable(source)
             .clickable(interactionSource = source, indication = null, enabled = enabled) {
                 val now = System.currentTimeMillis()
@@ -105,25 +155,79 @@ fun SsButton(
                 }
             }
             .focusable(enabled, source)
-            .padding(PaddingValues(horizontal = 18.dp, vertical = 12.dp)),
+            .padding(PaddingValues(horizontal = 18.dp, vertical = 11.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        if (content != null) content() else SsText(label, Ss.body.copy(color = if (primary) Ss.accent else Ss.textPrimary))
+        if (content != null) content() else SsText(label, labelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** A soft card: surface fill, hairline border, generous rounding. */
+/** A card container with a uniform perimeter border (hairline when neutral, colored with soft wash on signal). */
 @Composable
-fun SsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun SsCard(
+    modifier: Modifier = Modifier,
+    tone: SsSignalTone = SsSignalTone.NEUTRAL,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val shape = RoundedCornerShape(16.dp)
+    val borderWidth = if (tone == SsSignalTone.NEUTRAL) 1.dp else 1.5.dp
     Column(
-        modifier.fillMaxWidth().background(Ss.surface, shape).border(1.dp, Ss.textPrimary.copy(alpha = 0.08f), shape).padding(16.dp),
+        modifier
+            .fillMaxWidth()
+            .background(Ss.surface, shape)
+            .then(if (tone != SsSignalTone.NEUTRAL) Modifier.background(signalWash(tone), shape) else Modifier)
+            .border(borderWidth, signalBorder(tone), shape)
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
     )
 }
 
-/** The glow colour for a TV card, or null for today's plain border. */
+/** Structured semantic card pairing uniform [SsSignalTone] border + wash + icon/badge header. */
+@Composable
+fun SsSignalCard(
+    tone: SsSignalTone,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    subtitle: String? = null,
+    badgeLabel: String? = null,
+    icon: SsIconKind? = null,
+    content: @Composable ColumnScope.() -> Unit = {},
+) {
+    SsCard(modifier = modifier, tone = tone) {
+        if (title != null || icon != null || badgeLabel != null) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (icon != null) {
+                    SsIcon(icon, tint = signalAccent(tone), size = 20.dp)
+                }
+                if (title != null) {
+                    SsText(
+                        title,
+                        Ss.heading,
+                        Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (badgeLabel != null) {
+                    SsSignalBadge(badgeLabel, tone = tone)
+                }
+            }
+        }
+        if (subtitle != null) {
+            SsText(subtitle, Ss.caption)
+        }
+        content()
+    }
+}
+
+/** The glow colour for a TV card, or null for the neutral hairline border. */
 fun glowColor(glow: Glow?): Color? = when (glow) {
     Glow.GREEN -> Ss.glowLan
     Glow.BLUE -> Ss.glowTailnet
@@ -141,30 +245,237 @@ fun statusDotColor(kind: StatusKind): Color = when (kind) {
     StatusKind.UNKNOWN -> Ss.textSecondary
 }
 
+private fun glowToTone(glow: Glow?): SsSignalTone = when (glow) {
+    Glow.GREEN -> SsSignalTone.GREEN
+    Glow.BLUE -> SsSignalTone.CYAN
+    Glow.ORANGE -> SsSignalTone.ORANGE
+    Glow.RED -> SsSignalTone.RED
+    null -> SsSignalTone.NEUTRAL
+}
+
 /**
- * A TV card whose border shows how the TV was last reached: a 2dp solid border in the reach colour, like the
- * text field's focus ring, or the plain [SsCard] border when [glow] is null. Same radius and padding either way,
- * so a reached card and a plain card line up exactly.
+ * A TV card whose uniform perimeter border and subtle surface wash show how the TV was reached,
+ * falling back to the plain [SsCard] border when [glow] is null.
  */
 @Composable
 fun SsReachCard(glow: Glow?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val color = glowColor(glow)
     if (color == null) {
-        SsCard(modifier, content)
+        SsCard(modifier = modifier, content = content)
         return
     }
     val cardShape = RoundedCornerShape(16.dp)
+    val tone = glowToTone(glow)
     Column(
-        modifier.fillMaxWidth()
+        modifier
+            .fillMaxWidth()
             .background(Ss.surface, cardShape)
-            .border(2.dp, color, cardShape)
+            .background(signalWash(tone), cardShape)
+            .border(1.5.dp, color, cardShape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
     )
 }
 
-/** A round icon-sized hit target with the same press, hover and focus feedback as [SsButton]. */
+/** Compact pill colored by [SsSignalTone] with an optional leading vector glyph. */
+@Composable
+fun SsSignalBadge(
+    label: String,
+    tone: SsSignalTone,
+    modifier: Modifier = Modifier,
+    icon: SsIconKind? = null,
+) {
+    val bg = signalBadgeBg(tone)
+    val fg = signalBadgeFg(tone)
+    val shape = CircleShape
+    Row(
+        modifier
+            .background(bg, shape)
+            .border(1.dp, signalBorder(tone), shape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (icon != null) {
+            SsIcon(icon, tint = fg, size = 13.dp)
+        }
+        SsText(
+            label,
+            Ss.caption.copy(color = fg, fontWeight = FontWeight.Medium),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Smooth animated bar for storage, health, and launch-time visualization. */
+@Composable
+fun SsMeterBar(
+    fraction: Float,
+    modifier: Modifier = Modifier,
+    tone: SsSignalTone = SsSignalTone.GREEN,
+    height: Dp = 8.dp,
+) {
+    val clamped by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = tween(360),
+    )
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(CircleShape)
+            .background(Ss.surfaceAlt)
+            .border(1.dp, Ss.borderSubtle, CircleShape),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(clamped)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(signalAccent(tone)),
+        )
+    }
+}
+
+/** Before vs. after launch-time comparison readout with tabular numbers and meter bars. */
+@Composable
+fun SsSpeedComparison(
+    beforeLabel: String,
+    beforeValue: String,
+    beforeFraction: Float,
+    afterLabel: String,
+    afterValue: String,
+    afterFraction: Float,
+    modifier: Modifier = Modifier,
+    tone: SsSignalTone = SsSignalTone.GREEN,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SpeedComparisonRow(beforeLabel, beforeValue, beforeFraction, SsSignalTone.NEUTRAL)
+        SpeedComparisonRow(afterLabel, afterValue, afterFraction, tone)
+    }
+}
+
+@Composable
+private fun SpeedComparisonRow(
+    label: String,
+    value: String,
+    fraction: Float,
+    tone: SsSignalTone,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SsText(label, Ss.caption, Modifier.weight(1f))
+            SsText(
+                value,
+                Ss.body.tabular().copy(
+                    color = if (tone == SsSignalTone.NEUTRAL) Ss.textBody else signalAccent(tone),
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+        }
+        SsMeterBar(fraction = fraction, tone = tone, height = 7.dp)
+    }
+}
+
+/** Standalone interactive checkbox widget with emerald checked state. */
+@Composable
+fun SsCheckBox(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    tone: SsSignalTone = SsSignalTone.GREEN,
+) {
+    val accent = signalAccent(tone)
+    val fill by animateColorAsState(if (checked) accent else Ss.surfaceAlt, tween(140))
+    val border by animateColorAsState(if (checked) accent else Ss.borderStrong, tween(140))
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier
+            .size(22.dp)
+            .clip(shape)
+            .background(fill)
+            .border(1.5.dp, border, shape)
+            .clickable(role = Role.Checkbox) { onCheckedChange(!checked) },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            SsIcon(SsIconKind.CHECK, tint = Ss.accentInk, size = 14.dp)
+        }
+    }
+}
+
+/**
+ * Responsive modal overlay: bottom-anchored sheet below 600dp width, centered card dialog at 600dp and up.
+ */
+@Composable
+fun SsModalSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    title: String? = null,
+    closeLabel: String? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!visible) return
+    val scrimInteraction = remember { MutableInteractionSource() }
+    val sheetInteraction = remember { MutableInteractionSource() }
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.64f))
+            .clickable(interactionSource = scrimInteraction, indication = null, onClick = onDismiss),
+    ) {
+        val wide = maxWidth >= 600.dp
+        val shape = if (wide) {
+            RoundedCornerShape(18.dp)
+        } else {
+            RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+        }
+        Column(
+            modifier
+                .align(if (wide) Alignment.Center else Alignment.BottomCenter)
+                .then(if (wide) Modifier.padding(24.dp).widthIn(max = 520.dp) else Modifier.fillMaxWidth())
+                .clip(shape)
+                .background(Ss.surface)
+                .border(1.dp, Ss.borderStrong, shape)
+                .clickable(interactionSource = sheetInteraction, indication = null) {}
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!wide) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .size(width = 36.dp, height = 4.dp)
+                        .background(Ss.borderStrong, CircleShape),
+                )
+            }
+            if (title != null || closeLabel != null) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (title != null) {
+                        SsText(title, Ss.heading, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    if (closeLabel != null) {
+                        SsIconButton(onDismiss, closeLabel) {
+                            SsIcon(SsIconKind.CLOSE, tint = Ss.textSecondary, size = 18.dp)
+                        }
+                    }
+                }
+            }
+            content()
+        }
+    }
+}
+
+/** A round icon-sized hit target with press, hover and focus feedback. */
 @Composable
 fun SsIconButton(onClick: () -> Unit, contentDescription: String, content: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
@@ -199,7 +510,7 @@ fun SsCheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val hovered by source.collectIsHoveredAsState()
     val ring by animateColorAsState(if (focused) Ss.accent else Color.Transparent, tween(150))
     val rowShape = RoundedCornerShape(12.dp)
-    val boxShape = RoundedCornerShape(4.dp)
+    val boxShape = RoundedCornerShape(6.dp)
     Row(
         Modifier.fillMaxWidth()
             .background(if (hovered) Ss.focusButton.copy(alpha = 0.5f) else Color.Transparent, rowShape)
@@ -213,11 +524,12 @@ fun SsCheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
         SsText(label, Ss.body.copy(color = Ss.textPrimary), Modifier.weight(1f))
         Box(
             Modifier.size(22.dp)
-                .background(if (checked) Ss.accent.copy(alpha = 0.35f) else Ss.raised, boxShape)
-                .border(2.dp, if (checked) Ss.accent else Ss.textSecondary, boxShape),
+                .clip(boxShape)
+                .background(if (checked) Ss.accent else Ss.surfaceAlt)
+                .border(1.5.dp, if (checked) Ss.accent else Ss.borderStrong, boxShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) SsText("✓", Ss.body.copy(color = Ss.textPrimary))
+            if (checked) SsIcon(SsIconKind.CHECK, tint = Ss.accentInk, size = 14.dp)
         }
     }
 }
@@ -225,8 +537,13 @@ fun SsCheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 /** A small status pill: tinted fill, short label, no interaction. */
 @Composable
 fun SsPill(text: String, bg: Color, fg: Color) {
-    Box(Modifier.background(bg, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        SsText(text, Ss.caption.copy(color = fg), maxLines = 1)
+    Box(
+        Modifier
+            .background(bg, CircleShape)
+            .border(1.dp, fg.copy(alpha = 0.25f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        SsText(text, Ss.caption.copy(color = fg, fontWeight = FontWeight.Medium), maxLines = 1)
     }
 }
 
@@ -236,8 +553,9 @@ fun SsSwitchRow(label: String, checked: Boolean, enabled: Boolean = true, onChan
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val hovered by source.collectIsHoveredAsState()
-    val track by animateColorAsState(if (checked) Ss.accent.copy(alpha = 0.55f) else Ss.raised, tween(160))
-    val knob by animateDpAsState(if (checked) 20.dp else 2.dp, tween(160))
+    val track by animateColorAsState(if (checked) Ss.accent else Ss.surfaceAlt, tween(160))
+    val thumbColor by animateColorAsState(if (checked) Ss.accentInk else Ss.textPrimary, tween(160))
+    val knob by animateDpAsState(if (checked) 22.dp else 3.dp, tween(160))
     val ring by animateColorAsState(if (focused) Ss.accent else Color.Transparent, tween(150))
     val rowShape = RoundedCornerShape(12.dp)
     Row(
@@ -252,8 +570,13 @@ fun SsSwitchRow(label: String, checked: Boolean, enabled: Boolean = true, onChan
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SsText(label, Ss.body.copy(color = Ss.textPrimary), Modifier.weight(1f))
-        Box(Modifier.size(width = 44.dp, height = 24.dp).background(track, CircleShape)) {
-            Box(Modifier.offset(x = knob, y = 2.dp).size(20.dp).background(Ss.textPrimary, CircleShape))
+        Box(
+            Modifier
+                .size(width = 46.dp, height = 26.dp)
+                .background(track, CircleShape)
+                .border(1.dp, if (checked) Ss.accent else Ss.borderStrong, CircleShape),
+        ) {
+            Box(Modifier.offset(x = knob, y = 3.dp).size(20.dp).background(thumbColor, CircleShape))
         }
     }
 }
@@ -261,8 +584,13 @@ fun SsSwitchRow(label: String, checked: Boolean, enabled: Boolean = true, onChan
 /** A row of options with one selected; the choice is shown by an accent-tinted pill. */
 @Composable
 fun SsSegmented(options: List<String>, selectedIndex: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
+    val containerShape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.background(Ss.button, RoundedCornerShape(12.dp)).alpha(if (enabled) 1f else 0.5f).padding(4.dp),
+        Modifier
+            .background(Ss.surfaceAlt, containerShape)
+            .border(1.dp, Ss.border, containerShape)
+            .alpha(if (enabled) 1f else 0.5f)
+            .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { i, label ->
@@ -271,17 +599,31 @@ fun SsSegmented(options: List<String>, selectedIndex: Int, enabled: Boolean = tr
             val hovered by source.collectIsHoveredAsState()
             val on = i == selectedIndex
             val fill by animateColorAsState(
-                if (on) Ss.accent.copy(alpha = 0.22f) else if (hovered || focused) Ss.focusButton else Color.Transparent, tween(150),
+                if (on) signalWash(SsSignalTone.GREEN) else if (hovered || focused) Ss.focusButton else Color.Transparent,
+                tween(150),
             )
-            val ring by animateColorAsState(if (focused) Ss.accent else Color.Transparent, tween(150))
+            val ring by animateColorAsState(
+                if (focused) Ss.accent else if (on) signalBorder(SsSignalTone.GREEN) else Color.Transparent,
+                tween(150),
+            )
             val shape = RoundedCornerShape(9.dp)
             Box(
-                Modifier.background(fill, shape).border(2.dp, ring, shape)
+                Modifier
+                    .background(fill, shape)
+                    .border(if (focused) 2.dp else 1.dp, ring, shape)
                     .hoverable(source)
                     .clickable(interactionSource = source, indication = null, enabled = enabled) { onSelect(i) }
                     .focusable(enabled, source)
                     .padding(horizontal = 16.dp, vertical = 9.dp),
-            ) { SsText(label, Ss.body.copy(color = if (on) Ss.accent else Ss.textSecondary)) }
+            ) {
+                SsText(
+                    label,
+                    Ss.body.copy(
+                        color = if (on) Ss.accent else Ss.textSecondary,
+                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                    ),
+                )
+            }
         }
     }
 }
@@ -311,36 +653,17 @@ fun SsSpinner(size: Dp = 16.dp, stroke: Dp? = null) {
     }
 }
 
-/** The app mark: the robot logo, a rounded square, at the size it is called with. */
-@Composable
-fun SsLogoMark(size: Dp) {
-    Image(
-        painter = rememberSsLogoPainter(),
-        contentDescription = stringResource(Res.string.brand_sidespeed),
-        modifier = Modifier.size(size).clip(RoundedCornerShape(percent = 28)),
-        contentScale = ContentScale.Crop,
-    )
-}
-
-/** A small gear-less settings glyph (three sliders) and a back chevron, drawn so there is no icon dependency. */
+/** Delegates legacy header glyphs to the crisp 2026 vector icon set. */
 @Composable
 fun SsGlyph(kind: Glyph) {
-    val colour = Ss.textPrimary
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Canvas(Modifier.size(20.dp).graphicsLayer { if (kind == Glyph.BACK && rtl) scaleX = -1f }) {
-        val s = this.size.minDimension
-        val st = Stroke(s * 0.1f, cap = StrokeCap.Round)
-        when (kind) {
-            Glyph.SETTINGS -> listOf(0.25f to 0.35f, 0.5f to 0.65f, 0.75f to 0.45f).forEach { (y, x) ->
-                drawLine(colour, Offset(s * 0.1f, s * y), Offset(s * 0.9f, s * y), s * 0.1f, StrokeCap.Round)
-                drawCircle(Ss.accent, s * 0.12f, Offset(s * x, s * y))
-            }
-            Glyph.BACK -> drawPath(
-                androidx.compose.ui.graphics.Path().apply { moveTo(s * 0.62f, s * 0.2f); lineTo(s * 0.32f, s * 0.5f); lineTo(s * 0.62f, s * 0.8f) },
-                colour, style = st,
-            )
-        }
-    }
+    SsIcon(
+        kind = when (kind) {
+            Glyph.SETTINGS -> SsIconKind.TOOLS
+            Glyph.BACK -> SsIconKind.BACK
+        },
+        tint = Ss.textPrimary,
+        size = 20.dp,
+    )
 }
 
 enum class Glyph { SETTINGS, BACK }

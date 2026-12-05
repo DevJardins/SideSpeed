@@ -29,10 +29,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.devjardins.sidespeed.companion.resources.Res
+import kotlin.math.min
 import io.github.devjardins.sidespeed.companion.resources.about_licence_text
 import io.github.devjardins.sidespeed.companion.resources.common_back
 import io.github.devjardins.sidespeed.companion.l10n.LanguageController
@@ -206,8 +211,30 @@ fun CompanionApp(
         if (installing) { if (installPhase?.canCancel == true) vm.cancelInstall() } else goUp()
     }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Box(Modifier.fillMaxSize().background(Ss.background)) {
-        AnimatedContent(
+    SideSpeedCompanionTheme {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Ss.background)
+                .drawBehind {
+                    val minDim = min(size.width, size.height)
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Ss.ambientEmerald, Color.Transparent),
+                            center = Offset(size.width * 0.22f, size.height * 0.14f),
+                            radius = minDim * 0.9f,
+                        ),
+                    )
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Ss.ambientCyan, Color.Transparent),
+                            center = Offset(size.width * 0.84f, size.height * 0.86f),
+                            radius = minDim * 0.85f,
+                        ),
+                    )
+                },
+        ) {
+            AnimatedContent(
             targetState = screen,
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
             transitionSpec = {
@@ -304,14 +331,15 @@ fun CompanionApp(
                 val card = tvCard
                 if (id != null && card != null) TvExtrasPage(id, card.name, vm.tvRemote, onBack = goUp)
             }
-            Screen.ABOUT -> AboutScreen(
-                    aboutText = aboutText,
-                    versionName = aboutVersion,
-                    update = updateState,
-                    onCheckUpdates = onCheckUpdates,
-                    onBack = { nav.goUp() },
-                    updateAction = updateAction,
-                )
+                Screen.ABOUT -> AboutScreen(
+                        aboutText = aboutText,
+                        versionName = aboutVersion,
+                        update = updateState,
+                        onCheckUpdates = onCheckUpdates,
+                        onBack = { nav.goUp() },
+                        updateAction = updateAction,
+                    )
+                }
             }
         }
     }

@@ -171,15 +171,13 @@ tag, check the draft, publish, update the site.
 - All colours come from `SsTokens` (`shared/.../theme/SsTokens.kt`).
 - The TV mirrors them in `ui/theme/Theme.kt` (`SsColors`).
 - The companion mirrors them in `companion/.../ui/Theme.kt` (`Ss`).
-- `textPrimary` is `#EEF1F5`. Pure white is never used.
-- No bright fills and no lime.
-- Pills and cards use the muted `*_PILL_BG` / `*_CARD_BG` tokens.
-- Focus is a lighter surface (`FOCUS_BUTTON #2A3644` over `BUTTON #1A222E`).
-- Focus adds the 2dp sage ring (`ACCENT #93BFA2`);
-  see `SsButton` in `ui/theme/Components.kt`.
-- Reuse the existing `Ss*` components (`SsButton`, `SsCard`, `SsRow`,
-  `SsPill`, `SsSwitchRow`, `SsSegmented` in `companion/.../ui/Components.kt`
-  and their TV twins in `app/.../ui/theme/Components.kt`).
+- Revision 5 palette uses an obsidian canvas (`BACKGROUND #080C11`) with subtle emerald/cyan ambient washes, layered surfaces (`SURFACE #10161F`, `SURFACE_ALT #161F2B`, `RAISED #1E2A3A`), emerald primary accent (`ACCENT #34D399`), cyan live/Tailnet accent (`CYAN #38BDF8`), amber caution (`WARN_PILL_TEXT #F5B74F`), orange trust (`GLOW_TRUST #FB923C`), and coral danger (`GLOW_UNREACHABLE #F87171`).
+- `textPrimary` is `#EEF2F7`. Pure white is never used. No bright neon fills and no lime.
+- Headings and copy use bundled **Plus Jakarta Sans** (`Regular`/`Medium`/`SemiBold`/`Bold`) with tabular figures (`tabular()`) on numerical readouts and clean system fallback for non-Latin scripts.
+- Branding and iconography use the obsidian-emerald lightning bolt mark (`SsLogoMark`) and resolution-independent `SsIcon` vector glyphs (`SsIcons.kt`).
+- Pills and cards use the muted `*_PILL_BG` / `*_CARD_BG` tokens and soft signal washes. Semantic status and toggle tiles use **uniform perimeter signal borders** (`1.5dp`) with inline status or warning icons inside the tile (never an extra-thick side border).
+- Focus uses a lighter surface (`FOCUS_BUTTON #243346` over `BUTTON #161F2B`) and adds the 2dp emerald ring (`ACCENT #34D399`); `SsButtonStyle.PRIMARY` uses `ACCENT #34D399` fill with dark `ACCENT_INK #052E1F` text.
+- Reuse the `Ss*` components (`SsButton`, `SsCard`, `SsSignalCard`, `SsSignalRow`, `SsSignalBadge`, `SsRow`, `SsPill`, `SsSwitchRow`, `SsSegmented`, `SsMeterBar`, `SsSpeedComparison`, `SsCheckBox`, `SsModalSheet` in `companion/.../ui/Components.kt` and their TV twins in `app/.../ui/theme/Components.kt`).
 - The companion app uses no Material libraries
   (plain `BasicText` and custom widgets); do not add any.
 
