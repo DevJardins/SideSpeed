@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +37,6 @@ import io.github.devjardins.sidespeed.ui.apps.AppsViewModel
 import io.github.devjardins.sidespeed.ui.apps.Pill
 import io.github.devjardins.sidespeed.ui.apps.PillTone
 import io.github.devjardins.sidespeed.ui.apps.aboutStatus
-import io.github.devjardins.sidespeed.ui.apps.autoOptimizeOption
 import io.github.devjardins.sidespeed.ui.apps.autoOptimizeStatus
 import io.github.devjardins.sidespeed.ui.apps.headerCaption
 import io.github.devjardins.sidespeed.ui.apps.maintenanceLine
@@ -51,6 +52,7 @@ import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsSignalBadge
 import io.github.devjardins.sidespeed.ui.theme.SsSignalRow
 import io.github.devjardins.sidespeed.ui.theme.SsType
+import io.github.devjardins.sidespeed.ui.theme.bleed
 import io.github.devjardins.sidespeed.ui.theme.tabular
 import io.github.devjardins.sidespeed.updates.UpdateEntry
 import io.github.devjardins.sidespeed.updates.myAppsUpdatesCount
@@ -129,7 +131,7 @@ fun HomeScreen(
         }
     }
     val pane: @Composable BoxScope.() -> Unit = {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.nav_overview),
@@ -146,7 +148,6 @@ fun HomeScreen(
                 SsSignalBadge(
                     stringResource(R.string.home_helper_running),
                     tone = SsSignalTone.GREEN,
-                    icon = SsIconKind.CHECK_CIRCLE,
                 )
             }
             headerCaption(tvAddress, maintenanceLine(maintenanceState))?.let {
@@ -158,67 +159,77 @@ fun HomeScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            banner()
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            val scrollInset = 8.dp
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .bleed(horizontal = scrollInset, vertical = scrollInset)
+                    .verticalScroll(rememberScrollState())
+                    .padding(scrollInset),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val appsStatus = myAppsStatus(state.apps, state.loading, updateCount).resolve()
-                SsSignalRow(
-                    title = stringResource(R.string.home_tile_my_apps),
-                    subtitle = appsStatus,
-                    icon = SsIconKind.APPS,
-                    badgeLabel = if (updateCount > 0) {
-                        UiText.Plural(R.plurals.home_updates_count, updateCount, listOf(updateCount)).resolve()
-                    } else {
-                        UiText.Plural(R.plurals.home_apps_count, state.apps.size, listOf(state.apps.size)).resolve()
-                    },
-                    badgeIcon = if (updateCount > 0) SsIconKind.WARNING else null,
-                    tone = if (updateCount > 0) SsSignalTone.AMBER else SsSignalTone.NEUTRAL,
-                    onClick = onOpenMyApps,
-                    modifier = Modifier.weight(1f).focusRequester(myAppsFocus),
-                )
-                val mode = optimizeMode
-                SsSignalRow(
-                    title = stringResource(R.string.home_tile_auto_optimize),
-                    subtitle = autoOptimizeStatus(mode, maintenanceState).resolve(),
-                    icon = SsIconKind.BOLT,
-                    badgeLabel = mode?.let { autoOptimizeOption(it).title.resolve() },
-                    tone = when {
-                        mode == null -> SsSignalTone.NEUTRAL
-                        maintenanceState.helperDown && maintenanceState.queueLength > 0 -> SsSignalTone.AMBER
-                        isArmed(mode, ticked) -> SsSignalTone.GREEN
-                        else -> SsSignalTone.NEUTRAL
-                    },
-                    onClick = onOpenAutoOptimize,
-                    modifier = Modifier.weight(1f).focusRequester(autoOptimizeFocus),
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SsSignalRow(
-                    title = stringResource(R.string.home_tile_tools),
-                    subtitle = toolsStatus.resolve(),
-                    icon = when (toolsTone) {
-                        SsSignalTone.GREEN -> SsIconKind.CHECK_CIRCLE
-                        SsSignalTone.AMBER, SsSignalTone.RED -> SsIconKind.WARNING
-                        else -> SsIconKind.TOOLS
-                    },
-                    tone = toolsTone,
-                    onClick = onOpenTools,
-                    modifier = Modifier.weight(1f).focusRequester(toolsFocus),
-                )
-                SsSignalRow(
-                    title = stringResource(R.string.home_tile_about),
-                    subtitle = aboutStatus(versionName).resolve(),
-                    icon = SsIconKind.INFO,
-                    badgeLabel = versionName,
-                    tone = SsSignalTone.NEUTRAL,
-                    onClick = onOpenAbout,
-                    modifier = Modifier.weight(1f).focusRequester(aboutFocus),
-                )
+                banner()
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val appsStatus = myAppsStatus(state.apps, state.loading, updateCount).resolve()
+                    SsSignalRow(
+                        title = stringResource(R.string.home_tile_my_apps),
+                        subtitle = appsStatus,
+                        icon = SsIconKind.APPS,
+                        badgeLabel = if (updateCount > 0) {
+                            UiText.Plural(R.plurals.home_updates_count, updateCount, listOf(updateCount)).resolve()
+                        } else {
+                            UiText.Plural(R.plurals.home_apps_count, state.apps.size, listOf(state.apps.size)).resolve()
+                        },
+                        badgeIcon = if (updateCount > 0) SsIconKind.WARNING else null,
+                        tone = if (updateCount > 0) SsSignalTone.AMBER else SsSignalTone.NEUTRAL,
+                        onClick = onOpenMyApps,
+                        modifier = Modifier.weight(1f).focusRequester(myAppsFocus),
+                    )
+                    val mode = optimizeMode
+                    SsSignalRow(
+                        title = stringResource(R.string.home_tile_auto_optimize),
+                        subtitle = autoOptimizeStatus(mode, maintenanceState).resolve(),
+                        icon = SsIconKind.BOLT,
+                        tone = when {
+                            mode == null -> SsSignalTone.NEUTRAL
+                            maintenanceState.helperDown && maintenanceState.queueLength > 0 -> SsSignalTone.AMBER
+                            isArmed(mode, ticked) -> SsSignalTone.GREEN
+                            else -> SsSignalTone.NEUTRAL
+                        },
+                        onClick = onOpenAutoOptimize,
+                        modifier = Modifier.weight(1f).focusRequester(autoOptimizeFocus),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SsSignalRow(
+                        title = stringResource(R.string.home_tile_tools),
+                        subtitle = toolsStatus.resolve(),
+                        icon = when (toolsTone) {
+                            SsSignalTone.GREEN -> SsIconKind.CHECK_CIRCLE
+                            SsSignalTone.AMBER, SsSignalTone.RED -> SsIconKind.WARNING
+                            else -> SsIconKind.TOOLS
+                        },
+                        tone = toolsTone,
+                        onClick = onOpenTools,
+                        modifier = Modifier.weight(1f).focusRequester(toolsFocus),
+                    )
+                    SsSignalRow(
+                        title = stringResource(R.string.home_tile_about),
+                        subtitle = aboutStatus(versionName).resolve(),
+                        icon = SsIconKind.INFO,
+                        badgeLabel = versionName,
+                        tone = SsSignalTone.NEUTRAL,
+                        onClick = onOpenAbout,
+                        modifier = Modifier.weight(1f).focusRequester(aboutFocus),
+                    )
+                }
             }
         }
     }

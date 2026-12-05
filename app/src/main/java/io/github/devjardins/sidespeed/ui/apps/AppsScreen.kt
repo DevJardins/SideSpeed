@@ -314,7 +314,7 @@ private fun AppRow(app: AppEntry, last: LastCompile?, pill: Pill?, icon: IconSou
 fun StatusPill(pill: Pill) {
     val label = pill.label.resolve()
     when (pill.tone) {
-        PillTone.OK -> SsSignalBadge(label, SsSignalTone.GREEN, icon = SsIconKind.CHECK_CIRCLE)
+        PillTone.OK -> SsSignalBadge(label, SsSignalTone.GREEN, icon = if ('✓' in label) null else SsIconKind.CHECK_CIRCLE)
         PillTone.WARN -> SsSignalBadge(label, SsSignalTone.AMBER, icon = SsIconKind.WARNING)
         PillTone.NEUTRAL -> SsSignalBadge(label, SsSignalTone.NEUTRAL)
     }

@@ -443,6 +443,14 @@
     <string name="update_cancelled">Update cancelled.</string>
     <!-- Licence and Android robot attribution text on the About screen. Keep: SideSpeed Companion, GPL-3.0, Android, Google, Creative Commons 3.0 Attribution License -->
     <string name="about_licence_text">SideSpeed Companion · GPL-3.0\n\nThe Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</string>
+    <!-- Support card title on Companion About. Keep: SideSpeed, Ko-fi -->
+    <string name="about_support_kofi">Support SideSpeed on Ko-fi</string>
+    <!-- Short explanation on the Companion About support card. Keep: SideSpeed -->
+    <string name="about_support_pitch">Free, ad-free, and built by one person. Tips help keep SideSpeed maintained.</string>
+    <!-- Quiet reassurance on the Companion About support card. -->
+    <string name="about_support_note">Optional · one-time or monthly · no account needed</string>
+    <!-- Button on Companion About opening the Ko-fi support page in a browser. Keep: ko-fi.com/devjardins -->
+    <string name="about_support_open">Open ko-fi.com/devjardins</string>
 
     <!-- Per-TV page -->
     <!-- Open button on each Home TV card, leading to that TV's page. -->

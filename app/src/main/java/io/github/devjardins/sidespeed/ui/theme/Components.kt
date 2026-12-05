@@ -175,6 +175,11 @@ fun SsButton(
     }
     val activeFocusRing = when (style) {
         SsButtonStyle.DANGER -> Border(BorderStroke(SsDimens.FocusRing, SsColors.SignalRed), shape = ButtonShape)
+        SsButtonStyle.PRIMARY -> Border(
+            BorderStroke(SsDimens.FocusRing, SsColors.Accent),
+            inset = 3.dp,
+            shape = RoundedCornerShape(SsDimens.ButtonRadius + 3.dp),
+        )
         else -> focusRing
     }
 

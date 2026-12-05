@@ -166,10 +166,10 @@ fun LaunchTimeSection(
                 if (stored.beforeMs != null) {
                     val peak = maxOf(stored.beforeMs, stored.afterMs).coerceAtLeast(1L)
                     SsSpeedComparison(
-                        beforeLabel = "",
+                        beforeLabel = stored.beforeFilter ?: stringResource(R.string.compile_share_field_before),
                         beforeValue = formatLaunchMs(stored.beforeMs).resolve(),
                         beforeFraction = stored.beforeMs.toFloat() / peak,
-                        afterLabel = "",
+                        afterLabel = stored.afterFilter ?: stringResource(R.string.compile_share_field_after),
                         afterValue = formatLaunchMs(stored.afterMs).resolve(),
                         afterFraction = stored.afterMs.toFloat() / peak,
                         tone = when (stored.verdict) {

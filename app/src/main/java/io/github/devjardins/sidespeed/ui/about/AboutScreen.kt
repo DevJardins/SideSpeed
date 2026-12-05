@@ -30,26 +30,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.tools.ManualCheckResult
 import io.github.devjardins.sidespeed.tools.displayVersion
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.text.uiText
+import io.github.devjardins.sidespeed.ui.theme.PillShape
 import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsSwitchRow
 import io.github.devjardins.sidespeed.ui.theme.SsColors
 import io.github.devjardins.sidespeed.ui.theme.SsDimens
+import io.github.devjardins.sidespeed.ui.theme.SsIcon
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
+import io.github.devjardins.sidespeed.ui.theme.SsLogoMark
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.bleed
+import io.github.devjardins.sidespeed.ui.theme.signalBadgeBg
+import io.github.devjardins.sidespeed.ui.theme.signalBorder
+import io.github.devjardins.sidespeed.ui.theme.tabular
 import io.github.devjardins.sidespeed.update.SelfUpdater
 import io.github.devjardins.sidespeed.update.UpdateUiState
 import kotlinx.coroutines.flow.Flow
@@ -80,12 +91,13 @@ fun AboutScreen(
     BackHandler(enabled = promptTag != null) { viewModel.dismissPrompt() }
     BackHandler(enabled = promptTag == null && ui.confirmingRemoval) { viewModel.onCancelRemove() }
     // Give the D-pad a starting point: the Back button takes focus when full-screen,
-    // or Language row when embedded in Settings, unless returning from the Language screen.
+    // or Check for updates when embedded in Settings, unless returning from the Language screen.
     val backFocus = remember { FocusRequester() }
+    val checkUpdatesFocus = remember { FocusRequester() }
     val removeCancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         if (!focusLanguageRow) {
-            runCatching { (if (embedded) languageRowFocus else backFocus).requestFocus() }
+            runCatching { (if (embedded) checkUpdatesFocus else backFocus).requestFocus() }
         }
     }
     LaunchedEffect(ui.confirmingRemoval) {
@@ -104,19 +116,10 @@ fun AboutScreen(
     val qrInteraction = remember { MutableInteractionSource() }
     val qrFocused by qrInteraction.collectIsFocusedAsState()
     // Encoded once, not per recomposition.
-    val qr = rememberQrBitmap(KOFI_URL)
+    val qr = rememberQrBitmap(KOFI_URL, branded = true)
     val content: @Composable BoxScope.() -> Unit = {
-        // Same scroll treatment as ToolsScreen: bleed the column so the focus ring
-        // is never clipped at the edges.
         val scrollInset = 8.dp
-        Column(
-            Modifier
-                .fillMaxSize()
-                .bleed(horizontal = scrollInset, vertical = scrollInset)
-                .verticalScroll(rememberScrollState())
-                .padding(scrollInset),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (!embedded) {
                     SsButton(stringResource(R.string.common_back), onClick = onBack, modifier = Modifier.focusRequester(backFocus))
@@ -124,158 +127,244 @@ fun AboutScreen(
                 }
                 Text(stringResource(R.string.about_title), style = SsType.Headline, color = SsColors.TextPrimary)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SsCard(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(stringResource(R.string.app_name), style = SsType.Title, color = SsColors.TextPrimary)
-                    Text(
-                        uiText(R.string.about_version, UiText.Ltr(versionName)).resolve(),
-                        style = SsType.Body,
-                        color = SsColors.TextBody,
-                    )
-                    SsButton(
-                        stringResource(R.string.about_check_for_updates),
-                        onClick = { viewModel.checkNow() },
-                        enabled = !ui.checking,
-                    )
-                    SsButton(
-                        stringResource(R.string.about_language),
-                        onClick = onOpenLanguage,
-                        modifier = Modifier.focusRequester(languageRowFocus),
-                    )
-                    SsButton(
-                        stringResource(
-                            if (readingOn) R.string.launch_read_stop else R.string.launch_read_start,
-                        ),
-                        onClick = onToggleLaunchReading,
-                    )
-                    // A newer release opens the prompt below instead of a line here;
-                    // UpToDate/Failed keep their inline text.
-                    val line = when {
-                        ui.checking -> stringResource(R.string.about_checking)
-                        ui.result is ManualCheckResult.UpToDate -> stringResource(R.string.about_up_to_date)
-                        ui.result is ManualCheckResult.Failed -> stringResource(R.string.about_check_failed)
-                        else -> null
-                    }
-                    line?.let {
-                        Text(it, style = SsType.Body, color = SsColors.TextBody)
-                    }
-                }
-            }
-            SsCard(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SsSwitchRow(
-                        label = stringResource(R.string.launch_share_title),
-                        checked = sharingOn,
-                        onChange = { onToggleShareLaunches() },
-                        onLabel = stringResource(R.string.tools_reboot_state_on),
-                        offLabel = stringResource(R.string.tools_reboot_state_off),
-                    )
-                    Text(
-                        uiText(R.string.launch_share_about_body_site, UiText.Ltr("api.sidespeed.app"), UiText.Ltr("sidespeed.app/results")).resolve(),
-                        style = SsType.Body,
-                        color = SsColors.TextBody,
-                    )
-                }
-            }
-            if (ui.removalId != null || ui.removalDone) {
-                SsCard(Modifier.fillMaxWidth()) {
-                    Column(
-                        Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        when {
-                            ui.confirmingRemoval -> {
+            // Same scroll treatment as ToolsScreen: bleed the column so the focus ring
+            // is never clipped at the edges.
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .bleed(horizontal = scrollInset, vertical = scrollInset)
+                    .verticalScroll(rememberScrollState())
+                    .padding(scrollInset),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        SsCard(Modifier.fillMaxWidth()) {
+                            Column(
+                                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(stringResource(R.string.app_name), style = SsType.Title, color = SsColors.TextPrimary)
                                 Text(
-                                    stringResource(R.string.about_remove_shared_confirm),
+                                    uiText(R.string.about_version, UiText.Ltr(versionName)).resolve(),
                                     style = SsType.Body,
                                     color = SsColors.TextBody,
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    SsButton(
-                                        stringResource(R.string.about_remove_shared_yes),
-                                        onClick = { viewModel.onConfirmRemove() },
-                                    )
-                                    SsButton(
-                                        stringResource(R.string.update_banner_cancel),
-                                        onClick = { viewModel.onCancelRemove() },
-                                        modifier = Modifier.focusRequester(removeCancelFocus),
-                                    )
+                                SsButton(
+                                    stringResource(R.string.about_check_for_updates),
+                                    onClick = { viewModel.checkNow() },
+                                    enabled = !ui.checking,
+                                    modifier = Modifier.focusRequester(checkUpdatesFocus),
+                                )
+                                SsButton(
+                                    stringResource(R.string.about_language),
+                                    onClick = onOpenLanguage,
+                                    modifier = Modifier.focusRequester(languageRowFocus),
+                                )
+                                SsButton(
+                                    stringResource(
+                                        if (readingOn) R.string.launch_read_stop else R.string.launch_read_start,
+                                    ),
+                                    onClick = onToggleLaunchReading,
+                                )
+                                // A newer release opens the prompt below instead of a line here;
+                                // UpToDate/Failed keep their inline text.
+                                val line = when {
+                                    ui.checking -> stringResource(R.string.about_checking)
+                                    ui.result is ManualCheckResult.UpToDate -> stringResource(R.string.about_up_to_date)
+                                    ui.result is ManualCheckResult.Failed -> stringResource(R.string.about_check_failed)
+                                    else -> null
+                                }
+                                line?.let {
+                                    Text(it, style = SsType.Body, color = SsColors.TextBody)
                                 }
                             }
-                            ui.removalDone -> Text(
-                                stringResource(R.string.about_remove_shared_done),
-                                style = SsType.Body,
-                                color = SsColors.TextBody,
-                            )
-                            else -> {
-                                SsButton(
-                                    stringResource(R.string.about_remove_shared),
-                                    onClick = { viewModel.onRemoveShared() },
+                        }
+                        SsCard(Modifier.fillMaxWidth()) {
+                            Column(
+                                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SsSwitchRow(
+                                    label = stringResource(R.string.launch_share_title),
+                                    checked = sharingOn,
+                                    onChange = { onToggleShareLaunches() },
+                                    onLabel = stringResource(R.string.tools_reboot_state_on),
+                                    offLabel = stringResource(R.string.tools_reboot_state_off),
                                 )
-                                if (ui.removalFailed) {
+                                Text(
+                                    uiText(R.string.launch_share_about_body_site, UiText.Ltr("api.sidespeed.app"), UiText.Ltr("sidespeed.app/results")).resolve(),
+                                    style = SsType.Body,
+                                    color = SsColors.TextBody,
+                                )
+                            }
+                        }
+                        if (ui.removalId != null || ui.removalDone) {
+                            SsCard(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    when {
+                                        ui.confirmingRemoval -> {
+                                            Text(
+                                                stringResource(R.string.about_remove_shared_confirm),
+                                                style = SsType.Body,
+                                                color = SsColors.TextBody,
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                SsButton(
+                                                    stringResource(R.string.about_remove_shared_yes),
+                                                    onClick = { viewModel.onConfirmRemove() },
+                                                )
+                                                SsButton(
+                                                    stringResource(R.string.update_banner_cancel),
+                                                    onClick = { viewModel.onCancelRemove() },
+                                                    modifier = Modifier.focusRequester(removeCancelFocus),
+                                                )
+                                            }
+                                        }
+                                        ui.removalDone -> Text(
+                                            stringResource(R.string.about_remove_shared_done),
+                                            style = SsType.Body,
+                                            color = SsColors.TextBody,
+                                        )
+                                        else -> {
+                                            SsButton(
+                                                stringResource(R.string.about_remove_shared),
+                                                onClick = { viewModel.onRemoveShared() },
+                                            )
+                                            if (ui.removalFailed) {
+                                                Text(
+                                                    stringResource(R.string.about_remove_shared_failed),
+                                                    style = SsType.Body,
+                                                    color = SsColors.DangerCardText,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        SsCard(Modifier.fillMaxWidth(), tone = SsSignalTone.GREEN) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(signalBadgeBg(SsSignalTone.GREEN))
+                                            .border(1.dp, signalBorder(SsSignalTone.GREEN), RoundedCornerShape(9.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        SsIcon(SsIconKind.COFFEE, tint = SsColors.Accent, size = 18.dp)
+                                    }
                                     Text(
-                                        stringResource(R.string.about_remove_shared_failed),
+                                        stringResource(R.string.about_support_kofi),
+                                        style = SsType.Title,
+                                        color = SsColors.TextPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                Text(
+                                    stringResource(R.string.about_support_pitch),
+                                    style = SsType.Caption,
+                                    color = SsColors.TextBody,
+                                )
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    // Focusable with no action: this lets the D-pad scroll the QR
+                                    // into view, like any other focused content on this screen.
+                                    // The Box sizes itself around the fixed image, so the focus
+                                    // ring draws cleanly around the plate instead of over modules.
+                                    Box(
+                                        Modifier
+                                            .focusable(interactionSource = qrInteraction)
+                                            .border(
+                                                BorderStroke(
+                                                    SsDimens.FocusRing,
+                                                    if (qrFocused) SsColors.Accent else Color.Transparent,
+                                                ),
+                                                RoundedCornerShape(18.dp),
+                                            )
+                                            .padding(4.dp),
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(SsColors.TextPrimary)
+                                                .border(
+                                                    1.5.dp,
+                                                    if (qrFocused) SsColors.Accent else SsColors.Accent.copy(alpha = 0.35f),
+                                                    RoundedCornerShape(14.dp),
+                                                )
+                                                .padding(6.dp),
+                                        ) {
+                                            Image(
+                                                qr,
+                                                contentDescription = uiText(R.string.about_kofi_qr_cd, UiText.Ltr("ko-fi.com/devjardins")).resolve(),
+                                                modifier = Modifier.size(164.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Column(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.about_scan_phone),
+                                        style = SsType.Body.copy(fontWeight = FontWeight.SemiBold),
+                                        color = SsColors.TextPrimary,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Box(
+                                        Modifier
+                                            .background(SsColors.SurfaceAlt, PillShape)
+                                            .border(1.dp, SsColors.Border, PillShape)
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(
+                                            UiText.Ltr("ko-fi.com/devjardins").resolve(),
+                                            style = SsType.Caption.tabular(),
+                                            color = SsColors.AccentSoft,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        SsCard(Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                SsLogoMark(32.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        stringResource(R.string.about_made_by),
                                         style = SsType.Body,
-                                        color = SsColors.DangerCardText,
+                                        color = SsColors.TextPrimary,
+                                    )
+                                    Text(
+                                        UiText.Ltr("devjardins.com").resolve(),
+                                        style = SsType.Caption,
+                                        color = SsColors.TextSecondary,
                                     )
                                 }
                             }
                         }
                     }
-                }
-            }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SsCard(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(stringResource(R.string.about_made_by), style = SsType.Body, color = SsColors.TextBody)
-                    Text(UiText.Ltr("devjardins.com").resolve(), style = SsType.Body, color = SsColors.TextBody)
-                    Text(
-                        stringResource(R.string.about_support_kofi),
-                        style = SsType.Title,
-                        color = SsColors.TextPrimary,
-                    )
-                    Text(UiText.Ltr("ko-fi.com/devjardins").resolve(), style = SsType.Body, color = SsColors.TextBody)
-                    // Focusable with no action: this lets the D-pad scroll the QR
-                    // into view, like any other focused content on this screen.
-                    // The Box sizes itself around the fixed image, so the focus
-                    // ring draws outside the QR instead of over its modules.
-                    Box(
-                        Modifier
-                            .focusable(interactionSource = qrInteraction)
-                            .border(
-                                BorderStroke(
-                                    SsDimens.FocusRing,
-                                    if (qrFocused) SsColors.Accent else Color.Transparent,
-                                ),
-                                RoundedCornerShape(6.dp),
-                            )
-                            .padding(SsDimens.FocusRing),
-                    ) {
-                        Image(
-                            qr,
-                            contentDescription = uiText(R.string.about_kofi_qr_cd, UiText.Ltr("ko-fi.com/devjardins")).resolve(),
-                            modifier = Modifier.size(160.dp),
-                        )
-                    }
-                    Text(
-                        stringResource(R.string.about_scan_phone),
-                        style = SsType.Caption,
-                        color = SsColors.TextSecondary,
-                    )
-                }
-            }
                 }
             }
         }

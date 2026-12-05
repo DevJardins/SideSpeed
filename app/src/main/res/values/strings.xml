@@ -925,6 +925,8 @@
     <string name="about_kofi_qr_cd">QR code for %1$s</string>
     <!-- Caption under the Ko-fi QR code on About. -->
     <string name="about_scan_phone">Scan with your phone.</string>
+    <!-- Short explanation on the About support card: why optional tips help. Keep: SideSpeed -->
+    <string name="about_support_pitch">Free, ad-free, and built by one person. Optional one-time or monthly tips help keep SideSpeed going.</string>
     <!-- Update prompt title on About when a newer SideSpeed release is found. %1$s is the version name. Keep: SideSpeed -->
     <string name="about_update_available">SideSpeed %1$s is available</string>
     <!-- Secondary button dismissing the update prompt on About. -->

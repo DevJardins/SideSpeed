@@ -2,6 +2,8 @@ package io.github.devjardins.sidespeed.ui.tools
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -116,7 +118,11 @@ fun SpaceCard(
                 if (cleaning) SsSpinner()
             }
             Text(stringResource(R.string.tools_space_auto_title), style = SsType.Body, color = SsColors.TextPrimary)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 CleanupThreshold.entries.forEach { t ->
                     val label = t.shortLabel().resolve()
                     SsButton(

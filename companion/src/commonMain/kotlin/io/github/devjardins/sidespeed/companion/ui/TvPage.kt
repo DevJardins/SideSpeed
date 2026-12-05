@@ -356,10 +356,9 @@ private fun CheckupCard(
             RemoteCheckup.Loading -> SsText(stringResource(Res.string.tv_checkup_loading), Ss.body)
             RemoteCheckup.AllGood -> SsSignalCard(
                 tone = SsSignalTone.GREEN,
+                title = stringResource(Res.string.tv_checkup_all_good),
                 icon = SsIconKind.CHECK_CIRCLE,
-            ) {
-                SsText(stringResource(Res.string.tv_checkup_all_good), Ss.body)
-            }
+            )
             is RemoteCheckup.Findings -> {
                 for (finding in checkup.items) {
                     FindingBlock(finding, s, controller, onOpenRecovery, onOpenApps)
@@ -1042,7 +1041,7 @@ private fun appBadge(row: RemoteAppRow): Triple<UiText, SsSignalTone, SsIconKind
         Triple(UiText.Res(Res.string.tv_apps_pill_retry), SsSignalTone.AMBER, SsIconKind.WARNING)
     else -> when (row.badge) {
         RemoteWire.BADGE_SPEED_OK ->
-            Triple(UiText.Res(Res.string.tv_apps_pill_speed), SsSignalTone.GREEN, SsIconKind.CHECK_CIRCLE)
+            Triple(UiText.Res(Res.string.tv_apps_pill_speed), SsSignalTone.GREEN, null)
         RemoteWire.BADGE_SPEED_PROFILE ->
             Triple(UiText.Res(Res.string.tv_apps_pill_speed_profile), SsSignalTone.AMBER, null)
         RemoteWire.BADGE_NEEDS_RECOMPILE ->

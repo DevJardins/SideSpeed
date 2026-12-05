@@ -51,6 +51,7 @@ enum class SsIconKind {
     STORAGE,
     HOME,
     POWER,
+    COFFEE,
 }
 
 /** Canonical obsidian-and-emerald SideSpeed lightning bolt mark (vector twin of `make-icons.py`). */
@@ -374,6 +375,30 @@ private fun DrawScope.drawSsIcon(kind: SsIconKind, tint: Color, sw: Float) {
                 size = Size(15.2f, 15.2f),
                 style = stroke,
             )
+        }
+        SsIconKind.COFFEE -> {
+            val cup = Path().apply {
+                moveTo(4.5f, 9f)
+                lineTo(4.5f, 15.2f)
+                quadraticTo(4.5f, 18.8f, 8.2f, 18.8f)
+                lineTo(11.8f, 18.8f)
+                quadraticTo(15.5f, 18.8f, 15.5f, 15.2f)
+                lineTo(15.5f, 9f)
+                close()
+            }
+            drawPath(cup, tint, style = stroke)
+            val handle = Path().apply {
+                moveTo(15.5f, 10.6f)
+                lineTo(18f, 10.6f)
+                quadraticTo(20f, 10.6f, 20f, 12.6f)
+                lineTo(20f, 13.4f)
+                quadraticTo(20f, 15.4f, 18f, 15.4f)
+                lineTo(15.5f, 15.4f)
+            }
+            drawPath(handle, tint, style = stroke)
+            drawLine(tint, Offset(3.5f, 20.6f), Offset(16.5f, 20.6f), sw, StrokeCap.Round)
+            drawLine(tint, Offset(8f, 6.2f), Offset(8f, 3.8f), sw, StrokeCap.Round)
+            drawLine(tint, Offset(12f, 6.2f), Offset(12f, 3.8f), sw, StrokeCap.Round)
         }
     }
 }
