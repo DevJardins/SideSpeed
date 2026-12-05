@@ -17,7 +17,7 @@ Route work across three execution tiers in T3 Code based on task scope:
 | Tier | Executor | Assign to | Rules |
 | --- | --- | --- | --- |
 | Tier 1 — Local Fast Worker | `OpenCode` → RTX 5090 `Qwen3.8-27B` (local Tailscale endpoint, `131K` context, `temperature: 0.1`) | Single-file edits, unit tests, boilerplate, type fixes, docstrings, and isolated utility functions | Keep prompts strictly scoped to exact file paths and acceptance criteria. |
-| Tier 2 — Multi-File Implementation & Diff Review (primary) | `Cursor` → Grok / Composer models | Multi-file feature execution from an approved plan and PR/diff audits | Uses included X Subscription weekly pool — do not select third-party Claude/GPT models in Cursor. Execute against the orchestrator's written plan in `.private-docs/plans/`; escalate architectural changes to Tier 3. |
+| Tier 2 — Multi-File Implementation & Diff Review (primary) | `Cursor` → Grok / Composer models | Multi-file feature execution from an approved plan and PR/diff audits | Uses included X Subscription weekly pool — do not select third-party Claude/GPT models in Cursor. Execute against the orchestrator's written plan in `docs/notes/plans/` (the private notes repo, §7); escalate architectural changes to Tier 3. |
 | Tier 2 — Multi-File Implementation & Diff Review (secondary) | `Muse Code` → `muse-spark-1.3` Standard, `reasoning_effort: high` | 1M-context sweeps, multimodal UI/screenshot fixes, or overflow when Cursor's weekly pool is low | Same plan and escalation rules as the Tier 2 primary. |
 | Tier 3 — Lead Orchestrator | `Claude Opus` or `Antigravity` | System architecture, cross-module refactors, ambiguous debugging, and breaking features into Tier 1 / Tier 2 tasks | See the Tier 3 rules below. |
 
@@ -25,9 +25,9 @@ A few lines, a typo, or a config value stays with the orchestrator: a brief cost
 
 Tier 3 rules:
 
-1. For tasks touching 3+ files, write a concise markdown plan with checkboxes in `.private-docs/plans/<feature>.md` before editing code.
+1. For tasks touching 3+ files, write a concise markdown plan with checkboxes in `docs/notes/plans/<feature>.md` (the private notes repo, §7) before editing code.
 2. Delegate scoped sub-tasks to Tier 1 and Tier 2 workers, then verify diffs and tests before closing.
-3. Update `.private-docs/architecture.md` whenever core design decisions or invariants change.
+3. Update the architecture notes in `docs/notes/` (the private notes repo, §7) whenever core design decisions or invariants change.
 
 Escalation: Qwen failed it twice → Muse, from the same brief. Muse failed it too, or it needs open-ended investigation (a race, a root cause nobody has found, a design with no settled answer yet) → Codex or Antigravity. Qwen is unavailable and Muse is out of quota → Copilot, from the same brief.
 
