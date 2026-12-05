@@ -887,46 +887,71 @@ private fun HomeCard(s: TvPageState, controller: TvRemoteController) {
         var confirmMake by remember { mutableStateOf<String?>(null) }
         var confirmBack by remember { mutableStateOf(false) }
         for (launcher in home.launchers) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val isCurrent = launcher.component == home.current
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 SsText(launcherText(launcher).resolve(), Ss.body, Modifier.weight(1f))
-                if (launcher.component == home.current) {
+                if (isCurrent) {
                     SsPill(stringResource(Res.string.tv_home_current_pill), Ss.okBg, Ss.okText)
-                } else {
-                    SsButton(
-                        stringResource(Res.string.tv_home_make_home),
-                        { confirmMake = launcher.component },
-                        enabled = !busy,
-                    )
                 }
             }
-        }
-        val pending = confirmMake
-        if (pending != null) {
-            val target = home.launchers.firstOrNull { it.component == pending }
-            val labelArg: UiText = target?.label?.takeIf { it.isNotEmpty() }?.let { UiText.Fsi(it) }
-                ?: UiText.Ltr(pending.substringBefore('/'))
-            SsText(UiText.Res(Res.string.tv_home_confirm_make, listOf(labelArg)).resolve(), Ss.caption)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SsButton(
-                    stringResource(Res.string.tv_home_make_home),
-                    { confirmMake = null; controller.makeHome(pending) },
-                    enabled = !busy,
-                )
-                SsButton(stringResource(Res.string.common_cancel), { confirmMake = null }, enabled = !busy)
+            if (!isCurrent) {
+                if (confirmMake != launcher.component) {
+                    SsButton(
+                        stringResource(Res.string.tv_home_make_home),
+                        { confirmMake = launcher.component; confirmBack = false },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    val labelArg: UiText = launcher.label.takeIf { it.isNotEmpty() }?.let { UiText.Fsi(it) }
+                        ?: UiText.Ltr(launcher.component.substringBefore('/'))
+                    SsText(UiText.Res(Res.string.tv_home_confirm_make, listOf(labelArg)).resolve(), Ss.caption)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SsButton(
+                            stringResource(Res.string.tv_home_make_home),
+                            { confirmMake = null; controller.makeHome(launcher.component) },
+                            style = SsButtonStyle.PRIMARY,
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SsButton(
+                            stringResource(Res.string.common_cancel),
+                            { confirmMake = null },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
         }
         if (home.original != null) {
             if (!confirmBack) {
-                SsButton(stringResource(Res.string.tv_home_back_to_stock), { confirmBack = true }, enabled = !busy)
+                SsButton(
+                    stringResource(Res.string.tv_home_back_to_stock),
+                    { confirmBack = true; confirmMake = null },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else {
                 SsText(stringResource(Res.string.tv_home_confirm_back), Ss.caption)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SsButton(
                         stringResource(Res.string.tv_home_back_to_stock),
                         { confirmBack = false; controller.backToStockHome() },
+                        style = SsButtonStyle.PRIMARY,
                         enabled = !busy,
+                        modifier = Modifier.weight(1f),
                     )
-                    SsButton(stringResource(Res.string.common_cancel), { confirmBack = false }, enabled = !busy)
+                    SsButton(
+                        stringResource(Res.string.common_cancel),
+                        { confirmBack = false },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
