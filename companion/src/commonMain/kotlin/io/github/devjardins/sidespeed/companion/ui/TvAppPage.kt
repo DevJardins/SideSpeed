@@ -2,6 +2,8 @@ package io.github.devjardins.sidespeed.companion.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -136,6 +138,7 @@ private fun CompileCard(pkg: String, s: TvPageState, controller: TvRemoteControl
                 )
             },
             style = SsButtonStyle.PRIMARY,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         )
         s.notices[key]?.let { AppNotice(it) }
     }
@@ -161,6 +164,7 @@ private fun ResetCard(pkg: String, s: TvPageState, controller: TvRemoteControlle
         SsButton(
             stringResource(Res.string.tv_app_reset), { confirm = true },
             style = SsButtonStyle.DANGER,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         )
         s.notices[key]?.let { AppNotice(it) }
     }
@@ -219,6 +223,7 @@ private fun LaunchCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, con
             { controller.measureLaunch(pkg) },
             enabled = !busy,
             style = SsButtonStyle.SUBTLE,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         )
         s.notices[measureKey]?.let { AppNotice(it) }
         SsSegmented(
@@ -240,6 +245,7 @@ private fun LaunchCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, con
             },
             enabled = !busy,
             style = SsButtonStyle.SUBTLE,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         )
         SsText(stringResource(Res.string.tv_launch_timed_hint), Ss.caption)
         SsText(
@@ -316,6 +322,7 @@ private fun TrySpeedCard(pkg: String, s: TvPageState, controller: TvRemoteContro
             { controller.trySpeed(pkg) },
             enabled = key !in s.running,
             style = SsButtonStyle.PRIMARY,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         )
         SsText(stringResource(Res.string.tv_try_caveat), Ss.caption)
         s.notices[key]?.let { AppNotice(it) }
@@ -334,14 +341,26 @@ private fun ShareCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, cont
             return@SsCard
         }
         if (!confirm) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (key in s.running) SsSpinner()
-                SsButton(
-                    stringResource(Res.string.tv_share_button),
-                    { confirm = true },
-                    enabled = key !in s.running,
-                )
-            }
+            SsButton(
+                stringResource(Res.string.tv_share_button),
+                { confirm = true },
+                enabled = key !in s.running,
+                primary = true,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                content = if (key in s.running) {
+                    {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SsSpinner()
+                            SsText(stringResource(Res.string.tv_share_button), Ss.body)
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
         } else {
             // The same state rows the TV's confirm view shows: what will be sent.
             detail.beforeFilter?.let {
@@ -356,14 +375,21 @@ private fun ShareCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, cont
                     Ss.body,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SsButton(
-                    stringResource(Res.string.tv_share_button),
-                    { confirm = false; controller.shareLaunch(pkg) },
-                    enabled = key !in s.running,
-                )
-                SsButton(stringResource(Res.string.common_cancel), { confirm = false }, enabled = key !in s.running)
-            }
+            SsEqualTiles(
+                tiles = listOf(
+                    SsEqualTile(
+                        label = stringResource(Res.string.tv_share_button),
+                        onClick = { confirm = false; controller.shareLaunch(pkg) },
+                        enabled = key !in s.running,
+                        primary = true,
+                    ),
+                    SsEqualTile(
+                        label = stringResource(Res.string.common_cancel),
+                        onClick = { confirm = false },
+                        enabled = key !in s.running,
+                    ),
+                ),
+            )
         }
         s.notices[key]?.let { AppNotice(it) }
     }

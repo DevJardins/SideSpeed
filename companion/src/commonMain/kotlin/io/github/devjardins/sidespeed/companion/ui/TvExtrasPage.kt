@@ -186,18 +186,20 @@ private fun ExtrasSuggested(s: TvPageState, controller: TvRemoteController) {
             UiText.Res(Res.string.tv_extras_suggested_prompt, listOf(UiText.Fsi(extras.suggested))).resolve(),
             Ss.body,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SsButton(
-                stringResource(Res.string.tv_extras_use_this_list),
-                { controller.extrasDecideSuggestion(true, extras.folder) },
-                enabled = !busy,
-            )
-            SsButton(
-                stringResource(Res.string.tv_extras_not_my_tv),
-                { controller.extrasDecideSuggestion(false, extras.folder) },
-                enabled = !busy,
-            )
-        }
+        SsEqualTiles(
+            tiles = listOf(
+                SsEqualTile(
+                    label = stringResource(Res.string.tv_extras_use_this_list),
+                    onClick = { controller.extrasDecideSuggestion(true, extras.folder) },
+                    enabled = !busy,
+                ),
+                SsEqualTile(
+                    label = stringResource(Res.string.tv_extras_not_my_tv),
+                    onClick = { controller.extrasDecideSuggestion(false, extras.folder) },
+                    enabled = !busy,
+                ),
+            ),
+        )
         s.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = extrasNoticeColor(it))) }
     }
 }
@@ -230,16 +232,16 @@ private fun ColumnScope.ExtrasMatched(s: TvPageState, controller: TvRemoteContro
     )
     val visibleRows = filterRemoteExtrasRows(extras.rows, filter)
     if (extras.variants.size > 1) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (variant in extras.variants) {
-                SsButton(
-                    variant,
-                    { controller.showExtras(variant) },
+        SsEqualTiles(
+            tiles = extras.variants.map { variant ->
+                SsEqualTile(
+                    label = variant,
+                    onClick = { controller.showExtras(variant) },
                     enabled = !busy && !s.extrasLoading,
                     selected = variant == activeVariant,
                 )
-            }
-        }
+            },
+        )
     }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SsCard {
@@ -291,25 +293,27 @@ private fun ColumnScope.ExtrasMatched(s: TvPageState, controller: TvRemoteContro
     val blocked = busy || s.extrasLoading || extras.protectionFailed ||
         extras.helperBlock in RemoteWire.EXTRAS_HELPER_BLOCKS
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SsButton(
-                stringResource(Res.string.tv_extras_turn_off_selected),
-                { controller.extrasTurnOff(tickedOn.map { it.pkg }, activeVariant) },
+        SsEqualTiles(
+            primary = SsEqualTile(
+                label = stringResource(Res.string.tv_extras_turn_off_selected),
+                onClick = { controller.extrasTurnOff(tickedOn.map { it.pkg }, activeVariant) },
                 enabled = !blocked && tickedOn.isNotEmpty() && tickedOn.size <= RemoteWire.MAX_EXTRAS_PACKAGES,
-                style = SsButtonStyle.PRIMARY,
-            )
-            SsButton(
-                stringResource(Res.string.tv_extras_turn_on_selected),
-                { controller.extrasTurnOn(tickedOff.map { it.pkg }, activeVariant) },
-                enabled = !blocked && tickedOff.isNotEmpty() && tickedOff.size <= RemoteWire.MAX_EXTRAS_PACKAGES,
-            )
-            if (busy) SsSpinner()
-        }
-        SsButton(
-            stringResource(Res.string.tv_extras_restore_everything),
-            { controller.extrasRestoreAll() },
-            enabled = !blocked && extras.recorded > 0,
-            style = SsButtonStyle.SUBTLE,
+                primary = true,
+                busy = busy,
+            ),
+            tiles = listOf(
+                SsEqualTile(
+                    label = stringResource(Res.string.tv_extras_turn_on_selected),
+                    onClick = { controller.extrasTurnOn(tickedOff.map { it.pkg }, activeVariant) },
+                    enabled = !blocked && tickedOff.isNotEmpty() && tickedOff.size <= RemoteWire.MAX_EXTRAS_PACKAGES,
+                ),
+                SsEqualTile(
+                    label = stringResource(Res.string.tv_extras_restore_everything),
+                    onClick = { controller.extrasRestoreAll() },
+                    enabled = !blocked && extras.recorded > 0,
+                    style = SsButtonStyle.SUBTLE,
+                ),
+            ),
         )
         val noticeKeys = listOf(
             remoteJobKey(RemoteWire.TOPIC_EXTRAS, RemoteWire.ACTION_EXTRAS_OFF),

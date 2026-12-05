@@ -1,8 +1,6 @@
 package io.github.devjardins.sidespeed.ui.tools
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -27,6 +25,7 @@ import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsColors
+import io.github.devjardins.sidespeed.ui.theme.SsEqualTileRows
 import io.github.devjardins.sidespeed.ui.theme.SsIconKind
 import io.github.devjardins.sidespeed.ui.theme.SsSignalCard
 import io.github.devjardins.sidespeed.ui.theme.SsSpinner
@@ -84,34 +83,31 @@ fun AnimationsCard(animations: Animations, store: ToolsStore) {
                     color = SsColors.TextSecondary,
                 )
             }
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                AnimationLevel.entries.forEach { level ->
-                    val base = stringResource(
-                        when (level) {
-                            AnimationLevel.NORMAL -> R.string.tools_animations_normal
-                            AnimationLevel.FASTER -> R.string.tools_animations_faster
-                            AnimationLevel.OFF -> R.string.tools_animations_off
-                        },
-                    )
-                    // Same ✓-prefix convention as the Apps mode buttons: focus must never
-                    // hide which option is active.
-                    val label = if (selected == level) stringResource(R.string.tools_selected, base) else base
-                    SsButton(
-                        label,
-                        onClick = {
-                            scope.launch {
-                                val result = animations.tryApply(level) ?: return@launch
-                                status = message(result)
-                            }
-                        },
-                        enabled = !busy,
-                        selected = selected == level,
-                    )
-                }
+            val levels = AnimationLevel.entries
+            SsEqualTileRows(itemCount = levels.size, columns = 3) { index, tileModifier ->
+                val level = levels[index]
+                val base = stringResource(
+                    when (level) {
+                        AnimationLevel.NORMAL -> R.string.tools_animations_normal
+                        AnimationLevel.FASTER -> R.string.tools_animations_faster
+                        AnimationLevel.OFF -> R.string.tools_animations_off
+                    },
+                )
+                // Same ✓-prefix convention as the Apps mode buttons: focus must never
+                // hide which option is active.
+                val label = if (selected == level) stringResource(R.string.tools_selected, base) else base
+                SsButton(
+                    label,
+                    onClick = {
+                        scope.launch {
+                            val result = animations.tryApply(level) ?: return@launch
+                            status = message(result)
+                        }
+                    },
+                    enabled = !busy,
+                    selected = selected == level,
+                    modifier = tileModifier,
+                )
             }
             if (animations.isFireOs) {
                 Text(
@@ -135,6 +131,7 @@ fun AnimationsCard(animations: Animations, store: ToolsStore) {
                         }
                     },
                     enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             status?.let {

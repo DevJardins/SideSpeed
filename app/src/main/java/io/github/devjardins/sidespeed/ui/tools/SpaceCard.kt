@@ -1,10 +1,5 @@
 package io.github.devjardins.sidespeed.ui.tools
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -36,10 +31,10 @@ import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.text.uiText
 import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsColors
+import io.github.devjardins.sidespeed.ui.theme.SsEqualTileRows
 import io.github.devjardins.sidespeed.ui.theme.SsIconKind
 import io.github.devjardins.sidespeed.ui.theme.SsMeterBar
 import io.github.devjardins.sidespeed.ui.theme.SsSignalCard
-import io.github.devjardins.sidespeed.ui.theme.SsSpinner
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.tabular
 import java.text.SimpleDateFormat
@@ -95,44 +90,39 @@ fun SpaceCard(
                     tone = storageFreeTone(it.freeBytes, it.totalBytes),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Never disabled while running: extra presses are ignored and focus stays on the button.
-                SsButton(
-                    when {
-                        cleaning -> stringResource(R.string.tools_space_cleaning)
-                        flash != null -> flash!!.resolve()
-                        else -> stringResource(R.string.tools_space_clean_now)
-                    },
-                    style = SsButtonStyle.PRIMARY,
-                    onClick = {
-                        if (cleaning) return@SsButton
-                        scope.launch {
-                            val record = runCatching { cleanup.tryCleanNow() }.getOrNull() ?: return@launch
-                            flash = record.skipText()
-                                ?: uiText(R.string.tools_space_freed, formatBytes(record.freedBytes ?: 0))
-                            delay(4_000)
-                            flash = null
-                        }
-                    },
-                )
-                if (cleaning) SsSpinner()
-            }
+            // Never disabled while running: extra presses are ignored and focus stays on the button.
+            SsButton(
+                when {
+                    cleaning -> stringResource(R.string.tools_space_cleaning)
+                    flash != null -> flash!!.resolve()
+                    else -> stringResource(R.string.tools_space_clean_now)
+                },
+                style = SsButtonStyle.PRIMARY,
+                onClick = {
+                    if (cleaning) return@SsButton
+                    scope.launch {
+                        val record = runCatching { cleanup.tryCleanNow() }.getOrNull() ?: return@launch
+                        flash = record.skipText()
+                            ?: uiText(R.string.tools_space_freed, formatBytes(record.freedBytes ?: 0))
+                        delay(4_000)
+                        flash = null
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
             Text(stringResource(R.string.tools_space_auto_title), style = SsType.Body, color = SsColors.TextPrimary)
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                CleanupThreshold.entries.forEach { t ->
-                    val label = t.shortLabel().resolve()
-                    SsButton(
-                        if (t == threshold) stringResource(R.string.tools_selected, label) else label,
-                        onClick = {
-                            scope.launch { setCleanupThreshold(t) }
-                        },
-                        selected = t == threshold,
-                    )
-                }
+            val thresholds = CleanupThreshold.entries
+            SsEqualTileRows(itemCount = thresholds.size, columns = 2) { index, tileModifier ->
+                val t = thresholds[index]
+                val label = t.shortLabel().resolve()
+                SsButton(
+                    if (t == threshold) stringResource(R.string.tools_selected, label) else label,
+                    onClick = {
+                        scope.launch { setCleanupThreshold(t) }
+                    },
+                    selected = t == threshold,
+                    modifier = tileModifier,
+                )
             }
             Text(
                 stringResource(R.string.tools_space_auto_caption),

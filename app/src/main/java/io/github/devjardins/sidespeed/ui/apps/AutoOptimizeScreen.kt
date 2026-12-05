@@ -34,6 +34,7 @@ import io.github.devjardins.sidespeed.maintenance.JobRecord
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsColors
+import io.github.devjardins.sidespeed.ui.theme.SsEqualTileRows
 import io.github.devjardins.sidespeed.ui.theme.SsPill
 import io.github.devjardins.sidespeed.ui.theme.SsRow
 import io.github.devjardins.sidespeed.ui.theme.SsSwitchRow
@@ -185,20 +186,24 @@ fun AutoOptimizePane(
                     style = SsType.Caption,
                     color = SsColors.TextSecondary,
                 )
-                AutoOptimizeMode.entries.forEach { m ->
+                val modes = AutoOptimizeMode.entries
+                SsEqualTileRows(itemCount = modes.size, columns = 2) { index, tileModifier ->
+                    val m = modes[index]
                     val optionTitle = autoOptimizeOption(m).title.resolve()
                     SsButton(
                         if (m == it) stringResource(R.string.maint_mode_selected, optionTitle) else optionTitle,
                         onClick = { onMode(m) },
                         selected = m == it,
-                        modifier = if (m == it) Modifier.focusRequester(modeFocus) else Modifier,
+                        modifier = tileModifier.then(
+                            if (m == it) Modifier.focusRequester(modeFocus) else Modifier,
+                        ),
                     )
                 }
             }
             SsButton(
                 stringResource(R.string.maint_history_button),
                 onClick = { returnToHistory = true; showHistory = true },
-                modifier = Modifier.focusRequester(historyFocus),
+                modifier = Modifier.fillMaxWidth().focusRequester(historyFocus),
             )
         }
 }
