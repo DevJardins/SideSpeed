@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,9 +29,12 @@ import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.data.SelfCompile
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.MaintenanceState
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.ui.apps.AppsViewModel
-import io.github.devjardins.sidespeed.ui.apps.StatusPill
+import io.github.devjardins.sidespeed.ui.apps.Pill
+import io.github.devjardins.sidespeed.ui.apps.PillTone
 import io.github.devjardins.sidespeed.ui.apps.aboutStatus
+import io.github.devjardins.sidespeed.ui.apps.autoOptimizeOption
 import io.github.devjardins.sidespeed.ui.apps.autoOptimizeStatus
 import io.github.devjardins.sidespeed.ui.apps.headerCaption
 import io.github.devjardins.sidespeed.ui.apps.maintenanceLine
@@ -38,11 +42,15 @@ import io.github.devjardins.sidespeed.ui.apps.myAppsStatus
 import io.github.devjardins.sidespeed.ui.apps.selfOptimizedPill
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
+import io.github.devjardins.sidespeed.ui.text.uiText
 import io.github.devjardins.sidespeed.ui.theme.SsColors
-import io.github.devjardins.sidespeed.ui.theme.SsPill
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
 import io.github.devjardins.sidespeed.ui.theme.SsRow
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
+import io.github.devjardins.sidespeed.ui.theme.SsSignalBadge
+import io.github.devjardins.sidespeed.ui.theme.SsSignalRow
 import io.github.devjardins.sidespeed.ui.theme.SsType
+import io.github.devjardins.sidespeed.ui.theme.tabular
 import io.github.devjardins.sidespeed.updates.UpdateEntry
 import io.github.devjardins.sidespeed.updates.myAppsUpdatesCount
 import kotlinx.coroutines.flow.Flow
@@ -83,6 +91,8 @@ fun HomeScreen(
     appUpdates: Flow<Map<String, UpdateEntry>> = emptyFlow(),
     toolsStatus: UiText,
     onVisible: () -> Unit = {},
+    embedded: Boolean = false,
+    toolsTone: SsSignalTone = SsSignalTone.NEUTRAL,
 ) {
     val state by vm.state.collectAsState()
     val maintenanceState by maintenance.collectAsState()
@@ -115,11 +125,11 @@ fun HomeScreen(
             }.requestFocus()
         }
     }
-    SsScreen {
+    val pane: @Composable BoxScope.() -> Unit = {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.app_name),
+                    stringResource(R.string.nav_overview),
                     style = SsType.Headline,
                     color = SsColors.TextPrimary,
                     maxLines = 1,
@@ -127,46 +137,98 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.weight(1f))
                 selfOptimizedPill(selfRecord, selfVersionCode, selfLastUpdateTime, selfDebuggable)?.let {
-                    StatusPill(it)
+                    OverviewPill(it)
                     Spacer(Modifier.width(8.dp))
                 }
-                SsPill(stringResource(R.string.home_helper_running), SsColors.OkPillBg, SsColors.OkPillText)
+                SsSignalBadge(
+                    stringResource(R.string.home_helper_running),
+                    tone = SsSignalTone.GREEN,
+                    icon = SsIconKind.CHECK_CIRCLE,
+                )
             }
             headerCaption(tvAddress, maintenanceLine(maintenanceState))?.let {
-                Text(it.resolve(), style = SsType.Caption, color = SsColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    it.resolve(),
+                    style = SsType.Caption.tabular(),
+                    color = SsColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             banner()
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                HomeTile(
-                    stringResource(R.string.home_tile_my_apps),
-                    myAppsStatus(state.apps, state.loading, updateCount).resolve(),
+                val appsStatus = myAppsStatus(state.apps, state.loading, updateCount).resolve()
+                SsSignalRow(
+                    title = stringResource(R.string.home_tile_my_apps),
+                    subtitle = appsStatus,
+                    icon = SsIconKind.APPS,
+                    badgeLabel = if (updateCount > 0) {
+                        UiText.Plural(R.plurals.home_updates_count, updateCount, listOf(updateCount)).resolve()
+                    } else {
+                        UiText.Plural(R.plurals.home_apps_count, state.apps.size, listOf(state.apps.size)).resolve()
+                    },
+                    badgeIcon = if (updateCount > 0) SsIconKind.WARNING else null,
+                    tone = if (updateCount > 0) SsSignalTone.AMBER else SsSignalTone.NEUTRAL,
                     onClick = onOpenMyApps,
                     modifier = Modifier.weight(1f).focusRequester(myAppsFocus),
                 )
-                HomeTile(
-                    stringResource(R.string.home_tile_auto_optimize),
-                    autoOptimizeStatus(optimizeMode, maintenanceState).resolve(),
+                val mode = optimizeMode
+                SsSignalRow(
+                    title = stringResource(R.string.home_tile_auto_optimize),
+                    subtitle = autoOptimizeStatus(mode, maintenanceState).resolve(),
+                    icon = SsIconKind.BOLT,
+                    badgeLabel = mode?.let { autoOptimizeOption(it).title.resolve() },
+                    tone = SsSignalTone.GREEN,
                     onClick = onOpenAutoOptimize,
                     modifier = Modifier.weight(1f).focusRequester(autoOptimizeFocus),
                 )
-                HomeTile(
-                    stringResource(R.string.home_tile_tools),
-                    toolsStatus.resolve(),
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SsSignalRow(
+                    title = stringResource(R.string.home_tile_tools),
+                    subtitle = toolsStatus.resolve(),
+                    icon = if (toolsTone == SsSignalTone.GREEN) SsIconKind.CHECK_CIRCLE else SsIconKind.WARNING,
+                    tone = toolsTone,
                     onClick = onOpenTools,
                     modifier = Modifier.weight(1f).focusRequester(toolsFocus),
                 )
-                HomeTile(
-                    stringResource(R.string.home_tile_about),
-                    aboutStatus(versionName).resolve(),
+                SsSignalRow(
+                    title = stringResource(R.string.home_tile_about),
+                    subtitle = aboutStatus(versionName).resolve(),
+                    icon = SsIconKind.INFO,
+                    badgeLabel = versionName,
+                    tone = SsSignalTone.NEUTRAL,
                     onClick = onOpenAbout,
                     modifier = Modifier.weight(1f).focusRequester(aboutFocus),
                 )
             }
         }
     }
+    if (embedded) {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), content = pane)
+    } else {
+        SsScreen(content = pane)
+    }
+}
+
+@Composable
+private fun OverviewPill(pill: Pill) {
+    val tone = when (pill.tone) {
+        PillTone.OK -> SsSignalTone.GREEN
+        PillTone.WARN -> SsSignalTone.AMBER
+        PillTone.NEUTRAL -> SsSignalTone.NEUTRAL
+    }
+    SsSignalBadge(
+        pill.label.resolve(),
+        tone = tone,
+        icon = if (tone == SsSignalTone.GREEN) SsIconKind.CHECK_CIRCLE else null,
+    )
 }
 
 @Composable

@@ -58,6 +58,26 @@ fun AutoOptimizeScreen(
     history: Flow<List<JobRecord>>,
     onBack: () -> Unit,
 ) {
+    SsScreen {
+        AutoOptimizePane(mode, onMode, learnedPicks, learnedAvailable, onLearned, history, onBack = onBack)
+    }
+}
+
+/**
+ * The same Auto-optimize content as a pane for the Tools Master-Detail workspace.
+ * With [onBack] set it draws its own Back button and handles Back; embedded under
+ * Tools it draws the title only and the workspace owns Back.
+ */
+@Composable
+fun AutoOptimizePane(
+    mode: Flow<AutoOptimizeMode>,
+    onMode: (AutoOptimizeMode) -> Unit,
+    learnedPicks: Flow<Boolean>,
+    learnedAvailable: Flow<Boolean>,
+    onLearned: (Boolean) -> Unit,
+    history: Flow<List<JobRecord>>,
+    onBack: (() -> Unit)? = null,
+) {
     var showHistory by remember { mutableStateOf(false) }
     val current by mode.collectAsState(initial = null)
     val learnedOn by learnedPicks.collectAsState(initial = true)
@@ -83,28 +103,28 @@ fun AutoOptimizeScreen(
 
     if (showHistory) {
         BackHandler { showHistory = false }
-        SsScreen {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Back sits beside the title, as on About, so a long history can't push it off screen.
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    SsButton(stringResource(R.string.common_back), onClick = { showHistory = false }, modifier = Modifier.focusRequester(historyBackFocus))
-                    Spacer(Modifier.width(16.dp))
-                    Text(stringResource(R.string.maint_history_title), style = SsType.Headline, color = SsColors.TextPrimary)
-                }
-                HistoryList(history)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Back sits beside the title, as on About, so a long history can't push it off screen.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SsButton(stringResource(R.string.common_back), onClick = { showHistory = false }, modifier = Modifier.focusRequester(historyBackFocus))
+                Spacer(Modifier.width(16.dp))
+                Text(stringResource(R.string.maint_history_title), style = SsType.Headline, color = SsColors.TextPrimary)
             }
+            HistoryList(history)
         }
         return
     }
 
-    BackHandler(onBack = onBack)
-    SsScreen {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SsButton(stringResource(R.string.common_back), onClick = onBack)
+    val goBack = onBack
+    if (goBack != null) BackHandler(onBack = goBack)
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (goBack != null) {
+                SsButton(stringResource(R.string.common_back), onClick = goBack)
                 Spacer(Modifier.width(16.dp))
-                Text(stringResource(R.string.maint_auto_optimize_title), style = SsType.Headline, color = SsColors.TextPrimary)
             }
+            Text(stringResource(R.string.maint_auto_optimize_title), style = SsType.Headline, color = SsColors.TextPrimary)
+        }
             current?.let {
                 AutoOptimizeMode.entries.forEach { m ->
                     val optionTitle = autoOptimizeOption(m).title.resolve()
@@ -171,7 +191,6 @@ fun AutoOptimizeScreen(
                 modifier = Modifier.focusRequester(historyFocus),
             )
         }
-    }
 }
 
 @Composable

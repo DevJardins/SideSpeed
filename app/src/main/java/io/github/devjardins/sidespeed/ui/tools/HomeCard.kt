@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
 import io.github.devjardins.sidespeed.apps.IconSource
 import io.github.devjardins.sidespeed.tools.HomeCardState
 import io.github.devjardins.sidespeed.tools.HomeResult
@@ -136,6 +137,7 @@ fun HomeCard(switcher: HomeSwitcher, icons: IconSource, homeCompileBusy: Boolean
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 SsButton(
                                     stringResource(R.string.tools_home_make_home),
+                                    style = SsButtonStyle.PRIMARY,
                                     onClick = {
                                         scope.launch {
                                             val result = switcher.tryMakeHome(launcher.component) ?: return@launch
@@ -171,6 +173,7 @@ fun HomeCard(switcher: HomeSwitcher, icons: IconSource, homeCompileBusy: Boolean
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             SsButton(
                                 stringResource(R.string.tools_home_back_to_stock),
+                                style = SsButtonStyle.PRIMARY,
                                 onClick = {
                                     scope.launch {
                                         val result = switcher.tryBackToStock() ?: return@launch

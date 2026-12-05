@@ -52,10 +52,14 @@ import io.github.devjardins.sidespeed.ui.text.uiText
 import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsColors
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
+import io.github.devjardins.sidespeed.ui.theme.SsLogoMark
 import io.github.devjardins.sidespeed.ui.theme.SsRow
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
+import io.github.devjardins.sidespeed.ui.theme.SsSignalCard
 import io.github.devjardins.sidespeed.ui.theme.SsSpinner
 import io.github.devjardins.sidespeed.ui.theme.SsType
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 
 internal const val RELEASES_URL = "github.com/DevJardins/SideSpeed/releases"
 
@@ -96,24 +100,46 @@ fun SetupScreen(vm: SetupViewModel, onReady: () -> Unit) {
         // focusable's focus ring and scale: bleed the column out symmetrically and
         // pad the scroll content by the same amount, so resting edges stay aligned.
         val scrollInset = 8.dp
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .bleed(vertical = scrollInset)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = scrollInset),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            when (val s = state) {
-                SetupUiState.Loading, SetupUiState.Ready -> {
-                    Text(stringResource(R.string.setup_headline), style = SsType.Headline, color = SsColors.TextPrimary)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SsSpinner()
-                        Text(stringResource(R.string.setup_checking), style = SsType.Body, color = SsColors.TextBody)
+            Column(Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SsLogoMark(56.dp)
+                when (val s = state) {
+                    SetupUiState.Loading, SetupUiState.Ready -> {
+                        Text(stringResource(R.string.setup_headline), style = SsType.Headline, color = SsColors.TextPrimary)
+                    }
+                    SetupUiState.NeedsWarningAck -> {
+                        Text(stringResource(R.string.setup_warning_title), style = SsType.Headline, color = SsColors.TextPrimary)
+                    }
+                    is SetupUiState.Connecting -> {
+                        Header(
+                            if (vm.isFireOs) stringResource(R.string.setup_fire_os_subtitle)
+                            else stringResource(R.string.setup_google_tv_subtitle),
+                            s.readiness,
+                        )
                     }
                 }
-                SetupUiState.NeedsWarningAck -> WarningContent(vm)
-                is SetupUiState.Connecting -> if (vm.isFireOs) FireOsContent(vm, s) else GoogleTvContent(vm, s)
+            }
+            Column(
+                Modifier
+                    .weight(1.6f)
+                    .bleed(vertical = scrollInset)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = scrollInset),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (val s = state) {
+                    SetupUiState.Loading, SetupUiState.Ready -> {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SsSpinner()
+                            Text(stringResource(R.string.setup_checking), style = SsType.Body, color = SsColors.TextBody)
+                        }
+                    }
+                    SetupUiState.NeedsWarningAck -> WarningContent(vm)
+                    is SetupUiState.Connecting -> if (vm.isFireOs) FireOsContent(vm, s) else GoogleTvContent(vm, s)
+                }
             }
         }
     }
@@ -123,12 +149,13 @@ fun SetupScreen(vm: SetupViewModel, onReady: () -> Unit) {
 private fun WarningContent(vm: SetupViewModel) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Text(stringResource(R.string.setup_warning_title), style = SsType.Headline, color = SsColors.TextPrimary)
-    SsCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            setupWarningTexts(vm.isFireOs, Build.VERSION.SDK_INT).forEach { warning ->
-                Text(warning.resolve(), style = SsType.Body, color = SsColors.TextBody)
-            }
+    SsSignalCard(
+        tone = SsSignalTone.AMBER,
+        icon = SsIconKind.WARNING,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        setupWarningTexts(vm.isFireOs, Build.VERSION.SDK_INT).forEach { warning ->
+            Text(warning.resolve(), style = SsType.Body, color = SsColors.TextBody)
         }
     }
     SsButton(stringResource(R.string.setup_warning_ack), onClick = vm::acknowledgeWarning, modifier = Modifier.focusRequester(focus))
@@ -142,7 +169,11 @@ private enum class StepState { TODO, WAITING, WORKING, DONE }
  */
 @Composable
 private fun StepCard(number: Int, title: String, state: StepState, statusText: String? = null, extra: @Composable () -> Unit = {}) {
-    SsRow(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+    SsRow(
+        onClick = {},
+        modifier = Modifier.fillMaxWidth(),
+        tone = if (state == StepState.DONE) SsSignalTone.GREEN else SsSignalTone.NEUTRAL,
+    ) {
         Row(
             Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
             verticalAlignment = Alignment.Top,
@@ -211,7 +242,6 @@ private fun GoogleTvContent(vm: SetupViewModel, s: SetupUiState.Connecting) {
     }
 
     // Buttons right under the headline, so the screen opens at the top with focus on them.
-    Header(stringResource(R.string.setup_google_tv_subtitle), s.readiness)
     if (s.refusedHint && !s.showPairing) {
         Text(stringResource(R.string.setup_refused_hint), style = SsType.Body, color = SsColors.WarnPillText)
     }
@@ -302,7 +332,6 @@ private fun FireOsContent(vm: SetupViewModel, s: SetupUiState.Connecting) {
     val cmds = pcStartCommands(DeviceKind.FIRE_OS, vm.wifiIp(), vm.ownPackage, killFirst = stale)
     var showOther by remember { mutableStateOf(false) }
 
-    Header(stringResource(R.string.setup_fire_os_subtitle), s.readiness)
     SsButton(stringResource(R.string.setup_open_dev_settings), onClick = { openDevSettings(context) }, modifier = Modifier.focusRequester(settingsFocus))
     StepCard(
         1, stringResource(R.string.setup_step_adb_debugging),

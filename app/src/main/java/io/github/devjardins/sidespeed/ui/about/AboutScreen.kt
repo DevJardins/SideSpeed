@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,6 +69,7 @@ fun AboutScreen(
     onToggleLaunchReading: () -> Unit,
     shareLaunchesOn: Flow<Boolean>,
     onToggleShareLaunches: () -> Unit,
+    embedded: Boolean = false,
 ) {
     val ui by viewModel.state.collectAsState()
     val readingOn by launchReadingOn.collectAsState(initial = true)
@@ -99,7 +101,7 @@ fun AboutScreen(
     val qrFocused by qrInteraction.collectIsFocusedAsState()
     // Encoded once, not per recomposition.
     val qr = rememberQrBitmap(KOFI_URL)
-    SsScreen {
+    val content: @Composable BoxScope.() -> Unit = {
         // Same scroll treatment as ToolsScreen: bleed the column so the focus ring
         // is never clipped at the edges.
         val scrollInset = 8.dp
@@ -112,10 +114,14 @@ fun AboutScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SsButton(stringResource(R.string.common_back), onClick = onBack, modifier = Modifier.focusRequester(backFocus))
-                Spacer(Modifier.width(16.dp))
+                if (!embedded) {
+                    SsButton(stringResource(R.string.common_back), onClick = onBack, modifier = Modifier.focusRequester(backFocus))
+                    Spacer(Modifier.width(16.dp))
+                }
                 Text(stringResource(R.string.about_title), style = SsType.Headline, color = SsColors.TextPrimary)
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SsCard(Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
@@ -222,6 +228,8 @@ fun AboutScreen(
                     }
                 }
             }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SsCard(Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
@@ -264,6 +272,8 @@ fun AboutScreen(
                     )
                 }
             }
+                }
+            }
         }
         if (promptTag != null) {
             UpdatePromptDialog(
@@ -274,6 +284,11 @@ fun AboutScreen(
                 onLater = { viewModel.dismissPrompt() },
             )
         }
+    }
+    if (embedded) {
+        Box(Modifier.fillMaxSize(), content = content)
+    } else {
+        SsScreen(content = content)
     }
 }
 
