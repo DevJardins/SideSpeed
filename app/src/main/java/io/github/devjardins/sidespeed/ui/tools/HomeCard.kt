@@ -120,40 +120,48 @@ fun HomeCard(switcher: HomeSwitcher, icons: IconSource, homeCompileBusy: Boolean
                             )
                             if (isCurrent) {
                                 SsPill(stringResource(R.string.tools_home_current_pill), SsColors.OkPillBg, SsColors.OkPillText)
-                            } else if (confirmTarget?.component != launcher.component) {
+                            }
+                        }
+                        if (!isCurrent) {
+                            if (confirmTarget?.component != launcher.component) {
                                 SsButton(
                                     stringResource(R.string.tools_home_make_home),
                                     onClick = { confirmTarget = launcher; confirmBack = false; status = null },
                                     enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                            }
-                        }
-                        if (confirmTarget?.component == launcher.component) {
-                            Text(
-                                stringResource(R.string.tools_home_confirm_make, launcher.label),
-                                style = SsType.Body,
-                                color = SsColors.TextBody,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SsButton(
-                                    stringResource(R.string.tools_home_make_home),
-                                    style = SsButtonStyle.PRIMARY,
-                                    onClick = {
-                                        scope.launch {
-                                            val result = switcher.tryMakeHome(launcher.component) ?: return@launch
-                                            statusIsError = result !is HomeResult.Ok
-                                            status = message(result, changed = true)
-                                            confirmTarget = null
-                                            refresh()
-                                        }
-                                    },
-                                    enabled = !busy,
+                            } else {
+                                Text(
+                                    stringResource(R.string.tools_home_confirm_make, launcher.label),
+                                    style = SsType.Body,
+                                    color = SsColors.TextBody,
                                 )
-                                SsButton(
-                                    stringResource(R.string.tools_cancel),
-                                    onClick = { confirmTarget = null },
-                                    enabled = !busy,
-                                )
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    SsButton(
+                                        stringResource(R.string.tools_home_make_home),
+                                        style = SsButtonStyle.PRIMARY,
+                                        onClick = {
+                                            scope.launch {
+                                                val result = switcher.tryMakeHome(launcher.component) ?: return@launch
+                                                statusIsError = result !is HomeResult.Ok
+                                                status = message(result, changed = true)
+                                                confirmTarget = null
+                                                refresh()
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    SsButton(
+                                        stringResource(R.string.tools_cancel),
+                                        onClick = { confirmTarget = null },
+                                        enabled = !busy,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
                     }
@@ -162,6 +170,7 @@ fun HomeCard(switcher: HomeSwitcher, icons: IconSource, homeCompileBusy: Boolean
                             stringResource(R.string.tools_home_back_to_stock),
                             onClick = { confirmBack = true; confirmTarget = null; status = null },
                             enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     if (confirmBack) {
@@ -170,7 +179,10 @@ fun HomeCard(switcher: HomeSwitcher, icons: IconSource, homeCompileBusy: Boolean
                             style = SsType.Body,
                             color = SsColors.TextBody,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
                             SsButton(
                                 stringResource(R.string.tools_home_back_to_stock),
                                 style = SsButtonStyle.PRIMARY,
@@ -184,11 +196,13 @@ fun HomeCard(switcher: HomeSwitcher, icons: IconSource, homeCompileBusy: Boolean
                                     }
                                 },
                                 enabled = !busy,
+                                modifier = Modifier.weight(1f),
                             )
                             SsButton(
                                 stringResource(R.string.tools_cancel),
                                 onClick = { confirmBack = false },
                                 enabled = !busy,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }

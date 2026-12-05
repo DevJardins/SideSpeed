@@ -250,8 +250,8 @@ class TvToolsPageTest {
                 assertTrue(scene.clickText("Make this Home"))
                 scene.render()
                 assertTrue(scene.hasText("Make Other Home your home screen?"))
-                // The row button and the dialog confirm share a label; the dialog's comes second.
-                assertTrue(scene.clickText("Make this Home", index = 1))
+                // Confirm replaces the trigger button inline, leaving only the confirm button.
+                assertTrue(scene.clickText("Make this Home"))
                 assertTrue(make in fake.sent)
             } finally {
                 scene.close()
