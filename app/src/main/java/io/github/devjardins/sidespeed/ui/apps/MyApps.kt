@@ -7,6 +7,8 @@ import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.MaintenanceState
+import io.github.devjardins.sidespeed.maintenance.isArmed
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
 
@@ -57,6 +59,16 @@ fun myAppsStatus(apps: List<AppEntry>, loading: Boolean, updates: Int = 0): UiTe
     return uiText(R.string.home_status_my_apps, appsPart, detailPart)
 }
 
+/**
+ * Overview My Apps tile tone: green when the list is ready with no updates, amber when
+ * updates wait, neutral only while the list is still loading.
+ */
+fun myAppsTone(loading: Boolean, updates: Int): SsSignalTone = when {
+    loading -> SsSignalTone.NEUTRAL
+    updates > 0 -> SsSignalTone.AMBER
+    else -> SsSignalTone.GREEN
+}
+
 /** The Auto-optimize tile status on Home: the mode plus what maintenance still has to do. */
 fun autoOptimizeStatus(mode: AutoOptimizeMode?, state: MaintenanceState): UiText {
     if (mode == null) return UiText.Raw("")
@@ -68,6 +80,24 @@ fun autoOptimizeStatus(mode: AutoOptimizeMode?, state: MaintenanceState): UiText
     return uiText(R.string.home_status_auto_optimize, autoOptimizeOption(mode).title, detail)
 }
 
+/**
+ * Overview Auto-optimize tile tone: green when Auto-optimize is armed, amber when work
+ * waits on a down helper or Auto-optimize is off, neutral only before the mode loads.
+ */
+fun autoOptimizeTone(
+    mode: AutoOptimizeMode?,
+    state: MaintenanceState,
+    ticked: Set<String>,
+): SsSignalTone = when {
+    mode == null -> SsSignalTone.NEUTRAL
+    state.helperDown && state.queueLength > 0 -> SsSignalTone.AMBER
+    isArmed(mode, ticked) -> SsSignalTone.GREEN
+    else -> SsSignalTone.AMBER
+}
+
 val TOOLS_STATUS: UiText = UiText.Res(R.string.home_status_tools)
 
 fun aboutStatus(versionName: String): UiText = uiText(R.string.home_status_about, UiText.Ltr(versionName))
+
+/** Overview About tile tone: green while SideSpeed is on a known version. */
+fun aboutTone(): SsSignalTone = SsSignalTone.GREEN

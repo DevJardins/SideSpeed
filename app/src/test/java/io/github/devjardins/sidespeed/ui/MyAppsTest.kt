@@ -9,17 +9,23 @@ import io.github.devjardins.sidespeed.maintenance.MaintenanceState
 import io.github.devjardins.sidespeed.testing.english
 import io.github.devjardins.sidespeed.ui.apps.AppsFilter
 import io.github.devjardins.sidespeed.ui.apps.TOOLS_STATUS
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.ui.apps.aboutStatus
+import io.github.devjardins.sidespeed.ui.apps.aboutTone
 import io.github.devjardins.sidespeed.ui.apps.autoOptimizeStatus
+import io.github.devjardins.sidespeed.ui.apps.autoOptimizeTone
 import io.github.devjardins.sidespeed.ui.apps.myAppsStatus
+import io.github.devjardins.sidespeed.ui.apps.myAppsTone
 import io.github.devjardins.sidespeed.ui.apps.KeepBox
 import io.github.devjardins.sidespeed.ui.apps.autoOptimizeButtonLabel
 import io.github.devjardins.sidespeed.ui.apps.boxFor
 import io.github.devjardins.sidespeed.ui.apps.filterFromSaved
 import io.github.devjardins.sidespeed.ui.home.HomeTile
 import io.github.devjardins.sidespeed.ui.home.homeTileFromSaved
+import io.github.devjardins.sidespeed.ui.home.overviewTileIcon
 import io.github.devjardins.sidespeed.ui.apps.initialCompileMode
 import io.github.devjardins.sidespeed.ui.apps.lockedMessage
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -127,6 +133,49 @@ class MyAppsTest {
         assertEquals("Space, animations, extras, home screen", TOOLS_STATUS.english())
 
     @Test fun aboutStatusNamesVersion() = assertEquals("Version 0.7.0", aboutStatus("0.7.0").english())
+
+    @Test fun myAppsToneIsGreenWhenReady() =
+        assertEquals(SsSignalTone.GREEN, myAppsTone(loading = false, updates = 0))
+
+    @Test fun myAppsToneIsAmberWhenUpdatesWait() =
+        assertEquals(SsSignalTone.AMBER, myAppsTone(loading = false, updates = 2))
+
+    @Test fun myAppsToneIsNeutralWhileLoading() =
+        assertEquals(SsSignalTone.NEUTRAL, myAppsTone(loading = true, updates = 2))
+
+    @Test fun autoOptimizeToneIsGreenWhenArmed() =
+        assertEquals(
+            SsSignalTone.GREEN,
+            autoOptimizeTone(AutoOptimizeMode.ALL, MaintenanceState(), emptySet()),
+        )
+
+    @Test fun autoOptimizeToneIsAmberWhenOff() =
+        assertEquals(
+            SsSignalTone.AMBER,
+            autoOptimizeTone(AutoOptimizeMode.SELECTED, MaintenanceState(), emptySet()),
+        )
+
+    @Test fun autoOptimizeToneIsAmberWhenHelperHoldsWork() =
+        assertEquals(
+            SsSignalTone.AMBER,
+            autoOptimizeTone(
+                AutoOptimizeMode.ALL,
+                MaintenanceState(phases = mapOf("a.a" to JobPhase.WAITING), helperDown = true),
+                emptySet(),
+            ),
+        )
+
+    @Test fun autoOptimizeToneIsNeutralBeforeModeLoads() =
+        assertEquals(SsSignalTone.NEUTRAL, autoOptimizeTone(null, MaintenanceState(), emptySet()))
+
+    @Test fun aboutToneIsGreen() = assertEquals(SsSignalTone.GREEN, aboutTone())
+
+    @Test fun overviewTileIconMatchesTone() {
+        assertEquals(SsIconKind.CHECK_CIRCLE, overviewTileIcon(SsSignalTone.GREEN, SsIconKind.APPS))
+        assertEquals(SsIconKind.WARNING, overviewTileIcon(SsSignalTone.AMBER, SsIconKind.APPS))
+        assertEquals(SsIconKind.WARNING, overviewTileIcon(SsSignalTone.RED, SsIconKind.TOOLS))
+        assertEquals(SsIconKind.INFO, overviewTileIcon(SsSignalTone.NEUTRAL, SsIconKind.INFO))
+    }
 
     @Test fun homeTileRestoresTools() = assertEquals(HomeTile.TOOLS, homeTileFromSaved("TOOLS"))
 
