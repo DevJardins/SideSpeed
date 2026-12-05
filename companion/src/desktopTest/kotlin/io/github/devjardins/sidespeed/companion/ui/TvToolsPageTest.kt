@@ -200,7 +200,7 @@ class TvToolsPageTest {
             val (ctrl, _) = loadedController(api2Outputs(recovery = recoveryRows(fireOs = "1")), scope)
             scene = renderPage(ctrl)
             try {
-                assertFalse(scene.hasText("After a restart"))
+                assertFalse(scene.hasText("Auto-start helper"))
                 assertTrue(scene.hasText("Free up space"))
             } finally {
                 scene.close()

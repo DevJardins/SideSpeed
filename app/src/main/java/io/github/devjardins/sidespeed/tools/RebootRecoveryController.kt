@@ -54,7 +54,7 @@ class AndroidRecoveryPermissions(private val context: Context) : RecoveryPermiss
         // Intentionally a no-op: verified on Android 15 (sidespeed-pixel35) that
         // Context.revokeSelfPermissionsOnKill sets FLAG_PERMISSION_ONE_TIME on the location
         // permissions, and neither `pm revoke` nor `pm grant` clears ONE_TIME afterward—which
-        // permanently breaks re-enabling "After a restart" across future reboots.
+        // permanently breaks re-enabling "Auto-start helper" across future reboots.
         // Location permissions are revoked cleanly via the helper's `revoke-reboot-recovery`
         // on ON_STOP / MaintenanceService / onHelperUp without setting ONE_TIME.
     }
@@ -109,7 +109,7 @@ enum class RecoveryNotice {
 }
 
 /**
- * Coordinates turning "After a restart" on and off on Google TV / Android TV 11+.
+ * Coordinates turning "Auto-start helper" on and off on Google TV / Android TV 11+.
  * Maintains the security invariant: `enabled == false && !pendingRevokes` implies zero
  * reboot-recovery permissions remain granted.
  */

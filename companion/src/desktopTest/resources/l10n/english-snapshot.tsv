@@ -244,10 +244,13 @@ tv_auto_selected_title	Selected apps
 tv_auto_sideloaded_desc	Only apps that did not come from a store are kept optimized. Apps you pick yourself are included too.
 tv_auto_sideloaded_title	Sideloaded only
 tv_auto_title	Auto-optimize
+tv_autostart_helper_body	Starts the helper again after the TV restarts, so you don't have to allow SideSpeed each time.
+tv_autostart_helper_title	Auto-start helper
 tv_bytes_gb	%1$s GB
 tv_bytes_mb	%1$s MB
 tv_checkup_all_good	Nothing needs attention.
 tv_checkup_apps_more	%1$s and %2$d more
+tv_checkup_autostart_helper_title	Auto-start helper isn't working
 tv_checkup_checked_at	Checked at %1$s
 tv_checkup_done_freed	Freed %1$s
 tv_checkup_done_helper_down	Helper not running
@@ -273,7 +276,6 @@ tv_checkup_lost_title#one	%1$d app lost its optimization
 tv_checkup_lost_title#other	%1$d apps lost their optimization
 tv_checkup_recovery_effect	Opens its settings so you can see why.
 tv_checkup_recovery_evidence	The last attempt didn't start the helper.
-tv_checkup_recovery_title	After a restart isn't working
 tv_checkup_restore_effect	Compiles it again the way it was.
 tv_checkup_restore_evidence	A launch time measurement of %1$s was interrupted.
 tv_checkup_restore_title	An app was left unoptimized
@@ -410,7 +412,6 @@ tv_reboot_need_wifi	Needs Wi-Fi and Android 11 or later.
 tv_reboot_pair_first	SideSpeed needs to pair with this TV first.
 tv_reboot_pending_revoke	The permissions go back the next time the helper starts.
 tv_reboot_switch	Start the helper again after the TV restarts
-tv_reboot_title	After a restart
 tv_reboot_turn_on	Turn on
 tv_remove_shared	Remove my shared results
 tv_remove_shared_confirm	This removes every result this TV shared, including published ones.

@@ -50,6 +50,7 @@ apps_row_compiled	compiled %1$s
 apps_title	My Apps
 checkup_all_good	Nothing needs attention.
 checkup_apps_more	%1$s and %2$s more
+checkup_autostart_helper_title	Auto-start helper isn\\'t working
 checkup_checked_at	Checked at %1$s
 checkup_done_queued#one	Queued %1$d app
 checkup_done_queued#other	Queued %1$d apps
@@ -73,7 +74,6 @@ checkup_progress_optimizing#one	Optimizing %1$d app
 checkup_progress_optimizing#other	Optimizing %1$d apps
 checkup_recovery_effect	Opens its settings so you can see why.
 checkup_recovery_evidence	The last attempt didn\\'t start the helper.
-checkup_recovery_title	After a restart isn\\'t working
 checkup_restore_effect	Compiles it again the way it was.
 checkup_restore_evidence	A launch time measurement of %1$s was interrupted.
 checkup_restore_title	An app was left unoptimized
@@ -398,6 +398,9 @@ tools_animations_restore	Restore original
 tools_animations_restore_note	Restores the values from before SideSpeed changed them.
 tools_animations_title	Animations
 tools_animations_unreadable	Current values couldn\\'t be read — the helper may not be running.
+tools_autostart_helper_body	Starts the helper again after the TV restarts, so you don\\'t have to allow SideSpeed each time.
+tools_autostart_helper_fire_os	Fire TV doesn\\'t support Auto-start helper.
+tools_autostart_helper_title	Auto-start helper
 tools_bytes_gb	%1$s GB
 tools_bytes_mb	%1$s MB
 tools_cancel	Cancel
@@ -450,7 +453,6 @@ tools_reboot_pending_revoke	The permissions go back the next time the helper sta
 tools_reboot_state_off	Off
 tools_reboot_state_on	On
 tools_reboot_switch	Start the helper again after the TV restarts
-tools_reboot_title	After a restart
 tools_reboot_turn_on	Turn on
 tools_selected	✓ %1$s
 tools_skip_helper_down	Helper not running

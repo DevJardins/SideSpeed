@@ -21,7 +21,7 @@ class SetupScreenTest {
         assertTrue(warning.contains("Tools"))
         assertEquals(listOf(warning), fireTv)
         assertEquals(listOf(warning), olderTv)
-        assertTrue(googleTv.drop(1).single().contains("“After a restart” in Tools"))
+        assertTrue(googleTv.drop(1).single().contains("“Auto-start helper” in Tools"))
     }
 
     @Test

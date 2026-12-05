@@ -45,7 +45,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 
 /**
- * Standalone wireless-debugging pairing screen opened from Tools when "After a restart"
+ * Standalone wireless-debugging pairing screen opened from Tools when "Auto-start helper"
  * is toggled on before SideSpeed has its own TLS pairing.
  */
 @Composable

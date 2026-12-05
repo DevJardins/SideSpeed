@@ -150,7 +150,7 @@ data class RemoteExtras(
     val rows: List<RemoteExtrasRow>,
 )
 
-/** The TV's After a restart state: whether it can run and why it last failed. */
+/** The TV's Auto-start helper state: whether it can run and why it last failed. */
 data class RemoteRecovery(
     val canEnable: Boolean,
     val enabled: Boolean,

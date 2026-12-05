@@ -79,7 +79,9 @@ import io.github.devjardins.sidespeed.companion.resources.tv_checkup_lost_effect
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_lost_title
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_recovery_effect
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_recovery_evidence
-import io.github.devjardins.sidespeed.companion.resources.tv_checkup_recovery_title
+import io.github.devjardins.sidespeed.companion.resources.tv_checkup_autostart_helper_title
+import io.github.devjardins.sidespeed.companion.resources.tv_autostart_helper_body
+import io.github.devjardins.sidespeed.companion.resources.tv_autostart_helper_title
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_restore_effect
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_restore_evidence
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_restore_title
@@ -181,7 +183,6 @@ import io.github.devjardins.sidespeed.companion.resources.tv_reboot_need_wifi
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_pair_first
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_pending_revoke
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_switch
-import io.github.devjardins.sidespeed.companion.resources.tv_reboot_title
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_turn_on
 import io.github.devjardins.sidespeed.companion.resources.tv_space_auto_caption
 import io.github.devjardins.sidespeed.companion.resources.tv_tab_apps
@@ -481,7 +482,7 @@ private fun findingTitle(finding: RemoteFinding): UiText? = when (finding.id) {
     "optimize_lost" -> UiText.Plural(Res.plurals.tv_checkup_lost_title, finding.count ?: 0, listOf(finding.count ?: 0))
     "optimize_failed" -> UiText.Plural(Res.plurals.tv_checkup_failed_title, finding.count ?: 0, listOf(finding.count ?: 0))
     "restore_pending" -> UiText.Res(Res.string.tv_checkup_restore_title)
-    "restart_recovery" -> UiText.Res(Res.string.tv_checkup_recovery_title)
+    "restart_recovery" -> UiText.Res(Res.string.tv_checkup_autostart_helper_title)
     "updates" -> UiText.Plural(Res.plurals.tv_checkup_updates_title, finding.count ?: 0, listOf(finding.count ?: 0))
     else -> null
 }
@@ -588,9 +589,10 @@ private fun RecoveryCard(s: TvPageState, controller: TvRemoteController, bring: 
     var confirmOn by remember { mutableStateOf(false) }
     SsCard(Modifier.bringIntoViewRequester(bring)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SsText(stringResource(Res.string.tv_reboot_title), Ss.heading, Modifier.weight(1f))
+            SsText(stringResource(Res.string.tv_autostart_helper_title), Ss.heading, Modifier.weight(1f))
             if (running) SsSpinner()
         }
+        SsText(stringResource(Res.string.tv_autostart_helper_body), Ss.body)
         SsSwitchRow(
             label = stringResource(Res.string.tv_reboot_switch),
             checked = recovery.enabled,
