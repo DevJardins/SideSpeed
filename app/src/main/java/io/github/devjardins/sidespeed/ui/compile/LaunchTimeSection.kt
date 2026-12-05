@@ -26,6 +26,7 @@ import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.status.StatusBadge
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.ui.text.UiText
@@ -37,7 +38,9 @@ import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsColors
 import io.github.devjardins.sidespeed.ui.theme.SsDimens
 import io.github.devjardins.sidespeed.ui.theme.SsSpinner
+import io.github.devjardins.sidespeed.ui.theme.SsSpeedComparison
 import io.github.devjardins.sidespeed.ui.theme.SsType
+import io.github.devjardins.sidespeed.ui.theme.tabular
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -157,9 +160,25 @@ fun LaunchTimeSection(
                         stored.gainLowPct,
                         stored.gainHighPct,
                     ).resolve(),
-                    style = SsType.Body,
+                    style = SsType.Body.tabular(),
                     color = SsColors.TextBody,
                 )
+                if (stored.beforeMs != null) {
+                    val peak = maxOf(stored.beforeMs, stored.afterMs).coerceAtLeast(1L)
+                    SsSpeedComparison(
+                        beforeLabel = "",
+                        beforeValue = formatLaunchMs(stored.beforeMs).resolve(),
+                        beforeFraction = stored.beforeMs.toFloat() / peak,
+                        afterLabel = "",
+                        afterValue = formatLaunchMs(stored.afterMs).resolve(),
+                        afterFraction = stored.afterMs.toFloat() / peak,
+                        tone = when (stored.verdict) {
+                            Verdict.FASTER -> SsSignalTone.GREEN
+                            Verdict.SLOWER -> SsSignalTone.RED
+                            else -> SsSignalTone.NEUTRAL
+                        },
+                    )
+                }
                 stored.launchesEach?.let { n ->
                     Text(
                         UiText.Plural(R.plurals.compile_launch_basis, n, listOf(n)).resolve(),

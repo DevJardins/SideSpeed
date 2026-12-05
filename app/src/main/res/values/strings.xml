@@ -5,6 +5,12 @@
     <!-- Back button label shown at the top of sub-screens. Keep ‹ as it is, because right-to-left languages mirror it automatically. -->
     <string name="common_back">‹ Back</string>
 
+    <!-- Navigation rail -->
+    <!-- Left rail destination showing the Overview pane. -->
+    <string name="nav_overview">Overview</string>
+    <!-- Left rail destination showing the Settings pane. -->
+    <string name="nav_settings">Settings</string>
+
     <!-- Maintenance -->
     <!-- Android notification channel name for the background optimization service. -->
     <string name="maint_channel_name">Keeping apps optimized</string>
@@ -633,6 +639,10 @@
     <string name="extras_pill_not_installed">Not installed</string>
     <!-- Status pill on Turn off extras for a protected app that cannot be disabled. -->
     <string name="extras_pill_protected">Protected</string>
+    <!-- Turn off extras filter showing every row. -->
+    <string name="extras_filter_all">All</string>
+    <!-- Turn off extras filter showing only rows that are turned off. -->
+    <string name="extras_filter_turned_off">Turned off</string>
     <!-- Summary after turning off selected extras. %1$d is the number turned off. -->
     <plurals name="extras_turned_off">
         <item quantity="one">Turned off %1$d.</item>

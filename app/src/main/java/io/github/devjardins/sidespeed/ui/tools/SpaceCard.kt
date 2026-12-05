@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.tools.Cleanup
 import io.github.devjardins.sidespeed.tools.CleanupRecord
 import io.github.devjardins.sidespeed.tools.CleanupThreshold
@@ -31,10 +33,13 @@ import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.text.uiText
 import io.github.devjardins.sidespeed.ui.theme.SsButton
-import io.github.devjardins.sidespeed.ui.theme.SsCard
 import io.github.devjardins.sidespeed.ui.theme.SsColors
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
+import io.github.devjardins.sidespeed.ui.theme.SsMeterBar
+import io.github.devjardins.sidespeed.ui.theme.SsSignalCard
 import io.github.devjardins.sidespeed.ui.theme.SsSpinner
 import io.github.devjardins.sidespeed.ui.theme.SsType
+import io.github.devjardins.sidespeed.ui.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -70,15 +75,24 @@ fun SpaceCard(
     LaunchedEffect(last) {
         storage = withContext(Dispatchers.IO) { runCatching { deviceInfo.storage() }.getOrNull() }
     }
-    SsCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.tools_space_title), style = SsType.Title, color = SsColors.TextPrimary)
+    SsSignalCard(
+        tone = SsSignalTone.NEUTRAL,
+        title = stringResource(R.string.tools_space_title),
+        icon = SsIconKind.STORAGE,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
             Text(
                 storage?.let { uiText(R.string.tools_space_free_of, formatBytes(it.freeBytes), formatBytes(it.totalBytes)).resolve() }
                     ?: stringResource(R.string.tools_space_loading),
-                style = SsType.Body,
+                style = SsType.Body.tabular(),
                 color = SsColors.TextSecondary,
             )
+            storage?.let {
+                SsMeterBar(
+                    fraction = if (it.totalBytes > 0) 1f - it.freeBytes.toFloat() / it.totalBytes else 0f,
+                    tone = SsSignalTone.CYAN,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Never disabled while running: extra presses are ignored and focus stays on the button.
                 SsButton(
@@ -87,6 +101,7 @@ fun SpaceCard(
                         flash != null -> flash!!.resolve()
                         else -> stringResource(R.string.tools_space_clean_now)
                     },
+                    style = SsButtonStyle.PRIMARY,
                     onClick = {
                         if (cleaning) return@SsButton
                         scope.launch {
@@ -124,6 +139,5 @@ fun SpaceCard(
                 style = SsType.Caption,
                 color = SsColors.TextSecondary,
             )
-        }
     }
 }

@@ -2,12 +2,13 @@ package io.github.devjardins.sidespeed.ui.apps
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
@@ -42,15 +44,20 @@ import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.MaintenanceState
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsColors
 import io.github.devjardins.sidespeed.ui.theme.SsDimens
-import io.github.devjardins.sidespeed.ui.theme.SsPill
+import io.github.devjardins.sidespeed.ui.theme.SsIcon
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
 import io.github.devjardins.sidespeed.ui.theme.SsRow
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
+import io.github.devjardins.sidespeed.ui.theme.SsSignalBadge
 import io.github.devjardins.sidespeed.ui.theme.SsType
+import io.github.devjardins.sidespeed.ui.theme.signalAccent
+import io.github.devjardins.sidespeed.ui.theme.tabular
 import io.github.devjardins.sidespeed.updates.UpdateEntry
 import io.github.devjardins.sidespeed.updates.updateFor
 import io.github.devjardins.sidespeed.updates.updatePillLabel
@@ -81,6 +88,8 @@ fun AppsScreen(
     // to it and its row takes focus. Null on the first open, so the filter does.
     returnToPackage: String? = null,
     appUpdates: Flow<Map<String, UpdateEntry>> = emptyFlow(),
+    onOpenAutoOptimize: () -> Unit = {},
+    embedded: Boolean = false,
 ) {
     val state by vm.state.collectAsState()
     // One DataStore collection for every row, instead of one Flow per row.
@@ -112,18 +121,23 @@ fun AppsScreen(
     var restoreDone by remember(returnToPackage) { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
-    SsScreen {
+    val content: @Composable BoxScope.() -> Unit = {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SsButton(stringResource(R.string.common_back), onClick = onBack)
-                Spacer(Modifier.width(16.dp))
                 Text(
                     stringResource(R.string.apps_title),
                     style = SsType.Headline,
                     color = SsColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                optimizeMode?.let { mode ->
+                    SsButton(
+                        autoOptimizeButtonLabel(mode).resolve(),
+                        onClick = onOpenAutoOptimize,
+                    )
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -205,10 +219,10 @@ fun AppsScreen(
                             val current = optimizeMode
                             if (current != null) {
                                 when (val box = boxFor(app, current, ticked)) {
-                                    KeepBox.OFF, KeepBox.ON -> KeepBoxButton(if (box == KeepBox.ON) "☑" else "☐") {
+                                    KeepBox.OFF, KeepBox.ON -> KeepBoxButton(box) {
                                         onToggleKeep(app.packageName, box == KeepBox.OFF)
                                     }
-                                    KeepBox.LOCKED -> KeepBoxButton("☑🔒") {
+                                    KeepBox.LOCKED -> KeepBoxButton(box) {
                                         lockedNote = lockedMessage(current)
                                     }
                                 }
@@ -218,6 +232,11 @@ fun AppsScreen(
                 }
             }
         }
+    }
+    if (embedded) {
+        Box(Modifier.fillMaxSize(), content = content)
+    } else {
+        SsScreen(content = content)
     }
 }
 
@@ -233,16 +252,34 @@ fun AppIcon(pkg: String, icon: IconSource, size: androidx.compose.ui.unit.Dp = S
     }
 }
 
-/** A keep box with its glyph centered, at the fixed row width. */
+/** A keep box with its glyph centered, at the fixed row width. No FocusRequester: first focus stays on the filter or the row. */
 @Composable
-private fun KeepBoxButton(label: String, onClick: () -> Unit) {
+private fun KeepBoxButton(box: KeepBox, onClick: () -> Unit) {
     SsButton(
         onClick = onClick,
         modifier = Modifier.width(KeepBoxWidth),
         contentPadding = PaddingValues(vertical = 10.dp),
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(label, style = SsType.Body)
+            val filled = box == KeepBox.ON
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (filled) signalAccent(SsSignalTone.GREEN) else SsColors.SurfaceAlt)
+                    .border(
+                        1.5.dp,
+                        if (filled) signalAccent(SsSignalTone.GREEN) else SsColors.BorderStrong,
+                        RoundedCornerShape(6.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                when (box) {
+                    KeepBox.ON -> SsIcon(SsIconKind.CHECK, tint = SsColors.AccentInk, size = 14.dp)
+                    KeepBox.LOCKED -> SsIcon(SsIconKind.LOCK, tint = SsColors.TextSecondary, size = 14.dp)
+                    KeepBox.OFF -> Unit
+                }
+            }
         }
     }
 }
@@ -252,7 +289,12 @@ private fun AppRow(app: AppEntry, last: LastCompile?, pill: Pill?, icon: IconSou
     val dateFormat = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
     val formattedDate = remember(last) { last?.let { dateFormat.format(Date(it.epochMs)) } }
     val secondary = formattedDate?.let { stringResource(R.string.apps_row_compiled, it) } ?: app.packageName
-    SsRow(onClick = onClick, modifier = modifier) {
+    val tone = when (pill?.tone) {
+        PillTone.OK -> SsSignalTone.GREEN
+        PillTone.WARN -> SsSignalTone.AMBER
+        else -> SsSignalTone.NEUTRAL
+    }
+    SsRow(onClick = onClick, modifier = modifier, tone = tone) {
         Row(
             Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -261,7 +303,7 @@ private fun AppRow(app: AppEntry, last: LastCompile?, pill: Pill?, icon: IconSou
             AppIcon(app.packageName, icon)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(app.label, style = SsType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(secondary, style = SsType.Caption, color = SsColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(secondary, style = SsType.Caption.tabular(), color = SsColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             pill?.let { StatusPill(it) }
         }
@@ -272,8 +314,8 @@ private fun AppRow(app: AppEntry, last: LastCompile?, pill: Pill?, icon: IconSou
 fun StatusPill(pill: Pill) {
     val label = pill.label.resolve()
     when (pill.tone) {
-        PillTone.OK -> SsPill(label, SsColors.OkPillBg, SsColors.OkPillText)
-        PillTone.WARN -> SsPill(label, SsColors.WarnPillBg, SsColors.WarnPillText)
-        PillTone.NEUTRAL -> SsPill(label, SsColors.Button, SsColors.TextSecondary)
+        PillTone.OK -> SsSignalBadge(label, SsSignalTone.GREEN, icon = SsIconKind.CHECK_CIRCLE)
+        PillTone.WARN -> SsSignalBadge(label, SsSignalTone.AMBER, icon = SsIconKind.WARNING)
+        PillTone.NEUTRAL -> SsSignalBadge(label, SsSignalTone.NEUTRAL)
     }
 }
