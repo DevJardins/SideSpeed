@@ -6,7 +6,8 @@ say which in your PR description and keep going; don't silently change either.
 
 ## Delegation and routing
 
-The orchestrator is the Claude session the owner is talking to.
+The orchestrator is the Claude session the owner is talking to
+(`Muse Wonder`, `reasoning_effort: high`, escalate to `max` only for deep debugging).
 It plans, writes briefs, reviews and merges. Workers build.
 Route for the lowest cost that gets the same result.
 
@@ -19,7 +20,7 @@ Route work across three execution tiers in T3 Code based on task scope:
 | Tier 1 — Local Fast Worker | `OpenCode` → RTX 5090 `Qwen3.8-27B` (local Tailscale endpoint, `131K` context, `temperature: 0.1`) | Single-file edits, unit tests, boilerplate, type fixes, docstrings, and isolated utility functions | Keep prompts strictly scoped to exact file paths and acceptance criteria. |
 | Tier 2 — Multi-File Implementation & Diff Review (primary) | `Cursor` → Grok / Composer models | Multi-file feature execution from an approved plan and PR/diff audits | Uses included X Subscription weekly pool — do not select third-party Claude/GPT models in Cursor. Execute against the orchestrator's written plan in `docs/notes/plans/` (the private notes repo, §7); escalate architectural changes to Tier 3. |
 | Tier 2 — Multi-File Implementation & Diff Review (secondary) | `Muse Code` → `muse-spark-1.3` Standard, `reasoning_effort: high` | 1M-context sweeps, multimodal UI/screenshot fixes, or overflow when Cursor's weekly pool is low | Same plan and escalation rules as the Tier 2 primary. |
-| Tier 3 — Lead Orchestrator | `Claude Opus` or `Antigravity` | System architecture, cross-module refactors, ambiguous debugging, and breaking features into Tier 1 / Tier 2 tasks | See the Tier 3 rules below. |
+| Tier 3 — Lead Orchestrator | `Claude Opus`, `Antigravity`, or `Muse Wonder` (`reasoning_effort: high`, escalate to `max` only for deep debugging) | System architecture, cross-module refactors, ambiguous debugging, and breaking features into Tier 1 / Tier 2 tasks. Wonder also takes long-running multi-step agent runs, 1M-context whole-repo sweeps, and computer-use/UI verification. | See the Tier 3 rules below. |
 
 A few lines, a typo, or a config value stays with the orchestrator: a brief costs more than the fix.
 
@@ -65,6 +66,7 @@ Delegate with T3's `delegate_task`, each in its own worktree
 | Codex | `codex`, `gpt-6.2-sol` | Hard work and second reviews. `high` for most tasks; `xhigh` only when needed. |
 | Antigravity | `antigravity`, `gemini-4-neon`, `thought_level` high | Hard work, site builds, second reviews. |
 | Copilot | `acpRegistry_github_copilot` | When Qwen is unavailable and Muse is out of quota. Set `allow_all` to on. |
+| Muse Wonder (Tier 3 orchestrator) | `muse`, `muse-wonder-1.0`, `reasoning_effort` high (`max` only for deep debugging) | The orchestrator itself: long-running multi-step agent runs, 1M-context whole-repo sweeps, and computer-use/UI verification. Plans, briefs, reviews and merges; does not count as a Tier 2 Muse builder. |
 
 The orchestrator reviews every worker PR and runs the tests before merging (§7).
 A release the owner approved in this session is run by the orchestrator:
