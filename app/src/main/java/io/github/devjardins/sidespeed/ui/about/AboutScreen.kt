@@ -211,11 +211,7 @@ fun AboutScreen(
                                         )
                                         .padding(6.dp),
                                 ) {
-                                    Text(
-                                        uiText(R.string.launch_share_about_body_site, UiText.Ltr("api.sidespeed.app"), UiText.Ltr("sidespeed.app/results")).resolve(),
-                                        style = SsType.Caption,
-                                        color = SsColors.TextBody,
-                                    )
+                                    LaunchShareDisclosure(style = SsType.Caption)
                                 }
                             }
                         }
