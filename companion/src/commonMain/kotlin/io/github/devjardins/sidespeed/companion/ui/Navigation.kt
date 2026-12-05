@@ -418,7 +418,7 @@ private fun CompanionSidebar(
         SsButton(
             stringResource(Res.string.nav_settings),
             { nav.page = Page.SETTINGS },
-            selected = page == Page.SETTINGS || page == Page.ABOUT || page == Page.LANGUAGE,
+            selected = page == Page.SETTINGS || page == Page.LANGUAGE,
             modifier = Modifier.fillMaxWidth(),
         )
         for (tv in state.tvs) {
@@ -427,7 +427,7 @@ private fun CompanionSidebar(
             SsButton(
                 tv.name,
                 { nav.openTv(tv.id) },
-                selected = tv.id == tvId,
+                selected = tv.id == tvId && (page == Page.TV || page == Page.TV_EXTRAS || page == Page.TV_APP),
                 style = SsButtonStyle.GHOST,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -453,6 +453,7 @@ private fun CompanionSidebar(
         SsButton(
             stringResource(Res.string.about_title),
             onAbout,
+            selected = page == Page.ABOUT,
             style = SsButtonStyle.GHOST,
             modifier = Modifier.fillMaxWidth(),
         )

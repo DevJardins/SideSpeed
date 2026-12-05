@@ -1,6 +1,10 @@
 package io.github.devjardins.sidespeed.companion.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -108,7 +112,11 @@ class ResponsiveShellPreviewTest {
 
     private fun renderPng(name: String, width: Int, height: Int, content: @androidx.compose.runtime.Composable () -> Unit): List<String> {
         val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
-            SideSpeedCompanionTheme { content() }
+            SideSpeedCompanionTheme {
+                Box(Modifier.fillMaxSize().background(Ss.background)) {
+                    content()
+                }
+            }
         }
         try {
             repeat(3) { scene.render() }

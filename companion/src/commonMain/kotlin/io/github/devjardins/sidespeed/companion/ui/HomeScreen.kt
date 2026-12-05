@@ -188,11 +188,17 @@ fun HomeScreen(
             SsSignalTone.CYAN -> SsIconKind.TAILNET
             else -> SsIconKind.WARNING
         }
-        SsSignalCard(tone = bannerTone, icon = bannerIcon) {
-            SsText(
-                banner?.resolve() ?: stringResource(Res.string.home_not_trusted),
-                Ss.body.copy(color = signalBadgeFg(bannerTone)),
-            )
+        SsSignalCard(tone = bannerTone) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SsIcon(bannerIcon, tint = signalBadgeFg(bannerTone), size = 18.dp)
+                SsText(
+                    banner?.resolve() ?: stringResource(Res.string.home_not_trusted),
+                    Ss.body.copy(color = signalBadgeFg(bannerTone)),
+                )
+            }
         }
 
         state.error?.let {
