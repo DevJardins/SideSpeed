@@ -16,6 +16,7 @@ class SsTokensTest {
         assertEquals(0xFFEEF2F7, SsTokens.TEXT_PRIMARY)
         assertEquals(0xFF34D399, SsTokens.ACCENT)
         assertEquals(0xFF052E1F, SsTokens.ACCENT_INK)
+        assertEquals(0xFF14B8A6, SsTokens.LOGO_TEAL)
         assertEquals(0xFF38BDF8, SsTokens.CYAN)
         assertEquals(0xFFF5B74F, SsTokens.WARN_PILL_TEXT)
         assertEquals(0xFFFB923C, SsTokens.GLOW_TRUST)

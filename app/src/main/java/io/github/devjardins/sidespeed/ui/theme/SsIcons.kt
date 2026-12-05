@@ -101,7 +101,7 @@ fun SsLogoMark(
         drawPath(
             path = bolt,
             brush = Brush.linearGradient(
-                colors = listOf(SsColors.AccentSoft, SsColors.Accent, Color(0xFF14B8A6)),
+                colors = listOf(SsColors.AccentSoft, SsColors.Accent, SsColors.LogoTeal),
                 start = Offset(pad, pad),
                 end = Offset(w - pad, h - pad),
             ),

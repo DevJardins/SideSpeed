@@ -21,6 +21,7 @@ EMERALD = (52, 211, 153, 255)         # #34D399
 EMERALD_BRIGHT = (134, 239, 172, 255) # #86EFAC
 EMERALD_DEEP = (16, 185, 129, 255)    # #10B981
 CYAN = (56, 189, 248, 255)            # #38BDF8
+LOGO_TEAL = (20, 184, 166, 255)       # #14B8A6 — SsTokens.LOGO_TEAL, logo gradient deep stop
 INK_PRIMARY = (238, 242, 247, 255)    # #EEF2F7
 
 # Canonical lightning bolt vertices in 24x24 viewBox (2-facet crisp geometric silhouette)
@@ -98,7 +99,7 @@ def render_bolt_rgba(size: int, pad_ratio: float = 0.0) -> Image.Image:
         ty = y / max(1, ss - 1)
         row_c = lerp_color(EMERALD_BRIGHT, EMERALD, ty * 1.15)
         if ty > 0.65:
-            row_c = lerp_color(row_c, (20, 184, 166, 255), (ty - 0.65) / 0.35 * 0.45)
+            row_c = lerp_color(row_c, LOGO_TEAL, (ty - 0.65) / 0.35 * 0.45)
         for x in range(ss):
             gpx[x, y] = row_c
 

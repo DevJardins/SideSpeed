@@ -150,7 +150,7 @@ fun rememberQrBitmap(content: String, sizePx: Int = 512, branded: Boolean = fals
                     intArrayOf(
                         SsTokens.ACCENT_SOFT.toInt(),
                         SsTokens.ACCENT.toInt(),
-                        0xFF14B8A6.toInt(),
+                        SsTokens.LOGO_TEAL.toInt(),
                     ),
                     null,
                     Shader.TileMode.CLAMP,

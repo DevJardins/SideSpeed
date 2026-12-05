@@ -42,6 +42,7 @@ object Ss {
     val accent = Color(SsTokens.ACCENT)
     val accentSoft = Color(SsTokens.ACCENT_SOFT)
     val accentInk = Color(SsTokens.ACCENT_INK)
+    val logoTeal = Color(SsTokens.LOGO_TEAL)
     val cyan = Color(SsTokens.CYAN)
     val okBg = Color(SsTokens.OK_PILL_BG)
     val okText = Color(SsTokens.OK_PILL_TEXT)

@@ -54,6 +54,8 @@ object SsTokens {
     const val ACCENT = 0xFF34D399
     const val ACCENT_SOFT = 0xFF6EE7B7
     const val ACCENT_INK = 0xFF052E1F
+    /** Deep teal stop of the logo bolt gradient (`SsLogoMark` / QR badge): ACCENT_SOFT -> ACCENT -> LOGO_TEAL. */
+    const val LOGO_TEAL = 0xFF14B8A6
     const val CYAN = 0xFF38BDF8
 
     // Semantic pill / status fills & inks
