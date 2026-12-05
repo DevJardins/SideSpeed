@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -601,7 +602,7 @@ fun SsSwitchRow(label: String, checked: Boolean, enabled: Boolean = true, onChan
             .hoverable(source)
             .clickable(interactionSource = source, indication = null, enabled = enabled) { onChange(!checked) }
             .focusable(enabled, source)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 2.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SsText(label, Ss.body.copy(color = Ss.textPrimary), Modifier.weight(1f))
@@ -622,6 +623,7 @@ fun SsSegmented(options: List<String>, selectedIndex: Int, enabled: Boolean = tr
     val containerShape = RoundedCornerShape(12.dp)
     Row(
         Modifier
+            .fillMaxWidth()
             .background(Ss.surfaceAlt, containerShape)
             .border(1.dp, Ss.border, containerShape)
             .alpha(if (enabled) 1f else 0.5f)
@@ -644,19 +646,24 @@ fun SsSegmented(options: List<String>, selectedIndex: Int, enabled: Boolean = tr
             val shape = RoundedCornerShape(9.dp)
             Box(
                 Modifier
+                    .weight(1f)
                     .background(fill, shape)
                     .border(if (focused) 2.dp else 1.dp, ring, shape)
                     .hoverable(source)
                     .clickable(interactionSource = source, indication = null, enabled = enabled) { onSelect(i) }
                     .focusable(enabled, source)
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                    .padding(horizontal = 8.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 SsText(
                     label,
                     Ss.body.copy(
                         color = if (on) Ss.accent else Ss.textSecondary,
                         fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                        textAlign = TextAlign.Center,
                     ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

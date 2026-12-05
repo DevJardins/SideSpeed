@@ -162,7 +162,6 @@ import io.github.devjardins.sidespeed.companion.resources.tv_home_stock_disabled
 import io.github.devjardins.sidespeed.companion.resources.tv_home_title
 import io.github.devjardins.sidespeed.companion.resources.tv_launch_settings_title
 import io.github.devjardins.sidespeed.companion.resources.tv_reading_start
-import io.github.devjardins.sidespeed.companion.resources.tv_reading_stop
 import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared
 import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_confirm
 import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_yes
@@ -1147,12 +1146,11 @@ private fun SettingsSection(s: TvPageState, controller: TvRemoteController) {
             SsText(stringResource(Res.string.tv_launch_settings_title), Ss.heading, Modifier.weight(1f))
             if (busy) SsSpinner()
         }
-        SsButton(
-            stringResource(
-                if (about.readingOff) Res.string.tv_reading_start else Res.string.tv_reading_stop,
-            ),
-            { controller.setLaunchReading(about.readingOff) },
+        SsSwitchRow(
+            label = stringResource(Res.string.tv_reading_start),
+            checked = !about.readingOff,
             enabled = readingKey !in s.running,
+            onChange = { on -> controller.setLaunchReading(on) },
         )
         s.notices[readingKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
         SsSwitchRow(
@@ -1167,6 +1165,7 @@ private fun SettingsSection(s: TvPageState, controller: TvRemoteController) {
                 stringResource(Res.string.tv_remove_shared),
                 { confirmRemove = true },
                 enabled = removeKey !in s.running,
+                style = SsButtonStyle.DANGER,
             )
         } else {
             SsText(stringResource(Res.string.tv_remove_shared_confirm), Ss.caption)
@@ -1175,6 +1174,7 @@ private fun SettingsSection(s: TvPageState, controller: TvRemoteController) {
                     stringResource(Res.string.tv_remove_shared_yes),
                     { confirmRemove = false; controller.removeShared() },
                     enabled = removeKey !in s.running,
+                    style = SsButtonStyle.DANGER,
                 )
                 SsButton(stringResource(Res.string.common_cancel), { confirmRemove = false }, enabled = removeKey !in s.running)
             }
