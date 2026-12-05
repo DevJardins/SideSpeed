@@ -64,6 +64,7 @@ object Ss {
     val signalOrange = Color(SsTokens.SIGNAL_ORANGE)
     val signalRed = Color(SsTokens.SIGNAL_RED)
 
+    val scrim = Color(SsTokens.SCRIM)
     val ambientEmerald = Color(SsTokens.AMBIENT_EMERALD)
     val ambientCyan = Color(SsTokens.AMBIENT_CYAN)
 

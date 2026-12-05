@@ -27,6 +27,14 @@ class SsTokensTest {
     }
 
     @Test
+    fun scrimIsBlackAtSixtyPercent() {
+        // 0x99 alpha is 153/255 = 0.6, matching the old Color.Black.copy(alpha = 0.6f).
+        assertEquals(0x99000000, SsTokens.SCRIM)
+        assertEquals(0x99, (SsTokens.SCRIM ushr 24).toInt())
+        assertEquals(0x000000, (SsTokens.SCRIM and 0xFFFFFF).toInt())
+    }
+
+    @Test
     fun trustAndWarnAndUnreachableSignalsRemainDistinct() {
         assertEquals(SsTokens.ACCENT, SsTokens.GLOW_LAN)
         assertEquals(SsTokens.CYAN, SsTokens.GLOW_TAILNET)

@@ -36,6 +36,9 @@ object SsTokens {
     const val RAISED = 0xFF1E2A3A
     const val FOCUS_BUTTON = 0xFF243346
 
+    /** Modal scrim: black at 60% alpha (0x99 = 153/255). */
+    const val SCRIM = 0x99000000
+
     // Hairline borders & dividers
     const val BORDER = 0x1FFFFFFF
     const val BORDER_SUBTLE = 0x12FFFFFF

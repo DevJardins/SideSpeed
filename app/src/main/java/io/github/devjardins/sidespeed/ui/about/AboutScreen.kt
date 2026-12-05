@@ -31,8 +31,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -417,17 +420,30 @@ private fun UpdatePromptDialog(
     LaunchedEffect(tag, updateState) {
         runCatching { primaryFocus.requestFocus() }
     }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f)),
-        contentAlignment = Alignment.Center,
+    // True modal: Dialog is a separate window, so D-pad focus cannot reach
+    // the background About controls while the prompt is shown. Back is left
+    // to AboutScreen's BackHandler (dismissOnBackPress = false); Later and
+    // that handler both dismiss. The card is a focus group and the primary
+    // action is requested first, keeping its visible focus ring.
+    Dialog(
+        onDismissRequest = onLater,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
     ) {
-        SsCard(Modifier.fillMaxWidth(0.6f)) {
-            Column(
-                Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(SsColors.Scrim),
+            contentAlignment = Alignment.Center,
+        ) {
+            SsCard(Modifier.fillMaxWidth(0.6f).focusGroup()) {
+                Column(
+                    Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                 Text(
                     when (updateState) {
                         is UpdateUiState.Downloading -> stringResource(
@@ -486,6 +502,7 @@ private fun UpdatePromptDialog(
                             SsButton(stringResource(R.string.about_update_later), onClick = onLater)
                         }
                     }
+                }
                 }
             }
         }
