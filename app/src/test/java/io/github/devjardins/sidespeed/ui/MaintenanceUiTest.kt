@@ -11,6 +11,7 @@ import io.github.devjardins.sidespeed.ui.apps.PillTone
 import io.github.devjardins.sidespeed.ui.apps.autoOptimizeOption
 import io.github.devjardins.sidespeed.ui.apps.maintenanceLine
 import io.github.devjardins.sidespeed.ui.apps.maintenancePill
+import io.github.devjardins.sidespeed.ui.theme.SsIconKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -20,14 +21,21 @@ class MaintenanceUiTest {
     private fun st(phases: Map<String, JobPhase> = emptyMap(), maintained: Set<String> = setOf("a.a"), down: Boolean = false) =
         MaintenanceState(maintained, phases, down)
 
-    private fun assertPill(expectedLabel: String, expectedTone: PillTone, actual: Pill?) {
+    private fun assertPill(
+        expectedLabel: String,
+        expectedTone: PillTone,
+        actual: Pill?,
+        expectedIcon: SsIconKind? = null,
+    ) {
         assertEquals(expectedTone, actual?.tone)
         assertEquals(expectedLabel, actual?.label?.english())
+        assertEquals(expectedIcon, actual?.icon)
     }
 
     @Test fun runningPill() = assertPill("Optimizing…", PillTone.NEUTRAL, maintenancePill("a.a", st(mapOf("a.a" to JobPhase.RUNNING))))
     @Test fun waitingPill() = assertPill("Waiting", PillTone.NEUTRAL, maintenancePill("a.a", st(mapOf("a.a" to JobPhase.WAITING))))
-    @Test fun retryPill() = assertPill("Retry", PillTone.WARN, maintenancePill("a.a", st(mapOf("a.a" to JobPhase.RETRY))))
+    @Test fun retryPill() =
+        assertPill("Retry", PillTone.WARN, maintenancePill("a.a", st(mapOf("a.a" to JobPhase.RETRY))), SsIconKind.WARNING)
     @Test fun optimizedPill() = assertPill("Optimized", PillTone.OK, maintenancePill("a.a", st()))
     @Test fun unmaintainedHasNoPill() = assertNull(maintenancePill("b.b", st()))
 
