@@ -57,10 +57,12 @@ import io.github.devjardins.sidespeed.ui.home.shouldShowBenchmarkPointer
 import io.github.devjardins.sidespeed.ui.home.HomeScreen
 import io.github.devjardins.sidespeed.ui.home.exitToSystemHome
 import io.github.devjardins.sidespeed.ui.home.homeExitIntent
+import io.github.devjardins.sidespeed.ui.nav.AppsOrigin
 import io.github.devjardins.sidespeed.ui.nav.ToolCategory
 import io.github.devjardins.sidespeed.ui.nav.TvRailShell
 import io.github.devjardins.sidespeed.ui.nav.TvRoute
 import io.github.devjardins.sidespeed.ui.nav.TvSection
+import io.github.devjardins.sidespeed.ui.nav.appsBackDestination
 import io.github.devjardins.sidespeed.ui.nav.backTarget
 import io.github.devjardins.sidespeed.ui.tools.AnimationsCard
 import io.github.devjardins.sidespeed.tools.toolsTileStatus
@@ -219,6 +221,8 @@ class MainActivity : ComponentActivity() {
                 var appsFilterName by rememberSaveable {
                     mutableStateOf(io.github.devjardins.sidespeed.ui.apps.AppsFilter.ALL.name)
                 }
+                // Where My Apps was opened from, so its Back returns there (Check-up or Overview).
+                var appsOriginName by rememberSaveable { mutableStateOf(AppsOrigin.OVERVIEW.name) }
                 // Last app opened from My Apps: survives the Compile screen (where
                 // My Apps leaves composition) so Back can scroll to it and refocus it.
                 var lastAppsPkg by rememberSaveable { mutableStateOf<String?>(null) }
@@ -231,6 +235,7 @@ class MainActivity : ComponentActivity() {
                 var toolsFocusTargetName by rememberSaveable { mutableStateOf(ToolsFocusTarget.NONE.name) }
                 val rebootRecoveryFocus = remember { FocusRequester() }
                 val checkupOpenFocus = remember { FocusRequester() }
+                val extrasOpenFocus = remember { FocusRequester() }
                 val section = TvSection.fromSaved(sectionName)
                 val goSection: (TvSection) -> Unit = {
                     sectionName = it.name
@@ -388,7 +393,11 @@ class MainActivity : ComponentActivity() {
                     }
                     subRouteName == null && app == null -> TvRailShell(
                         selected = section,
-                        onSelect = goSection,
+                        onSelect = { chosen ->
+                            // Entering My Apps from the rail starts a fresh visit: its Back goes to Overview.
+                            if (chosen == TvSection.APPS) appsOriginName = AppsOrigin.OVERVIEW.name
+                            goSection(chosen)
+                        },
                         railFocusers = railFocusers,
                     ) {
                         when (section) {
@@ -416,6 +425,7 @@ class MainActivity : ComponentActivity() {
                                         fixAll = { c.checkup.tryFixAll() },
                                         onOpenMyApps = {
                                             toolsFocusTargetName = ToolsFocusTarget.CHECKUP.name
+                                            appsOriginName = AppsOrigin.TOOLS_CHECKUP.name
                                             goSection(TvSection.APPS)
                                         },
                                         onOpenRebootRecovery = {
@@ -475,6 +485,7 @@ class MainActivity : ComponentActivity() {
                                             toolsFocusTargetName = ToolsFocusTarget.EXTRAS.name
                                             subRouteName = SUB_EXTRAS
                                         },
+                                        openButtonFocus = extrasOpenFocus,
                                     )
                                 },
                                 home = {
@@ -512,6 +523,11 @@ class MainActivity : ComponentActivity() {
                                 },
                                 initialFocus = ToolsFocusTarget.entries.firstOrNull { it.name == toolsFocusTargetName }
                                     ?: ToolsFocusTarget.NONE,
+                                innerFocusRequesters = mapOf(
+                                    ToolsFocusTarget.CHECKUP to checkupOpenFocus,
+                                    ToolsFocusTarget.EXTRAS to extrasOpenFocus,
+                                    ToolsFocusTarget.REBOOT_RECOVERY to rebootRecoveryFocus,
+                                ),
                                 embedded = true,
                             )
                             TvSection.SETTINGS -> AboutScreen(
@@ -564,7 +580,18 @@ class MainActivity : ComponentActivity() {
                                     subRouteName = SUB_COMPILE
                                 },
                                 // Leaving My Apps forgets the opened row, so the next visit starts on the filter.
-                                onBack = { goSection(TvSection.OVERVIEW); lastAppsPkg = null },
+                                // Back returns where My Apps was opened from: Check-up in Tools, else Overview.
+                                onBack = {
+                                    val destination = appsBackDestination(AppsOrigin.fromSaved(appsOriginName))
+                                    destination.toolCategory?.let { toolCategoryName = it.name }
+                                    toolsFocusTargetName = if (destination.section == TvSection.TOOLS) {
+                                        ToolsFocusTarget.CHECKUP.name
+                                    } else {
+                                        ToolsFocusTarget.NONE.name
+                                    }
+                                    goSection(destination.section)
+                                    lastAppsPkg = null
+                                },
                                 filterName = appsFilterName,
                                 onFilterChange = { appsFilterName = it },
                                 returnToPackage = lastAppsPkg,
@@ -594,6 +621,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenMyApps = {
                                         lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.MY_APPS.name
+                                        appsOriginName = AppsOrigin.OVERVIEW.name
                                         goSection(TvSection.APPS)
                                     },
                                     onOpenAutoOptimize = {
@@ -635,6 +663,7 @@ class MainActivity : ComponentActivity() {
                                             BenchmarkPointer(
                                                 onOpenMyApps = {
                                                     lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.MY_APPS.name
+                                                    appsOriginName = AppsOrigin.OVERVIEW.name
                                                     goSection(TvSection.APPS)
                                                     lifecycleScope.launch {
                                                         runCatching { container.toolsStore.setBenchmarkPointerDone() }

@@ -99,6 +99,28 @@ fun TvRoute.backTarget(lastSection: TvSection): TvRoute? = when (this) {
     is TvRoute.RebootPairing -> TvRoute.Section(TvSection.TOOLS)
 }
 
+/** Where My Apps was opened from, so Back from My Apps returns there. */
+enum class AppsOrigin {
+    OVERVIEW,
+    TOOLS_CHECKUP,
+    ;
+
+    companion object {
+        /** Restores the saved origin; an unknown or missing name falls back to OVERVIEW. */
+        fun fromSaved(name: String?): AppsOrigin =
+            entries.firstOrNull { it.name == name } ?: OVERVIEW
+    }
+}
+
+/** Where Back goes from My Apps: the section, plus the Tools category when returning to Tools. */
+data class AppsBackDestination(val section: TvSection, val toolCategory: ToolCategory?)
+
+/** The Back destination from My Apps for [origin]. */
+fun appsBackDestination(origin: AppsOrigin): AppsBackDestination = when (origin) {
+    AppsOrigin.OVERVIEW -> AppsBackDestination(TvSection.OVERVIEW, null)
+    AppsOrigin.TOOLS_CHECKUP -> AppsBackDestination(TvSection.TOOLS, ToolCategory.CHECKUP)
+}
+
 private data class RailItem(
     val section: TvSection,
     val labelRes: Int,

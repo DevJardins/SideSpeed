@@ -231,43 +231,35 @@ private fun HistoryList(history: Flow<List<JobRecord>>, embedded: Boolean) {
 
 @Composable
 private fun HistoryRecordRow(r: JobRecord, format: DateFormat, embedded: Boolean) {
+    // The label owns its own full-width line so the date can never squeeze it
+    // (e.g. "SideSpeed Companion"); the date and its pill share the second row.
     // Focusable so the D-pad can scroll the list.
     SsRow(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-        if (embedded) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        r.label,
-                        style = SsType.Body,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        format.format(Date(r.epochMs)),
-                        style = SsType.Caption.tabular(),
-                        color = SsColors.TextSecondary,
-                    )
-                }
-                HistoryRecordPill(r)
-            }
-        } else {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                r.label,
+                style = SsType.Body,
+                color = SsColors.TextBody,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(
-                Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(r.label, style = SsType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(format.format(Date(r.epochMs)), style = SsType.Caption, color = SsColors.TextSecondary)
-                }
+                Text(
+                    format.format(Date(r.epochMs)),
+                    style = SsType.Caption.tabular(),
+                    color = SsColors.TextSecondary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 HistoryRecordPill(r)
             }
         }

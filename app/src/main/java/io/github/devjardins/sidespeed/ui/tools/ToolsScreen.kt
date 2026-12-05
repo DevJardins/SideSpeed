@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -54,9 +55,11 @@ private val toolItems = listOf(
 
 /**
  * The Tools Master-Detail workspace: the category list on the left, the active
- * tool card scrolling on the right. [initialFocus] moves D-pad focus to the
- * category that opened the sub-screen being returned from; otherwise the
- * active category takes focus.
+ * tool card scrolling on the right. [initialFocus] names the sub-screen being
+ * returned from: D-pad focus lands on the inner control that opened it (from
+ * [innerFocusRequesters]) so focus is restored where you were, falling back to
+ * its category row when that control is not on screen. Otherwise the active
+ * category takes focus.
  */
 @Composable
 fun ToolsScreen(
@@ -72,6 +75,7 @@ fun ToolsScreen(
     categoryName: String = ToolCategory.CHECKUP.name,
     onCategoryChange: (String) -> Unit = {},
     initialFocus: ToolsFocusTarget = ToolsFocusTarget.NONE,
+    innerFocusRequesters: Map<ToolsFocusTarget, FocusRequester> = emptyMap(),
     embedded: Boolean = false,
 ) {
     BackHandler(onBack = onBack)
@@ -97,7 +101,15 @@ fun ToolsScreen(
             ToolsFocusTarget.CHECKUP -> ToolCategory.CHECKUP
             ToolsFocusTarget.NONE -> null
         }
-        if (target != null) runCatching { categoryFocus.getValue(target).requestFocus() }
+        if (target != null) {
+            // The screen just left releases D-pad focus a frame after it goes;
+            // wait that out so this request wins instead of being reset away.
+            withFrameNanos { }
+            withFrameNanos { }
+            val inner = innerFocusRequesters[initialFocus]
+            val innerFocused = inner != null && runCatching { inner.requestFocus() }.getOrDefault(false)
+            if (!innerFocused) runCatching { categoryFocus.getValue(target).requestFocus() }
+        }
     }
     LaunchedEffect(active) {
         if (initialFocus == ToolsFocusTarget.NONE) {
