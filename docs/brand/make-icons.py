@@ -251,13 +251,14 @@ def main() -> None:
         for res_dir in android_targets:
             d = res_dir / f"mipmap-{density}"
             d.mkdir(parents=True, exist_ok=True)
-            legacy.save(d / "ic_launcher.png", "PNG", optimize=True)
-            fg.save(d / "ic_launcher_foreground.png", "PNG", optimize=True)
+            legacy.save(d / "ic_sidespeed.png", "PNG", optimize=True)
+            fg.save(d / "ic_sidespeed_foreground.png", "PNG", optimize=True)
 
-    # 3. Android TV banner (xhdpi 640x360)
+    # 3. Android TV / Fire TV banner (xhdpi 640x360). Named tv_banner so Fire OS
+    # cannot keep a cached copy of the previous drawable/banner resource.
     banner_dir = ROOT / "app" / "src" / "main" / "res" / "drawable-xhdpi"
     banner_dir.mkdir(parents=True, exist_ok=True)
-    render_tv_banner(640, 360).save(banner_dir / "banner.png", "PNG", optimize=True)
+    render_tv_banner(640, 360).save(banner_dir / "tv_banner.png", "PNG", optimize=True)
 
     # 4. Desktop icons + tray
     icons_dir = ROOT / "companion-desktop" / "src" / "main" / "resources" / "icons"
