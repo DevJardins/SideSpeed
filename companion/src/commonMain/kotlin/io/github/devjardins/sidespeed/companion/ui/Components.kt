@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -159,6 +161,39 @@ fun SsButton(
         contentAlignment = Alignment.Center,
     ) {
         if (content != null) content() else SsText(label, labelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * A readable centered column: full width on phones, capped at [maxWidth] on wide screens.
+ * Every per-screen root with a scrolling column uses this so lines stay readable on desktop.
+ */
+@Composable
+fun CenteredWideColumn(
+    modifier: Modifier = Modifier,
+    padding: Dp = 24.dp,
+    spacedBy: Dp = 12.dp,
+    maxWidth: Dp = 680.dp,
+    centerContent: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // No BoxWithConstraints: the cap centers the column without reading the viewport,
+    // so focus and scroll behave exactly like a plain full-width column.
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.fillMaxWidth()
+                .widthIn(max = maxWidth)
+                .then(if (centerContent) Modifier.fillMaxHeight() else Modifier)
+                .verticalScroll(rememberScrollState())
+                .padding(padding),
+            verticalArrangement = if (centerContent) {
+                Arrangement.spacedBy(spacedBy, Alignment.CenterVertically)
+            } else {
+                Arrangement.spacedBy(spacedBy)
+            },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content,
+        )
     }
 }
 

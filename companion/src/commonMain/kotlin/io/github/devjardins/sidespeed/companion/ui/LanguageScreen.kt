@@ -2,10 +2,6 @@ package io.github.devjardins.sidespeed.companion.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,10 +32,7 @@ fun LanguageScreen(controller: LanguageController, onBack: () -> Unit) {
     LaunchedEffect(selected) {
         runCatching { selectedFocus.requestFocus() }
     }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    CenteredWideColumn(spacedBy = 14.dp) {
         Header(stringResource(Res.string.settings_language), onBack = onBack)
         options.forEach { option ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

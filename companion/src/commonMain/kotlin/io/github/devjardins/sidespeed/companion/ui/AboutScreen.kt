@@ -1,14 +1,7 @@
 package io.github.devjardins.sidespeed.companion.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.devjardins.sidespeed.companion.resources.Res
 import io.github.devjardins.sidespeed.companion.resources.about_available
@@ -43,10 +36,7 @@ fun AboutScreen(
     updateAction: @Composable () -> Unit,
 ) {
     LaunchedEffect(Unit) { onCheckUpdates() }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    CenteredWideColumn(spacedBy = 16.dp) {
         Header(stringResource(Res.string.about_title), onBack = onBack)
         SsCard {
             SsText(stringResource(Res.string.app_name), Ss.title)
@@ -59,6 +49,7 @@ fun AboutScreen(
                 enabled = update != CompanionUpdateState.Checking &&
                     update !is CompanionUpdateState.Downloading &&
                     update != CompanionUpdateState.Installing,
+                primary = true,
             )
             // A newer release shows its line plus the platform's action below; UpToDate/Failed
             // keep their inline text, matching the TV About screen's style.

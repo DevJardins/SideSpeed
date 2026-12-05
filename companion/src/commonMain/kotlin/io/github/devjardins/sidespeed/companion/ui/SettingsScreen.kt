@@ -3,10 +3,7 @@ package io.github.devjardins.sidespeed.companion.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +40,7 @@ import io.github.devjardins.sidespeed.companion.resources.settings_title
 import io.github.devjardins.sidespeed.companion.resources.settings_trusted_networks
 import io.github.devjardins.sidespeed.companion.store.CompanionSettings
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
 import io.github.devjardins.sidespeed.companion.ui.text.resolve
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -73,10 +71,7 @@ fun SettingsScreen(
             onConsumeLanguageFocus()
         }
     }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    CenteredWideColumn(spacedBy = 14.dp) {
         Header(stringResource(Res.string.settings_title), onBack = onBack)
         SsCard {
             SsText(stringResource(Res.string.settings_trusted_networks), Ss.heading)
@@ -98,7 +93,7 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         SsText(n.displayName, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         SsButton(stringResource(Res.string.settings_rename), { editing = true })
-                        SsButton(stringResource(Res.string.common_remove), { onRemoveNetwork(n.id) })
+                        SsButton(stringResource(Res.string.common_remove), { onRemoveNetwork(n.id) }, style = SsButtonStyle.DANGER)
                     }
                 }
             }
@@ -125,7 +120,7 @@ fun SettingsScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    SsButton(stringResource(Res.string.common_remove), { onRemoveTailnet(o.id) })
+                    SsButton(stringResource(Res.string.common_remove), { onRemoveTailnet(o.id) }, style = SsButtonStyle.DANGER)
                 }
             }
             val t = state.tailnet

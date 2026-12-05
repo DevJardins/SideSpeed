@@ -148,6 +148,8 @@ install_system_warning	This is a system app. The TV may not accept the update.
 install_tailscale_note	This TV is reached over Tailscale. Large apps can take a while.
 install_title	Install on %1$s
 install_update_from	%1$s will update from version %2$s to version %3$s.
+nav_devices	Devices
+nav_settings	Settings
 network_default_name	Trusted Network %1$d
 notif_install_committing	Finishing %1$s on %2$s
 notif_install_uploading	Sending %1$s to %2$s
@@ -288,6 +290,8 @@ tv_extras_confirm_home_on_title	Turn on a home screen app?
 tv_extras_current_home_fallback	your current home screen
 tv_extras_failed_count#one	Failed %1$d.
 tv_extras_failed_count#other	Failed %1$d.
+tv_extras_filter_all	All
+tv_extras_filter_turned_off	Turned off
 tv_extras_list_credit	List from CleanYourTV, %1$s.
 tv_extras_no_list	No list for this TV yet.
 tv_extras_not_my_tv	Not my TV
@@ -423,6 +427,9 @@ tv_space_last_cleanup	Last cleanup: %1$s · %2$s
 tv_space_last_freed	freed %1$s
 tv_space_last_never	Last cleanup: never
 tv_space_title	Free up space
+tv_tab_apps	Apps
+tv_tab_overview	Overview
+tv_tab_tools	Tools
 tv_threshold_off	Off
 tv_tools_helper_down	Helper not running. Start the helper, then try again.
 tv_try_body	This checks whether the faster compile opens your home screen quicker, and only keeps it if it does.

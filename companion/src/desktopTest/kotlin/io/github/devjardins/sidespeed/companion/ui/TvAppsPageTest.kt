@@ -124,9 +124,13 @@ class TvAppsPageTest {
         return scene
     }
 
-    private fun renderTvPage(ctrl: TvRemoteController, onOpenApp: (String) -> Unit = {}): ImageComposeScene {
+    private fun renderTvPage(
+        ctrl: TvRemoteController,
+        onOpenApp: (String) -> Unit = {},
+        initialTab: TvTab = TvTab.OVERVIEW,
+    ): ImageComposeScene {
         val scene = ImageComposeScene(width = 480, height = 1600, density = Density(1f)) {
-            TvPage("tv-1", "Living Room", ctrl, onBack = {}, onOpenExtras = {}, onOpenApp = onOpenApp)
+            TvPage("tv-1", "Living Room", ctrl, onBack = {}, onOpenExtras = {}, onOpenApp = onOpenApp, initialTab = initialTab)
         }
         scene.render()
         scene.render()
@@ -194,7 +198,7 @@ class TvAppsPageTest {
         }
     }
 
-    @Test fun checkupMyAppsLinksWhenApiThree() {
+    @Test fun checkupMyAppsSwitchesToAppsTab() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val checkup = "${checkupHead("findings")}\n${updatesItem()}"
         try {
@@ -202,12 +206,33 @@ class TvAppsPageTest {
             var opened: String? = null
             val scene = renderTvPage(ctrl, onOpenApp = { opened = it })
             try {
-                // The finding links to the Apps section instead of handing off to the TV.
+                // The finding links to the Apps tab instead of handing off to the TV.
                 assertTrue(scene.hasText("Open My Apps"))
                 assertFalse(scene.hasText("Finish this on your TV."))
-                assertTrue(scene.hasText("My Apps"))
-                // The extras card's Open comes first; the app row's Open opens its page.
-                assertTrue(scene.clickText("Open", 1))
+                assertFalse(scene.hasText("Keep this app optimized"))
+                assertTrue(scene.clickText("Open My Apps"))
+                scene.render()
+                // The Apps tab shows the list with its keep box and per-app Open.
+                assertTrue(scene.hasText("Keep this app optimized"))
+                assertTrue(scene.clickText("Open", 0))
+                assertTrue(opened == "com.example.one")
+            } finally {
+                scene.close()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun appsTabShowsListDirectly() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val (ctrl, _) = loadedController(api3Outputs(), scope)
+            var opened: String? = null
+            val scene = renderTvPage(ctrl, onOpenApp = { opened = it }, initialTab = TvTab.APPS)
+            try {
+                assertTrue(scene.hasText("Keep this app optimized"))
+                assertTrue(scene.clickText("Open", 0))
                 assertTrue(opened == "com.example.one")
             } finally {
                 scene.close()
@@ -242,7 +267,7 @@ class TvAppsPageTest {
         }
     }
 
-    @Test fun resetNeedsConfirmBeforeSend() {
+    @Test fun resetCancelClosesSheetWithoutSend() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val reset = TvCommands.callResetPackage("com.example.one")
@@ -251,10 +276,34 @@ class TvAppsPageTest {
             try {
                 assertTrue(scene.clickText("Reset"))
                 scene.render()
-                // The inline confirm opens; declining dispatches nothing.
+                // The confirm sheet opens; declining dispatches nothing.
                 assertTrue(scene.hasText("Remove SideSpeed's compiled code for this app?"))
                 assertFalse(reset in fake.sent)
+                assertTrue(scene.clickText("Cancel"))
+                scene.render()
+                assertFalse(reset in fake.sent)
+                assertFalse(scene.hasText("Remove SideSpeed's compiled code for this app?"))
+            } finally {
+                scene.close()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun resetConfirmInSheetDispatches() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val reset = TvCommands.callResetPackage("com.example.one")
+            val (ctrl, fake) = loadedController(api3Outputs() + (reset to "Bundle[{ok=true}]"), scope)
+            val scene = renderAppPage(ctrl)
+            try {
                 assertTrue(scene.clickText("Reset"))
+                scene.render()
+                assertTrue(scene.hasText("Remove SideSpeed's compiled code for this app?"))
+                assertFalse(reset in fake.sent)
+                // The card button and the sheet confirm share a label; the sheet's comes second.
+                assertTrue(scene.clickText("Reset", 1))
                 scene.render()
                 assertTrue(reset in fake.sent)
             } finally {

@@ -1,22 +1,31 @@
 package io.github.devjardins.sidespeed.companion.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -176,6 +185,11 @@ import io.github.devjardins.sidespeed.companion.resources.tv_reboot_switch
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_title
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_turn_on
 import io.github.devjardins.sidespeed.companion.resources.tv_space_auto_caption
+import io.github.devjardins.sidespeed.companion.resources.tv_tab_apps
+import io.github.devjardins.sidespeed.companion.resources.tv_tab_overview
+import io.github.devjardins.sidespeed.companion.resources.tv_tab_tools
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
+import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.companion.resources.tv_space_auto_title
 import io.github.devjardins.sidespeed.companion.resources.tv_space_cleaning
 import io.github.devjardins.sidespeed.companion.resources.tv_space_free_of
@@ -190,10 +204,9 @@ import io.github.devjardins.sidespeed.remote.RemoteWire
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * One TV's remote page: its Check-up, Box health and Tools, run through the TV app. The session
- * opens in navigation (shared with Turn off extras) and closes on leaving the TV flow.
- */
+/** Tabs on the per-TV page: status first, then apps, then tools. */
+enum class TvTab { OVERVIEW, APPS, TOOLS }
+
 /**
  * One TV's remote page: its Check-up, Box health and Tools, then its Apps and launch settings,
  * all run through the TV app. The session opens in navigation (shared with Turn off extras and
@@ -207,53 +220,96 @@ fun TvPage(
     onBack: () -> Unit,
     onOpenExtras: () -> Unit,
     onOpenApp: (String) -> Unit,
+    initialTab: TvTab = TvTab.OVERVIEW,
 ) {
     val state by controller.state.collectAsState()
     val s = state
+    var tab by remember(tvId) { mutableStateOf(initialTab) }
     val recoveryBring = remember { BringIntoViewRequester() }
     val appsBring = remember { BringIntoViewRequester() }
-    val bringScope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Header(tvName, onBack = onBack) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (s?.loading == true) SsSpinner()
-                SsButton(stringResource(Res.string.tv_page_refresh), { controller.refresh() })
+    val scroll = rememberScrollState()
+    LaunchedEffect(tab) { scroll.scrollTo(0) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 600.dp
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Header(tvName, onBack = onBack) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (s?.loading == true) SsSpinner()
+                    SsButton(stringResource(Res.string.tv_page_refresh), { controller.refresh() })
+                }
+            }
+            if (s == null) {
+                SsCard { SsText(stringResource(Res.string.tv_checkup_loading), Ss.body) }
+                return@Column
+            }
+            s.error?.let {
+                SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText))
+            }
+            if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_CHECKUP) return@Column
+            SsSegmented(
+                options = listOf(
+                    stringResource(Res.string.tv_tab_overview),
+                    stringResource(Res.string.tv_tab_apps),
+                    stringResource(Res.string.tv_tab_tools),
+                ),
+                selectedIndex = tab.ordinal,
+                onSelect = { tab = TvTab.entries[it] },
+            )
+            when (tab) {
+                TvTab.OVERVIEW -> {
+                    CheckupCard(
+                        s, controller,
+                        onOpenRecovery = { tab = TvTab.TOOLS },
+                        onOpenApps = { tab = TvTab.APPS },
+                    )
+                    s.health?.let { HealthCard(it) }
+                }
+                TvTab.APPS -> {
+                    if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_APPS) {
+                        SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
+                    } else {
+                        AppsSection(s, controller, appsBring, onOpenApp)
+                    }
+                }
+                TvTab.TOOLS -> {
+                    if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_TOOLS) {
+                        SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
+                    } else if (wide) {
+                        val cards: List<@Composable () -> Unit> = listOf(
+                            { RecoveryCard(s, controller, recoveryBring) },
+                            { SpaceCard(s, controller) },
+                            { AnimationsCard(s, controller) },
+                            { ExtrasEntryCard(onOpenExtras) },
+                        )
+                        for (pair in cards.chunked(2)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                for (card in pair) Box(Modifier.weight(1f).fillMaxHeight()) { card() }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        HomeCard(s, controller)
+                        SettingsSection(s, controller)
+                    } else {
+                        RecoveryCard(s, controller, recoveryBring)
+                        SpaceCard(s, controller)
+                        AnimationsCard(s, controller)
+                        ExtrasEntryCard(onOpenExtras)
+                        HomeCard(s, controller)
+                        SettingsSection(s, controller)
+                    }
+                }
             }
         }
-        if (s == null) {
-            SsCard { SsText(stringResource(Res.string.tv_checkup_loading), Ss.body) }
-            return@Column
-        }
-        s.error?.let {
-            SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText))
-        }
-        if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_CHECKUP) return@Column
-        SsText(stringResource(Res.string.tv_page_tools), Ss.heading)
-        CheckupCard(
-            s, controller,
-            onOpenRecovery = { bringScope.launch { recoveryBring.bringIntoView() } },
-            onOpenApps = { bringScope.launch { appsBring.bringIntoView() } },
-        )
-        s.health?.let { HealthCard(it) }
-        if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_TOOLS) {
-            SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
-            return@Column
-        }
-        RecoveryCard(s, controller, recoveryBring)
-        SpaceCard(s, controller)
-        AnimationsCard(s, controller)
-        SsCard {
-            SsText(stringResource(Res.string.tv_extras_title), Ss.heading)
-            SsText(stringResource(Res.string.tv_extras_card_body), Ss.body)
-            SsButton(stringResource(Res.string.home_tv_open), onOpenExtras)
-        }
-        HomeCard(s, controller)
-        if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_APPS) {
-            SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
-            return@Column
-        }
-        AppsSection(s, controller, appsBring, onOpenApp)
-        SettingsSection(s, controller)
+    }
+}
+
+/** The Turn off extras entry card on the Tools tab. */
+@Composable
+private fun ExtrasEntryCard(onOpenExtras: () -> Unit) {
+    SsCard {
+        SsText(stringResource(Res.string.tv_extras_title), Ss.heading)
+        SsText(stringResource(Res.string.tv_extras_card_body), Ss.body)
+        SsButton(stringResource(Res.string.home_tv_open), onOpenExtras)
     }
 }
 
@@ -298,7 +354,12 @@ private fun CheckupCard(
             null ->
                 if (s.loading) SsText(stringResource(Res.string.tv_checkup_loading), Ss.body)
             RemoteCheckup.Loading -> SsText(stringResource(Res.string.tv_checkup_loading), Ss.body)
-            RemoteCheckup.AllGood -> SsText(stringResource(Res.string.tv_checkup_all_good), Ss.body)
+            RemoteCheckup.AllGood -> SsSignalCard(
+                tone = SsSignalTone.GREEN,
+                icon = SsIconKind.CHECK_CIRCLE,
+            ) {
+                SsText(stringResource(Res.string.tv_checkup_all_good), Ss.body)
+            }
             is RemoteCheckup.Findings -> {
                 for (finding in checkup.items) {
                     FindingBlock(finding, s, controller, onOpenRecovery, onOpenApps)
@@ -310,6 +371,7 @@ private fun CheckupCard(
                         action = RemoteWire.ACTION_FIX_ALL,
                         state = s,
                         onRun = controller::fixAll,
+                        primary = true,
                     )
                 }
                 if (checkup.incomplete) SsText(stringResource(Res.string.tv_checkup_incomplete), Ss.caption)
@@ -318,12 +380,20 @@ private fun CheckupCard(
                         Res.string.tv_checkup_checked_at,
                         listOf(UiText.Ltr(formatClockTime(checkup.checkedMs))),
                     ).resolve(),
-                    Ss.caption,
+                    Ss.caption.tabular(),
                 )
             }
         }
     }
 }
+
+/** The signal tone for a Check-up finding: red when it needs action, amber otherwise. */
+private fun findingTone(finding: RemoteFinding): SsSignalTone =
+    if (finding.severity == "needs_action") SsSignalTone.RED else SsSignalTone.AMBER
+
+/** The inline icon for a Check-up finding, matching its tone. */
+private fun findingIcon(finding: RemoteFinding): SsIconKind =
+    if (finding.severity == "needs_action") SsIconKind.SHIELD_ALERT else SsIconKind.WARNING
 
 @Composable
 private fun FindingBlock(
@@ -333,40 +403,50 @@ private fun FindingBlock(
     onOpenRecovery: () -> Unit,
     onOpenApps: () -> Unit,
 ) {
-    findingTitle(finding)?.let { SsText(it.resolve(), Ss.body) }
-    findingEvidence(finding)?.let { SsText(it.resolve(), Ss.caption) }
-    findingEffect(finding)?.let { SsText(it.resolve(), Ss.caption) }
-    findingCaveat(finding)?.let { SsText(it.resolve(), Ss.caption) }
-    val action = runnableFix(finding.fix)
-    if (action == null) {
-        if (finding.fix == RemoteWire.FIX_OPEN_REBOOT_RECOVERY &&
-            (s.api ?: 0) >= RemoteWire.API_LEVEL_TOOLS && s.recovery?.fireOs != true
-        ) {
-            SsText(stringResource(Res.string.tv_checkup_recovery_effect), Ss.caption)
-            SsButton(stringResource(Res.string.home_tv_open), onOpenRecovery)
-        } else if (finding.fix == RemoteWire.FIX_OPEN_MY_APPS &&
-            (s.api ?: 0) >= RemoteWire.API_LEVEL_APPS
-        ) {
-            SsButton(stringResource(Res.string.tv_checkup_fix_open_my_apps), onOpenApps)
+    SsSignalCard(tone = findingTone(finding), icon = findingIcon(finding)) {
+        findingTitle(finding)?.let { SsText(it.resolve(), Ss.body) }
+        findingEvidence(finding)?.let { SsText(it.resolve(), Ss.caption) }
+        findingEffect(finding)?.let { SsText(it.resolve(), Ss.caption) }
+        findingCaveat(finding)?.let { SsText(it.resolve(), Ss.caption) }
+        val action = runnableFix(finding.fix)
+        if (action == null) {
+            if (finding.fix == RemoteWire.FIX_OPEN_REBOOT_RECOVERY &&
+                (s.api ?: 0) >= RemoteWire.API_LEVEL_TOOLS && s.recovery?.fireOs != true
+            ) {
+                SsText(stringResource(Res.string.tv_checkup_recovery_effect), Ss.caption)
+                SsButton(stringResource(Res.string.home_tv_open), onOpenRecovery)
+            } else if (finding.fix == RemoteWire.FIX_OPEN_MY_APPS &&
+                (s.api ?: 0) >= RemoteWire.API_LEVEL_APPS
+            ) {
+                SsButton(stringResource(Res.string.tv_checkup_fix_open_my_apps), onOpenApps)
+            } else {
+                SsText(stringResource(Res.string.tv_page_finish_on_tv), Ss.caption)
+            }
         } else {
-            SsText(stringResource(Res.string.tv_page_finish_on_tv), Ss.caption)
+            ActionBlock(
+                label = fixLabel(action),
+                topic = RemoteWire.TOPIC_CHECKUP,
+                action = action,
+                state = s,
+                onRun = { controller.fix(action) },
+            )
         }
-    } else {
-        ActionBlock(
-            label = fixLabel(action),
-            topic = RemoteWire.TOPIC_CHECKUP,
-            action = action,
-            state = s,
-            onRun = { controller.fix(action) },
-        )
     }
 }
 
 @Composable
-private fun ActionBlock(label: String, topic: String, action: String, state: TvPageState, onRun: () -> Unit) {
+private fun ActionBlock(
+    label: String,
+    topic: String,
+    action: String,
+    state: TvPageState,
+    onRun: () -> Unit,
+    primary: Boolean = false,
+) {
     val key = remoteJobKey(topic, action)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        SsButton(label, onRun, enabled = key !in state.running)
+        if (primary) SsButton(label, onRun, enabled = key !in state.running, style = SsButtonStyle.PRIMARY)
+        else SsButton(label, onRun, enabled = key !in state.running)
         if (key in state.running) SsSpinner()
     }
     state.notices[key]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
@@ -453,14 +533,18 @@ private fun HealthCard(health: RemoteHealth) {
             ).resolve(),
             Ss.body,
         )
+        val ramUsed = if (health.totalMem > 0L) 1f - health.availMem.toFloat() / health.totalMem else 0f
+        val storageUsed = if (health.totalBytes > 0L) 1f - health.freeBytes.toFloat() / health.totalBytes else 0f
         SsText(
             UiText.Res(Res.string.tv_health_ram, listOf(remoteBytes(health.availMem), remoteBytes(health.totalMem))).resolve(),
-            Ss.body,
+            Ss.body.tabular(),
         )
+        SsMeterBar(fraction = ramUsed, tone = SsSignalTone.GREEN)
         SsText(
             UiText.Res(Res.string.tv_health_storage, listOf(remoteBytes(health.freeBytes), remoteBytes(health.totalBytes))).resolve(),
-            Ss.body,
+            Ss.body.tabular(),
         )
+        SsMeterBar(fraction = storageUsed, tone = SsSignalTone.GREEN)
         SsText(
             stringResource(
                 when (health.helper) {
@@ -554,13 +638,15 @@ private fun SpaceCard(s: TvPageState, controller: TvRemoteController) {
             if (busy) SsSpinner()
         }
         s.health?.let { health ->
+            val used = if (health.totalBytes > 0L) 1f - health.freeBytes.toFloat() / health.totalBytes else 0f
             SsText(
                 UiText.Res(
                     Res.string.tv_space_free_of,
                     listOf(remoteBytes(health.freeBytes), remoteBytes(health.totalBytes)),
                 ).resolve(),
-                Ss.body,
+                Ss.body.tabular(),
             )
+            SsMeterBar(fraction = used, tone = SsSignalTone.GREEN)
         }
         SsButton(
             label = if (cleanupKey in s.running) {
@@ -797,9 +883,9 @@ private fun AppsSection(
             if (s.running.any { it.startsWith(RemoteWire.TOPIC_APPS + ":") }) SsSpinner()
         }
         AutoOptimizeBlock(s, controller)
-        AppsList(apps, s, controller, onOpenApp)
-        HistoryBlock(s)
     }
+    AppsList(apps, s, controller, onOpenApp)
+    HistoryCard(s)
 }
 
 @Composable
@@ -893,54 +979,74 @@ private fun AppRow(
     controller: TvRemoteController,
     onOpenApp: (String) -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        SsText(appName(row).resolve(), Ss.body, Modifier.weight(1f))
-        appPill(row)?.let { (text, bg, fg) -> SsPill(text.resolve(), bg, fg) }
-    }
-    row.lastMs?.let { ms ->
-        SsText(
-            UiText.Res(Res.string.tv_apps_compiled, listOf(UiText.Ltr(formatMediumDate(ms)))).resolve(),
-            Ss.caption,
+    SsCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            SsText(
+                appName(row).resolve(), Ss.body, Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            appBadge(row)?.let { (text, tone, icon) -> SsSignalBadge(text.resolve(), tone = tone, icon = icon) }
+        }
+        row.lastMs?.let { ms ->
+            SsText(
+                UiText.Res(Res.string.tv_apps_compiled, listOf(UiText.Ltr(formatMediumDate(ms)))).resolve(),
+                Ss.caption.tabular(),
+            )
+        }
+        val keepKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_KEEP_SET)
+        val locked = mode == RemoteWire.APPS_MODE_SIDELOADED && row.sideloaded && !row.kept
+        val keepEnabled = !locked && keepKey !in s.running
+        Row(
+            modifier = Modifier.alpha(if (keepEnabled) 1f else 0.5f).clickable(
+                role = Role.Checkbox,
+                enabled = keepEnabled,
+                onClick = { controller.keepToggle(row.pkg, !row.kept) },
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SsCheckBox(
+                checked = row.kept,
+                onCheckedChange = { on -> if (keepEnabled) controller.keepToggle(row.pkg, on) },
+                tone = SsSignalTone.GREEN,
+            )
+            SsText(stringResource(Res.string.tv_apps_keep), Ss.body, Modifier.weight(1f))
+        }
+        if (locked) {
+            SsText(
+                UiText.Res(
+                    Res.string.tv_apps_locked,
+                    listOf(modeTitle(mode)),
+                ).resolve(),
+                Ss.caption,
+            )
+        }
+        SsButton(
+            stringResource(Res.string.home_tv_open), { onOpenApp(row.pkg) },
+            style = SsButtonStyle.SUBTLE,
         )
+        s.notices[keepKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
     }
-    val keepKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_KEEP_SET)
-    val locked = mode == RemoteWire.APPS_MODE_SIDELOADED && row.sideloaded && !row.kept
-    SsSwitchRow(
-        label = stringResource(Res.string.tv_apps_keep),
-        checked = row.kept,
-        enabled = !locked && keepKey !in s.running,
-        onChange = { on -> controller.keepToggle(row.pkg, on) },
-    )
-    if (locked) {
-        SsText(
-            UiText.Res(
-                Res.string.tv_apps_locked,
-                listOf(modeTitle(mode)),
-            ).resolve(),
-            Ss.caption,
-        )
-    }
-    SsButton(stringResource(Res.string.home_tv_open), { onOpenApp(row.pkg) })
-    s.notices[keepKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
 }
 
 private fun appName(row: RemoteAppRow): UiText =
     if (row.label.isNotEmpty()) UiText.Fsi(row.label) else UiText.Ltr(row.pkg)
 
-/** The row pill: the maintenance state while Auto-optimize owns the app, else its compile badge. */
-private fun appPill(row: RemoteAppRow): Triple<UiText, Color, Color>? = when (row.phase) {
+/** The row badge: the maintenance state while Auto-optimize owns the app, else its compile badge. */
+private fun appBadge(row: RemoteAppRow): Triple<UiText, SsSignalTone, SsIconKind?>? = when (row.phase) {
     RemoteWire.APPS_PHASE_RUNNING ->
-        Triple(UiText.Res(Res.string.tv_apps_pill_optimizing), Ss.button, Ss.textSecondary)
+        Triple(UiText.Res(Res.string.tv_apps_pill_optimizing), SsSignalTone.CYAN, SsIconKind.TIMER)
     RemoteWire.APPS_PHASE_WAITING ->
-        Triple(UiText.Res(Res.string.tv_apps_pill_waiting), Ss.button, Ss.textSecondary)
+        Triple(UiText.Res(Res.string.tv_apps_pill_waiting), SsSignalTone.CYAN, null)
     RemoteWire.APPS_PHASE_RETRY ->
-        Triple(UiText.Res(Res.string.tv_apps_pill_retry), Ss.warnBg, Ss.warnText)
+        Triple(UiText.Res(Res.string.tv_apps_pill_retry), SsSignalTone.AMBER, SsIconKind.WARNING)
     else -> when (row.badge) {
-        RemoteWire.BADGE_SPEED_OK -> Triple(UiText.Res(Res.string.tv_apps_pill_speed), Ss.okBg, Ss.okText)
+        RemoteWire.BADGE_SPEED_OK ->
+            Triple(UiText.Res(Res.string.tv_apps_pill_speed), SsSignalTone.GREEN, SsIconKind.CHECK_CIRCLE)
         RemoteWire.BADGE_SPEED_PROFILE ->
-            Triple(UiText.Res(Res.string.tv_apps_pill_speed_profile), Ss.warnBg, Ss.warnText)
+            Triple(UiText.Res(Res.string.tv_apps_pill_speed_profile), SsSignalTone.AMBER, null)
         RemoteWire.BADGE_NEEDS_RECOMPILE ->
-            Triple(UiText.Res(Res.string.tv_apps_pill_not_compiled), Ss.warnBg, Ss.warnText)
+            Triple(UiText.Res(Res.string.tv_apps_pill_not_compiled), SsSignalTone.AMBER, SsIconKind.WARNING)
         else -> null
     }
 }
@@ -954,20 +1060,22 @@ private fun modeTitle(mode: String): UiText = UiText.Res(
 )
 
 @Composable
-private fun HistoryBlock(s: TvPageState) {
-    SsText(stringResource(Res.string.tv_history_title), Ss.heading)
-    if (s.history.isEmpty()) {
-        SsText(stringResource(Res.string.tv_history_empty), Ss.body)
-        return
-    }
-    for (item in s.history) {
-        val label: UiText = if (item.label.isNotEmpty()) UiText.Fsi(item.label) else UiText.Ltr(item.pkg)
-        SsText(label.resolve(), Ss.body)
-        SsText(historyLine(item).resolve(), Ss.caption)
-        SsText(
-            UiText.Ltr(formatWeekdayClockTime(item.ms)).resolve(),
-            Ss.caption,
-        )
+private fun HistoryCard(s: TvPageState) {
+    SsCard {
+        SsText(stringResource(Res.string.tv_history_title), Ss.heading)
+        if (s.history.isEmpty()) {
+            SsText(stringResource(Res.string.tv_history_empty), Ss.body)
+            return@SsCard
+        }
+        for (item in s.history) {
+            val label: UiText = if (item.label.isNotEmpty()) UiText.Fsi(item.label) else UiText.Ltr(item.pkg)
+            SsText(label.resolve(), Ss.body)
+            SsText(historyLine(item).resolve(), Ss.caption)
+            SsText(
+                UiText.Ltr(formatWeekdayClockTime(item.ms)).resolve(),
+                Ss.caption.tabular(),
+            )
+        }
     }
 }
 
