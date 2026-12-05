@@ -363,134 +363,6 @@ class MainActivity : ComponentActivity() {
                             onBack = { applyBack(TvRoute.Extras) },
                         )
                     }
-                    section == TvSection.TOOLS && subRouteName == null && app == null -> TvRailShell(
-                        selected = TvSection.TOOLS,
-                        onSelect = goSection,
-                        railFocusers = railFocusers,
-                    ) {
-                        ToolsScreen(
-                        checkup = {
-                            val c = (application as SideSpeedApp).container
-                            LaunchedEffect(Unit) {
-                                runCatching { c.checkup.refresh() }
-                            }
-                            val result by c.checkup.result.collectAsState()
-                            val checkedAt by c.checkup.checkedAtMs.collectAsState()
-                            val checkupBusy by c.checkup.busy.collectAsState()
-                            val fixAllBusy by c.checkup.fixAllBusy.collectAsState()
-                            val maintenanceState by c.maintenance.state.collectAsState()
-                            val cleaning by c.cleanup.running.collectAsState()
-                            CheckupCard(
-                                result = result,
-                                checkedAtMs = checkedAt,
-                                queueLength = maintenanceState.queueLength,
-                                waitingForPlayback = maintenanceState.waitingForPlayback,
-                                cleaning = cleaning,
-                                busy = checkupBusy,
-                                fixAllBusy = fixAllBusy,
-                                fix = { action -> c.checkup.tryFix(action) },
-                                fixAll = { c.checkup.tryFixAll() },
-                                onOpenMyApps = {
-                                    toolsFocusTargetName = ToolsFocusTarget.CHECKUP.name
-                                    goSection(TvSection.APPS)
-                                },
-                                onOpenRebootRecovery = {
-                                    toolCategoryName = ToolCategory.REBOOT_RECOVERY.name
-                                    runCatching { rebootRecoveryFocus.requestFocus() }
-                                },
-                                myAppsButtonFocus = checkupOpenFocus,
-                                backFocus = railFocusers.getValue(TvSection.TOOLS),
-                            )
-                        },
-                        // Worker A owns space; worker C owns health + animations.
-                        health = {
-                            val c = (application as SideSpeedApp).container
-                            HealthCardSlot(
-                                c.deviceInfo,
-                                { c.helper.ping() != null },
-                                rebootRecoveryStore = c.rebootRecoveryStore,
-                            )
-                        },
-                        rebootRecovery = {
-                            val c = (application as SideSpeedApp).container
-                            RebootRecoverySlot(
-                                controller = c.rebootRecoveryController,
-                                store = c.rebootRecoveryStore,
-                                switchFocus = rebootRecoveryFocus,
-                                pendingEnableAfterConfirm = pendingEnableAfterConfirm,
-                                onConsumePendingEnable = { pendingEnableAfterConfirm = false },
-                                onRequestPairing = {
-                                    toolsFocusTargetName = ToolsFocusTarget.REBOOT_RECOVERY.name
-                                    subRouteName = SUB_REBOOT_PAIRING
-                                },
-                                onRequestConfirm = {
-                                    toolsFocusTargetName = ToolsFocusTarget.REBOOT_RECOVERY.name
-                                    subRouteName = SUB_REBOOT_CONFIRM
-                                },
-                            )
-                        },
-                        space = {
-                            val c = (application as SideSpeedApp).container
-                            SpaceCard(
-                                store = c.toolsStore,
-                                deviceInfo = c.deviceInfo,
-                                cleanup = c.cleanup,
-                                setCleanupThreshold = c::setCleanupThreshold,
-                            )
-                        },
-                        animations = {
-                            val tools = (application as SideSpeedApp).container
-                            AnimationsCard(
-                                tools.animations,
-                                tools.toolsStore,
-                            )
-                        },
-                        extras = {
-                            ExtrasCard(
-                                onOpen = {
-                                    toolsFocusTargetName = ToolsFocusTarget.EXTRAS.name
-                                    subRouteName = SUB_EXTRAS
-                                },
-                            )
-                        },
-                        home = {
-                            val c = (application as SideSpeedApp).container
-                            val homeCompilePackage by c.homeCompileRunner.measuring.collectAsState()
-                            HomeCard(c.homeSwitcher, icons, homeCompileBusy = homeCompilePackage != null)
-                        },
-                        autoOptimize = {
-                            val c = (application as SideSpeedApp).container
-                            AutoOptimizePane(
-                                mode = c.maintenanceStore.mode,
-                                onMode = { chosen ->
-                                    lifecycleScope.launch {
-                                        c.setAutoModeAndStart(chosen)
-                                    }
-                                },
-                                learnedPicks = appsVm.learnedPicks,
-                                learnedAvailable = appsVm.learnedAvailable,
-                                onLearned = { on ->
-                                    lifecycleScope.launch {
-                                        c.setLearnedPicksAndStart(on)
-                                    }
-                                },
-                                history = c.maintenanceStore.history,
-                            )
-                        },
-                        onBack = {
-                            goSection(TvSection.OVERVIEW)
-                            toolsFocusTargetName = ToolsFocusTarget.NONE.name
-                        },
-                        categoryName = toolCategoryName,
-                        onCategoryChange = {
-                            toolCategoryName = it
-                            toolsFocusTargetName = ToolsFocusTarget.NONE.name
-                        },
-                        initialFocus = ToolsFocusTarget.entries.firstOrNull { it.name == toolsFocusTargetName }
-                            ?: ToolsFocusTarget.NONE,
-                        embedded = true,
-                        )
-                    }
                     subRouteName == SUB_LANGUAGE && app == null -> {
                         val shipped = remember { AppLanguage.shipped }
                         val chosen = remember { AppLanguage.chosen(this@MainActivity) }
@@ -514,166 +386,278 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
-                    section == TvSection.SETTINGS && subRouteName == null && app == null -> TvRailShell(
-                        selected = TvSection.SETTINGS,
+                    subRouteName == null && app == null -> TvRailShell(
+                        selected = section,
                         onSelect = goSection,
                         railFocusers = railFocusers,
                     ) {
-                        AboutScreen(
-                        versionName = currentVersion,
-                        viewModel = aboutVm,
-                        selfUpdater = (application as SideSpeedApp).container.selfUpdater,
-                        busy = (application as SideSpeedApp).container.updateBusy,
-                        onBack = { goSection(TvSection.OVERVIEW) },
-                        onOpenLanguage = { subRouteName = SUB_LANGUAGE },
-                        languageRowFocus = languageRowFocus,
-                        focusLanguageRow = focusLanguageRow,
-                        launchReadingOn = (application as SideSpeedApp).container.launchReadingStore.readingOff.map { !it },
-                        onToggleLaunchReading = {
-                            lifecycleScope.launch {
-                                val c = (application as SideSpeedApp).container
-                                if (c.launchReadingStore.readingOff.first()) c.startLaunchReading()
-                                else c.stopLaunchReading()
-                            }
-                        },
-                        shareLaunchesOn = (application as SideSpeedApp).container.launchShareStore.shareLaunches,
-                        onToggleShareLaunches = {
-                            lifecycleScope.launch {
-                                val c = (application as SideSpeedApp).container
-                                runCatching {
-                                    c.launchShareStore.setShareLaunches(!c.launchShareStore.shareLaunches.first())
-                                }
-                            }
-                        },
-                        embedded = true,
-                        )
-                    }
-                    section == TvSection.APPS && subRouteName == null && app == null -> TvRailShell(
-                        selected = TvSection.APPS,
-                        onSelect = goSection,
-                        railFocusers = railFocusers,
-                    ) {
-                        AppsScreen(
-                        appsVm,
-                        lastCompilesFlow = (application as SideSpeedApp).container.prefs.lastCompiles(),
-                        icon = icons,
-                        maintenance = (application as SideSpeedApp).container.maintenance.state,
-                        autoOptimizeMode = (application as SideSpeedApp).container.maintenanceStore.mode,
-                        maintained = (application as SideSpeedApp).container.maintenanceStore.maintained,
-                        appUpdates = (application as SideSpeedApp).container.appUpdateCatalog,
-                        onToggleKeep = { pkg, on ->
-                            lifecycleScope.launch {
-                                val c = (application as SideSpeedApp).container
-                                c.setKeepAndStart(pkg, on)
-                            }
-                        },
-                        onSelect = { a, m ->
-                            selected = a
-                            selectedPkg = a.packageName
-                            lastAppsPkg = a.packageName
-                            selectedMode = m
-                            subRouteName = SUB_COMPILE
-                        },
-                        // Leaving My Apps forgets the opened row, so the next visit starts on the filter.
-                        onBack = { goSection(TvSection.OVERVIEW); lastAppsPkg = null },
-                        filterName = appsFilterName,
-                        onFilterChange = { appsFilterName = it },
-                        returnToPackage = lastAppsPkg,
-                        onOpenAutoOptimize = {
-                            toolCategoryName = ToolCategory.AUTO_OPTIMIZE.name
-                            toolsFocusTargetName = ToolsFocusTarget.NONE.name
-                            goSection(TvSection.TOOLS)
-                        },
-                        embedded = true,
-                        )
-                    }
-                    app == null -> {
-                        val c = (application as SideSpeedApp).container
-                        val checkupResult by c.checkup.result.collectAsState()
-                        TvRailShell(
-                            selected = TvSection.OVERVIEW,
-                            onSelect = goSection,
-                            railFocusers = railFocusers,
-                        ) {
-                            HomeScreen(
-                                appsVm,
-                                maintenance = c.maintenance.state,
-                                autoOptimizeMode = c.maintenanceStore.mode,
-                                appUpdates = c.appUpdateCatalog,
-                                toolsStatus = toolsTileStatus(checkupResult),
-                                toolsTone = checkupTone(checkupResult),
-                            onVisible = {
-                                lifecycleScope.launch(Dispatchers.IO) {
-                                    runCatching { c.appUpdateCheck.checkIfDue() }
-                                    runCatching { c.checkup.refresh() }
-                                }
-                            },
-                        onOpenMyApps = {
-                            lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.MY_APPS.name
-                            goSection(TvSection.APPS)
-                        },
-                        onOpenAutoOptimize = {
-                            lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.AUTO_OPTIMIZE.name
-                            toolCategoryName = ToolCategory.AUTO_OPTIMIZE.name
-                            toolsFocusTargetName = ToolsFocusTarget.NONE.name
-                            goSection(TvSection.TOOLS)
-                        },
-                        onOpenTools = {
-                            lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.TOOLS.name
-                            toolsFocusTargetName = ToolsFocusTarget.NONE.name
-                            goSection(TvSection.TOOLS)
-                        },
-                        onOpenAbout = {
-                            lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.ABOUT.name
-                            goSection(TvSection.SETTINGS)
-                            focusLanguageRow = false
-                        },
-                        banner = {
-                            val container = (application as SideSpeedApp).container
-                            UpdateBannerSlot(
-                                remember(currentVersion) {
-                                    UpdateCheck(
-                                        githubReleaseFetch(),
-                                        container.toolsStore,
-                                        System::currentTimeMillis,
-                                        currentVersion,
+                        when (section) {
+                            TvSection.TOOLS -> ToolsScreen(
+                                checkup = {
+                                    val c = (application as SideSpeedApp).container
+                                    LaunchedEffect(Unit) {
+                                        runCatching { c.checkup.refresh() }
+                                    }
+                                    val result by c.checkup.result.collectAsState()
+                                    val checkedAt by c.checkup.checkedAtMs.collectAsState()
+                                    val checkupBusy by c.checkup.busy.collectAsState()
+                                    val fixAllBusy by c.checkup.fixAllBusy.collectAsState()
+                                    val maintenanceState by c.maintenance.state.collectAsState()
+                                    val cleaning by c.cleanup.running.collectAsState()
+                                    CheckupCard(
+                                        result = result,
+                                        checkedAtMs = checkedAt,
+                                        queueLength = maintenanceState.queueLength,
+                                        waitingForPlayback = maintenanceState.waitingForPlayback,
+                                        cleaning = cleaning,
+                                        busy = checkupBusy,
+                                        fixAllBusy = fixAllBusy,
+                                        fix = { action -> c.checkup.tryFix(action) },
+                                        fixAll = { c.checkup.tryFixAll() },
+                                        onOpenMyApps = {
+                                            toolsFocusTargetName = ToolsFocusTarget.CHECKUP.name
+                                            goSection(TvSection.APPS)
+                                        },
+                                        onOpenRebootRecovery = {
+                                            toolCategoryName = ToolCategory.REBOOT_RECOVERY.name
+                                            runCatching { rebootRecoveryFocus.requestFocus() }
+                                        },
+                                        myAppsButtonFocus = checkupOpenFocus,
+                                        backFocus = railFocusers.getValue(TvSection.TOOLS),
                                     )
                                 },
-                                container.toolsStore,
-                                currentVersion,
-                                container.selfUpdater,
-                                container.updateBusy,
+                                // Worker A owns space; worker C owns health + animations.
+                                health = {
+                                    val c = (application as SideSpeedApp).container
+                                    HealthCardSlot(
+                                        c.deviceInfo,
+                                        { c.helper.ping() != null },
+                                        rebootRecoveryStore = c.rebootRecoveryStore,
+                                    )
+                                },
+                                rebootRecovery = {
+                                    val c = (application as SideSpeedApp).container
+                                    RebootRecoverySlot(
+                                        controller = c.rebootRecoveryController,
+                                        store = c.rebootRecoveryStore,
+                                        switchFocus = rebootRecoveryFocus,
+                                        pendingEnableAfterConfirm = pendingEnableAfterConfirm,
+                                        onConsumePendingEnable = { pendingEnableAfterConfirm = false },
+                                        onRequestPairing = {
+                                            toolsFocusTargetName = ToolsFocusTarget.REBOOT_RECOVERY.name
+                                            subRouteName = SUB_REBOOT_PAIRING
+                                        },
+                                        onRequestConfirm = {
+                                            toolsFocusTargetName = ToolsFocusTarget.REBOOT_RECOVERY.name
+                                            subRouteName = SUB_REBOOT_CONFIRM
+                                        },
+                                    )
+                                },
+                                space = {
+                                    val c = (application as SideSpeedApp).container
+                                    SpaceCard(
+                                        store = c.toolsStore,
+                                        deviceInfo = c.deviceInfo,
+                                        cleanup = c.cleanup,
+                                        setCleanupThreshold = c::setCleanupThreshold,
+                                    )
+                                },
+                                animations = {
+                                    val tools = (application as SideSpeedApp).container
+                                    AnimationsCard(
+                                        tools.animations,
+                                        tools.toolsStore,
+                                    )
+                                },
+                                extras = {
+                                    ExtrasCard(
+                                        onOpen = {
+                                            toolsFocusTargetName = ToolsFocusTarget.EXTRAS.name
+                                            subRouteName = SUB_EXTRAS
+                                        },
+                                    )
+                                },
+                                home = {
+                                    val c = (application as SideSpeedApp).container
+                                    val homeCompilePackage by c.homeCompileRunner.measuring.collectAsState()
+                                    HomeCard(c.homeSwitcher, icons, homeCompileBusy = homeCompilePackage != null)
+                                },
+                                autoOptimize = {
+                                    val c = (application as SideSpeedApp).container
+                                    AutoOptimizePane(
+                                        mode = c.maintenanceStore.mode,
+                                        onMode = { chosen ->
+                                            lifecycleScope.launch {
+                                                c.setAutoModeAndStart(chosen)
+                                            }
+                                        },
+                                        learnedPicks = appsVm.learnedPicks,
+                                        learnedAvailable = appsVm.learnedAvailable,
+                                        onLearned = { on ->
+                                            lifecycleScope.launch {
+                                                c.setLearnedPicksAndStart(on)
+                                            }
+                                        },
+                                        history = c.maintenanceStore.history,
+                                    )
+                                },
+                                onBack = {
+                                    goSection(TvSection.OVERVIEW)
+                                    toolsFocusTargetName = ToolsFocusTarget.NONE.name
+                                },
+                                categoryName = toolCategoryName,
+                                onCategoryChange = {
+                                    toolCategoryName = it
+                                    toolsFocusTargetName = ToolsFocusTarget.NONE.name
+                                },
+                                initialFocus = ToolsFocusTarget.entries.firstOrNull { it.name == toolsFocusTargetName }
+                                    ?: ToolsFocusTarget.NONE,
+                                embedded = true,
                             )
-                            val history by container.maintenanceStore.history.collectAsState(initial = emptyList())
-                            val launchResults by container.toolsStore.launchResults().collectAsState(initial = emptyMap())
-                            val pointerDone by container.toolsStore.benchmarkPointerDone.collectAsState(initial = true)
-                            if (shouldShowBenchmarkPointer(history, launchResults, pointerDone)) {
-                                BenchmarkPointer(
+                            TvSection.SETTINGS -> AboutScreen(
+                                versionName = currentVersion,
+                                viewModel = aboutVm,
+                                selfUpdater = (application as SideSpeedApp).container.selfUpdater,
+                                busy = (application as SideSpeedApp).container.updateBusy,
+                                onBack = { goSection(TvSection.OVERVIEW) },
+                                onOpenLanguage = { subRouteName = SUB_LANGUAGE },
+                                languageRowFocus = languageRowFocus,
+                                focusLanguageRow = focusLanguageRow,
+                                launchReadingOn = (application as SideSpeedApp).container.launchReadingStore.readingOff.map { !it },
+                                onToggleLaunchReading = {
+                                    lifecycleScope.launch {
+                                        val c = (application as SideSpeedApp).container
+                                        if (c.launchReadingStore.readingOff.first()) c.startLaunchReading()
+                                        else c.stopLaunchReading()
+                                    }
+                                },
+                                shareLaunchesOn = (application as SideSpeedApp).container.launchShareStore.shareLaunches,
+                                onToggleShareLaunches = {
+                                    lifecycleScope.launch {
+                                        val c = (application as SideSpeedApp).container
+                                        runCatching {
+                                            c.launchShareStore.setShareLaunches(!c.launchShareStore.shareLaunches.first())
+                                        }
+                                    }
+                                },
+                                embedded = true,
+                            )
+                            TvSection.APPS -> AppsScreen(
+                                appsVm,
+                                lastCompilesFlow = (application as SideSpeedApp).container.prefs.lastCompiles(),
+                                icon = icons,
+                                maintenance = (application as SideSpeedApp).container.maintenance.state,
+                                autoOptimizeMode = (application as SideSpeedApp).container.maintenanceStore.mode,
+                                maintained = (application as SideSpeedApp).container.maintenanceStore.maintained,
+                                appUpdates = (application as SideSpeedApp).container.appUpdateCatalog,
+                                onToggleKeep = { pkg, on ->
+                                    lifecycleScope.launch {
+                                        val c = (application as SideSpeedApp).container
+                                        c.setKeepAndStart(pkg, on)
+                                    }
+                                },
+                                onSelect = { a, m ->
+                                    selected = a
+                                    selectedPkg = a.packageName
+                                    lastAppsPkg = a.packageName
+                                    selectedMode = m
+                                    subRouteName = SUB_COMPILE
+                                },
+                                // Leaving My Apps forgets the opened row, so the next visit starts on the filter.
+                                onBack = { goSection(TvSection.OVERVIEW); lastAppsPkg = null },
+                                filterName = appsFilterName,
+                                onFilterChange = { appsFilterName = it },
+                                returnToPackage = lastAppsPkg,
+                                onOpenAutoOptimize = {
+                                    toolCategoryName = ToolCategory.AUTO_OPTIMIZE.name
+                                    toolsFocusTargetName = ToolsFocusTarget.NONE.name
+                                    goSection(TvSection.TOOLS)
+                                },
+                                embedded = true,
+                            )
+                            TvSection.OVERVIEW -> {
+                                val c = (application as SideSpeedApp).container
+                                val checkupResult by c.checkup.result.collectAsState()
+                                HomeScreen(
+                                    appsVm,
+                                    maintenance = c.maintenance.state,
+                                    autoOptimizeMode = c.maintenanceStore.mode,
+                                    appUpdates = c.appUpdateCatalog,
+                                    toolsStatus = toolsTileStatus(checkupResult),
+                                    toolsTone = checkupTone(checkupResult),
+                                    onVisible = {
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            runCatching { c.appUpdateCheck.checkIfDue() }
+                                            runCatching { c.checkup.refresh() }
+                                        }
+                                    },
                                     onOpenMyApps = {
                                         lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.MY_APPS.name
                                         goSection(TvSection.APPS)
-                                        lifecycleScope.launch {
-                                            runCatching { container.toolsStore.setBenchmarkPointerDone() }
+                                    },
+                                    onOpenAutoOptimize = {
+                                        lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.AUTO_OPTIMIZE.name
+                                        toolCategoryName = ToolCategory.AUTO_OPTIMIZE.name
+                                        toolsFocusTargetName = ToolsFocusTarget.NONE.name
+                                        goSection(TvSection.TOOLS)
+                                    },
+                                    onOpenTools = {
+                                        lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.TOOLS.name
+                                        toolsFocusTargetName = ToolsFocusTarget.NONE.name
+                                        goSection(TvSection.TOOLS)
+                                    },
+                                    onOpenAbout = {
+                                        lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.ABOUT.name
+                                        goSection(TvSection.SETTINGS)
+                                        focusLanguageRow = false
+                                    },
+                                    banner = {
+                                        val container = (application as SideSpeedApp).container
+                                        UpdateBannerSlot(
+                                            remember(currentVersion) {
+                                                UpdateCheck(
+                                                    githubReleaseFetch(),
+                                                    container.toolsStore,
+                                                    System::currentTimeMillis,
+                                                    currentVersion,
+                                                )
+                                            },
+                                            container.toolsStore,
+                                            currentVersion,
+                                            container.selfUpdater,
+                                            container.updateBusy,
+                                        )
+                                        val history by container.maintenanceStore.history.collectAsState(initial = emptyList())
+                                        val launchResults by container.toolsStore.launchResults().collectAsState(initial = emptyMap())
+                                        val pointerDone by container.toolsStore.benchmarkPointerDone.collectAsState(initial = true)
+                                        if (shouldShowBenchmarkPointer(history, launchResults, pointerDone)) {
+                                            BenchmarkPointer(
+                                                onOpenMyApps = {
+                                                    lastHomeTile = io.github.devjardins.sidespeed.ui.home.HomeTile.MY_APPS.name
+                                                    goSection(TvSection.APPS)
+                                                    lifecycleScope.launch {
+                                                        runCatching { container.toolsStore.setBenchmarkPointerDone() }
+                                                    }
+                                                },
+                                                onDismiss = {
+                                                    lifecycleScope.launch {
+                                                        runCatching { container.toolsStore.setBenchmarkPointerDone() }
+                                                    }
+                                                },
+                                            )
                                         }
                                     },
-                                    onDismiss = {
-                                        lifecycleScope.launch {
-                                            runCatching { container.toolsStore.setBenchmarkPointerDone() }
-                                        }
-                                    },
+                                    tvAddress = tvAddress,
+                                    selfCompile = (application as SideSpeedApp).container.prefs.selfCompile,
+                                    selfVersionCode = (application as SideSpeedApp).container.selfBuild.versionCode,
+                                    selfLastUpdateTime = (application as SideSpeedApp).container.selfBuild.lastUpdateTime,
+                                    selfDebuggable = (application as SideSpeedApp).container.selfBuild.debuggable,
+                                    versionName = currentVersion,
+                                    focusedTile = io.github.devjardins.sidespeed.ui.home.homeTileFromSaved(lastHomeTile),
+                                    onBack = { exitToSystemHome({ startActivity(homeExitIntent()) }, ::finishAffinity) },
+                                    embedded = true,
                                 )
                             }
-                        },
-                        tvAddress = tvAddress,
-                        selfCompile = (application as SideSpeedApp).container.prefs.selfCompile,
-                        selfVersionCode = (application as SideSpeedApp).container.selfBuild.versionCode,
-                        selfLastUpdateTime = (application as SideSpeedApp).container.selfBuild.lastUpdateTime,
-                        selfDebuggable = (application as SideSpeedApp).container.selfBuild.debuggable,
-                        versionName = currentVersion,
-                        focusedTile = io.github.devjardins.sidespeed.ui.home.homeTileFromSaved(lastHomeTile),
-                        onBack = { exitToSystemHome({ startActivity(homeExitIntent()) }, ::finishAffinity) },
-                        embedded = true,
-                            )
                         }
                     }
                     app != null -> {

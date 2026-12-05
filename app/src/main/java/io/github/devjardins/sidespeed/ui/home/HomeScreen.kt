@@ -181,7 +181,7 @@ fun HomeScreen(
                     subtitle = autoOptimizeStatus(mode, maintenanceState).resolve(),
                     icon = SsIconKind.BOLT,
                     badgeLabel = mode?.let { autoOptimizeOption(it).title.resolve() },
-                    tone = SsSignalTone.GREEN,
+                    tone = if (mode != null && mode != AutoOptimizeMode.OFF) SsSignalTone.GREEN else SsSignalTone.NEUTRAL,
                     onClick = onOpenAutoOptimize,
                     modifier = Modifier.weight(1f).focusRequester(autoOptimizeFocus),
                 )
@@ -193,7 +193,11 @@ fun HomeScreen(
                 SsSignalRow(
                     title = stringResource(R.string.home_tile_tools),
                     subtitle = toolsStatus.resolve(),
-                    icon = if (toolsTone == SsSignalTone.GREEN) SsIconKind.CHECK_CIRCLE else SsIconKind.WARNING,
+                    icon = when (toolsTone) {
+                        SsSignalTone.GREEN -> SsIconKind.CHECK_CIRCLE
+                        SsSignalTone.AMBER, SsSignalTone.RED -> SsIconKind.WARNING
+                        else -> SsIconKind.TOOLS
+                    },
                     tone = toolsTone,
                     onClick = onOpenTools,
                     modifier = Modifier.weight(1f).focusRequester(toolsFocus),

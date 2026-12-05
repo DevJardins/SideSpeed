@@ -79,11 +79,15 @@ fun AboutScreen(
     BackHandler(enabled = promptTag == null && !ui.confirmingRemoval, onBack = onBack)
     BackHandler(enabled = promptTag != null) { viewModel.dismissPrompt() }
     BackHandler(enabled = promptTag == null && ui.confirmingRemoval) { viewModel.onCancelRemove() }
-    // Give the D-pad a starting point: the Back button takes focus when the screen opens,
-    // unless returning from the Language screen, which focuses the Language row instead.
+    // Give the D-pad a starting point: the Back button takes focus when full-screen,
+    // or Language row when embedded in Settings, unless returning from the Language screen.
     val backFocus = remember { FocusRequester() }
     val removeCancelFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (!focusLanguageRow) runCatching { backFocus.requestFocus() } }
+    LaunchedEffect(Unit) {
+        if (!focusLanguageRow) {
+            runCatching { (if (embedded) languageRowFocus else backFocus).requestFocus() }
+        }
+    }
     LaunchedEffect(ui.confirmingRemoval) {
         if (ui.confirmingRemoval) runCatching { removeCancelFocus.requestFocus() }
     }

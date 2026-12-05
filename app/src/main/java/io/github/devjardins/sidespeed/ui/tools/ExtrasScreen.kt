@@ -469,5 +469,5 @@ private fun badgeFor(row: ExtrasRow): Triple<Int, SsSignalTone, SsIconKind?> = w
     ExtrasRowKind.On -> Triple(R.string.extras_pill_on, SsSignalTone.GREEN, SsIconKind.CHECK_CIRCLE)
     ExtrasRowKind.Off -> Triple(R.string.extras_pill_off, SsSignalTone.NEUTRAL, null)
     ExtrasRowKind.NotInstalled -> Triple(R.string.extras_pill_not_installed, SsSignalTone.NEUTRAL, null)
-    ExtrasRowKind.Protected -> Triple(R.string.extras_pill_protected, SsSignalTone.AMBER, SsIconKind.SHIELD_ALERT)
+    ExtrasRowKind.Protected -> Triple(R.string.extras_pill_protected, SsSignalTone.RED, SsIconKind.SHIELD_ALERT)
 }
