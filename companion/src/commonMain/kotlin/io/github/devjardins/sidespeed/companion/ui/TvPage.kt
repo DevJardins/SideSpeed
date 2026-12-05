@@ -110,7 +110,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_auto_sideloaded_tit
 import io.github.devjardins.sidespeed.companion.resources.tv_auto_title
 import io.github.devjardins.sidespeed.companion.resources.tv_learned_body
 import io.github.devjardins.sidespeed.companion.resources.tv_learned_none
-import io.github.devjardins.sidespeed.companion.resources.tv_learned_title
+import io.github.devjardins.sidespeed.companion.resources.tv_smart_mode_title
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_fix_open_my_apps
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_updates_evidence
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_updates_title
@@ -929,6 +929,34 @@ private fun AutoOptimizeBlock(s: TvPageState, controller: TvRemoteController) {
     val apps = s.apps ?: return
     val modeKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_AUTO_MODE)
     SsText(stringResource(Res.string.tv_auto_title), Ss.heading)
+    val learned = apps.learned
+    val learnedAvailable = apps.learnedAvailable
+    if (learned != null && learnedAvailable != null) {
+        val learnedKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_AUTO_LEARNED)
+        SsText(
+            stringResource(
+                if (learnedAvailable) Res.string.tv_learned_body else Res.string.tv_learned_none,
+            ),
+            Ss.caption,
+        )
+        SsSwitchRow(
+            label = stringResource(Res.string.tv_smart_mode_title),
+            checked = learned,
+            enabled = learnedAvailable && learnedKey !in s.running,
+            onChange = { controller.setAutoLearned(it) },
+        )
+        s.notices[learnedKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+    }
+    SsText(
+        stringResource(
+            when (apps.mode) {
+                RemoteWire.APPS_MODE_SIDELOADED -> Res.string.tv_auto_sideloaded_desc
+                RemoteWire.APPS_MODE_ALL -> Res.string.tv_auto_all_desc
+                else -> Res.string.tv_auto_selected_desc
+            },
+        ),
+        Ss.caption,
+    )
     SsSegmented(
         options = listOf(
             stringResource(Res.string.tv_auto_selected_title),
@@ -951,35 +979,7 @@ private fun AutoOptimizeBlock(s: TvPageState, controller: TvRemoteController) {
         },
         enabled = modeKey !in s.running,
     )
-    SsText(
-        stringResource(
-            when (apps.mode) {
-                RemoteWire.APPS_MODE_SIDELOADED -> Res.string.tv_auto_sideloaded_desc
-                RemoteWire.APPS_MODE_ALL -> Res.string.tv_auto_all_desc
-                else -> Res.string.tv_auto_selected_desc
-            },
-        ),
-        Ss.caption,
-    )
     s.notices[modeKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
-    val learned = apps.learned
-    val learnedAvailable = apps.learnedAvailable
-    if (learned != null && learnedAvailable != null) {
-        val learnedKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_AUTO_LEARNED)
-        SsSwitchRow(
-            label = stringResource(Res.string.tv_learned_title),
-            checked = learned,
-            enabled = learnedAvailable && learnedKey !in s.running,
-            onChange = { controller.setAutoLearned(it) },
-        )
-        SsText(
-            stringResource(
-                if (learnedAvailable) Res.string.tv_learned_body else Res.string.tv_learned_none,
-            ),
-            Ss.caption,
-        )
-        s.notices[learnedKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
-    }
 }
 
 @Composable

@@ -315,7 +315,6 @@ maint_job_success	Success
 maint_job_success_unchecked	Done, couldn\\'t confirm
 maint_learned_body	Picks the faster setting for each app from launch times on this TV and TVs of the same model. When off, apps use Speed unless you chose a setting.
 maint_learned_none	No launch data for your apps yet.
-maint_learned_title	Auto
 maint_mode_selected	✓ %1$s
 maint_notif_free_space	Keeping free space above %1$s
 maint_notif_keeping#one	Keeping %1$d app optimized
@@ -324,6 +323,7 @@ maint_notif_optimizing#one	Optimizing apps (%1$d left)
 maint_notif_optimizing#other	Optimizing apps (%1$d left)
 maint_notif_waiting_helper	Waiting for the helper
 maint_notif_watching	Watching for apps to optimize
+maint_smart_mode_title	Smart Mode
 nav_overview	Overview
 nav_settings	Settings
 setup_adb_warning	ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access. SideSpeed uses ADB to start its helper. The helper compiles apps, installs updates, and applies changes in Tools. It stops when the TV restarts.
