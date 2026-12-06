@@ -77,6 +77,8 @@ class RemoteCalls(
     private val tvModel: String = "",
     private val androidApi: Int = 0,
     private val appVersion: String = "",
+    private val socModel: String? = null,
+    private val ramGb: Int? = null,
 ) {
     suspend fun call(method: String, arg: String?, extras: Map<String, Any?> = emptyMap()): RemoteCallResult {
         validateCall(method, arg, extras)?.let { return refuse(it) }
@@ -441,7 +443,7 @@ class RemoteCalls(
             ?: return refuse(RemoteWire.ERR_INVALID_ARG)
         val stored = store.launchResult(pkg).first() ?: return refuse(RemoteWire.ERR_NOT_SHOWING)
         val submission = benchmarkSubmission(
-            stored, installed.versionCode, tvModel, androidApi, appVersion, shares.previewRemovalId(),
+            stored, installed.versionCode, tvModel, androidApi, appVersion, shares.previewRemovalId(), socModel, ramGb,
         ) ?: return refuse(RemoteWire.ERR_NOT_SHOWING)
         if (store.benchmarkSharedAt(pkg).first() == stored.atMs) return refuse(RemoteWire.ERR_NOT_SHOWING)
         val topic = RemoteWire.JOB_TOPIC_SHARE

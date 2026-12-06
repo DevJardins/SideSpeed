@@ -1,5 +1,8 @@
 package io.github.devjardins.sidespeed.tools
 
+import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.ui.text.UiText
+
 import io.github.devjardins.sidespeed.adb.CommandRunner
 import io.github.devjardins.sidespeed.adb.ShellEvent
 import io.github.devjardins.sidespeed.apps.PkgVersion
@@ -561,24 +564,36 @@ class LaunchRunnerTest {
         var reads = 0
         val r = runner(script, store, scope = backgroundScope) { _ ->
             reads++
-            if (reads == 1) {
-                assertTrue("beforeFilter must be read after reset", resetCmd in script.commands)
-                assertTrue("beforeFilter must be read before before-timing", launchCmd !in script.commands)
-                stages += "before"
-                "verify"
-            } else {
-                assertTrue("afterFilter must be read after compile", speedCmd in script.commands)
-                assertEquals(8, script.commands.count { it == launchCmd })
-                stages += "after"
-                "speed"
+            when (reads) {
+                1 -> {
+                    assertTrue("beforeFilter must be read after reset", resetCmd in script.commands)
+                    assertTrue("beforeFilter must be read before before-timing", launchCmd !in script.commands)
+                    stages += "before"
+                    "verify"
+                }
+                2 -> {
+                    assertTrue("afterFilter must be read after compile", speedCmd in script.commands)
+                    assertEquals(8, script.commands.count { it == launchCmd })
+                    stages += "after"
+                    "speed"
+                }
+                else -> {
+                    assertEquals(16, script.commands.count { it == launchCmd })
+                    stages += "end"
+                    "speed"
+                }
             }
         }
         r.measure(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
-        assertEquals(listOf("before", "after"), stages)
+        assertEquals(listOf("before", "after", "end"), stages)
         val saved = store.saved.single()
         assertEquals("verify", saved.beforeFilter)
         assertEquals("speed", saved.afterFilter)
         assertEquals(CompileMode.SPEED, saved.benchmarkMode)
+        assertEquals(7, saved.beforeRunsMs.size)
+        assertEquals(7, saved.afterRunsMs.size)
+        assertEquals(1, saved.warmups)
+        assertEquals(LaunchRunner.BENCHMARK_METHOD_VERSION, saved.methodV)
     }
 
     @Test fun measureUsesActualAfterFilterWhenAndroidDowngrades() = runTest(timeout = 10.seconds) {
@@ -608,24 +623,65 @@ class LaunchRunnerTest {
     @Test fun timedCompileCapturesBeforeAndAfterFiltersAndSetsMode() = runTest(timeout = 10.seconds) {
         val script = fullScript()
         val store = FakeToolsStore()
-        val filters = ArrayDeque(listOf("speed-profile", "speed"))
+        val filters = ArrayDeque(listOf("speed-profile", "speed", "speed"))
         val stages = mutableListOf<String>()
         val r = runner(script, store, scope = backgroundScope) { _ ->
-            if (filters.size == 2) {
-                assertTrue("beforeFilter must be read before before-timing", launchCmd !in script.commands)
-                stages += "before"
-            } else {
-                assertTrue("afterFilter must be read after compile", speedCmd in script.commands)
-                stages += "after"
+            when (filters.size) {
+                3 -> {
+                    assertTrue("beforeFilter must be read before before-timing", launchCmd !in script.commands)
+                    stages += "before"
+                }
+                2 -> {
+                    assertTrue("afterFilter must be read after compile", speedCmd in script.commands)
+                    stages += "after"
+                }
+                else -> stages += "end"
             }
             filters.removeFirst()
         }
         r.startTimed(pkg, CompileMode.SPEED) { p, m -> uiCompile(script, p, m) }!!.join()
-        assertEquals(listOf("before", "after"), stages)
+        assertEquals(listOf("before", "after", "end"), stages)
         val saved = store.saved.single()
         assertEquals("speed-profile", saved.beforeFilter)
         assertEquals("speed", saved.afterFilter)
         assertEquals(CompileMode.SPEED, saved.benchmarkMode)
+    }
+
+    @Test fun measureDiscardsWhenVersionOrFilterChangesMidTest() = runTest(timeout = 10.seconds) {
+        val script = fullScript()
+        val store = FakeToolsStore()
+        val filters = ArrayDeque(listOf("verify", "speed", "verify"))
+        val r = runner(script, store, scope = backgroundScope) { _ -> filters.removeFirst() }
+        r.measure(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertTrue(store.saved.isEmpty())
+        assertEquals(
+            UiText.Res(R.string.compile_launch_error_filter_changed),
+            r.progress.value[pkg.value]?.error,
+        )
+
+        val script2 = fullScript()
+        val store2 = FakeToolsStore()
+        var versionCalls = 0
+        val r2 = LaunchRunner(
+            commands = ToolsCommands(script2) { true },
+            store = store2,
+            prefs = FakePrefs(),
+            compile = CompileRunner(script2),
+            scope = backgroundScope,
+            awaitEngineIdle = {},
+            launchActivityOf = { "com.nuvio.tv.Main" },
+            versionOf = {
+                versionCalls++
+                if (versionCalls == 1) PkgVersion(7, 100) else PkgVersion(8, 200)
+            },
+            readFilter = { "speed" },
+        )
+        r2.startTimed(pkg, CompileMode.SPEED) { p, m -> uiCompile(script2, p, m) }!!.join()
+        assertTrue(store2.saved.isEmpty())
+        assertEquals(
+            UiText.Res(R.string.compile_launch_error_changed),
+            r2.progress.value[pkg.value]?.error,
+        )
     }
 
     @Test fun timedCompileReadFilterFailureStillSavesLocally() = runTest(timeout = 10.seconds) {

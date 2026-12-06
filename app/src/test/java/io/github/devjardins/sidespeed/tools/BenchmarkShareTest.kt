@@ -140,5 +140,45 @@ class BenchmarkShareTest {
         assertEquals(JSONObject(s.toJson()).keys().asSequence().toSet(), shown)
     }
 
+    @Test fun v3Submission_emitsV3JsonAndShowsEveryKey() {
+        val v3Result = result.copy(
+            beforeMs = 1930,
+            afterMs = 1290,
+            beforeRunsMs = listOf(1890, 1910, 1920, 1930, 1940, 1960, 1980),
+            afterRunsMs = listOf(1250, 1270, 1280, 1290, 1300, 1315, 1330),
+            warmups = 1,
+            compileMs = 18400,
+            methodV = 2,
+            thermalStatus = 0,
+            lowMemory = false,
+        )
+        val s = benchmarkSubmission(
+            result = v3Result,
+            installedVersionCode = v3Result.versionCode,
+            tvModel = "onn 4K Pro",
+            api = 34,
+            appVersion = "0.9.13",
+            removalId = "0".repeat(32),
+            socModel = " S905X4\u0007 ",
+            ramGb = 3,
+        )!!
+        assertTrue(s.isV3)
+        assertEquals("S905X4", s.socModel)
+        assertEquals(3, s.ramGb)
+        val obj = JSONObject(s.toJson())
+        assertEquals(3, obj.getInt("v"))
+        assertEquals(2, obj.getInt("method_v"))
+        assertEquals(1, obj.getInt("warmups"))
+        assertEquals(7, obj.getJSONArray("before_runs_ms").length())
+        assertEquals(7, obj.getJSONArray("after_runs_ms").length())
+        assertEquals(18400L, obj.getLong("compile_ms"))
+        assertEquals(0, obj.getInt("thermal_status"))
+        assertEquals(false, obj.getBoolean("low_memory"))
+        assertEquals("S905X4", obj.getString("soc_model"))
+        assertEquals(3, obj.getInt("ram_gb"))
+        val shown = s.shownFields().map { it.jsonKey }.toSet() + "v"
+        assertEquals(obj.keys().asSequence().toSet(), shown)
+    }
+
     @Test fun removalId_is32LowercaseHex() = assertTrue(Regex("[0-9a-f]{32}").matches(newRemovalId()))
 }

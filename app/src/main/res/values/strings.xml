@@ -221,6 +221,10 @@
     <string name="compile_share_field_tv">TV model</string>
     <!-- Label for the Android version row in the sharing confirm view. -->
     <string name="compile_share_field_android">Android version</string>
+    <!-- Label for the chip model row in the sharing confirm view. -->
+    <string name="compile_share_field_soc">Chip</string>
+    <!-- Label for the rounded total RAM row in the sharing confirm view. -->
+    <string name="compile_share_field_ram">Memory</string>
     <!-- Label for the measured app row in the sharing confirm view; the value is its package name. -->
     <string name="compile_share_field_app">App</string>
     <!-- Label for the measured app version code row in the sharing confirm view. -->
@@ -235,6 +239,28 @@
     <string name="compile_share_field_before">Launch before</string>
     <!-- Label for the after-compile launch time row in the sharing confirm view. -->
     <string name="compile_share_field_after">Launch after</string>
+    <!-- Label for the individual before-compile launch runs (in ms) in the sharing confirm view. -->
+    <string name="compile_share_field_before_runs">Before runs (ms)</string>
+    <!-- Label for the individual after-compile launch runs (in ms) in the sharing confirm view. -->
+    <string name="compile_share_field_after_runs">After runs (ms)</string>
+    <!-- Label for the dropped warm-up launch count in the sharing confirm view. -->
+    <string name="compile_share_field_warmups">Warm-up runs</string>
+    <!-- Label for how long the compile step took in the sharing confirm view. -->
+    <string name="compile_share_field_compile_time">Compile time</string>
+    <!-- Label for Android's coarse thermal status (0-6) in the sharing confirm view. -->
+    <string name="compile_share_field_thermal">Thermal level</string>
+    <!-- Label for whether Android reported low memory during the test, in the sharing confirm view. -->
+    <string name="compile_share_field_low_memory">Low memory</string>
+    <!-- Label for the measurement method version number in the sharing confirm view. -->
+    <string name="compile_share_field_method">Method version</string>
+    <!-- Value shown when an optional field is not reported by this TV. -->
+    <string name="compile_share_value_none">Not reported</string>
+    <!-- Value shown for rounded total RAM in gigabytes. %1$s is the rounded number. -->
+    <string name="compile_share_value_ram_gb">%1$s GB</string>
+    <!-- Affirmative value in the sharing confirm view (e.g. Low memory: Yes). -->
+    <string name="compile_share_value_yes">Yes</string>
+    <!-- Negative value in the sharing confirm view (e.g. Low memory: No). -->
+    <string name="compile_share_value_no">No</string>
     <!-- Label for the SideSpeed version row in the sharing confirm view. Keep: SideSpeed -->
     <string name="compile_share_field_sidespeed">SideSpeed version</string>
     <!-- Label for the sharing ID row in the sharing confirm view. -->
@@ -266,6 +292,8 @@
     <!-- Combines a launch measurement failure (%1$s) with the restore-pending notice (%2$s). -->
     <string name="compile_launch_error_with_restore">%1$s %2$s</string>
     <string name="compile_launch_error_version">Couldn\'t read this app\'s version</string>
+    <string name="compile_launch_error_changed">The app updated during the test. Run it again.</string>
+    <string name="compile_launch_error_filter_changed">The app\'s compile state changed during the test. Run it again.</string>
     <string name="compile_launch_error_start">Couldn\'t start the measurement</string>
     <string name="compile_launch_error_save">Couldn\'t save the result</string>
     <string name="compile_launch_error_measure">Couldn\'t measure this app</string>

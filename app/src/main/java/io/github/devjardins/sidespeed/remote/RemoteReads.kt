@@ -145,6 +145,8 @@ class RemoteReads(
     private val tvModel: String = "",
     private val androidApi: Int = 0,
     private val appVersion: String = "",
+    private val socModel: String? = null,
+    private val ramGb: Int? = null,
 ) {
     private data class SpaceSnapshot(val threshold: CleanupThreshold, val last: CleanupRecord?)
     private class Sample(val rows: List<List<String>>) {
@@ -736,7 +738,7 @@ class RemoteReads(
             // The TV's own shareability check: the same builder the send path uses.
             val shareable = stored != null && !stale && try {
                 benchmarkSubmission(
-                    stored, ver?.versionCode ?: -1L, tvModel, androidApi, appVersion, removalId,
+                    stored, ver?.versionCode ?: -1L, tvModel, androidApi, appVersion, removalId, socModel, ramGb,
                 ) != null
             } catch (e: CancellationException) {
                 throw e

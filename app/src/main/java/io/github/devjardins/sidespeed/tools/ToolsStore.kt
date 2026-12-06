@@ -59,6 +59,20 @@ data class LaunchResult(
     val beforeFilter: String? = null,
     /** App's compiler filter read from dexopt right after compiling (before the after-timing), or null when not read. */
     val afterFilter: String? = null,
+    /** Ordered individual cold-launch times in ms before compiling, empty for pre-v3 measurements. */
+    val beforeRunsMs: List<Long> = emptyList(),
+    /** Ordered individual cold-launch times in ms after compiling, empty for pre-v3 measurements. */
+    val afterRunsMs: List<Long> = emptyList(),
+    /** Number of discarded warm-up runs per side, or null for pre-v3 measurements. */
+    val warmups: Int? = null,
+    /** Compile duration in ms, or null when unavailable. */
+    val compileMs: Long? = null,
+    /** Benchmark measurement protocol version, or null for pre-v3 measurements. */
+    val methodV: Int? = null,
+    /** Coarse Android thermal status (0..6) sampled during the test, or null on older APIs. */
+    val thermalStatus: Int? = null,
+    /** True if Android reported low memory during the test, or null when unavailable. */
+    val lowMemory: Boolean? = null,
 )
 
 data class AnimationOriginals(val window: String?, val transition: String?, val animator: String?)
@@ -154,15 +168,32 @@ private val FILTER_TOKEN = Regex("^[A-Za-z-]+$")
 /**
  * 5 fields, 6 with a mode arg, 10 with the engine verdict appended as
  * `|<mode arg or empty>|<verdict name>|<low>|<high>|<launches each>`, 11 with
- * `h` when the result came from the home-compile experiment, or 13 with
- * `|<beforeFilter or empty>|<afterFilter or empty>`. Old 5-, 6-, 10- and
- * 11-field records still parse; unknown verdict names or bad filter tokens
- * decode as null.
+ * `h` when the result came from the home-compile experiment, 13 with
+ * `|<beforeFilter or empty>|<afterFilter or empty>`, or 20 with v3 quality fields
+ * `|<beforeRuns>|<afterRuns>|<warmups>|<compileMs>|<methodV>|<thermal>|<lowMem>`.
+ * Old 5-, 6-, 10-, 11-, and 13-field records still parse; unknown verdict names
+ * or bad filter tokens decode as null.
  */
 internal fun encodeLaunchResult(r: LaunchResult): String {
     val bf = r.beforeFilter?.takeIf { FILTER_TOKEN.matches(it) }
     val af = r.afterFilter?.takeIf { FILTER_TOKEN.matches(it) }
     val core = "${r.versionCode}|${r.lastUpdateTime}|${r.beforeMs?.toString().orEmpty()}|${r.afterMs}|${r.atMs}"
+    val hasV3 = r.beforeRunsMs.isNotEmpty() || r.afterRunsMs.isNotEmpty() || r.methodV != null ||
+        r.warmups != null || r.compileMs != null || r.thermalStatus != null || r.lowMemory != null
+    if (hasV3) {
+        val lowMem = when (r.lowMemory) {
+            true -> "1"
+            false -> "0"
+            null -> ""
+        }
+        return "$core|${r.benchmarkMode?.arg.orEmpty()}|${r.verdict?.name.orEmpty()}" +
+            "|${r.gainLowPct?.toString().orEmpty()}|${r.gainHighPct?.toString().orEmpty()}" +
+            "|${r.launchesEach?.toString().orEmpty()}|${if (r.homeCompile) "h" else ""}" +
+            "|${bf.orEmpty()}|${af.orEmpty()}" +
+            "|${r.beforeRunsMs.joinToString(",")}|${r.afterRunsMs.joinToString(",")}" +
+            "|${r.warmups?.toString().orEmpty()}|${r.compileMs?.toString().orEmpty()}" +
+            "|${r.methodV?.toString().orEmpty()}|${r.thermalStatus?.toString().orEmpty()}|$lowMem"
+    }
     if (bf != null || af != null) {
         return "$core|${r.benchmarkMode?.arg.orEmpty()}|${r.verdict?.name.orEmpty()}" +
             "|${r.gainLowPct?.toString().orEmpty()}|${r.gainHighPct?.toString().orEmpty()}" +
@@ -179,10 +210,21 @@ internal fun encodeLaunchResult(r: LaunchResult): String {
     }
 }
 
+private fun parseRunsList(raw: String?): List<Long> {
+    if (raw.isNullOrEmpty()) return emptyList()
+    val parsed = raw.split(",").map { it.toLongOrNull() ?: return emptyList() }
+    return if (parsed.all { it > 0L }) parsed else emptyList()
+}
+
 internal fun parseLaunchResult(pkg: String, raw: String?): LaunchResult? {
-    val parts = raw?.split("|", limit = 14)
-        ?.takeIf { it.size == 5 || it.size == 6 || it.size == 10 || it.size == 11 || it.size == 13 }
+    val parts = raw?.split("|", limit = 21)
+        ?.takeIf { it.size == 5 || it.size == 6 || it.size == 10 || it.size == 11 || it.size == 13 || it.size == 20 }
         ?: return null
+    val lowMem = when (parts.getOrNull(19)) {
+        "1" -> true
+        "0" -> false
+        else -> null
+    }
     return LaunchResult(
         pkg = pkg,
         versionCode = parts[0].toLongOrNull() ?: return null,
@@ -204,6 +246,13 @@ internal fun parseLaunchResult(pkg: String, raw: String?): LaunchResult? {
         homeCompile = parts.getOrNull(10) == "h",
         beforeFilter = parts.getOrNull(11)?.takeIf { FILTER_TOKEN.matches(it) },
         afterFilter = parts.getOrNull(12)?.takeIf { FILTER_TOKEN.matches(it) },
+        beforeRunsMs = parseRunsList(parts.getOrNull(13)),
+        afterRunsMs = parseRunsList(parts.getOrNull(14)),
+        warmups = parts.getOrNull(15)?.ifEmpty { null }?.toIntOrNull(),
+        compileMs = parts.getOrNull(16)?.ifEmpty { null }?.toLongOrNull(),
+        methodV = parts.getOrNull(17)?.ifEmpty { null }?.toIntOrNull(),
+        thermalStatus = parts.getOrNull(18)?.ifEmpty { null }?.toIntOrNull(),
+        lowMemory = lowMem,
     )
 }
 

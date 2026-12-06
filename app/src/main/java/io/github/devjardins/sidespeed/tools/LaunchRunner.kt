@@ -82,12 +82,16 @@ class LaunchRunner(
     private val onNoGain: suspend (PackageName) -> Unit = {},
     /** Reads the package's current ART compiler filter from dexopt, or null when unavailable. */
     private val readFilter: suspend (String) -> String? = { null },
+    /** Reads coarse device thermal/memory conditions during a measurement. */
+    private val readConditions: () -> BenchmarkConditions = { BenchmarkConditions() },
 ) {
     companion object {
         /** Timed launches per side of a measurement. */
         const val DEFAULT_RUNS = 7
         /** Discarded warm-up launches per side of a measurement. */
         const val DEFAULT_WARMUPS = 1
+        /** Measurement protocol version sent in v3 benchmark submissions. */
+        const val BENCHMARK_METHOD_VERSION = 2
     }
 
     private val _measuring = MutableStateFlow<String?>(null)
@@ -216,7 +220,9 @@ class LaunchRunner(
                 else -> return timingMessage(r)
             }
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_compiling))
+            val compileStart = clock()
             val result = uiCompile(pkg, mode)
+            val compileMs = (clock() - compileStart).takeIf { it > 0L }
             // The screen shows the compile failure; no reset ran, so nothing to restore.
             if (!result.success) return null
             val afterFilter = currentFilter(pkg.value)
@@ -225,6 +231,15 @@ class LaunchRunner(
                 is ToolResult.Ok -> r.value
                 else -> return timingMessage(r)
             }
+            val endVer = versionOf(pkg.value)
+            if (endVer != null && (endVer.versionCode != ver.versionCode || endVer.lastUpdateTime != ver.lastUpdateTime)) {
+                return UiText.Res(R.string.compile_launch_error_changed)
+            }
+            val endFilter = currentFilter(pkg.value)
+            if (afterFilter != null && endFilter != null && endFilter != afterFilter) {
+                return UiText.Res(R.string.compile_launch_error_filter_changed)
+            }
+            val conditions = runCatching { readConditions() }.getOrDefault(BenchmarkConditions())
             val effectiveMode = afterFilter?.let { f -> CompileMode.entries.firstOrNull { it.arg == f } }
             val stored = try {
                 verdictResult(
@@ -235,6 +250,8 @@ class LaunchRunner(
                     mode = effectiveMode,
                     beforeFilter = beforeFilter,
                     afterFilter = afterFilter,
+                    compileMs = compileMs,
+                    conditions = conditions,
                 )
             } catch (_: IllegalArgumentException) {
                 return UiText.Res(R.string.compile_launch_error_measure)
@@ -306,7 +323,9 @@ class LaunchRunner(
                 else -> return timingMessage(r)
             }
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_compiling))
+            val compileStart = clock()
             val result = uiCompile(pkg, mode)
+            val compileMs = (clock() - compileStart).takeIf { it > 0L }
             // The screen shows the compile failure; the outer finally restores.
             if (!result.success) return null
             // Successful recompile: the app is no longer pending. A record left by
@@ -320,6 +339,15 @@ class LaunchRunner(
                 is ToolResult.Ok -> r.value
                 else -> return timingMessage(r)
             }
+            val endVer = versionOf(pkg.value)
+            if (endVer != null && (endVer.versionCode != ver.versionCode || endVer.lastUpdateTime != ver.lastUpdateTime)) {
+                return UiText.Res(R.string.compile_launch_error_changed)
+            }
+            val endFilter = currentFilter(pkg.value)
+            if (afterFilter != null && endFilter != null && endFilter != afterFilter) {
+                return UiText.Res(R.string.compile_launch_error_filter_changed)
+            }
+            val conditions = runCatching { readConditions() }.getOrDefault(BenchmarkConditions())
             val effectiveMode = if (afterFilter != null) {
                 CompileMode.entries.firstOrNull { it.arg == afterFilter }
             } else {
@@ -334,6 +362,8 @@ class LaunchRunner(
                     mode = effectiveMode,
                     beforeFilter = beforeFilter,
                     afterFilter = afterFilter,
+                    compileMs = compileMs,
+                    conditions = conditions,
                 )
             } catch (_: IllegalArgumentException) {
                 return UiText.Res(R.string.compile_launch_error_measure)
@@ -504,6 +534,8 @@ class LaunchRunner(
         mode: CompileMode?,
         beforeFilter: String? = null,
         afterFilter: String? = null,
+        compileMs: Long? = null,
+        conditions: BenchmarkConditions = BenchmarkConditions(),
     ): LaunchResult {
         val v = BenchStats.compare(beforeSamples, afterSamples)
         val (low, high) = rangeForVerdict(v)
@@ -521,6 +553,13 @@ class LaunchRunner(
             launchesEach = runs,
             beforeFilter = beforeFilter,
             afterFilter = afterFilter,
+            beforeRunsMs = beforeSamples,
+            afterRunsMs = afterSamples,
+            warmups = warmups,
+            compileMs = compileMs,
+            methodV = BENCHMARK_METHOD_VERSION,
+            thermalStatus = conditions.thermalStatus,
+            lowMemory = conditions.lowMemory,
         )
     }
 
