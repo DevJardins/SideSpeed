@@ -132,6 +132,7 @@ android {
         buildConfigField("String", "BENCHMARKS_URL", "\"https://api.sidespeed.app/benchmarks\"")
         buildConfigField("String", "LAUNCHES_URL", "\"https://api.sidespeed.app/launches\"")
         buildConfigField("String", "LAUNCHES_SUMMARY_URL", "\"https://api.sidespeed.app/launches/summary\"")
+        buildConfigField("String", "RECOMMENDATIONS_URL", "\"https://api.sidespeed.app/recommendations\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }

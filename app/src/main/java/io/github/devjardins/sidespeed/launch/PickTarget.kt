@@ -8,15 +8,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Why [Pick.mode] was picked: the person's own choice, this TV's launch times, the model pool, or the fallback. */
-enum class PickReason { MANUAL, OWN, MODEL, DEFAULT }
+/** Why [Pick.mode] was picked: manual choice, this TV's launches, this TV model's pool, confirmed global pool, or fallback. */
+enum class PickReason { MANUAL, OWN, MODEL, GLOBAL, DEFAULT }
 
-/** The compile setting to use, with why, and (for [PickReason.MODEL]) how many TVs agreed. */
+/** The compile setting to use, with why, and (for [PickReason.MODEL] / [PickReason.GLOBAL]) how many TVs agreed. */
 data class Pick(val mode: CompileMode, val reason: PickReason, val tvs: Int = 0)
 
 /**
  * Picks the compile setting: the person's own choice first, then this TV's real launch times,
- * then the pooled times for this TV model, then `speed`. [own] holds this package's samples of
+ * then the pooled times for this TV model, then combined server recommendations (same model first,
+ * then confirmed global picks), then `speed`. [own] holds this package's samples of
  * any version; [model] holds this package's groups for this model. Own data only counts when it
  * shows the app opens faster one way; model data only when one side is more than 5% faster.
  */
@@ -25,6 +26,7 @@ fun pickTarget(
     own: List<LaunchSample>,
     versionCode: Long,
     model: List<ModelGroup>,
+    recommendation: RemoteRecommendation? = null,
 ): Pick {
     if (manual != null) return Pick(manual, PickReason.MANUAL)
     val current = own.filter { it.versionCode == versionCode }
@@ -54,6 +56,14 @@ fun pickTarget(
             return Pick(CompileMode.SPEED, PickReason.MODEL, tvs = tvs)
         }
     }
+    if (recommendation != null && recommendation.devices >= MODEL_MIN_TVS) {
+        if (recommendation.forModel) {
+            return Pick(recommendation.mode, PickReason.MODEL, tvs = recommendation.devices)
+        }
+        if (recommendation.confirmed) {
+            return Pick(recommendation.mode, PickReason.GLOBAL, tvs = recommendation.devices)
+        }
+    }
     return Pick(CompileMode.SPEED, PickReason.DEFAULT)
 }
 
@@ -77,6 +87,7 @@ class CompileTargets(
     private val summary: LaunchSummaryStore,
     private val maintenance: MaintenanceStore,
     private val lastCompiles: suspend () -> Map<String, CompileMode> = { emptyMap() },
+    private val recommendations: RecommendationsStore = EmptyRecommendationsStore,
 ) {
     private val seedLock = Mutex()
 
@@ -91,17 +102,18 @@ class CompileTargets(
         ensureSeeded()
         val manual = maintenance.manualModes.first()[pkg]
         if (!maintenance.learnedPicks.first()) return pickTarget(manual, emptyList(), versionCode, emptyList())
-        return pickTarget(manual, ownSamples(pkg), versionCode, modelGroups(pkg))
+        return pickTarget(manual, ownSamples(pkg), versionCode, modelGroups(pkg), recommendationFor(pkg))
     }
 
     suspend fun auto(pkg: String, versionCode: Long): Pick {
         if (!maintenance.learnedPicks.first()) return pickTarget(null, emptyList(), versionCode, emptyList())
-        return pickTarget(null, ownSamples(pkg), versionCode, modelGroups(pkg))
+        return pickTarget(null, ownSamples(pkg), versionCode, modelGroups(pkg), recommendationFor(pkg))
     }
 
-    /** True when [pkg] has learned data (this TV's samples or its model's groups). Ignores the switch. */
+    /** True when [pkg] has learned data (this TV's samples, its model's pool, or confirmed recommendations). Ignores the switch. */
     suspend fun hasLearned(pkg: String, versionCode: Long): Boolean =
-        pickTarget(null, ownSamples(pkg), versionCode, modelGroups(pkg)).reason in setOf(PickReason.OWN, PickReason.MODEL)
+        pickTarget(null, ownSamples(pkg), versionCode, modelGroups(pkg), recommendationFor(pkg)).reason in
+            setOf(PickReason.OWN, PickReason.MODEL, PickReason.GLOBAL)
 
     /** Called when the person starts a compile from the Compile screen. */
     suspend fun recordChoice(pkg: String, versionCode: Long, mode: CompileMode) {
@@ -115,4 +127,7 @@ class CompileTargets(
 
     private suspend fun modelGroups(pkg: String): List<ModelGroup> =
         summary.groups.first().filter { it.pkg == pkg }
+
+    private suspend fun recommendationFor(pkg: String): RemoteRecommendation? =
+        recommendations.items.first().firstOrNull { it.pkg == pkg }
 }

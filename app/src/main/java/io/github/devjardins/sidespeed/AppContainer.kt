@@ -19,6 +19,7 @@ import io.github.devjardins.sidespeed.launch.DataStoreLaunchReadingStore
 import io.github.devjardins.sidespeed.launch.DataStoreLaunchShareStore
 import io.github.devjardins.sidespeed.launch.DataStoreLaunchStore
 import io.github.devjardins.sidespeed.launch.DataStoreLaunchSummaryStore
+import io.github.devjardins.sidespeed.launch.DataStoreRecommendationsStore
 import io.github.devjardins.sidespeed.launch.LaunchPoller
 import io.github.devjardins.sidespeed.launch.LaunchReadingStore
 import io.github.devjardins.sidespeed.launch.LaunchShareStore
@@ -27,6 +28,8 @@ import io.github.devjardins.sidespeed.launch.LaunchSummaryClient
 import io.github.devjardins.sidespeed.launch.LaunchSummaryStore
 import io.github.devjardins.sidespeed.launch.LaunchUploader
 import io.github.devjardins.sidespeed.launch.OnScreenTracker
+import io.github.devjardins.sidespeed.launch.RecommendationsClient
+import io.github.devjardins.sidespeed.launch.RecommendationsStore
 import io.github.devjardins.sidespeed.launch.mayGrantReadLogs
 import io.github.devjardins.sidespeed.launch.summaryHttpGet
 import io.github.devjardins.sidespeed.tools.BenchmarkClient
@@ -700,6 +703,20 @@ class AppContainer(context: Context) {
         )
     }
 
+    /** Pooled compile recommendations: one plain GET with nothing about this TV in it. */
+    val recommendationsStore: RecommendationsStore by lazy { DataStoreRecommendationsStore(appContext) }
+
+    /** Downloads pooled recommendations at most once per 24 hours, whether or not sharing is on. */
+    val recommendationsClient: RecommendationsClient by lazy {
+        RecommendationsClient(
+            store = recommendationsStore,
+            now = System::currentTimeMillis,
+            tvModel = { Build.MODEL },
+            get = ::summaryHttpGet,
+            url = BuildConfig.RECOMMENDATIONS_URL,
+        )
+    }
+
     /** Picks each app's compile setting from real launch times; the person's own choice wins. */
     val compileTargets: CompileTargets by lazy {
         CompileTargets(
@@ -707,6 +724,7 @@ class AppContainer(context: Context) {
             summary = launchSummaryStore,
             maintenance = maintenanceStore,
             lastCompiles = { prefs.lastCompiles().first().mapValues { it.value.mode } },
+            recommendations = recommendationsStore,
         )
     }
 
@@ -715,10 +733,12 @@ class AppContainer(context: Context) {
         appScope.launch {
             runCatching { launchUploader.maybeUpload() }
             fetchSummary()
+            fetchRecommendations()
             while (true) {
                 kotlinx.coroutines.delay(6 * 3_600_000L)
                 runCatching { launchUploader.maybeUpload() }
                 fetchSummary()
+                fetchRecommendations()
             }
         }
     }
@@ -727,6 +747,16 @@ class AppContainer(context: Context) {
     private suspend fun fetchSummary() {
         try {
             launchSummaryClient.maybeFetch()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Downloads pooled recommendations; failures stay silent, cancellation propagates. */
+    private suspend fun fetchRecommendations() {
+        try {
+            recommendationsClient.maybeFetch()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

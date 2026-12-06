@@ -103,6 +103,11 @@ internal fun autoPickLine(pick: Pick?, mode: CompileMode): UiText? {
             pick.tvs,
             listOf(UiText.Ltr(mode.arg), UiText.Integer(pick.tvs.toLong())),
         )
+        PickReason.GLOBAL -> UiText.Plural(
+            R.plurals.compile_auto_reason_global,
+            pick.tvs,
+            listOf(UiText.Ltr(mode.arg), UiText.Integer(pick.tvs.toLong())),
+        )
         PickReason.DEFAULT -> UiText.Res(R.string.compile_auto_reason_default)
     }
 }
