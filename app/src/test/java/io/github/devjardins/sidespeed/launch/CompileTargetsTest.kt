@@ -24,16 +24,24 @@ class CompileTargetsTest {
         override suspend fun save(groups: List<ModelGroup>, atMs: Long) = Unit
     }
 
+    private class FakeRecommendationsStore(initial: List<RemoteRecommendation>) : RecommendationsStore {
+        override val items = MutableStateFlow(initial)
+        override val fetchedAtMs = MutableStateFlow(0L)
+        override suspend fun save(items: List<RemoteRecommendation>, atMs: Long) = Unit
+    }
+
     private val pkg = "com.example.game"
 
     private fun targets(
         store: FakeMaintenanceStore,
         samples: List<LaunchSample> = emptyList(),
         groups: List<ModelGroup> = emptyList(),
+        recommendations: List<RemoteRecommendation> = emptyList(),
     ) = CompileTargets(
         launches = FakeLaunchStore(samples),
         summary = FakeSummaryStore(groups),
         maintenance = store,
+        recommendations = FakeRecommendationsStore(recommendations),
     )
 
     @Test fun choosingTheAutoPickClearsManual() = runTest {
@@ -90,6 +98,24 @@ class CompileTargetsTest {
         store.setLearnedPicks(false)
         assertTrue(targets(store, groups = groups).hasLearned(pkg, 1L))
         assertFalse(targets(FakeMaintenanceStore()).hasLearned(pkg, 1L))
+    }
+
+    @Test fun globalRecommendationAppliesWhenLearnedOnAndRespectsSwitch() = runTest {
+        val recs = listOf(
+            RemoteRecommendation(pkg, CompileMode.SPEED_PROFILE, confirmed = true, devices = 4, forModel = false),
+        )
+        val store = FakeMaintenanceStore()
+        assertEquals(
+            Pick(CompileMode.SPEED_PROFILE, PickReason.GLOBAL, tvs = 4),
+            targets(store, recommendations = recs).current(pkg, 1L),
+        )
+        assertTrue(targets(store, recommendations = recs).hasLearned(pkg, 1L))
+        store.setLearnedPicks(false)
+        assertEquals(
+            Pick(CompileMode.SPEED, PickReason.DEFAULT),
+            targets(store, recommendations = recs).current(pkg, 1L),
+        )
+        assertTrue(targets(store, recommendations = recs).hasLearned(pkg, 1L))
     }
 
     @Test fun recordChoiceSurvivesLaterSeed() = runTest {
