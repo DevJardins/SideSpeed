@@ -179,6 +179,34 @@ class ToolsStoreTest {
         )
     }
 
+    @Test fun encodesAndParsesV3RunsAndConditions() {
+        val v3 = LaunchResult(
+            pkg = "com.x.y",
+            versionCode = 12,
+            lastUpdateTime = 345,
+            beforeMs = 1900,
+            afterMs = 1100,
+            atMs = 678,
+            benchmarkMode = CompileMode.SPEED,
+            verdict = Verdict.FASTER,
+            gainLowPct = 25,
+            gainHighPct = 34,
+            launchesEach = 7,
+            beforeFilter = "verify",
+            afterFilter = "speed",
+            beforeRunsMs = listOf(1850, 1880, 1890, 1900, 1910, 1920, 1940),
+            afterRunsMs = listOf(1070, 1080, 1090, 1100, 1110, 1120, 1130),
+            warmups = 1,
+            compileMs = 14200,
+            methodV = 2,
+            thermalStatus = 0,
+            lowMemory = false,
+        )
+        assertEquals(v3, parseLaunchResult("com.x.y", encodeLaunchResult(v3)))
+        val withNulls = v3.copy(compileMs = null, thermalStatus = null, lowMemory = null)
+        assertEquals(withNulls, parseLaunchResult("com.x.y", encodeLaunchResult(withNulls)))
+    }
+
     @Test fun parsesLegacyLaunchResult() {
         // 5-field records from 0.9.x have no mode and no verdict.
         assertEquals(

@@ -2,7 +2,7 @@
 
 The page at [sidespeed.app/results](https://sidespeed.app/results) collects
 voluntary comparisons of how long apps take to open before and after
-SideSpeed compiles them. There are no published community results yet.
+SideSpeed compiles them.
 
 ## Contribute a result
 
@@ -13,9 +13,12 @@ SideSpeed compiles them. There are no published community results yet.
 Include slower and unchanged results too.
 
 The confirm view shows exactly what is sent: the TV model, Android version,
-selected app's package and version code, compile mode, the app's compilation
-state before and after, the two launch times, SideSpeed's version, and a random
-sharing ID. It contains no serial number, network information, or device
+chip model and rounded memory (when reported by Android), the selected app's
+package and version code, compile mode, the app's compilation state before and
+after, the median launch times and each individual cold-launch time (in ms),
+warm-up count, compile duration, coarse thermal level and low-memory state,
+measurement method version, SideSpeed's version, and a random sharing ID.
+It contains no serial number, build fingerprint, network information, or device
 identifier. Nothing is sent until you press **Send**, and nothing is ever sent
 in the background. The server keeps no IP address.
 
@@ -31,13 +34,13 @@ TV model, app, compile mode, and start/end compilation states. Positive
 milliseconds mean faster launches; negative rows stay in, and the table shows
 the median paired difference and its range.
 
-SideSpeed resets compiled code, times three cold launches, compiles the
-app, then times three more cold launches. Each shared time is the median on
-its side of the comparison. This measures cold launch time and does not
+SideSpeed resets compiled code, runs one discarded warm-up launch and seven
+timed cold launches (verifying `LaunchState: COLD` when reported by Android),
+compiles the app, then runs one warm-up launch and seven more timed cold
+launches. If the app updates or its compiler state changes mid-test, SideSpeed
+discards the test instead of saving it. Each shared summary time is the median
+on its side of the comparison, accompanied by every individual run so reviewers
+and readers can check consistency. This measures cold launch time and does not
 measure when streaming content is ready or how fast the app runs later.
 
-Before publishing, run a control on each pilot TV model with two sets of
-three cold launches and the same timing procedure, leaving compilation
-state alone between the two sets. Record the ordinary variation alongside
-the pilot results. Treat changes in that range as inconclusive. Voluntary
-submissions describe the participating TVs and apps.
+Voluntary submissions describe the participating TVs and apps.

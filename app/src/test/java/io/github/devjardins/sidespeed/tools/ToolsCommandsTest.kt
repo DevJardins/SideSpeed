@@ -87,10 +87,30 @@ class ToolsCommandsTest {
     @Test fun launchTimeMsParsesTotalTime() = runTest {
         val (fake, commands) = commands()
         fake.on("launch-time com.x.y com.x.y.Main") {
-            listOf("Starting: Intent {}", "TotalTime: 1234") to 0
+            listOf("Starting: Intent {}", "LaunchState: COLD", "TotalTime: 1234") to 0
         }
         assertEquals(ToolResult.Ok(1234L), commands.launchTimeMs("com.x.y", "com.x.y.Main"))
         assertEquals(listOf("launch-time com.x.y com.x.y.Main"), fake.commands)
+    }
+
+    @Test fun launchTimeMsRejectsNonColdLaunchState() = runTest {
+        for (state in listOf("WARM", "HOT")) {
+            val (_, commands) = commands().also { (fake, _) ->
+                fake.on("launch-time com.x.y com.x.y.Main") {
+                    listOf("Starting: Intent {}", "LaunchState: $state", "TotalTime: 400") to 0
+                }
+            }
+            assertTrue("Expected $state to fail", commands.launchTimeMs("com.x.y", "com.x.y.Main") is ToolResult.Failed)
+        }
+    }
+
+    @Test fun launchTimeMsAllowsMissingLaunchStateOnOlderAndroid() = runTest {
+        val (_, commands) = commands().also { (fake, _) ->
+            fake.on("launch-time com.x.y com.x.y.Main") {
+                listOf("Starting: Intent {}", "TotalTime: 987") to 0
+            }
+        }
+        assertEquals(ToolResult.Ok(987L), commands.launchTimeMs("com.x.y", "com.x.y.Main"))
     }
 
     @Test fun launchTimeMsErrorIsFailed() = runTest {

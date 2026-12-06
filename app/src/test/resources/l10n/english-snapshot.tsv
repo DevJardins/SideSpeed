@@ -128,6 +128,8 @@ compile_launch_busy_timing_again	Timing launch again…
 compile_launch_busy_timing_before	Timing launch before…
 compile_launch_busy_waiting_app	Waiting for SideSpeed to finish optimizing this app…
 compile_launch_busy_waiting_self	Waiting for SideSpeed to finish optimizing itself…
+compile_launch_error_changed	The app updated during the test. Run it again.
+compile_launch_error_filter_changed	The app\\'s compile state changed during the test. Run it again.
 compile_launch_error_helper_down	Helper not running
 compile_launch_error_helper_outdated	Restart the helper to use this
 compile_launch_error_helper_refused	Helper refused the command
@@ -178,19 +180,32 @@ compile_share_cancel	Cancel
 compile_share_failed	Couldn\\'t send. Check the TV\\'s internet connection.
 compile_share_field_after	Launch after
 compile_share_field_after_filter	State after
+compile_share_field_after_runs	After runs (ms)
 compile_share_field_android	Android version
 compile_share_field_app	App
 compile_share_field_app_version	App version
 compile_share_field_before	Launch before
 compile_share_field_before_filter	State before
+compile_share_field_before_runs	Before runs (ms)
+compile_share_field_compile_time	Compile time
 compile_share_field_id	Sharing ID
 compile_share_field_id_note	A random ID made for sharing, so you can remove your results.
+compile_share_field_low_memory	Low memory
+compile_share_field_method	Method version
 compile_share_field_mode	Compile mode
+compile_share_field_ram	Memory
 compile_share_field_sidespeed	SideSpeed version
+compile_share_field_soc	Chip
+compile_share_field_thermal	Thermal level
 compile_share_field_tv	TV model
+compile_share_field_warmups	Warm-up runs
 compile_share_send	Send
 compile_share_sent	Shared
 compile_share_title	This is what will be sent
+compile_share_value_no	No
+compile_share_value_none	Not reported
+compile_share_value_ram_gb	%1$s GB
+compile_share_value_yes	Yes
 compile_share_where	Sent to %1$s. Shared results are published there after review. Your IP address reaches the server to deliver this but is not kept.
 compile_show_log	Show log
 compile_start	Start compile

@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.os.StatFs
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.ui.text.UiText
@@ -12,6 +13,47 @@ import io.github.devjardins.sidespeed.ui.text.uiText
 data class StorageInfo(val freeBytes: Long, val totalBytes: Long)
 data class MemoryInfo(val availBytes: Long, val totalBytes: Long)
 data class DeviceSummary(val model: String, val androidVersion: String, val sdk: Int)
+data class BenchmarkConditions(val thermalStatus: Int? = null, val lowMemory: Boolean? = null)
+
+fun readBenchmarkConditions(context: Context): BenchmarkConditions {
+    val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.currentThermalStatus?.takeIf { it in 0..6 }
+        }.getOrNull()
+    } else {
+        null
+    }
+    val lowMem = runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(info)
+        info.lowMemory
+    }.getOrNull()
+    return BenchmarkConditions(thermalStatus = thermal, lowMemory = lowMem)
+}
+
+fun readSocModel(): String? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    runCatching {
+        Build.SOC_MODEL.takeIf { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }
+            ?.let(::cleanSocModel)
+            ?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+} else {
+    null
+}
+
+fun readRamGb(context: Context): Int? = runCatching {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    val info = ActivityManager.MemoryInfo()
+    am?.getMemoryInfo(info)
+    val total = info.totalMem
+    if (total > 0L) {
+        ((total + 512L * 1024L * 1024L) / (1024L * 1024L * 1024L)).toInt().coerceIn(1, 64)
+    } else {
+        null
+    }
+}.getOrNull()
 
 interface DeviceInfo {
     fun storage(): StorageInfo

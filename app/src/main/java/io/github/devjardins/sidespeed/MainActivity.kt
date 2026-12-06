@@ -163,6 +163,8 @@ class MainActivity : ComponentActivity() {
                     tvModel = android.os.Build.MODEL,
                     androidApi = android.os.Build.VERSION.SDK_INT,
                     appVersion = BuildConfig.VERSION_NAME,
+                    socModel = c.socModel,
+                    ramGb = c.ramGb,
                     beforeCompile = c.beforeCompilePoll,
                     recordChoice = { pkg, mode ->
                         val container = (application as SideSpeedApp).container

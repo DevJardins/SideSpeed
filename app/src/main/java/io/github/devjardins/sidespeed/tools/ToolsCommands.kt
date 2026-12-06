@@ -51,11 +51,17 @@ class ToolsCommands(
     suspend fun resetCompiled(pkg: String): ToolResult<Unit> =
         run("pm compile -m verify -f $pkg").map { }
 
-    /** Parses `TotalTime: N` from `am start -W`; `Error:` lines or no TotalTime → [ToolResult.Failed]. */
+    /** Parses `TotalTime: N` from `am start -W`; `Error:` lines, non-cold `LaunchState`, or no TotalTime → [ToolResult.Failed]. */
     suspend fun launchTimeMs(pkg: String, cls: String): ToolResult<Long> =
         when (val result = run("launch-time $pkg $cls")) {
             is ToolResult.Ok -> {
                 result.value.firstOrNull { it.startsWith("Error") }?.let { return ToolResult.Failed(it) }
+                val launchState = result.value.firstNotNullOfOrNull {
+                    LAUNCH_STATE.find(it)?.groupValues?.get(1)
+                }
+                if (launchState != null && !launchState.equals("COLD", ignoreCase = true)) {
+                    return ToolResult.Failed("non-cold launch: $launchState")
+                }
                 val ms = result.value.firstNotNullOfOrNull {
                     TOTAL_TIME.find(it)?.groupValues?.get(1)?.toLongOrNull()
                 }
@@ -153,5 +159,6 @@ class ToolsCommands(
 
     private companion object {
         val TOTAL_TIME = Regex("TotalTime: (\\d+)")
+        val LAUNCH_STATE = Regex("""\bLaunchState:\s*(\S+)""")
     }
 }

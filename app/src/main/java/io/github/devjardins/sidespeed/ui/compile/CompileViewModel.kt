@@ -138,6 +138,8 @@ class CompileViewModel(
     private val tvModel: String = "",
     private val androidApi: Int = Build.VERSION.SDK_INT,
     private val appVersion: String = BuildConfig.VERSION_NAME,
+    private val socModel: String? = null,
+    private val ramGb: Int? = null,
     /** Tags real launch times with the pre-compile filter; a failed poll never blocks a compile. */
     private val beforeCompile: suspend () -> Unit = {},
     /** Records the person's compile choice as a manual pick, or clears it when it matches the automatic pick. */
@@ -377,7 +379,7 @@ class CompileViewModel(
         val stored = _launch.value.stored ?: return null
         val installed = shareInstalledVersion ?: return null
         if (_launch.value.stale) return null
-        return benchmarkSubmission(stored, installed, tvModel, androidApi, appVersion, removalId)
+        return benchmarkSubmission(stored, installed, tvModel, androidApi, appVersion, removalId, socModel, ramGb)
     }
 
     /** Ready when a complete, current result exists that this TV has not shared yet. */

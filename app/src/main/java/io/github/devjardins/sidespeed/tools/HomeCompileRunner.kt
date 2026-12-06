@@ -65,6 +65,7 @@ class HomeCompileRunner(
     private val helperUp: suspend () -> Boolean = { true },
     private val labelOf: (String) -> String? = { null },
     private val homeLock: Mutex = Mutex(),
+    private val readConditions: () -> BenchmarkConditions = { BenchmarkConditions() },
 ) {
     private val _measuring = MutableStateFlow<String?>(null)
 
@@ -280,7 +281,9 @@ class HomeCompileRunner(
             // this process dies (the helper finishes it), so a restore must revert it.
             record(HomeCompilePending(pkg.value, current.cls, HomeCompilePhase.COMPILED))
             setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_compiling))
+            val compileStart = clock()
             val result = uiCompile(pkg, CompileMode.SPEED)
+            val compileMs = (clock() - compileStart).takeIf { it > 0L }
             // The screen shows the compile failure; the finally restores the Home.
             if (!result.success) return null
             // A successful exit is not proof: Android 14 replaces the requested filter for the
@@ -295,6 +298,15 @@ class HomeCompileRunner(
                 is ToolResult.Ok -> r.value
                 else -> return timingMessage(r)
             }
+            val endVer = versionOf(pkg.value)
+            if (endVer != null && (endVer.versionCode != ver.versionCode || endVer.lastUpdateTime != ver.lastUpdateTime)) {
+                return UiText.Res(R.string.compile_launch_error_changed)
+            }
+            val endFilter = readFilter(pkg.value)
+            if (endFilter != null && endFilter != afterFilter) {
+                return UiText.Res(R.string.compile_launch_error_filter_changed)
+            }
+            val conditions = runCatching { readConditions() }.getOrDefault(BenchmarkConditions())
             val v = try {
                 BenchStats.compare(beforeSamples, afterSamples)
             } catch (_: IllegalArgumentException) {
@@ -330,6 +342,13 @@ class HomeCompileRunner(
                 homeCompile = true,
                 beforeFilter = beforeFilter,
                 afterFilter = afterFilter,
+                beforeRunsMs = beforeSamples,
+                afterRunsMs = afterSamples,
+                warmups = warmups,
+                compileMs = compileMs,
+                methodV = LaunchRunner.BENCHMARK_METHOD_VERSION,
+                thermalStatus = conditions.thermalStatus,
+                lowMemory = conditions.lowMemory,
             )
             return try {
                 store.setLaunchResult(stored)

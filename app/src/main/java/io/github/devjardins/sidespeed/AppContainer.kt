@@ -40,6 +40,9 @@ import java.io.File
 import io.github.devjardins.sidespeed.apps.AppIcons
 import io.github.devjardins.sidespeed.apps.InstalledApps
 import io.github.devjardins.sidespeed.BuildConfig
+import io.github.devjardins.sidespeed.tools.readBenchmarkConditions
+import io.github.devjardins.sidespeed.tools.readRamGb
+import io.github.devjardins.sidespeed.tools.readSocModel
 import io.github.devjardins.sidespeed.tools.AndroidDeviceInfo
 import io.github.devjardins.sidespeed.tools.AndroidExtrasQueries
 import io.github.devjardins.sidespeed.tools.AndroidRecoveryJobScheduler
@@ -483,6 +486,9 @@ class AppContainer(context: Context) {
 
     private val remoteDevice = DeviceMatch(Build.MANUFACTURER, Build.MODEL, Build.DEVICE)
 
+    val socModel: String? by lazy { readSocModel() }
+    val ramGb: Int? by lazy { readRamGb(appContext) }
+
     /** Non-blocking snapshots for `CompileStatusProvider.query()` on remote topics. */
     val remoteReads: RemoteReads by lazy {
         RemoteReads(
@@ -522,6 +528,8 @@ class AppContainer(context: Context) {
             tvModel = Build.MODEL,
             androidApi = Build.VERSION.SDK_INT,
             appVersion = BuildConfig.VERSION_NAME,
+            socModel = socModel,
+            ramGb = ramGb,
         )
     }
 
@@ -558,6 +566,8 @@ class AppContainer(context: Context) {
             tvModel = Build.MODEL,
             androidApi = Build.VERSION.SDK_INT,
             appVersion = BuildConfig.VERSION_NAME,
+            socModel = socModel,
+            ramGb = ramGb,
         )
     }
 
@@ -617,6 +627,7 @@ class AppContainer(context: Context) {
                     null
                 }
             },
+            readConditions = { readBenchmarkConditions(appContext) },
         )
     }
 
@@ -648,6 +659,7 @@ class AppContainer(context: Context) {
             helperUp = { helper.ping() != null },
             labelOf = { pkg -> runCatching { installedApps.find(pkg)?.label }.getOrNull() },
             homeLock = homeActionLock,
+            readConditions = { readBenchmarkConditions(appContext) },
         )
     }
 

@@ -42,6 +42,8 @@ import io.github.devjardins.sidespeed.ui.theme.SsType
 private fun fieldLabel(field: BenchmarkField): Int = when (field) {
     BenchmarkField.TV_MODEL -> R.string.compile_share_field_tv
     BenchmarkField.ANDROID -> R.string.compile_share_field_android
+    BenchmarkField.SOC_MODEL -> R.string.compile_share_field_soc
+    BenchmarkField.RAM_GB -> R.string.compile_share_field_ram
     BenchmarkField.APP -> R.string.compile_share_field_app
     BenchmarkField.APP_VERSION -> R.string.compile_share_field_app_version
     BenchmarkField.MODE -> R.string.compile_share_field_mode
@@ -49,6 +51,13 @@ private fun fieldLabel(field: BenchmarkField): Int = when (field) {
     BenchmarkField.AFTER_FILTER -> R.string.compile_share_field_after_filter
     BenchmarkField.BEFORE -> R.string.compile_share_field_before
     BenchmarkField.AFTER -> R.string.compile_share_field_after
+    BenchmarkField.BEFORE_RUNS -> R.string.compile_share_field_before_runs
+    BenchmarkField.AFTER_RUNS -> R.string.compile_share_field_after_runs
+    BenchmarkField.WARMUPS -> R.string.compile_share_field_warmups
+    BenchmarkField.COMPILE_TIME -> R.string.compile_share_field_compile_time
+    BenchmarkField.THERMAL -> R.string.compile_share_field_thermal
+    BenchmarkField.LOW_MEMORY -> R.string.compile_share_field_low_memory
+    BenchmarkField.METHOD_VERSION -> R.string.compile_share_field_method
     BenchmarkField.SIDESPEED_VERSION -> R.string.compile_share_field_sidespeed
     BenchmarkField.REMOVAL_ID -> R.string.compile_share_field_id
 }
@@ -56,6 +65,9 @@ private fun fieldLabel(field: BenchmarkField): Int = when (field) {
 internal fun fieldValue(field: BenchmarkField, sub: BenchmarkSubmission): UiText = when (field) {
     BenchmarkField.TV_MODEL -> UiText.Ltr(sub.tvModel)
     BenchmarkField.ANDROID -> UiText.Integer(sub.api.toLong())
+    BenchmarkField.SOC_MODEL -> sub.socModel?.let(UiText::Ltr) ?: UiText.Res(R.string.compile_share_value_none)
+    BenchmarkField.RAM_GB -> sub.ramGb?.let { uiText(R.string.compile_share_value_ram_gb, UiText.Integer(it.toLong())) }
+        ?: UiText.Res(R.string.compile_share_value_none)
     BenchmarkField.APP -> UiText.Ltr(sub.pkg)
     BenchmarkField.APP_VERSION -> UiText.Integer(sub.versionCode)
     BenchmarkField.MODE -> UiText.Ltr(sub.mode.arg)
@@ -63,6 +75,23 @@ internal fun fieldValue(field: BenchmarkField, sub: BenchmarkSubmission): UiText
     BenchmarkField.AFTER_FILTER -> UiText.Ltr(sub.afterFilter)
     BenchmarkField.BEFORE -> formatLaunchMs(sub.beforeMs, digits = 3)
     BenchmarkField.AFTER -> formatLaunchMs(sub.afterMs, digits = 3)
+    BenchmarkField.BEFORE_RUNS -> sub.beforeRunsMs?.let { UiText.Ltr(it.joinToString(", ")) }
+        ?: UiText.Res(R.string.compile_share_value_none)
+    BenchmarkField.AFTER_RUNS -> sub.afterRunsMs?.let { UiText.Ltr(it.joinToString(", ")) }
+        ?: UiText.Res(R.string.compile_share_value_none)
+    BenchmarkField.WARMUPS -> sub.warmups?.let { UiText.Integer(it.toLong()) }
+        ?: UiText.Res(R.string.compile_share_value_none)
+    BenchmarkField.COMPILE_TIME -> sub.compileMs?.let { formatLaunchMs(it, digits = 1) }
+        ?: UiText.Res(R.string.compile_share_value_none)
+    BenchmarkField.THERMAL -> sub.thermalStatus?.let { UiText.Integer(it.toLong()) }
+        ?: UiText.Res(R.string.compile_share_value_none)
+    BenchmarkField.LOW_MEMORY -> when (sub.lowMemory) {
+        true -> UiText.Res(R.string.compile_share_value_yes)
+        false -> UiText.Res(R.string.compile_share_value_no)
+        null -> UiText.Res(R.string.compile_share_value_none)
+    }
+    BenchmarkField.METHOD_VERSION -> sub.methodV?.let { UiText.Integer(it.toLong()) }
+        ?: UiText.Res(R.string.compile_share_value_none)
     BenchmarkField.SIDESPEED_VERSION -> UiText.Ltr(sub.appVersion)
     BenchmarkField.REMOVAL_ID -> UiText.Ltr(sub.removalId)
 }
