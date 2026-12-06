@@ -25,7 +25,7 @@
 
 Store-installed TV apps are compiled to native machine code ahead of time; sideloaded APKs skip that step, so they start and run slower. SideSpeed compiles the apps you pick on the TV, times how fast they launch before and after, and keeps them optimized whenever they update.
 
-- **Latest release:** SideSpeed 0.9.12 stacks **Make this home** and **Back to stock** as uniform full-width buttons in Tools on the TV and in Companion — see the [v0.9.12 release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.12).
+- **Latest release:** SideSpeed 0.9.13 makes launch benchmarks cleaner (cold-launch checks, tests discarded if the app changes mid-run, every run included when you share) and lays out the post-compile buttons in equal-width rows — see the [v0.9.13 release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.13).
 
 ### Quick install
 
@@ -49,7 +49,7 @@ Store-installed TV apps are compiled to native machine code ahead of time; sidel
 | Area | What it does |
 |---|---|
 | **Compile & Keep Optimized** | Runs ART `speed` (default) or `speed-profile` compilation per app, remembers your mode, and automatically recompiles kept apps after updates via **Auto-optimize** (`All apps`, `Sideloaded only`, `Selected apps`, or **Smart Mode** model picks + 20-run History). |
-| **Launch Timing & Benchmarks** | Measures cold launch speed before and after compiling (`Measure`, `Try speed` for eligible home screens), resets apps automatically when a measured run isn't faster, and offers opt-in sharing to `api.sidespeed.app` / [sidespeed.app/results](https://sidespeed.app/results). |
+| **Launch Timing & Benchmarks** | Measures cold launch speed before and after compiling (`Measure`, `Try speed` for eligible home screens), checks each run was a true cold launch when Android reports it, discards a test if the app updates or its compile state changes mid-test, resets apps automatically when a measured run isn't faster, and offers opt-in sharing to `api.sidespeed.app` / [sidespeed.app/results](https://sidespeed.app/results). |
 | **Sideloaded App Updates & Bundles** | Checks `sidespeed.app/updates.json` daily on-device (your app list stays private), verifies checksum, package, version, and exact signer equality for same-key TV **Update now** installs, and lets Companion push single `.apk` or split bundles (`.apks`, `.xapk`, `.apkm`, `.zip`) with local inspection and synthetic split names. |
 | **Box Tools** | **Check-up** one-press fixes, **Box health** (Android/memory/storage/helper), **Auto-start helper** auto-recovery (Google TV 11+ on Wi-Fi), **Free up space** manual/scheduled cache cleanup, **Animations** (*menus feel faster; it does not make apps load faster*), **Turn off extras** (disables maker bloat via MIT-licensed [CleanYourTV](https://github.com/Gathin23/cleanyourtv)), and **Home screen** switcher (Google TV / Android TV). |
 | **SideSpeed Companion** | Remote control across Android, macOS, Windows, and Linux over **Trusted Networks** or desktop **Tailscale** tailnets, displaying uniform green (LAN), blue (Tailnet), orange (attention needed), or red (unreachable) card borders with live compile progress and per-TV Tool/App control. |
@@ -72,7 +72,7 @@ Restarting the TV, turning ADB off, or updating SideSpeed stops the helper proce
 
 - **My Apps:** Filter by **All** or **Sideloaded**, toggle keep boxes per app, or open an app to pick `speed` vs `speed-profile`, measure launches, compile timed runs, or **Reset** Android back to its baseline state.
 - **Home screen (`Try speed`):** On Android 14+ (excluding Fire TV), `Try speed` temporarily switches to a plain SideSpeed screen, compiles and times your home screen app, keeps `speed` only when it launches faster, and switches right back.
-- **Opt-in launch sharing:** Nothing is sent unless you explicitly accept. When enabled, SideSpeed sends TV model, Android version, package name/version, compile setting, and timings with a random sharing ID to `api.sidespeed.app`. Toggle **Share launch times** or press **Remove my shared results** in **About** at any time. **Share this result** lets you preview every field before submitting a single benchmark card.
+- **Opt-in launch sharing:** Nothing is sent unless you explicitly accept. When enabled, SideSpeed sends TV model, coarse device context, Android version, package name/version, compile setting, and timings (including every individual cold-launch run) with a random sharing ID to `api.sidespeed.app`. Toggle **Share launch times** or press **Remove my shared results** in **About** at any time. **Share this result** lets you preview every field before submitting a single benchmark card.
 - **Background safety:** Pending compile jobs pause while the helper is down and resume once it restarts. SideSpeed also self-compiles on leaving the app while the helper is running. Work requires `speed` storage overhead (tens of MB per app; large apps can take ~3 minutes on a Fire TV Cube).
 
 </details>
@@ -105,8 +105,8 @@ Restarting the TV, turning ADB off, or updating SideSpeed stops the helper proce
 
 ### Languages
 
-- **TV app:** English and Arabic shipped.
-- **Companion:** English shipped (languages ship automatically once at least 70% translated).
+- **TV app:** English shipped. Arabic is at 66%, just below the 70% needed to ship.
+- **Companion:** English shipped. A language ships automatically once at least 70% of it is translated.
 - Help translate via [sidespeed.app/translate](https://sidespeed.app/translate/) — details in [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
 ### Tested hardware
