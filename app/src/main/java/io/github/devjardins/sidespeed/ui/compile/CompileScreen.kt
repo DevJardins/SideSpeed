@@ -346,41 +346,62 @@ fun CompileScreen(
                 }
 
                 if (result != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         SsButton(
                             stringResource(R.string.compile_back_to_apps),
                             onClick = onBack,
                             enabled = !seqBusy,
-                            modifier = Modifier.focusRequester(backFocus),
+                            modifier = Modifier.weight(1f).focusRequester(backFocus),
                         )
                         SsButton(
                             stringResource(R.string.compile_again),
                             onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
                             enabled = pkg != null && !seqBusy,
-                            modifier = Modifier.focusRequester(startFocus),
+                            modifier = Modifier.weight(1f).focusRequester(startFocus),
                         )
-                        if (state.offerKeepOptimized && pkg != null) {
+                    }
+                    if (state.offerKeepOptimized && pkg != null) {
+                        SsButton(
+                            stringResource(R.string.compile_keep_optimized),
+                            onClick = { vm.keepOptimized(pkg, onKeepOptimized) },
+                            enabled = !seqBusy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (result.outcome is CompileOutcome.ConnectionLost) {
+                        SsButton(
+                            stringResource(R.string.compile_check_helper),
+                            onClick = onCheckHelper,
+                            enabled = !seqBusy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    val inlineReset = pkg != null && state.reset == ResetState.Idle && showResetButton(state.reset, state.leftAlone)
+                    if (inlineReset) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             SsButton(
-                                stringResource(R.string.compile_keep_optimized),
-                                onClick = { vm.keepOptimized(pkg, onKeepOptimized) },
+                                stringResource(if (showLog) R.string.compile_hide_log else R.string.compile_show_log),
+                                onClick = { showLog = !showLog },
                                 enabled = !seqBusy,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SsButton(
+                                stringResource(R.string.compile_reset),
+                                onClick = vm::askReset,
+                                enabled = !seqBusy,
+                                modifier = Modifier.weight(1f).focusRequester(resetFocus),
                             )
                         }
+                    } else {
                         SsButton(
                             stringResource(if (showLog) R.string.compile_hide_log else R.string.compile_show_log),
                             onClick = { showLog = !showLog },
                             enabled = !seqBusy,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        if (result.outcome is CompileOutcome.ConnectionLost) {
-                            SsButton(stringResource(R.string.compile_check_helper), onClick = onCheckHelper, enabled = !seqBusy)
-                        }
-                        // At rest the reset control is this row's last button; its confirm view is too wide for the row and drops below it.
-                        if (state.reset == ResetState.Idle) {
+                        if (state.reset != ResetState.Idle) {
                             ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
                         }
-                    }
-                    if (state.reset != ResetState.Idle) {
-                        ResetSection(state.reset, state.leftAlone, pkg, vm, seqBusy, resetFocus, cancelResetFocus)
                     }
                 }
             }
@@ -583,9 +604,19 @@ private fun UpdateNowSection(
 @Composable
 private fun KeepToggle(kept: Boolean, pkg: PackageName, vm: CompileViewModel, onKept: () -> Unit, enabled: Boolean = true) {
     if (kept) {
-        SsButton(stringResource(R.string.compile_kept_optimized), onClick = { vm.stopKeeping(pkg) }, enabled = enabled)
+        SsButton(
+            stringResource(R.string.compile_kept_optimized),
+            onClick = { vm.stopKeeping(pkg) },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
     } else {
-        SsButton(stringResource(R.string.compile_keep_optimized), onClick = { vm.keepOptimized(pkg, onKept) }, enabled = enabled)
+        SsButton(
+            stringResource(R.string.compile_keep_optimized),
+            onClick = { vm.keepOptimized(pkg, onKept) },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -618,7 +649,7 @@ private fun ResetSection(
             stringResource(R.string.compile_reset),
             onClick = vm::askReset,
             enabled = !seqBusy,
-            modifier = Modifier.focusRequester(resetFocus),
+            modifier = Modifier.fillMaxWidth().focusRequester(resetFocus),
         )
         return
     }
@@ -635,7 +666,7 @@ private fun ResetSection(
                     stringResource(R.string.compile_reset),
                     onClick = vm::askReset,
                     enabled = !seqBusy,
-                    modifier = Modifier.focusRequester(resetFocus),
+                    modifier = Modifier.fillMaxWidth().focusRequester(resetFocus),
                 )
             }
         }
@@ -645,19 +676,19 @@ private fun ResetSection(
     SsCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.compile_reset_confirm), style = SsType.Title, color = SsColors.TextPrimary)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SsButton(
                     stringResource(R.string.compile_reset),
                     style = SsButtonStyle.DANGER,
                     onClick = { vm.confirmReset(pkg) },
                     enabled = !running && !seqBusy,
-                    modifier = Modifier.focusRequester(resetFocus),
+                    modifier = Modifier.weight(1f).focusRequester(resetFocus),
                 )
                 SsButton(
                     stringResource(R.string.compile_reset_cancel),
                     onClick = vm::cancelReset,
                     enabled = !running && !seqBusy,
-                    modifier = Modifier.focusRequester(cancelResetFocus),
+                    modifier = Modifier.weight(1f).focusRequester(cancelResetFocus),
                 )
             }
         }
