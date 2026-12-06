@@ -13,7 +13,9 @@
 ![Companion Platforms](https://img.shields.io/badge/Companion-Android%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-161F2B?style=flat-square&labelColor=10161F)
 [![Translate on Weblate](https://img.shields.io/badge/Translate-Weblate-38BDF8?style=flat-square&labelColor=10161F)](https://sidespeed.app/translate/)
 [![Discord](https://img.shields.io/badge/Discord-Community-5865F2?style=flat-square&labelColor=10161F)](https://sidespeed.app/discord)
-[![Support on Ko-fi](https://img.shields.io/badge/Support-Ko--fi-F5B74F?style=flat-square&labelColor=10161F)](https://ko-fi.com/devjardins)
+[![GitHub Sponsors](https://img.shields.io/badge/-GitHub_Sponsors-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=EA4AAA&labelColor=10161F)](https://github.com/sponsors/DevJardins)
+[![Buy Me a Coffee](https://img.shields.io/badge/-Buy_Me_a_Coffee-F5B74F?style=flat-square&logo=buymeacoffee&logoColor=F5B74F&labelColor=10161F)](https://buymeacoffee.com/devjardins)
+[![Ko-fi](https://img.shields.io/badge/-Ko--fi-38BDF8?style=flat-square&logo=kofi&logoColor=38BDF8&labelColor=10161F)](https://ko-fi.com/devjardins)
 
 **[sidespeed.app](https://sidespeed.app)** · **[Setup Guide](https://sidespeed.app/setup/)** · **[Community Results](https://sidespeed.app/results/)** · **[Security](SECURITY.md)** · **[Discord](https://sidespeed.app/discord)**
 
@@ -140,9 +142,11 @@ Run desktop Companion from source with `./gradlew :companion-desktop:run`. For r
 
 ## Badges for app developers
 
-[![Faster with SideSpeed](https://api.sidespeed.app/badge/static.svg)](https://sidespeed.app/results/)
+<a href="https://sidespeed.app/results/#badges"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.sidespeed.app/badge/static.svg"><source media="(prefers-color-scheme: light)" srcset="https://api.sidespeed.app/badge/static.svg?theme=light"><img alt="Faster with SideSpeed" src="https://api.sidespeed.app/badge/static.svg"></picture></a>
 
-If you build an Android TV or Fire TV app, you can add a badge to your README linking to your app's launch results:
+Has SideSpeed made your app faster? Pick an app, style, theme, and snippet in the interactive badge builder at **[sidespeed.app/results/#badges](https://sidespeed.app/results/#badges)**.
+
+For an Android TV or Fire TV app already on [sidespeed.app/results](https://sidespeed.app/results/), use your package name in Markdown:
 
 ```markdown
 [![Faster with SideSpeed](https://api.sidespeed.app/badge/<package>.svg)](https://sidespeed.app/results/?q=<package>)
@@ -150,20 +154,54 @@ If you build an Android TV or Fire TV app, you can add a badge to your README li
 
 Live badges show the measured change from [sidespeed.app/results](https://sidespeed.app/results/) and drop the "Faster" claim when an app measures unchanged, slower, or has no tests yet.
 
-- **Styles:** `style=pill` (default), `style=compact`, or `style=card`
+<details>
+<summary><b>Preview static styles &amp; copy snippets</b></summary>
+
+**Pill (28px)**
+
+<a href="https://sidespeed.app/results/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.sidespeed.app/badge/static.svg"><source media="(prefers-color-scheme: light)" srcset="https://api.sidespeed.app/badge/static.svg?theme=light"><img alt="Faster with SideSpeed" src="https://api.sidespeed.app/badge/static.svg"></picture></a>
+
+```html
+<a href="https://sidespeed.app/results/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.sidespeed.app/badge/static.svg"><source media="(prefers-color-scheme: light)" srcset="https://api.sidespeed.app/badge/static.svg?theme=light"><img alt="Faster with SideSpeed" src="https://api.sidespeed.app/badge/static.svg"></picture></a>
+```
+
+```markdown
+[![Faster with SideSpeed](https://api.sidespeed.app/badge/static.svg)](https://sidespeed.app/results/)
+```
+
+**Compact (20px)**
+
+<a href="https://sidespeed.app/results/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.sidespeed.app/badge/static.svg?style=compact"><source media="(prefers-color-scheme: light)" srcset="https://api.sidespeed.app/badge/static.svg?style=compact&theme=light"><img alt="Faster with SideSpeed" src="https://api.sidespeed.app/badge/static.svg?style=compact"></picture></a>
+
+```html
+<a href="https://sidespeed.app/results/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.sidespeed.app/badge/static.svg?style=compact"><source media="(prefers-color-scheme: light)" srcset="https://api.sidespeed.app/badge/static.svg?style=compact&theme=light"><img alt="Faster with SideSpeed" src="https://api.sidespeed.app/badge/static.svg?style=compact"></picture></a>
+```
+
+```markdown
+[![Faster with SideSpeed](https://api.sidespeed.app/badge/static.svg?style=compact)](https://sidespeed.app/results/)
+```
+
+**Live per-app options**
+
+- **Styles:** `style=pill` (default), `style=compact`, or `style=card` (Benchmark card)
 - **Themes:** `theme=dark` (default) or `theme=light`
 - **Compile mode filter:** `mode=speed` or `mode=speed-profile`
-- **Static badge:** `https://api.sidespeed.app/badge/static.svg` (`pill` or `compact`)
 - **Shields.io JSON endpoint:** `https://api.sidespeed.app/badge/<package>.json`
 
-Preview styles and copy ready-made Markdown or auto dark/light snippets at **[sidespeed.app/results/#badges](https://sidespeed.app/results/#badges)**.
+Auto light/dark HTML template for a live app badge:
+
+```html
+<a href="https://sidespeed.app/results/?q=<package>"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.sidespeed.app/badge/<package>.svg"><source media="(prefers-color-scheme: light)" srcset="https://api.sidespeed.app/badge/<package>.svg?theme=light"><img alt="SideSpeed launch results for <package>" src="https://api.sidespeed.app/badge/<package>.svg"></picture></a>
+```
+
+</details>
 
 ## Support & License
 
 SideSpeed is free and open-source software licensed under the **GPLv3** ([LICENSE](LICENSE); third-party notices in [NOTICE](NOTICE)).
 
 - Questions, bugs, or feedback: [SideSpeed Discord](https://sidespeed.app/discord)
-- Support development: [Buy me a coffee on Ko-fi](https://ko-fi.com/devjardins)
+- Support development: [GitHub Sponsors](https://github.com/sponsors/DevJardins) · [Buy Me a Coffee](https://buymeacoffee.com/devjardins) · [Ko-fi](https://ko-fi.com/devjardins)
 
 ## Logo & Typography
 
