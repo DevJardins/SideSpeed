@@ -40,6 +40,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_done
 import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_share_failed
 import io.github.devjardins.sidespeed.companion.tv.ContentCallResult
+import io.github.devjardins.sidespeed.companion.tv.InstallStream
 import io.github.devjardins.sidespeed.companion.tv.TvCommands
 import io.github.devjardins.sidespeed.companion.tv.TvSession
 import io.github.devjardins.sidespeed.companion.tv.parseActivityRow
@@ -56,6 +57,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /** How long a per-action notice stays under its button. */
 private const val NOTICE_MS = 4_000L
@@ -70,10 +74,23 @@ private const val LOADING_RETRY_MS = 3_000L
 private const val MAX_LOADING_RETRIES = 5
 
 /**
+ * How long a passed trust check covers the reads after it. Actions always check again first.
+ * The Home poll checks the network on the same cadence.
+ */
+internal const val TRUST_RECHECK_MS = 2_000L
+
+/** The TV is no longer allowed from this network: the session was closed before the command was sent. */
+class TvNoLongerTrusted : IOException()
+
+/**
  * Drives one per-TV page: one verified ADB session (opened through the view model's trusted-TV
  * gate) for status, Check-up and Box health reads, Check-up actions, and the five Tools
  * (Auto-start helper, Free up space, Animations, Turn off extras, Home screen). No remote logic
  * lives in the view model beyond building this with its gate.
+ *
+ * Every command checks again that the TV is still allowed from here ([stillAllowed], the same gate
+ * as [open]). Actions always check first; a read reuses a check made in the last [TRUST_RECHECK_MS].
+ * When the check fails, the session closes before anything is sent and the page stops.
  *
  * Jobs outlive the call that starts them, so after `ok job=<topic>` the action polls `jobs` until
  * its slot stops running, then shows the result code as a notice and re-reads the topics that
@@ -85,6 +102,8 @@ class TvRemoteController(
     private val open: suspend (tvId: String) -> TvSession?,
     private val io: CoroutineDispatcher,
     private val clock: () -> Long,
+    /** Whether [tvId] may still be contacted from the current network, the same gate [open] passes. */
+    private val stillAllowed: suspend (tvId: String) -> Boolean,
 ) {
     private val _state = MutableStateFlow<TvPageState?>(null)
     val state: StateFlow<TvPageState?> = _state.asStateFlow()
@@ -92,12 +111,81 @@ class TvRemoteController(
     private var shown: Pair<String, String>? = null
     private var foreground = true
     private val active = mutableListOf<Job>()
-    private var session: TvSession? = null
+    private var session: TrustGatedSession? = null
+
+    /**
+     * The page's session, re-checking the trust gate before each command. A failed check closes
+     * the connection, throws [TvNoLongerTrusted], and stays failed for this session.
+     */
+    private inner class TrustGatedSession(
+        private val inner: TvSession,
+        private val tvId: String,
+        private val gen: Long,
+    ) : TvSession by inner {
+        private val refused = AtomicBoolean(false)
+
+        /** When the last check passed, or [NEVER] when the next command must check. */
+        private val checkedAt = AtomicLong(NEVER)
+
+        private suspend fun ensureAllowed(fresh: Boolean) {
+            if (refused.get()) throw TvNoLongerTrusted()
+            val last = checkedAt.get()
+            val now = clock()
+            if (!fresh && last != NEVER && now >= last && now - last < TRUST_RECHECK_MS) return
+            val allowed = try {
+                stillAllowed(tvId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (!allowed || refused.get()) {
+                if (refused.compareAndSet(false, true)) {
+                    runCatching { inner.close() }
+                    scope.launch { onTrustLost(this@TrustGatedSession, gen, tvId) }
+                }
+                throw TvNoLongerTrusted()
+            }
+            checkedAt.set(now)
+        }
+
+        /** A read: covered by a check made in the last [TRUST_RECHECK_MS]. */
+        override suspend fun run(command: String): String {
+            ensureAllowed(fresh = false)
+            return inner.run(command)
+        }
+
+        /** A command that changes the TV: always checks first. */
+        suspend fun runAction(command: String): String {
+            ensureAllowed(fresh = true)
+            return inner.run(command)
+        }
+
+        override suspend fun openPackageCmd(vararg args: String): InstallStream {
+            ensureAllowed(fresh = true)
+            return inner.openPackageCmd(*args)
+        }
+    }
+
+    /** Opens the page's session through [open] and wraps it in the trust gate. */
+    private suspend fun openGated(tvId: String, gen: Long): TrustGatedSession? =
+        withContext(io) { open(tvId) }?.let { TrustGatedSession(it, tvId, gen) }
+
+    /** Stops the page once the trust gate refuses: closes the session, stops polling and says so. */
+    private fun onTrustLost(gated: TrustGatedSession, gen: Long, tvId: String) {
+        if (session !== gated || !isCurrent(gen, tvId)) return
+        cancelActive()
+        updateFor(tvId) {
+            it.copy(loading = false, running = emptySet(), error = UiText.Res(Res.string.tv_page_cant_reach))
+        }
+    }
 
     companion object {
         /** Notice keys for the synchronous legacy app calls, which start no remote job. */
         const val ACTION_COMPILE = "compile"
         const val ACTION_RESET = "reset"
+
+        private const val NEVER = Long.MIN_VALUE
     }
 
     /** Bumps on every show, hide and backgrounding, so a late reply never mutates another state. */
@@ -276,7 +364,7 @@ class TvRemoteController(
             try {
                 val peer = session ?: return@launch
                 val result = try {
-                    withContext(io) { TvCommands.parseContentCallResult(peer.run(TvCommands.CALL_RECOVERY_OFF)) }
+                    withContext(io) { TvCommands.parseContentCallResult(peer.runAction(TvCommands.CALL_RECOVERY_OFF)) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -310,7 +398,7 @@ class TvRemoteController(
                         if (!clean) {
                             cancelSessionOnly()
                             val reopened = try {
-                                shown?.let { withContext(io) { open(it.first) } }
+                                shown?.let { openGated(it.first, gen) }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
@@ -455,7 +543,7 @@ class TvRemoteController(
                 val peer = session ?: return@launch
                 val result = try {
                     withContext(io) {
-                        TvCommands.parseContentCallResult(peer.run(TvCommands.callLaunchReading(on)))
+                        TvCommands.parseContentCallResult(peer.runAction(TvCommands.callLaunchReading(on)))
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -538,7 +626,7 @@ class TvRemoteController(
         if (!clean) {
             cancelSessionOnly()
             val reopened = try {
-                shown?.let { withContext(io) { open(it.first) } }
+                shown?.let { openGated(it.first, gen) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -596,7 +684,7 @@ class TvRemoteController(
     }
 
     private suspend fun loadOnce(tvId: String, gen: Long) {
-        val peer = withContext(io) { open(tvId) }
+        val peer = openGated(tvId, gen)
         if (peer == null) {
             updateError(UiText.Res(Res.string.tv_page_cant_reach), gen, tvId)
             return
@@ -857,7 +945,7 @@ class TvRemoteController(
         active += scope.launch {
             val peer = session ?: return@launch
             val result = try {
-                withContext(io) { TvCommands.parseContentCallResult(peer.run(command)) }
+                withContext(io) { TvCommands.parseContentCallResult(peer.runAction(command)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -906,6 +994,8 @@ class TvRemoteController(
                 parseJobs(parseRemoteRows(output) ?: emptyList())
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: TvNoLongerTrusted) {
+                return
             } catch (_: Exception) {
                 null
             } ?: continue

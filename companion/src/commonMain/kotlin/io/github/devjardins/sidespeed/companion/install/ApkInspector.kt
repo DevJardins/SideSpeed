@@ -84,7 +84,12 @@ object ApkInspector {
         }
         if (!hasMagic) return InstallError.NotAnApk.asFailure()
 
-        val zipFile = source.asZipFile()
+        // The source refuses an archive over the entry caps before ZipFile indexes it (ZipLimits).
+        val zipFile = try {
+            source.asZipFile()
+        } catch (e: InstallException) {
+            return Result.failure(e)
+        }
         return if (zipFile != null) {
             inspectZipFile(source, zipFile, reportedSize, scanBudgetBytes, maxZipEntries, maxEntryBytes)
         } else {

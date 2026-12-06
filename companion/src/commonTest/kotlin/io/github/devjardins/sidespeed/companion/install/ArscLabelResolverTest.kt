@@ -7,6 +7,7 @@ import io.github.devjardins.sidespeed.companion.install.InstallTestFixtures.buil
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ArscLabelResolverTest {
     private fun labelArsc(vararg entries: ArscEntrySpec, utf8: Boolean = false): ByteArray =
@@ -66,6 +67,69 @@ class ArscLabelResolverTest {
             ArscEntrySpec("three", default = ArscValue.Str("Too Deep")),
         )
         assertNull(ArscLabelResolver.resolve(tooDeep, 0x7f010000))
+    }
+
+    @Test
+    fun reference_lookups_share_one_budget() {
+        val viaReference = labelArsc(
+            ArscEntrySpec("app_name", default = ArscValue.Ref(1)),
+            ArscEntrySpec("real", default = ArscValue.Str("Real Name")),
+        )
+        assertEquals("Real Name", ArscLabelResolver.resolve(viaReference, 0x7f010000, maxLookups = 1))
+        assertNull(ArscLabelResolver.resolve(viaReference, 0x7f010000, maxLookups = 0))
+
+        // Plain strings need no table walk, so a spent budget still reaches them.
+        val missingThenString = labelArsc(
+            ArscEntrySpec("app_name", default = ArscValue.Ref(7), en = ArscValue.Ref(8), other = ArscValue.Str("Other Name")),
+        )
+        assertEquals("Other Name", ArscLabelResolver.resolve(missingThenString, 0x7f010000, maxLookups = 1))
+    }
+
+    @Test
+    fun many_chunks_with_missing_references_stay_bounded() {
+        // One default-config type chunk whose label points at a missing entry, repeated with a
+        // different missing target each time, then one plain-string config.
+        val base = labelArsc(
+            ArscEntrySpec("app_name", default = ArscValue.Ref(9), other = ArscValue.Str("Other Name")),
+        )
+        val copies = 20_000
+        val arsc = repeatFirstTypeChunk(base, copies)
+        val started = System.nanoTime()
+        assertEquals("Other Name", ArscLabelResolver.resolve(arsc, 0x7f010000))
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        assertTrue(elapsedMs < 5_000, "resolve took $elapsedMs ms")
+    }
+
+    /**
+     * Inserts [copies] copies of the package's first type chunk right after it, each one's first
+     * entry pointing at a different missing entry, and fixes the package and table sizes.
+     */
+    private fun repeatFirstTypeChunk(arsc: ByteArray, copies: Int): ByteArray {
+        fun u16(off: Int) = (arsc[off].toInt() and 0xFF) or ((arsc[off + 1].toInt() and 0xFF) shl 8)
+        fun u32(b: ByteArray, off: Int) = (b[off].toInt() and 0xFF) or ((b[off + 1].toInt() and 0xFF) shl 8) or
+            ((b[off + 2].toInt() and 0xFF) shl 16) or ((b[off + 3].toInt() and 0xFF) shl 24)
+        val poolSize = u32(arsc, 12 + 4)
+        val pkgStart = 12 + poolSize
+        val pkgHeader = u16(pkgStart + 2)
+        var pos = pkgStart + pkgHeader
+        while (u16(pos) != 0x0201) pos += u32(arsc, pos + 4)
+        val chunkSize = u32(arsc, pos + 4)
+        val chunk = arsc.copyOfRange(pos, pos + chunkSize)
+        val entriesStart = u32(chunk, 16)
+        // First entry: 8-byte ResTable_entry, then Res_value (size, res0, type, data).
+        val dataOffset = entriesStart + 12
+        val out = java.io.ByteArrayOutputStream()
+        out.write(arsc, 0, pos + chunkSize)
+        repeat(copies) {
+            val copy = chunk.copyOf()
+            putU32Le(copy, dataOffset, 0x7f010000 or (100 + it))
+            out.write(copy)
+        }
+        out.write(arsc, pos + chunkSize, arsc.size - pos - chunkSize)
+        val result = out.toByteArray()
+        putU32Le(result, 4, result.size)
+        putU32Le(result, pkgStart + 4, u32(arsc, pkgStart + 4) + copies * chunkSize)
+        return result
     }
 
     @Test

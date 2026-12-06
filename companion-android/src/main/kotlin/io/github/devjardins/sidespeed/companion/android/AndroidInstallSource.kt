@@ -4,7 +4,9 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import io.github.devjardins.sidespeed.companion.install.ApkInspector
+import io.github.devjardins.sidespeed.companion.install.InstallException
 import io.github.devjardins.sidespeed.companion.install.InstallSource
+import io.github.devjardins.sidespeed.companion.install.ZipLimits
 import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
@@ -41,6 +43,9 @@ class AndroidInstallSource(
     private var zip: ZipFile? = null
     private var stageFailed = false
 
+    /** Why [ZipLimits] refused the staged copy; [asZipFile] keeps refusing with it. */
+    private var refused: InstallException? = null
+
     /** Set by [close] before it takes the lock, so a copy in progress stops at its next read. */
     @Volatile private var closed = false
 
@@ -75,16 +80,22 @@ class AndroidInstallSource(
     override fun asZipFile(): ZipFile? {
         if (!isBundle || closed) return null
         zip?.let { return it }
+        refused?.let { throw it }
         if (stageFailed) return null
         val dir = File(cacheDir, STAGING_DIR).apply { mkdirs() }
         val file = File(dir, "${UUID.randomUUID()}.zip")
         return try {
             copyCapped(file)
             if (closed) throw IOException("Closed while staging")
-            ZipFile(file).also {
+            ZipLimits.open(file).also {
                 staged = file
                 zip = it
             }
+        } catch (e: InstallException) {
+            // Over the entry caps: refused before ZipFile indexed it.
+            refused = e
+            file.delete()
+            throw e
         } catch (_: IOException) {
             // Too big, unreadable or cancelled: the caller falls back to the stream, which reports the real error.
             stageFailed = true

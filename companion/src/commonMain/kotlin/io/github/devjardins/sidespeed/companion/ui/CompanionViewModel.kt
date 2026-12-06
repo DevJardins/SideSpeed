@@ -519,7 +519,8 @@ class CompanionViewModel(
     val state: StateFlow<CompanionUiState> = _state.asStateFlow()
     /**
      * The per-TV remote page's controller. It opens its session only through the trusted-TV gate
-     * below ([trustedTv] + [openChecked]) and holds no other remote logic; the page calls
+     * below ([trustedTv] + [openChecked]), checks [trustedTv] again before its commands, and holds
+     * no other remote logic; the page calls
      * show/hide and the app background hook pauses it on the same path the Home poll uses.
      */
     val tvRemote = TvRemoteController(
@@ -527,6 +528,7 @@ class CompanionViewModel(
         open = { tvId -> trustedTv(tvId)?.let { openChecked(it, forInstall = false) } },
         io = ioDispatcher,
         clock = clock,
+        stillAllowed = { tvId -> trustedTv(tvId) != null },
     )
 
     private var homeVisible = false

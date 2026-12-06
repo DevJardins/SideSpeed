@@ -89,7 +89,7 @@ class TvToolsPageTest {
 
     private fun loadedController(outputs: Map<String, String>, scope: CoroutineScope): Pair<TvRemoteController, FakeSession> {
         val fake = FakeSession(outputs)
-        val ctrl = TvRemoteController(scope, open = { fake }, io = Dispatchers.Unconfined, clock = { 0L })
+        val ctrl = TvRemoteController(scope, stillAllowed = { true }, open = { fake }, io = Dispatchers.Unconfined, clock = { 0L })
         ctrl.show("tv-1", "Living Room")
         return ctrl to fake
     }
@@ -437,7 +437,7 @@ class TvToolsPageTest {
         val gate = CompletableDeferred<Unit>()
         try {
             val fake = FakeSession(api2Outputs(), gateOn = TvCommands.STATUS_QUERY, gate = gate)
-            val ctrl = TvRemoteController(scope, open = { fake }, io = Dispatchers.Unconfined, clock = { 0L })
+            val ctrl = TvRemoteController(scope, stillAllowed = { true }, open = { fake }, io = Dispatchers.Unconfined, clock = { 0L })
             ctrl.show("tv-1", "Living Room")
             val scene = renderPage(ctrl)
             try {

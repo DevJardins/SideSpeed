@@ -116,7 +116,7 @@ It is kept small on purpose.
   and that the signing keys are exactly the same as the installed app's.
   Any mismatch stops the update.
 - Companion installs inspect the file on the Companion device before anything is sent
-  (`companion/.../install/ApkInspector.kt`): ZIP magic `PK\x03\x04`, outer bundle max 1,024 entries and 512 `.apk` entries, `AndroidManifest.xml` max 4 MiB, total selected splits max 2 GiB, reject `Android/obb/` bundles, ignore `standalones/` when `splits/` exists, and validate the package name with `PackageNames.isValid`. Each inner APK's binary manifest is parsed locally. A string pool that decodes to more bytes than it holds is refused, and so is a pool with more than 100,000 strings, a string over 256 KiB, more than 8,192 attributes on one element, or a resource-id map over 8,192 entries. A length that runs past the bytes still in its chunk is refused. Decompression is budgeted: a single APK may expand to at most 2 GiB while it is scanned, directory entries included, and one budget of 4 GiB covers everything read from all of a bundle's inner APKs together. Each entry's uncompressed size is capped at 2 GiB, and an APK is refused once 100,000 entries have been seen before its manifest and resource table are both found.
+  (`companion/.../install/ApkInspector.kt`): ZIP magic `PK\x03\x04`, an archive opened for seeking is checked from its end records first (`ZipLimits.kt`: at most 100,000 entries and a 32 MiB central directory, ZIP64 records included) so it is refused before it is indexed, outer bundle max 1,024 entries and 512 `.apk` entries, `AndroidManifest.xml` max 4 MiB, total selected splits max 2 GiB, reject `Android/obb/` bundles, ignore `standalones/` when `splits/` exists, and validate the package name with `PackageNames.isValid`. Each inner APK's binary manifest is parsed locally. A string pool that decodes to more bytes than it holds is refused, and so is a pool with more than 100,000 strings, a string over 256 KiB, more than 8,192 attributes on one element, or a resource-id map over 8,192 entries. A length that runs past the bytes still in its chunk is refused. Decompression is budgeted: a single APK may expand to at most 2 GiB while it is scanned, directory entries included, and one budget of 4 GiB covers everything read from all of a bundle's inner APKs together. Each entry's uncompressed size is capped at 2 GiB, and an APK is refused once 100,000 entries have been seen before its manifest and resource table are both found.
 - Companion picks only the splits that match the TV's ABI, density and locale (`SplitSelector.kt`), assigns synthetic names `base.apk`, `split_1.apk`, …, and never uses names from the file.
 - Companion streams the chosen splits over a dedicated verified ADB session (`TvSessions.openForInstall`) with a 120 s command timeout and a 30 minute transfer deadline.
   The same Trusted Network, identity proof and TLS gates apply.
@@ -176,6 +176,9 @@ It can also install apps and trigger compiles over the same ADB link:
 - It checks TVs only on the Trusted Network you saved them on.
   It re-checks the network before every TV call and stops a search
   when the network changes (`upkeep/Upkeep.kt`, `ui/CompanionViewModel.kt`).
+  A TV's page re-checks it too (`remote/TvRemoteController.kt`): before every action,
+  and before a read when the last check is more than 2 seconds old.
+  When the check fails, the page closes its session before sending anything and stops.
 - A Trusted Network is matched by its router's address, subnet and DNS servers.
   Once the router's hardware address is known, it must match too,
   or the network is not trusted.

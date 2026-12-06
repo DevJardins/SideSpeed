@@ -104,7 +104,8 @@ class TvRemoteControllerTest {
 
     @Test fun oldTvShowsUpdateLine() = runTest(UnconfinedTestDispatcher()) {
         val fake = FakeTvSession(mapOf(TvCommands.STATUS_QUERY to statusRow(api = null)))
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -118,7 +119,8 @@ class TvRemoteControllerTest {
 
     @Test fun unknownMethodMapsToNeedsUpdate() = runTest(UnconfinedTestDispatcher()) {
         val fake = fullFake(mapOf(TvCommands.callCheckupFix("clean_up") to "Bundle[{ok=false, error=unknown_method}]"))
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -130,7 +132,8 @@ class TvRemoteControllerTest {
 
     @Test fun busyShowsAlreadyRunning() = runTest(UnconfinedTestDispatcher()) {
         val fake = fullFake(mapOf(TvCommands.callCheckupFix("clean_up") to "Bundle[{ok=false, error=busy}]"))
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -148,7 +151,8 @@ class TvRemoteControllerTest {
         fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
             listOf(jobsRow("clean_up", running = true), jobsRow("clean_up", running = false, code = "freed", bytes = "1200000000")),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -172,12 +176,76 @@ class TvRemoteControllerTest {
         assertTrue(fake.sent.count { it == TvCommands.QUERY_HEALTH } >= 2)
     }
 
+    @Test fun actionChecksTrustAgainAndStopsWhenLost() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFake(mapOf(TvCommands.callCheckupFix("clean_up") to okJob()))
+        var allowed = true
+        var checks = 0
+        val ctrl = TvRemoteController(
+            this,
+            stillAllowed = { checks++; allowed },
+            open = { fake },
+            io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertNull(ctrl.state.value!!.error)
+        // The page's reads share one check while the clock stands still.
+        assertEquals(1, checks)
+        allowed = false
+        ctrl.fix("clean_up")
+        runCurrent()
+        // An action checks again even inside the read window, and nothing reaches the TV.
+        assertEquals(2, checks)
+        assertFalse(TvCommands.callCheckupFix("clean_up") in fake.sent)
+        assertTrue(fake.closed)
+        val state = ctrl.state.value!!
+        assertEquals(UiText.Res(Res.string.tv_page_cant_reach), state.error)
+        assertTrue(state.running.isEmpty())
+    }
+
+    @Test fun pollingStopsWhenTrustIsLost() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFake(mapOf(TvCommands.callCheckupFix("clean_up") to okJob()))
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(listOf(jobsRow("clean_up", running = true)))
+        var allowed = true
+        val ctrl = TvRemoteController(
+            this,
+            stillAllowed = { allowed },
+            open = { fake },
+            io = UnconfinedTestDispatcher(testScheduler),
+            clock = { testScheduler.currentTime },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.fix("clean_up")
+        runCurrent()
+        advanceTimeBy(3_001L)
+        runCurrent()
+        val key = remoteJobKey(RemoteWire.TOPIC_CHECKUP, "clean_up")
+        assertEquals(setOf(key), ctrl.state.value!!.running)
+        val jobReads = fake.sent.count { it == TvCommands.QUERY_JOBS }
+        // The network changes while the job runs: the next poll checks again and stops.
+        allowed = false
+        advanceTimeBy(3_001L)
+        runCurrent()
+        assertEquals(jobReads, fake.sent.count { it == TvCommands.QUERY_JOBS })
+        assertTrue(fake.closed)
+        val state = ctrl.state.value!!
+        assertEquals(UiText.Res(Res.string.tv_page_cant_reach), state.error)
+        assertTrue(state.running.isEmpty())
+        // Nothing keeps polling a refused session.
+        advanceTimeBy(30_000L)
+        runCurrent()
+        assertEquals(jobReads, fake.sent.count { it == TvCommands.QUERY_JOBS })
+    }
+
     @Test fun lostJobReadsRestarted() = runTest(UnconfinedTestDispatcher()) {
         val fake = fullFake(mapOf(TvCommands.callCheckupFix("clean_up") to okJob()))
         fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
             listOf(jobsRow("clean_up", running = true), ""),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -198,7 +266,8 @@ class TvRemoteControllerTest {
         val fake = fullFake()
         var closed = false
         fake.onClose = { closed = true }
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -217,7 +286,8 @@ class TvRemoteControllerTest {
                 TvCommands.QUERY_HEALTH to healthRow(),
             ),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -239,6 +309,7 @@ class TvRemoteControllerTest {
         var opens = 0
         val ctrl = TvRemoteController(
             this,
+            stillAllowed = { true },
             open = {
                 opens++
                 if (opens == 1) throw TvUnreachable(null)
@@ -257,6 +328,7 @@ class TvRemoteControllerTest {
     @Test fun doubleSessionFailureShowsCantReach() = runTest(UnconfinedTestDispatcher()) {
         val ctrl = TvRemoteController(
             this,
+            stillAllowed = { true },
             open = { throw TvUnreachable(null) },
             io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
@@ -269,6 +341,7 @@ class TvRemoteControllerTest {
     @Test fun untrustedTvShowsCantReach() = runTest(UnconfinedTestDispatcher()) {
         val ctrl = TvRemoteController(
             this,
+            stillAllowed = { true },
             open = { null },
             io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
@@ -280,7 +353,8 @@ class TvRemoteControllerTest {
 
     @Test fun phaseOneTvRetainsCheckupAndHealth() = runTest(UnconfinedTestDispatcher()) {
         val fake = fullFake()
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -305,7 +379,8 @@ class TvRemoteControllerTest {
                 TvCommands.QUERY_HEALTH to "No result found.",
             ),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -368,7 +443,8 @@ class TvRemoteControllerTest {
                     jobsRow("clean_up", running = false, code = "freed", bytes = "1200000000"),
             ),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -396,7 +472,8 @@ class TvRemoteControllerTest {
         fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
             listOf(jobsRow("off", running = false, code = "ok", topic = "extras", count = "3", failed = "1")),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -424,7 +501,8 @@ class TvRemoteControllerTest {
                     "Row: 0 v=1, kind=head, threshold=bogus, last_at_ms=, last_freed=, last_skipped=",
             ),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -452,6 +530,7 @@ class TvRemoteControllerTest {
         val opened = mutableListOf<FakeTvSession>()
         val ctrl = TvRemoteController(
             this,
+            stillAllowed = { true },
             open = { FakeTvSession(outputs).also { opened += it } },
             io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
@@ -473,7 +552,8 @@ class TvRemoteControllerTest {
 
     @Test fun showExtrasOnApiOneSendsNothing() = runTest(UnconfinedTestDispatcher()) {
         val fake = fullFake()
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -492,7 +572,8 @@ class TvRemoteControllerTest {
                 TvCommands.queryExtras("zz9") to "",
             ),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -517,7 +598,8 @@ class TvRemoteControllerTest {
                 off to "Bundle[{ok=false, error=not_showing}]",
             ),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -541,7 +623,8 @@ class TvRemoteControllerTest {
                 jobsRow("on", running = false, code = "needs_location_setting", topic = "recovery"),
             ),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -587,6 +670,7 @@ class TvRemoteControllerTest {
         var opens = 0
         val ctrl = TvRemoteController(
             this,
+            stillAllowed = { true },
             open = {
                 opens++
                 if (opens == 1) session1 else session2
@@ -638,6 +722,7 @@ class TvRemoteControllerTest {
         )
         val ctrl = TvRemoteController(
             this,
+            stillAllowed = { true },
             open = { if (it == "tv-1") tv1 else tv2 },
             io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
@@ -670,7 +755,8 @@ class TvRemoteControllerTest {
             ),
         )
         fake.nextAnswers[TvCommands.queryExtras(null)] = ArrayDeque(listOf(suggested, loading))
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -689,7 +775,8 @@ class TvRemoteControllerTest {
         val loadingHome =
             "Row: 0 v=1, kind=head, state=loading, current=, original=, drifted=0, component=, label="
         val fake = fullFakeApi2(mapOf(TvCommands.CALL_CHECKUP_REFRESH to okJob()))
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -723,7 +810,8 @@ class TvRemoteControllerTest {
                 TvCommands.queryExtras(variant) to extrasMatchedOutput(variant),
             ),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -792,7 +880,8 @@ class TvRemoteControllerTest {
 
     @Test fun apiTwoNeverQueriesApps() = runTest(UnconfinedTestDispatcher()) {
         val fake = fullFakeApi2()
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -809,7 +898,8 @@ class TvRemoteControllerTest {
         fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
             listOf(jobsRow(RemoteWire.ACTION_CLEANUP_NOW, running = false, code = RemoteWire.CODE_FREED, topic = RemoteWire.TOPIC_SPACE)),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -862,7 +952,8 @@ class TvRemoteControllerTest {
 
     @Test fun keepToggleSendsOneCallAndRereads() = runTest(UnconfinedTestDispatcher()) {
         val fake = fullFakeApi3(mapOf(TvCommands.callKeepSet("com.example.one", true) to "Bundle[{ok=true, req_seq=0}]"))
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -885,7 +976,8 @@ class TvRemoteControllerTest {
                 jobsRow(RemoteWire.ACTION_LAUNCH_MEASURE, running = false, code = RemoteWire.CODE_OK, topic = RemoteWire.JOB_TOPIC_LAUNCH),
             ),
         )
-        val ctrl = TvRemoteController(this, open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },
         )
         ctrl.show("tv-1", "Living Room")
@@ -920,6 +1012,7 @@ class TvRemoteControllerTest {
         )
         val ctrl = TvRemoteController(
             this,
+            stillAllowed = { true },
             open = { FakeTvSession(outputs).also { opened += it } },
             io = UnconfinedTestDispatcher(testScheduler),
             clock = { 0L },

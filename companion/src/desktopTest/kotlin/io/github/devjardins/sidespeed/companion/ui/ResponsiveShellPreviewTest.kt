@@ -147,7 +147,7 @@ class ResponsiveShellPreviewTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val fake = FakeSession(extrasOutputs())
-            val ctrl = TvRemoteController(scope, open = { fake }, io = Dispatchers.Unconfined, clock = { 0L })
+            val ctrl = TvRemoteController(scope, stillAllowed = { true }, open = { fake }, io = Dispatchers.Unconfined, clock = { 0L })
             ctrl.show("tv-1", "Living Room")
             val extras = renderPng("phone-extras", 390, 844) {
                 TvExtrasPage("tv-1", "Living Room", ctrl, onBack = {})
