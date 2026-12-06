@@ -138,6 +138,26 @@ Run desktop Companion from source with `./gradlew :companion-desktop:run`. For r
 
 </details>
 
+## Badges for app developers
+
+[![Faster with SideSpeed](https://api.sidespeed.app/badge/static.svg)](https://sidespeed.app/results/)
+
+If you build an Android TV or Fire TV app, you can add a badge to your README linking to your app's launch results:
+
+```markdown
+[![Faster with SideSpeed](https://api.sidespeed.app/badge/<package>.svg)](https://sidespeed.app/results/?q=<package>)
+```
+
+Live badges show the measured change from [sidespeed.app/results](https://sidespeed.app/results/) and drop the "Faster" claim when an app measures unchanged, slower, or has no tests yet.
+
+- **Styles:** `style=pill` (default), `style=compact`, or `style=card`
+- **Themes:** `theme=dark` (default) or `theme=light`
+- **Compile mode filter:** `mode=speed` or `mode=speed-profile`
+- **Static badge:** `https://api.sidespeed.app/badge/static.svg` (`pill` or `compact`)
+- **Shields.io JSON endpoint:** `https://api.sidespeed.app/badge/<package>.json`
+
+Preview styles and copy ready-made Markdown or auto dark/light snippets at **[sidespeed.app/results/#badges](https://sidespeed.app/results/#badges)**.
+
 ## Support & License
 
 SideSpeed is free and open-source software licensed under the **GPLv3** ([LICENSE](LICENSE); third-party notices in [NOTICE](NOTICE)).
