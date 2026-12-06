@@ -386,9 +386,10 @@ Keep it true when you change anything below.
 - Never commit key material (`*.jks`, `*.keystore`, `keystore.properties`,
   passwords); keystores are gitignored and only the owner handles signing.
 - One PR per task, against `main`.
-- Agents may merge a PR when the full test set passes, CI is green,
-  and they know of no bugs in it. If a check fails or a known bug remains,
-  ask the owner before merging. Weblate PRs still use a merge commit.
+- When work has been scoped by the owner, agents may merge a PR without separate
+  merge approval once the full test set passes, CI is green, and they know of no
+  bugs in it. If scope is ambiguous, a check fails, or a known bug remains, ask
+  the owner before merging. Weblate PRs still use a merge commit.
 - Never tag or publish unless the owner asked for it in this session.
 - Delegated workers (Qwen, Muse, Codex, Antigravity, Copilot) stop at opening the PR;
   the agent that delegated reviews it and decides whether to merge.
