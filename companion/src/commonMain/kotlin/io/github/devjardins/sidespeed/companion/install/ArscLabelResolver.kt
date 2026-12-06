@@ -8,7 +8,8 @@ package io.github.devjardins.sidespeed.companion.install
  * to the `en` config and then to any config. Follows at most [MAX_REFERENCE_DEPTH]
  * levels of reference indirection and ignores anything that is not a plain string.
  *
- * This parses untrusted files, so every count and offset is capped and range-checked.
+ * This parses untrusted files, so every count and offset is capped and range-checked, and the
+ * number of table walks spent following references is capped ([MAX_REFERENCE_LOOKUPS]).
  * Returns null on any malformation and never throws.
  */
 object ArscLabelResolver {
@@ -19,6 +20,13 @@ object ArscLabelResolver {
     private const val MAX_PACKAGES = 16
     private const val MAX_ENTRIES_PER_TYPE = 200_000
     private const val MAX_REFERENCE_DEPTH = 2
+
+    /**
+     * Whole-table walks one [resolve] may make to follow references. Each walk is linear in the
+     * table, so this keeps a table full of unresolvable reference candidates from costing
+     * quadratic time. Real labels need one or two.
+     */
+    internal const val MAX_REFERENCE_LOOKUPS = 8
 
     private const val CHUNK_TABLE = 0x0002
     private const val CHUNK_STRING_POOL = 0x0001
@@ -36,17 +44,20 @@ object ArscLabelResolver {
     private const val TYPE_FLAG_SPARSE = 0x01
     private const val TYPE_FLAG_OFFSET16 = 0x02
 
-    fun resolve(arscBytes: ByteArray, resId: Int): String? {
+    fun resolve(arscBytes: ByteArray, resId: Int): String? = resolve(arscBytes, resId, MAX_REFERENCE_LOOKUPS)
+
+    /** [maxLookups] overrides [MAX_REFERENCE_LOOKUPS] (tests use small ones). */
+    internal fun resolve(arscBytes: ByteArray, resId: Int, maxLookups: Int): String? {
         if (resId == 0) return null
         if (arscBytes.size < 12 || arscBytes.size > MAX_ARSC_BYTES) return null
         return try {
-            resolveOrNull(arscBytes, resId)
+            resolveOrNull(arscBytes, resId, maxLookups)
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun resolveOrNull(bytes: ByteArray, resId: Int): String? {
+    private fun resolveOrNull(bytes: ByteArray, resId: Int, maxLookups: Int): String? {
         if (u16(bytes, 0) != CHUNK_TABLE) return null
         if (u16(bytes, 2) < 12) return null
         val tableSize = u32(bytes, 4)
@@ -89,14 +100,32 @@ object ArscLabelResolver {
             pos = chunkEnd
         }
         val stringPool = pool ?: return null
+        val lookups = LookupBudget(maxLookups)
         for (order in 0..2) {
             for (candidate in candidates) {
                 if (candidate.order != order) continue
-                resolveValue(bytes, stringPool, candidate.dataType, candidate.data, MAX_REFERENCE_DEPTH)
+                resolveValue(bytes, stringPool, candidate.dataType, candidate.data, MAX_REFERENCE_DEPTH, lookups)
                     ?.let { return it }
             }
         }
         return null
+    }
+
+    /**
+     * Reference lookups left for one [resolve]. Results are remembered by id, so a repeated
+     * reference costs no second walk; a new id past the budget fails the lookup.
+     */
+    private class LookupBudget(private var remaining: Int) {
+        private val seen = HashMap<Int, Pair<Int, Int>?>()
+
+        val exhausted: Boolean get() = remaining <= 0
+
+        fun lookup(resId: Int, walk: (Int) -> Pair<Int, Int>?): Pair<Int, Int>? {
+            if (seen.containsKey(resId)) return seen[resId]
+            if (remaining <= 0) return null
+            remaining--
+            return walk(resId).also { seen[resId] = it }
+        }
     }
 
     private data class Candidate(val order: Int, val dataType: Int, val data: Int)
@@ -257,13 +286,14 @@ object ArscLabelResolver {
         dataType: Int,
         data: Int,
         remaining: Int,
+        lookups: LookupBudget,
     ): String? {
         return when (dataType) {
             TYPE_STRING -> pool.get(data)
             TYPE_REFERENCE -> {
                 if (remaining <= 0 || data == 0) return null
-                val target = lookupValue(bytes, data) ?: return null
-                resolveValue(bytes, pool, target.first, target.second, remaining - 1)
+                val target = lookups.lookup(data) { lookupValue(bytes, it) } ?: return null
+                resolveValue(bytes, pool, target.first, target.second, remaining - 1, lookups)
             }
             else -> null
         }

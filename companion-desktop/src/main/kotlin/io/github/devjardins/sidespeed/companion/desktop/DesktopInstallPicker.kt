@@ -1,6 +1,8 @@
 package io.github.devjardins.sidespeed.companion.desktop
 
+import io.github.devjardins.sidespeed.companion.install.InstallException
 import io.github.devjardins.sidespeed.companion.install.InstallSource
+import io.github.devjardins.sidespeed.companion.install.ZipLimits
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
@@ -9,7 +11,10 @@ import java.util.zip.ZipFile
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
-/** A local APK or split bundle. The archive is opened once, on first use, and closed with the source. */
+/**
+ * A local APK or split bundle. The archive is opened once, on first use, through [ZipLimits], and
+ * closed with the source. An archive over the entry caps is refused before it is indexed.
+ */
 class FileInstallSource(private val file: File) : InstallSource {
     override val displayName: String get() = file.name
     override val sizeBytes: Long? get() = file.length().takeIf { file.isFile }
@@ -22,7 +27,13 @@ class FileInstallSource(private val file: File) : InstallSource {
     override fun asZipFile(): ZipFile? {
         if (closed) return null
         zip?.let { return it }
-        return try { ZipFile(file).also { zip = it } } catch (_: Exception) { null }
+        return try {
+            ZipLimits.open(file).also { zip = it }
+        } catch (e: InstallException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     @Synchronized

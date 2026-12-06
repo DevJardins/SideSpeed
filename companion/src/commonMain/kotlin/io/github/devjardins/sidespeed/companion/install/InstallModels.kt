@@ -9,7 +9,13 @@ interface InstallSource : AutoCloseable {
     val sizeBytes: Long?
     fun openStream(): InputStream
 
-    /** Seekable [ZipFile] for local/staged split bundles, or null for streamed single APKs. */
+    /**
+     * Seekable [ZipFile] for local/staged split bundles, or null for streamed single APKs.
+     * Implementations build it with [ZipLimits.open], so an archive over the entry caps is refused
+     * before [ZipFile] indexes it.
+     *
+     * @throws InstallException when [ZipLimits.open] refuses the archive.
+     */
     fun asZipFile(): ZipFile?
 }
 
