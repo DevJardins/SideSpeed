@@ -311,6 +311,19 @@ class SourceUpdatesTest {
         assertEquals("a1b2c3d4e5f6", u!!.sourceId)
     }
 
+    @Test fun knownCodeDoesNotBeatHigherNameOnly() {
+        val u = sourceUpdateFor(
+            app(),
+            listOf(source(id = "a1b2c3d4e5f6", addedAtMs = 1L), source(id = "b1b2c3d4e5f6", addedAtMs = 2L)),
+            mapOf(
+                "a1b2c3d4e5f6" to state("a1b2c3d4e5f6", release("3.0")),
+                "b1b2c3d4e5f6" to state("b1b2c3d4e5f6", release("2.0", versionCode = 20L)),
+            ),
+            abis,
+        )
+        assertEquals("3.0", u!!.versionName)
+    }
+
     @Test fun equalVersionCodeKeepsEarliestAdded() {
         val u = sourceUpdateFor(
             app(),

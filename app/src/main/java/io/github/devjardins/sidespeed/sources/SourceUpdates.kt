@@ -96,11 +96,13 @@ fun sourceUpdateFor(
         val better = when {
             best == null -> true
             code != null && bestCode != null -> code > bestCode
-            (code != null) != (bestCode != null) -> code != null
+            // Only one side knows its code: the version names decide; when they can't be
+            // compared, the side with a known code wins.
             update.versionName.isNotBlank() && bestName.isNotBlank() -> {
                 val cmp = compareSourceVersions(update.versionName, bestName, includePrereleases = true)
-                cmp != null && cmp > 0
+                if (cmp == null) code != null && bestCode == null else cmp > 0
             }
+            (code != null) != (bestCode != null) -> code != null
             update.versionName.isNotBlank() != bestName.isNotBlank() -> update.versionName.isNotBlank()
             else -> false
         }
