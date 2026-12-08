@@ -10,6 +10,11 @@ import io.github.devjardins.sidespeed.maintenance.JobPhase
 import io.github.devjardins.sidespeed.maintenance.JobRecord
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
+import io.github.devjardins.sidespeed.sources.ResolvedAsset
+import io.github.devjardins.sidespeed.sources.ResolvedRelease
+import io.github.devjardins.sidespeed.sources.ResolveError
+import io.github.devjardins.sidespeed.sources.SourceKind
+import io.github.devjardins.sidespeed.sources.SourceState
 import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.tools.AnimationKey
 import io.github.devjardins.sidespeed.tools.CheckupSource
@@ -639,6 +644,59 @@ class RemoteReadsTest {
         assertEquals("", row[RemoteWire.COL_BEFORE_FILTER])
         assertEquals("speed", row[RemoteWire.COL_AFTER_FILTER])
         assertEquals(RemoteWire.SHARE_NONE, row[RemoteWire.COL_SHARE])
+    }
+
+    @Test fun sourcesRowsServeStoreOrderStatesAndLatest() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val apk = ResolvedAsset("widget.apk", "https://example.com/widget.apk", 10L, null)
+        val releases = listOf(
+            ResolvedRelease("3.0-beta", prerelease = true, assets = listOf(apk), page = "https://example.com/beta"),
+            ResolvedRelease("2.0", versionCode = 20L, assets = listOf(apk), page = "https://example.com/stable"),
+        )
+        fixture.memSourceStore.add(SourceKind.GITHUB, "https://github.com/acme/widget", "com.example.one", 1L)
+        fixture.memSourceStore.add(
+            SourceKind.DIRECT_URL,
+            "https://example.com/app.apk?x=1&y=2",
+            null,
+            2L,
+        )
+        fixture.memSourceStore.add(SourceKind.GITLAB, "https://gitlab.com/acme/lib", "com.example.two", 3L)
+        val ids = fixture.sourceList.value.map { it.id }
+        fixture.memSourceStore.putState(SourceState(ids[0], lastCheckMs = 5_000L, releases = releases))
+        fixture.memSourceStore.putState(
+            SourceState(ids[1], lastCheckMs = 6_000L, lastError = ResolveError.NETWORK),
+        )
+        fixture.reads.refreshSources()
+        val cols = RemoteWire.sourcesColumns
+        val rows = fixture.reads.sourcesRows().map { rowToMap(cols, it) }
+        assertEquals(listOf(ids[0], ids[1], ids[2]), rows.map { it[RemoteWire.COL_ID] })
+        assertEquals(listOf("github", "direct_url", "gitlab"), rows.map { it[RemoteWire.COL_SOURCE_KIND] })
+        // URLs and version names round-trip through the wire encoding.
+        assertEquals("https://github.com/acme/widget", RemoteWire.decodeText(rows[0][RemoteWire.COL_URL]!!))
+        assertEquals(
+            "https://example.com/app.apk?x=1&y=2",
+            RemoteWire.decodeText(rows[1][RemoteWire.COL_URL]!!),
+        )
+        assertEquals(listOf("com.example.one", "", "com.example.two"), rows.map { it[RemoteWire.COL_PKG] })
+        assertEquals(
+            listOf(RemoteWire.SOURCE_OK, RemoteWire.SOURCE_ERROR, RemoteWire.SOURCE_UNCHECKED),
+            rows.map { it[RemoteWire.COL_STATE] },
+        )
+        assertEquals("2.0", RemoteWire.decodeText(rows[0][RemoteWire.COL_LATEST]!!))
+        assertEquals("", rows[1][RemoteWire.COL_LATEST])
+        assertEquals("", rows[2][RemoteWire.COL_LATEST])
+        assertEquals(listOf("0", "0", "0"), rows.map { it[RemoteWire.COL_PRERELEASE] })
+        assertEquals(listOf("5000", "6000", ""), rows.map { it[RemoteWire.COL_LAST_CHECK] })
+        assertEquals(
+            listOf("", ResolveError.NETWORK.code, ""),
+            rows.map { it[RemoteWire.COL_ERROR] },
+        )
+        // Including pre-releases moves the picked latest to the pre-release.
+        fixture.memSourceStore.update(ids[0]) { it.copy(includePrereleases = true) }
+        fixture.reads.refreshSources()
+        val again = fixture.reads.sourcesRows().map { rowToMap(cols, it) }
+        assertEquals("1", again[0][RemoteWire.COL_PRERELEASE])
+        assertEquals("3.0-beta", RemoteWire.decodeText(again[0][RemoteWire.COL_LATEST]!!))
     }
 
     @Test fun aboutRowsReflectSettings() = runTest {

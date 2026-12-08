@@ -9,6 +9,13 @@ import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.launch.LaunchShareStore
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
+import io.github.devjardins.sidespeed.sources.AssetGlob
+import io.github.devjardins.sidespeed.sources.SourceActions
+import io.github.devjardins.sidespeed.sources.SourceAddOutcome
+import io.github.devjardins.sidespeed.sources.SourceCheck
+import io.github.devjardins.sidespeed.sources.SourceStore
+import io.github.devjardins.sidespeed.sources.SourceUrl
+import io.github.devjardins.sidespeed.sources.SourceUrlResult
 import io.github.devjardins.sidespeed.status.RemoteCallResult
 import io.github.devjardins.sidespeed.tools.AnimationLevel
 import io.github.devjardins.sidespeed.tools.Animations
@@ -79,6 +86,10 @@ class RemoteCalls(
     private val appVersion: String = "",
     private val socModel: String? = null,
     private val ramGb: Int? = null,
+    // Update sources: the same actions, checks and store the TV's Sources screen uses.
+    private val sourceActions: SourceActions? = null,
+    private val sourceCheck: SourceCheck? = null,
+    private val sourceStore: SourceStore? = null,
 ) {
     suspend fun call(method: String, arg: String?, extras: Map<String, Any?> = emptyMap()): RemoteCallResult {
         validateCall(method, arg, extras)?.let { return refuse(it) }
@@ -109,6 +120,14 @@ class RemoteCalls(
             RemoteWire.METHOD_LAUNCH_READING -> setReading(arg!!)
             RemoteWire.METHOD_SHARE_LAUNCHES -> setSharing(arg!!)
             RemoteWire.METHOD_REMOVE_SHARED -> startRemoveShared()
+            RemoteWire.METHOD_SOURCE_ADD -> addSource(arg!!, extras[RemoteWire.EXTRA_URL] as String)
+            RemoteWire.METHOD_SOURCE_REMOVE -> removeSource(arg!!)
+            RemoteWire.METHOD_SOURCE_SET -> setSource(
+                arg!!,
+                extras[RemoteWire.EXTRA_PRERELEASE] as? Boolean,
+                extras[RemoteWire.EXTRA_FILTER] as? String,
+            )
+            RemoteWire.METHOD_SOURCE_CHECK -> checkSources(arg)
             else -> refuse(RemoteWire.ERR_UNKNOWN_METHOD)
         }
     }
@@ -486,6 +505,77 @@ class RemoteCalls(
         }
     }
 
+    /** Adds an update source for one installed app, like the TV's Sources screen. Quick. */
+    private suspend fun addSource(pkg: String, url: String): RemoteCallResult {
+        val actions = sourceActions ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (pkg == ownPackage || !listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        // Every non-added outcome (bad URL, wrong package, ineligible app, duplicate,
+        // full) reads as invalid_arg: the wire carries no reason beyond the code.
+        val added = actions.add(url, pkg) is SourceAddOutcome.Added
+        if (!added) return refuse(RemoteWire.ERR_INVALID_ARG)
+        sampleAfterAction { reads?.refreshSources() }
+        return RemoteCallResult(ok = true)
+    }
+
+    /** Removes one update source by id. Quick. */
+    private suspend fun removeSource(id: String): RemoteCallResult {
+        val actions = sourceActions ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (sourceStore == null) return refuse(RemoteWire.ERR_NOT_READY)
+        if (!knownSource(id) || !actions.remove(id)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        sampleAfterAction { reads?.refreshSources() }
+        return RemoteCallResult(ok = true)
+    }
+
+    /** Changes one source's pre-release flag and/or asset filter. Quick. */
+    private suspend fun setSource(id: String, prerelease: Boolean?, filter: String?): RemoteCallResult {
+        val actions = sourceActions ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (sourceStore == null) return refuse(RemoteWire.ERR_NOT_READY)
+        if (!knownSource(id)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        if (prerelease != null && actions.setIncludePrereleases(id, prerelease) == null) {
+            return refuse(RemoteWire.ERR_INVALID_ARG)
+        }
+        if (filter != null && actions.setAssetFilter(id, filter.ifEmpty { null }) == null) {
+            return refuse(RemoteWire.ERR_INVALID_ARG)
+        }
+        sampleAfterAction { reads?.refreshSources() }
+        return RemoteCallResult(ok = true)
+    }
+
+    /**
+     * Checks update sources: every due source, or one source by id.
+     * The single check goes through [SourceActions], whose production check is
+     * asynchronous; [SourceCheck] itself serialises overlapping checks.
+     */
+    private fun checkSources(id: String?): RemoteCallResult {
+        if (id == null && sourceCheck == null) return refuse(RemoteWire.ERR_NOT_READY)
+        if (id != null && (sourceActions == null || sourceStore == null)) {
+            return refuse(RemoteWire.ERR_NOT_READY)
+        }
+        val topic = RemoteWire.TOPIC_SOURCES
+        return startJob(topic, RemoteWire.ACTION_SOURCES_CHECK, setOf(topic)) {
+            if (id == null) {
+                val checked = sourceCheck?.checkDue() ?: return@startJob done(
+                    topic, RemoteWire.ACTION_SOURCES_CHECK, RemoteWire.ERR_NOT_READY,
+                )
+                sampleAfterAction { reads?.refreshSources() }
+                done(topic, RemoteWire.ACTION_SOURCES_CHECK, RemoteWire.CODE_OK).copy(count = checked)
+            } else {
+                val actions = sourceActions ?: return@startJob done(
+                    topic, RemoteWire.ACTION_SOURCES_CHECK, RemoteWire.ERR_NOT_READY,
+                )
+                if (!knownSource(id)) return@startJob done(
+                    topic, RemoteWire.ACTION_SOURCES_CHECK, RemoteWire.ERR_INVALID_ARG,
+                )
+                actions.checkNow(id)
+                sampleAfterAction { reads?.refreshSources() }
+                done(topic, RemoteWire.ACTION_SOURCES_CHECK, RemoteWire.CODE_OK)
+            }
+        }
+    }
+
+    private suspend fun knownSource(id: String): Boolean =
+        sourceStore?.sources?.first()?.any { it.id == id } == true
+
     /** Starts or stops reading launch times, like the TV's About toggle. Quick. */
     private suspend fun setReading(token: String): RemoteCallResult {
         val set = setLaunchReading ?: return refuse(RemoteWire.ERR_NOT_READY)
@@ -553,7 +643,8 @@ class RemoteCalls(
         fun validateCall(method: String, arg: String?, extras: Map<String, Any?> = emptyMap()): String? {
             val typedExtras = method == RemoteWire.METHOD_EXTRAS_OFF || method == RemoteWire.METHOD_EXTRAS_ON ||
                 method == RemoteWire.METHOD_KEEP_SET || method == RemoteWire.METHOD_LAUNCH_COMPILE_TIMED ||
-                method == RemoteWire.METHOD_APP_MODE
+                method == RemoteWire.METHOD_APP_MODE || method == RemoteWire.METHOD_SOURCE_ADD ||
+                method == RemoteWire.METHOD_SOURCE_SET
             if (!typedExtras && extras.isNotEmpty()) return RemoteWire.ERR_INVALID_ARG
             val valid = when (method) {
                 RemoteWire.METHOD_CHECKUP_REFRESH, RemoteWire.METHOD_CHECKUP_FIX_ALL,
@@ -598,6 +689,32 @@ class RemoteCalls(
                 }
                 RemoteWire.METHOD_LAUNCH_READING, RemoteWire.METHOD_SHARE_LAUNCHES ->
                     arg in RemoteWire.ON_OFF_ARGS
+                RemoteWire.METHOD_SOURCE_ADD -> {
+                    val url = extras[RemoteWire.EXTRA_URL] as? String
+                    if (extras.size != 1 || url == null || arg == null || !PackageNames.isValid(arg)) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
+                    when (val parsed = SourceUrl.parse(url)) {
+                        is SourceUrlResult.Ok -> parsed.packageName == null || parsed.packageName == arg
+                        is SourceUrlResult.Invalid -> false
+                    }
+                }
+                RemoteWire.METHOD_SOURCE_REMOVE ->
+                    arg != null && RemoteWire.isValidSourceId(arg)
+                RemoteWire.METHOD_SOURCE_SET -> {
+                    if (arg == null || !RemoteWire.isValidSourceId(arg)) return RemoteWire.ERR_INVALID_ARG
+                    if (!extras.keys.all { it == RemoteWire.EXTRA_PRERELEASE || it == RemoteWire.EXTRA_FILTER }) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
+                    val prerelease = extras[RemoteWire.EXTRA_PRERELEASE]
+                    val filter = extras[RemoteWire.EXTRA_FILTER]
+                    if (prerelease != null && prerelease !is Boolean) return RemoteWire.ERR_INVALID_ARG
+                    if (filter != null && filter !is String) return RemoteWire.ERR_INVALID_ARG
+                    if (prerelease == null && filter == null) return RemoteWire.ERR_INVALID_ARG
+                    filter == null || filter.isEmpty() || AssetGlob.isValid(filter)
+                }
+                RemoteWire.METHOD_SOURCE_CHECK ->
+                    arg == null || RemoteWire.isValidSourceId(arg)
                 else -> return RemoteWire.ERR_UNKNOWN_METHOD
             }
             return if (valid) null else RemoteWire.ERR_INVALID_ARG

@@ -671,6 +671,20 @@ class CompileStatusProviderTest {
             val result = provider.dispatchCall(method, "com.example.app", extras = extras)
             assertEquals(method, RemoteWire.ERR_INVALID_ARG, result.error)
         }
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(
+                RemoteWire.METHOD_SOURCE_SET, "abcdef123456",
+                extras = mapOf(RemoteWire.EXTRA_PRERELEASE to true, "extra" to 1),
+            ).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(
+                RemoteWire.METHOD_SOURCE_ADD, "com.example.app",
+                extras = mapOf(RemoteWire.EXTRA_URL to true),
+            ).error,
+        )
     }
 
     @Test fun nowQueryStillWorksForNonShell() {
@@ -721,10 +735,17 @@ class CompileStatusProviderTest {
             RemoteWire.METHOD_EXTRAS_SUGGESTION to "accept:../box",
             RemoteWire.METHOD_RECOVERY_ON to "true",
             RemoteWire.METHOD_RECOVERY_OFF to "false",
+            RemoteWire.METHOD_SOURCE_ADD to "com.example.app",
+            RemoteWire.METHOD_SOURCE_REMOVE to "../bad",
+            RemoteWire.METHOD_SOURCE_CHECK to "../bad",
         )
         for ((method, arg) in invalid) {
             assertEquals(method, RemoteWire.ERR_INVALID_ARG, provider.dispatchCall(method, arg).error)
         }
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(RemoteWire.METHOD_SOURCE_SET, "abcdef123456").error,
+        )
         val variant = mapOf(RemoteWire.EXTRA_VARIANT to "default")
         val batches = listOf("com.example.app;com.example.app", "com.example.app;", "../bad",
             (1..101).joinToString(";") { "com.example.app$it" })

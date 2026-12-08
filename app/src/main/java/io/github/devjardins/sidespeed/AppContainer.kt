@@ -571,6 +571,7 @@ class AppContainer(context: Context) {
             socModel = socModel,
             ramGb = ramGb,
             compileTargets = compileTargets,
+            sourceStore = sourceStore,
         )
     }
 
@@ -609,6 +610,9 @@ class AppContainer(context: Context) {
             appVersion = BuildConfig.VERSION_NAME,
             socModel = socModel,
             ramGb = ramGb,
+            sourceActions = sourceActions,
+            sourceCheck = sourceCheck,
+            sourceStore = sourceStore,
         )
     }
 
