@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -119,5 +120,34 @@ class DataStoreSourceStoreTest {
         assertEquals("abcdef012345", first.source.id)
         val second = add(store, SourceKind.GITHUB, "https://github.com/example/two") as AddResult.Added
         assertEquals("abcdef012346", second.source.id)
+    }
+
+    @Test fun githubBudgetSurvivesReopeningTheDataStore() = withDir { dir ->
+        val now = SOURCE_CHECK_INTERVAL_MS
+        val resolver = FakeResolver(SourceKind.GITHUB) { _, _ ->
+            ResolveOutcome.Failed(ResolveError.RATE_LIMITED)
+        }
+        suspend fun <T> withStore(block: suspend (DataStoreSourceStore) -> T): T {
+            val parent = SupervisorJob()
+            val data = PreferenceDataStoreFactory.create(
+                scope = CoroutineScope(Dispatchers.IO + parent),
+                produceFile = { File(dir, "sources.preferences_pb") },
+            )
+            try {
+                return block(DataStoreSourceStore(data))
+            } finally {
+                parent.cancelAndJoin()
+            }
+        }
+
+        val id = withStore { store ->
+            val added = add(store, SourceKind.GITHUB, "https://github.com/example/app") as AddResult.Added
+            assertTrue(SourceCheck(mapOf(SourceKind.GITHUB to resolver), store) { now }.checkNow(added.source.id))
+            added.source.id
+        }
+        withStore { store ->
+            assertFalse(SourceCheck(mapOf(SourceKind.GITHUB to resolver), store) { now + 10 }.checkNow(id))
+        }
+        assertEquals(1, resolver.calls.size)
     }
 }

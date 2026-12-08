@@ -31,6 +31,12 @@ private class MemStore : SourceStore {
         return new
     }
     override suspend fun putState(state: SourceState) {}
+    private var budget = GithubBudget()
+
+    override suspend fun updateGithubBudget(change: (GithubBudget) -> GithubBudget) {
+        budget = change(budget)
+    }
+
 }
 
 class SourceActionsTest {

@@ -94,4 +94,31 @@ class DirectUrlResolverTest {
         assertEquals(ResolveOutcome.Failed(ResolveError.BAD_RESPONSE), outcome)
         assertTrue(http.requests.isEmpty())
     }
+
+    @Test fun rangeProbeUsesTotalSizeFromContentRange() = runBlocking {
+        val http = FakeSourceHttp { method, _, _ ->
+            if (method == "HEAD") FakeSourceHttp.ok(405)
+            else FakeSourceHttp.ok(206, mapOf("content-length" to "1", "content-range" to "bytes 0-0/2048"))
+        }
+        val resolver = DirectUrlResolver(http)
+        val outcome = releasesOf(resolver.resolve(source(), "l:1024"))
+        assertEquals(2048L, outcome.releases.single().assets.single().size)
+        assertEquals("l:2048", outcome.etag)
+        assertEquals(ResolveOutcome.NotModified, resolver.resolve(source(), "l:2048"))
+    }
+
+    @Test fun rangeProbeWithUnknownTotalProvidesNoSizeOrEvidenceOfChange() = runBlocking {
+        for (contentRange in listOf(null, "bytes 0-0/*", "bytes 1-1/1024")) {
+            val http = FakeSourceHttp { method, _, _ ->
+                if (method == "HEAD") FakeSourceHttp.ok(501)
+                else FakeSourceHttp.ok(206, buildMap {
+                    put("content-length", "1")
+                    if (contentRange != null) put("content-range", contentRange)
+                })
+            }
+            val resolver = DirectUrlResolver(http)
+            assertEquals(null, releasesOf(resolver.resolve(source(), null)).releases.single().assets.single().size)
+            assertEquals(ResolveOutcome.NotModified, resolver.resolve(source(), "l:2048"))
+        }
+    }
 }

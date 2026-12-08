@@ -161,4 +161,19 @@ class GithubResolverTest {
         val out = GithubResolver(withRelease).resolve(githubSource(), null) as ResolveOutcome.Releases
         assertEquals("W/\"v2\"", out.etag)
     }
+
+    @Test fun jsonAboveNestingLimitIsBadResponse() = runTest {
+        val body = "[".repeat(65) + "0" + "]".repeat(65)
+        val http = FakeSourceHttp { _, _, _ -> resp(200, body) }
+        val result = GithubResolver(http).resolve(githubSource(), null)
+        assertEquals(ResolveOutcome.Failed(ResolveError.BAD_RESPONSE), result)
+    }
+
+    @Test fun decodedStringDelimitersDoNotCountTowardDepth() = runTest {
+        val brackets = "[".repeat(70)
+        val body = """[{"tag_name":"quoted\"$brackets\\","html_url":"https://github.com/o/r/releases/tag/v1"}]"""
+        val result = GithubResolver(FakeSourceHttp { _, _, _ -> resp(200, body) })
+            .resolve(githubSource(), null) as ResolveOutcome.Releases
+        assertEquals("quoted\"$brackets\\", result.releases.single().versionName)
+    }
 }

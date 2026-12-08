@@ -61,7 +61,27 @@ object SourceUrl {
         val queryAt = pathAndQuery.indexOf('?')
         val path = if (queryAt < 0) pathAndQuery else pathAndQuery.substring(0, queryAt)
         val query = if (queryAt < 0) "" else pathAndQuery.substring(queryAt + 1)
+        val portPart = if (port != null) ":$port" else ""
+        if (path.endsWith(".apk", ignoreCase = true)) {
+            val queryPart = if (query.isEmpty()) "" else "?$query"
+            return SourceUrlResult.Ok(SourceKind.DIRECT_URL, "https://$host$portPart$path$queryPart", null)
+        }
         val params = parseQuery(query)
+        val fingerprint = params["fingerprint"]
+        if (fingerprint != null) {
+            val hex = fingerprint.replace(":", "").replace(" ", "")
+            if (hex.length != 64 || hex.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) {
+                return SourceUrlResult.Invalid(SourceUrlProblem.BAD_FINGERPRINT)
+            }
+            val pkg = params["pkg"]
+            if (pkg != null && !isPackageName(pkg)) return SourceUrlResult.Invalid(SourceUrlProblem.BAD_PACKAGE)
+            val pkgPart = if (pkg == null) "" else "&pkg=$pkg"
+            return SourceUrlResult.Ok(
+                SourceKind.FDROID_REPO,
+                "https://$host$portPart${path.trimEnd('/')}?fingerprint=${hex.lowercase()}$pkgPart",
+                pkg,
+            )
+        }
         return when (host) {
             "github.com" -> {
                 if (port != null) return SourceUrlResult.Invalid(SourceUrlProblem.BAD_HOST)
@@ -83,32 +103,7 @@ object SourceUrl {
                     SourceUrlResult.Ok(SourceKind.GITLAB, "https://gitlab.com/" + cut.joinToString("/"), null)
                 }
             }
-            else -> {
-                val fingerprint = params["fingerprint"]
-                if (fingerprint != null) {
-                    val hex = fingerprint.replace(":", "").replace(" ", "")
-                    if (hex.length != 64 || hex.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) {
-                        return SourceUrlResult.Invalid(SourceUrlProblem.BAD_FINGERPRINT)
-                    }
-                    val pkg = params["pkg"]
-                    if (pkg == null || !isPackageName(pkg)) {
-                        return SourceUrlResult.Invalid(SourceUrlProblem.BAD_PACKAGE)
-                    }
-                    val cleanPath = path.trimEnd('/')
-                    val portPart = if (port != null) ":$port" else ""
-                    SourceUrlResult.Ok(
-                        SourceKind.FDROID_REPO,
-                        "https://$host$portPart$cleanPath?fingerprint=${hex.lowercase()}&pkg=$pkg",
-                        pkg,
-                    )
-                } else if (path.lowercase().endsWith(".apk")) {
-                    val portPart = if (port != null) ":$port" else ""
-                    val queryPart = if (query.isEmpty()) "" else "?$query"
-                    SourceUrlResult.Ok(SourceKind.DIRECT_URL, "https://$host$portPart$path$queryPart", null)
-                } else {
-                    SourceUrlResult.Invalid(SourceUrlProblem.UNSUPPORTED)
-                }
-            }
+            else -> SourceUrlResult.Invalid(SourceUrlProblem.UNSUPPORTED)
         }
     }
 

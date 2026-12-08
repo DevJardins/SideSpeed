@@ -55,4 +55,11 @@ class ForgejoResolverTest {
         val out = ForgejoResolver(http).resolve(forgejoSource(), null) as ResolveOutcome.Releases
         assertTrue(out.releases.none { it.versionName == "v4.1.0" })
     }
+
+    @Test fun jsonAboveNestingLimitIsBadResponse() = runTest {
+        val body = "[".repeat(65) + "0" + "]".repeat(65)
+        val http = FakeSourceHttp { _, _, _ -> HttpResponse(200, emptyMap(), body.toByteArray()) }
+        val result = ForgejoResolver(http).resolve(forgejoSource(), null)
+        assertEquals(ResolveOutcome.Failed(ResolveError.BAD_RESPONSE), result)
+    }
 }

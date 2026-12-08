@@ -58,6 +58,12 @@ class FakeSourceStore : SourceStore {
         if (sourceFlow.value.none { it.id == state.id }) return
         stateFlow.value += (state.id to state)
     }
+    private var budget = GithubBudget()
+
+    override suspend fun updateGithubBudget(change: (GithubBudget) -> GithubBudget) {
+        budget = change(budget)
+    }
+
 }
 
 class FakeResolver(
@@ -214,7 +220,7 @@ class SourceCheckTest {
         assertFalse(store.states.first().containsKey(sources.last().id))
     }
 
-    @Test fun notModifiedDoesNotSpendBudget() = runTest {
+    @Test fun unauthenticatedNotModifiedSpendsBudget() = runTest {
         val store = FakeSourceStore()
         val now = SOURCE_CHECK_INTERVAL_MS
         val sources = (0 until 41).map { githubSource("ab%010d".format(it)) }
@@ -229,8 +235,8 @@ class SourceCheckTest {
             }
         }
         val checked = check(store, mapOf(SourceKind.GITHUB to resolver), now).checkDue()
-        assertEquals(41, checked)
-        assertEquals(1, releasesCalls)
+        assertEquals(40, checked)
+        assertEquals(0, releasesCalls)
     }
 
     @Test fun budgetFreesAfterAnHour() = runTest {
@@ -265,7 +271,7 @@ class SourceCheckTest {
         val fresh = githubSource("ad0000000004")
         store.sourceFlow.value += fresh
         now = t0 + 1_000L
-        assertFalse(checker.checkNow(fresh.id))
+        assertFalse(SourceCheck(resolvers, store, clock = { now }).checkNow(fresh.id))
         // The direct kind is unaffected.
         assertTrue(checker.checkNow(direct.id))
         // After an hour the block lifts.
@@ -333,5 +339,34 @@ class SourceCheckTest {
         first.await()
         second.await()
         assertEquals(1, maxActive)
+    }
+
+    @Test fun restartingDoesNotResetTheGithubBudget() = runTest {
+        val store = FakeSourceStore()
+        val now = SOURCE_CHECK_INTERVAL_MS
+        store.sourceFlow.value = (0..40).map { githubSource("b1%010d".format(it)) }
+        val resolver = FakeResolver(SourceKind.GITHUB)
+        val resolvers = mapOf(SourceKind.GITHUB to resolver)
+        assertEquals(40, check(store, resolvers, now).checkDue())
+        assertEquals(0, check(store, resolvers, now + 1_000).checkDue())
+        assertEquals(40, resolver.calls.size)
+    }
+
+    @Test fun eachGithubCheckUsesItsOwnStartTime() = runTest {
+        val store = FakeSourceStore()
+        var now = SOURCE_CHECK_INTERVAL_MS
+        val started = now
+        val first = githubSource("b20000000001")
+        val second = githubSource("b20000000002")
+        seed(store, first to null, second to null)
+        val resolver = FakeResolver(SourceKind.GITHUB) { _, _ ->
+            now += 2_000
+            ResolveOutcome.NotModified
+        }
+        val checker = SourceCheck(mapOf(SourceKind.GITHUB to resolver), store, clock = { now })
+        assertEquals(2, checker.checkDue())
+        val states = store.states.first()
+        assertEquals(started, states.getValue(first.id).lastCheckMs)
+        assertEquals(started + 2_000, states.getValue(second.id).lastCheckMs)
     }
 }

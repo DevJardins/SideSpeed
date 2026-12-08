@@ -37,6 +37,7 @@ internal fun positiveSizeOrNull(raw: Any?): Long? =
     (raw as? Number)?.toLong()?.takeIf { it > 0 }
 
 internal fun releaseArrayOrNull(body: ByteArray): JSONArray? {
+    if (!jsonDepthOk(body)) return null
     return try {
         JSONArray(String(body, Charsets.UTF_8))
     } catch (_: JSONException) {
