@@ -310,7 +310,9 @@ Keep it true when you change anything below.
   existing source id (an unknown check id fails inside the job as `invalid_arg`).
   A check within 60 s of the source's last completed check (judged under the check
   lock) runs no network call; the check after an add is a fire-and-forget job, one
-  pending per id, cancelled when the source is removed. The `app`
+  pending per id until it completes, cancelled once the source is removed; a
+  request already sent finishes so a GitHub rate limit still sets the back-off.
+  A `source_check` job's `count` is the number of results stored. The `app`
   row carries the stored filters (`before_filter`/`after_filter`, known names
   only) and `share` follows the TV's own share check, with `not_showing` when
   nothing is ready. The `/sources` rows carry one source each in store order with

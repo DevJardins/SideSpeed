@@ -6,11 +6,13 @@ import io.github.devjardins.sidespeed.sources.ResolveOutcome
 import io.github.devjardins.sidespeed.sources.ResolvedAsset
 import io.github.devjardins.sidespeed.sources.ResolvedRelease
 import io.github.devjardins.sidespeed.sources.SourceKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,9 +56,14 @@ class FakeSourceStore : SourceStore {
         return fixed
     }
 
-    override suspend fun putState(state: SourceState) {
-        if (sourceFlow.value.none { it.id == state.id }) return
+    /** Runs after a stored write, before putState returns (race tests). */
+    var afterPut: (suspend () -> Unit)? = null
+
+    override suspend fun putState(state: SourceState): Boolean {
+        if (sourceFlow.value.none { it.id == state.id }) return false
         stateFlow.value += (state.id to state)
+        afterPut?.invoke()
+        return true
     }
     var githubBudget = GithubBudget()
         private set
@@ -374,7 +381,7 @@ class SourceCheckTest {
         assertEquals(started + 4_000, states.getValue(second.id).lastCheckMs)
     }
 
-    @Test fun queuedForcedCheckSeesTheCheckItWaitedFor() = runTest {
+    @Test fun forcedCheckCooldownCountsFromCompletion() = runTest {
         val store = FakeSourceStore()
         var now = SOURCE_CHECK_INTERVAL_MS
         val source = githubSource("b20000000003")
@@ -389,6 +396,57 @@ class SourceCheckTest {
         now += FORCED_CHECK_COOLDOWN_MS
         assertEquals(SourceCheckResult.CHECKED, checker.checkOneNow(source.id, FORCED_CHECK_COOLDOWN_MS))
         assertEquals(2, calls)
+    }
+
+    @Test fun queuedForcedCheckSeesTheCheckItWaitedFor() = runTest {
+        val store = FakeSourceStore()
+        val now = SOURCE_CHECK_INTERVAL_MS
+        val source = githubSource("b20000000005")
+        seed(store, source to null)
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val resolver = FakeResolver(SourceKind.GITHUB) { _, _ -> calls++; gate.await(); ResolveOutcome.NotModified }
+        val checker = SourceCheck(mapOf(SourceKind.GITHUB to resolver), store, clock = { now })
+        val first = async { checker.checkOneNow(source.id, FORCED_CHECK_COOLDOWN_MS) }
+        testScheduler.runCurrent()
+        // The second request queues on the check lock while the first is in flight.
+        val second = async { checker.checkOneNow(source.id, FORCED_CHECK_COOLDOWN_MS) }
+        testScheduler.runCurrent()
+        assertEquals(1, calls)
+        gate.complete(Unit)
+        assertEquals(SourceCheckResult.CHECKED, first.await())
+        assertEquals(SourceCheckResult.FRESH, second.await())
+        assertEquals(1, calls)
+    }
+
+    @Test fun removedAfterStoredWriteStillCounts() = runTest {
+        val store = FakeSourceStore()
+        val source = githubSource("b20000000006")
+        seed(store, source to null)
+        store.afterPut = { store.remove(source.id) }
+        val checker = SourceCheck(
+            mapOf(SourceKind.GITHUB to FakeResolver(SourceKind.GITHUB)), store, clock = { SOURCE_CHECK_INTERVAL_MS },
+        )
+        assertEquals(SourceCheckResult.CHECKED, checker.checkOneNow(source.id, 0L))
+    }
+
+    @Test fun cancelledCallerStillRecordsRateLimit() = runTest {
+        val store = FakeSourceStore()
+        val now = SOURCE_CHECK_INTERVAL_MS
+        val source = githubSource("b20000000007")
+        seed(store, source to null)
+        val gate = CompletableDeferred<Unit>()
+        val resolver = FakeResolver(SourceKind.GITHUB) { _, _ ->
+            gate.await()
+            ResolveOutcome.Failed(ResolveError.RATE_LIMITED)
+        }
+        val checker = SourceCheck(mapOf(SourceKind.GITHUB to resolver), store, clock = { now })
+        val job = launch { checker.checkOneNow(source.id, 0L) }
+        testScheduler.runCurrent()
+        job.cancel()
+        gate.complete(Unit)
+        job.join()
+        assertEquals(now + 60 * 60_000L, store.githubBudget.blockedUntilMs)
     }
 
     @Test fun removedDuringCheckIsSkipped() = runTest {

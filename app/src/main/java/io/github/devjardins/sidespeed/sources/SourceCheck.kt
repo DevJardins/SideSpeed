@@ -1,9 +1,11 @@
 package io.github.devjardins.sidespeed.sources
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Sources are rechecked at most once a day; a dead source is not hammered. */
 const val SOURCE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000L
@@ -62,16 +64,27 @@ class SourceCheck(
         val old = store.states.first()[id]
         val last = old?.lastCheckMs ?: 0L
         if (minAgeMs > 0L && last > 0L && clock() - last < minAgeMs) return SourceCheckResult.FRESH
-        if (!checkOne(source, old)) return SourceCheckResult.SKIPPED
         // The store drops results for a source removed while it was being checked.
-        if (store.sources.first().none { it.id == id }) SourceCheckResult.SKIPPED else SourceCheckResult.CHECKED
+        if (checkOne(source, old)) SourceCheckResult.CHECKED else SourceCheckResult.SKIPPED
     }
 
+    /** True only when a result was stored for [source]. */
     private suspend fun checkOne(source: AppSource, old: SourceState?): Boolean {
         val resolver = resolvers[source.kind] ?: return false
         val now = clock()
         val isGithub = source.kind == SourceKind.GITHUB
         if (isGithub && !reserveGithubCall(now)) return false
+        // Once a request is out, finish it even if the caller is cancelled, so a
+        // rate-limit answer still sets the shared GitHub back-off.
+        return withContext(NonCancellable) { resolveAndStore(resolver, source, old, isGithub) }
+    }
+
+    private suspend fun resolveAndStore(
+        resolver: SourceResolver,
+        source: AppSource,
+        old: SourceState?,
+        isGithub: Boolean,
+    ): Boolean {
         val outcome = try {
             resolver.resolve(source, old?.etag)
         } catch (e: CancellationException) {
@@ -92,8 +105,7 @@ class SourceCheck(
             is ResolveOutcome.Failed ->
                 SourceState(source.id, old?.etag, done, outcome.error, old?.releases ?: emptyList())
         }
-        store.putState(next)
-        return true
+        return store.putState(next)
     }
 
     private suspend fun reserveGithubCall(now: Long): Boolean {

@@ -2,6 +2,9 @@ package io.github.devjardins.sidespeed.sources
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -26,7 +29,9 @@ private class MemStore : SourceStore {
         list.value = list.value + s
         return AddResult.Added(s)
     }
+    var failRemove = false
     override suspend fun remove(id: String): Boolean {
+        if (failRemove) throw java.io.IOException("disk full")
         val before = list.value.size
         list.value = list.value.filterNot { it.id == id }
         return list.value.size != before
@@ -38,7 +43,7 @@ private class MemStore : SourceStore {
         list.value = list.value.map { if (it.id == id) new else it }
         return new
     }
-    override suspend fun putState(state: SourceState) {}
+    override suspend fun putState(state: SourceState): Boolean = true
     private var budget = GithubBudget()
 
     override suspend fun updateGithubBudget(change: (GithubBudget) -> GithubBudget) {
@@ -252,10 +257,55 @@ class SourceActionsTest {
         val local = testActions(store, scope = bg, gate = gate)
         local.checkSoon("000000000001")
         bg.advanceUntilIdle()
+        // A forced check of the same id runs and finishes while the background one waits.
+        val forced = bg.async { local.checkNow("000000000001") }
+        bg.advanceUntilIdle()
         gate.complete(Unit)
-        // The background job owns its entry until it finishes.
+        bg.advanceUntilIdle()
+        assertEquals(SourceCheckResult.CHECKED, forced.await())
+        assertTrue(local.pendingIds().isEmpty())
+    }
+
+    @Test fun forcedCheckFinishingFirstLeavesBackgroundEntry() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val local = testActions(store, scope = bg, gate = gate)
+        local.checkSoon("000000000001")
+        bg.advanceUntilIdle()
+        val freshLocal = testActions(store, scope = bg)
+        // A different caller's forced check completing does not touch this entry.
+        assertEquals(SourceCheckResult.CHECKED, freshLocal.checkNow("000000000001"))
         assertEquals(setOf("000000000001"), local.pendingIds())
+        gate.complete(Unit)
         bg.advanceUntilIdle()
         assertTrue(local.pendingIds().isEmpty())
+    }
+
+    @Test fun cancelBeforeStartClearsEntry() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg)
+        local.checkSoon("000000000001")
+        assertEquals(setOf("000000000001"), local.pendingIds())
+        // The scope dies before the job body is ever dispatched.
+        bg.coroutineContext[Job]!!.cancelChildren()
+        bg.advanceUntilIdle()
+        assertTrue(awaited.isEmpty())
+        assertTrue(local.pendingIds().isEmpty())
+    }
+
+    @Test fun startedButUndispatchedJobStillCoalesces() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg)
+        local.checkSoon("000000000001")
+        local.checkSoon("000000000001")
+        bg.advanceUntilIdle()
+        assertEquals(listOf("000000000001"), awaited)
+    }
+
+    @Test fun failedRemoveKeepsPendingCheck() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg)
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        store.failRemove = true
+        assertTrue(runCatching { local.remove(id) }.isFailure)
+        assertEquals(setOf(id), local.pendingIds())
+        bg.advanceUntilIdle()
+        assertEquals(listOf(id), awaited)
     }
 }

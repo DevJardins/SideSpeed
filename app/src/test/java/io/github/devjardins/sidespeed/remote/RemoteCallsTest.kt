@@ -353,8 +353,9 @@ internal class RemoteToolsFixture(
             sourceList.value = sourceList.value.map { if (it.id == id) fixed else it }
             return fixed
         }
-        override suspend fun putState(state: SourceState) {
+        override suspend fun putState(state: SourceState): Boolean {
             sourceStates.value += state.id to state
+            return true
         }
     }
     var sourceNow = 200_000L
@@ -1116,11 +1117,13 @@ class RemoteCallsTest {
         assertEquals(RemoteWire.ACTION_SOURCES_CHECK, done.action)
         assertEquals(RemoteWire.CODE_OK, done.code)
         assertEquals(1, done.count)
-        // One source by id checks just that source.
+        // One source by id, checked moments ago: the cooldown answers with no new result.
         val one = fixture.calls.call(RemoteWire.METHOD_SOURCE_CHECK, id)
         assertTrue(one.ok)
         runCurrent()
-        assertEquals(RemoteWire.CODE_OK, fixture.jobs.snapshot().single().code)
+        val fresh = fixture.jobs.snapshot().single()
+        assertEquals(RemoteWire.CODE_OK, fresh.code)
+        assertEquals(0, fresh.count)
         // A well-formed but unknown id fails inside the job.
         val unknown = fixture.calls.call(RemoteWire.METHOD_SOURCE_CHECK, "abcdef123456")
         assertTrue(unknown.ok)

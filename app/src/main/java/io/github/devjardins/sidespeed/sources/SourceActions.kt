@@ -66,10 +66,14 @@ class SourceActions(
         }
     }
 
-    /** Removes a source and cancels its pending fire-and-forget check, if any. */
+    /**
+     * Removes a source, then cancels its pending fire-and-forget check, if
+     * any. A failed store write throws before the check is touched.
+     */
     suspend fun remove(id: String): Boolean {
+        val removed = store.remove(id)
         synchronized(pendingLock) { pendingChecks.remove(id) }?.cancel()
-        return store.remove(id)
+        return removed
     }
 
     /**
@@ -110,20 +114,22 @@ class SourceActions(
      */
     fun checkSoon(id: String) {
         val job = synchronized(pendingLock) {
-            if (pendingChecks[id]?.isActive == true) return
-            lateinit var self: Job
-            self = scope.launch(start = CoroutineStart.LAZY) {
+            // A published job counts as pending until it completes, started or not.
+            if (pendingChecks[id]?.isCompleted == false) return
+            val self = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     runCheck(id, FORCED_CHECK_COOLDOWN_MS)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     // A failed background check leaves the source as it was.
-                } finally {
-                    synchronized(pendingLock) { if (pendingChecks[id] === self) pendingChecks.remove(id) }
                 }
             }
             pendingChecks[id] = self
+            // Runs on every completion, including a cancel before the body starts.
+            self.invokeOnCompletion {
+                synchronized(pendingLock) { if (pendingChecks[id] === self) pendingChecks.remove(id) }
+            }
             self
         }
         job.start()
