@@ -170,6 +170,121 @@ class UpdateVerifyTest {
         assertEquals(VerifyResult.Ok, verifyUpdate(hash, hash, apk, 4, signer, SideSpeedPackages.RELEASE))
     }
 
+    @Test fun missingChecksumStillRejectedByDefault() {
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(SideSpeedPackages.RELEASE, 5, signer)
+        val result = verifyUpdate(
+            fileSha256 = "d".repeat(64),
+            expectedSha256 = null,
+            apk = apk,
+            installedVersionCode = 4,
+            installedSignerSha256 = signer,
+            expectedPackage = SideSpeedPackages.RELEASE,
+        )
+        assertTrue(result is VerifyResult.Rejected)
+        assertEquals(
+            "No checksum found for this update.",
+            (result as VerifyResult.Rejected).reason.english(),
+        )
+    }
+
+    @Test fun missingChecksumAllowedWhenNotRequired() {
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(SideSpeedPackages.RELEASE, 5, signer)
+        assertEquals(
+            VerifyResult.Ok,
+            verifyUpdate(
+                fileSha256 = "d".repeat(64),
+                expectedSha256 = null,
+                apk = apk,
+                installedVersionCode = 4,
+                installedSignerSha256 = signer,
+                expectedPackage = SideSpeedPackages.RELEASE,
+                checksumRequired = false,
+            ),
+        )
+    }
+
+    @Test fun checksumStillCheckedWhenGivenAndNotRequired() {
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(SideSpeedPackages.RELEASE, 5, signer)
+        val result = verifyUpdate(
+            fileSha256 = "f".repeat(64),
+            expectedSha256 = "d".repeat(64),
+            apk = apk,
+            installedVersionCode = 4,
+            installedSignerSha256 = signer,
+            expectedPackage = SideSpeedPackages.RELEASE,
+            checksumRequired = false,
+        )
+        assertTrue(result is VerifyResult.Rejected)
+        assertEquals(
+            "Checksum mismatch.",
+            (result as VerifyResult.Rejected).reason.english(),
+        )
+    }
+
+    @Test fun pinnedSignersMustMatch() {
+        val hash = "d".repeat(64)
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(SideSpeedPackages.RELEASE, 5, signer)
+        val result = verifyUpdate(
+            fileSha256 = hash,
+            expectedSha256 = hash,
+            apk = apk,
+            installedVersionCode = 4,
+            installedSignerSha256 = signer,
+            expectedPackage = SideSpeedPackages.RELEASE,
+            pinnedSigners = setOf("0".repeat(64)),
+        )
+        assertTrue(result is VerifyResult.Rejected)
+        assertEquals(
+            "Signer does not match the installed app.",
+            (result as VerifyResult.Rejected).reason.english(),
+        )
+    }
+
+    @Test fun pinnedSignersEmptyIgnored() {
+        val hash = "d".repeat(64)
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(SideSpeedPackages.RELEASE, 5, signer)
+        assertEquals(
+            VerifyResult.Ok,
+            verifyUpdate(
+                hash,
+                hash,
+                apk,
+                4,
+                signer,
+                SideSpeedPackages.RELEASE,
+                pinnedSigners = emptySet(),
+            ),
+        )
+    }
+
+    @Test fun pinnedCheckedAfterInstalledEquality() {
+        // The APK signer differs from the installed set: the installed-equality
+        // check reports signer_mismatch even when the pin equals the APK set.
+        val hash = "d".repeat(64)
+        val installed = setOf("e".repeat(64))
+        val apkSigners = setOf("0".repeat(64))
+        val apk = ApkFacts(SideSpeedPackages.RELEASE, 5, apkSigners)
+        val result = verifyUpdate(
+            fileSha256 = hash,
+            expectedSha256 = hash,
+            apk = apk,
+            installedVersionCode = 4,
+            installedSignerSha256 = installed,
+            expectedPackage = SideSpeedPackages.RELEASE,
+            pinnedSigners = apkSigners,
+        )
+        assertTrue(result is VerifyResult.Rejected)
+        assertEquals(
+            "Signer does not match the installed app.",
+            (result as VerifyResult.Rejected).reason.english(),
+        )
+    }
+
     @Test fun sha256_hex_matches_file_bytes() {
         val f: File = tmp.newFile("a.bin")
         f.writeBytes("hello".toByteArray())

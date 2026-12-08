@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.updates
 
+import io.github.devjardins.sidespeed.helper.CommandAllowlist
 import io.github.devjardins.sidespeed.helper.InstallOutcome
 import io.github.devjardins.sidespeed.testing.english
 import io.github.devjardins.sidespeed.update.ApkFacts
@@ -21,6 +22,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.InputStream
+import java.util.Arrays
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -52,6 +54,7 @@ class AppUpdaterTest {
     private fun updater(
         apkBytes: ByteArray = "apk-bytes".toByteArray(),
         variant: ApkVariant? = null,
+        candidate: UpdateCandidate? = null,
         apkFacts: ApkFacts? = null,
         freeBytes: Long = Long.MAX_VALUE,
         helperUp: Boolean = true,
@@ -62,17 +65,21 @@ class AppUpdaterTest {
         confirmPollMs: Long = 5,
         disconnectTimeoutMs: Long = 200,
         throttleMs: Long = 0,
+        fakeLength: Long? = null,
+        fakeBody: InputStream? = null,
+        requestedUrls: MutableList<String>? = null,
         helperCalls: MutableList<String> = Collections.synchronizedList(mutableListOf()),
         fallbackCalls: MutableList<File> = Collections.synchronizedList(mutableListOf()),
         scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
     ): AppUpdater {
         val bytes = apkBytes
-        val v = variant ?: testVariant(bytes)
-        val facts = apkFacts ?: ApkFacts(pkg, v.versionCode, v.signer)
+        val c = candidate ?: (variant ?: testVariant(bytes)).toCandidate()
+        val facts = apkFacts ?: ApkFacts(pkg, c.versionCode ?: 3L, signer)
         val dl = UpdateDownload(open = { url ->
-            val body: InputStream =
-                if (throttleMs > 0) ThrottledInputStream(bytes, throttleMs) else bytes.inputStream()
-            UpdateDownload.Opened(url, bytes.size.toLong(), body)
+            requestedUrls?.add(url)
+            val body: InputStream = fakeBody
+                ?: if (throttleMs > 0) ThrottledInputStream(bytes, throttleMs) else bytes.inputStream()
+            UpdateDownload.Opened(url, fakeLength ?: bytes.size.toLong(), body)
         })
         return AppUpdater(
             download = dl,
@@ -112,7 +119,7 @@ class AppUpdaterTest {
         val v = testVariant(bytes)
         val reads = AtomicInteger()
         val u = updater(apkBytes = bytes, variant = v, installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer })
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("2"), end)
         assertFalse(updateFile().exists())
@@ -123,7 +130,7 @@ class AppUpdaterTest {
         val v = testVariant(bytes).copy(sha256 = "f".repeat(64))
         val helperCalls = Collections.synchronizedList(mutableListOf<String>())
         val u = updater(apkBytes = bytes, variant = v, helperCalls = helperCalls)
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals("Checksum mismatch.", (end as AppUpdateUiState.Failed).reason.english())
         assertTrue(helperCalls.isEmpty())
@@ -135,7 +142,7 @@ class AppUpdaterTest {
         val v = testVariant(bytes)
         val facts = ApkFacts(pkg, v.versionCode, setOf("0".repeat(64)))
         val u = updater(apkBytes = bytes, variant = v, apkFacts = facts)
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         val reason = (end as AppUpdateUiState.Failed).reason.english()
         assertTrue(reason, reason.contains("Signer"))
@@ -148,7 +155,7 @@ class AppUpdaterTest {
         val helperCalls = Collections.synchronizedList(mutableListOf<String>())
         val fallbackCalls = Collections.synchronizedList(mutableListOf<File>())
         val u = updater(apkBytes = bytes, variant = v, helperUp = false, helperCalls = helperCalls, fallbackCalls = fallbackCalls)
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
         awaitCalls(fallbackCalls)
         assertTrue(helperCalls.isEmpty())
@@ -161,7 +168,7 @@ class AppUpdaterTest {
         val v = testVariant(bytes)
         val fallbackCalls = Collections.synchronizedList(mutableListOf<File>())
         val u = updater(apkBytes = bytes, variant = v, helperResult = InstallOutcome.HelperDown, fallbackCalls = fallbackCalls)
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
         awaitCalls(fallbackCalls)
     }
@@ -178,7 +185,7 @@ class AppUpdaterTest {
             fallbackCalls = fallbackCalls,
             installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer },
         )
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("2"), end)
         assertTrue(fallbackCalls.isEmpty())
@@ -195,7 +202,7 @@ class AppUpdaterTest {
             helperResult = InstallOutcome.Disconnected,
             fallbackCalls = fallbackCalls,
         )
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals(
             "Couldn't confirm the update. Check the app's version, then try again.",
@@ -210,7 +217,7 @@ class AppUpdaterTest {
             val bytes = "apk-bytes".toByteArray()
             val v = testVariant(bytes)
             val u = updater(apkBytes = bytes, variant = v, throttleMs = 10)
-            u.start(pkg, v, "2")
+            u.start(pkg, v.toCandidate(), "2")
             u.awaitState { it is AppUpdateUiState.Downloading }
             assertEquals(pkg, u.pkg.value)
             u.cancel()
@@ -223,7 +230,7 @@ class AppUpdaterTest {
         val v = testVariant(bytes)
         val reads = AtomicInteger()
         val u = updater(apkBytes = bytes, variant = v, installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer })
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(pkg, u.pkg.value)
         u.reset()
@@ -235,7 +242,7 @@ class AppUpdaterTest {
         val bytes = ByteArray(4 * 1024 * 1024) { it.toByte() }
         val v = testVariant(bytes)
         val u = updater(apkBytes = bytes, variant = v, throttleMs = 10)
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         u.awaitState { it is AppUpdateUiState.Downloading }
         u.reset()
         assertEquals(AppUpdateUiState.Idle, u.state.value)
@@ -268,9 +275,9 @@ class AppUpdaterTest {
             confirmTimeoutMs = 2_000,
             confirmPollMs = 5,
         )
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         withTimeout(5_000) { entered.await() }
-        u.start("com.other.app", v, "2")
+        u.start("com.other.app", v.toCandidate(), "2")
         release.complete(Unit)
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("2"), end)
@@ -283,7 +290,7 @@ class AppUpdaterTest {
         val v = testVariant(bytes)
         val fallbackCalls = Collections.synchronizedList(mutableListOf<File>())
         val u = updater(apkBytes = bytes, variant = v, fallbackCalls = fallbackCalls)
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals("The update didn't install.", (end as AppUpdateUiState.Failed).reason.english())
         assertTrue(fallbackCalls.isEmpty())
@@ -294,7 +301,7 @@ class AppUpdaterTest {
         val bytes = "apk-bytes".toByteArray()
         val v = testVariant(bytes)
         val u = updater(apkBytes = bytes, variant = v, helperResult = InstallOutcome.Failed(3, "boom"))
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals("boom", (end as AppUpdateUiState.Failed).reason.english())
         assertFalse(updateFile().exists())
@@ -305,7 +312,7 @@ class AppUpdaterTest {
         val v = testVariant(bytes)
         val helperCalls = Collections.synchronizedList(mutableListOf<String>())
         val u = updater(apkBytes = bytes, variant = v, freeBytes = v.size * 2 - 1, helperCalls = helperCalls)
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals("Not enough free space on the TV.", (end as AppUpdateUiState.Failed).reason.english())
         assertTrue(helperCalls.isEmpty())
@@ -316,7 +323,7 @@ class AppUpdaterTest {
         val bytes = ByteArray(4 * 1024 * 1024) { it.toByte() }
         val v = testVariant(bytes)
         val u = updater(apkBytes = bytes, variant = v, throttleMs = 10)
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         u.awaitState { it is AppUpdateUiState.Downloading }
         u.cancel()
         u.awaitState { it is AppUpdateUiState.Idle }
@@ -349,13 +356,223 @@ class AppUpdaterTest {
             confirmTimeoutMs = 2_000,
             confirmPollMs = 5,
         )
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         withTimeout(5_000) { entered.await() }
-        u.start(pkg, v, "2")
+        u.start(pkg, v.toCandidate(), "2")
         release.complete(Unit)
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("2"), end)
         assertEquals(1, helperCalls.size)
+    }
+
+    @Test fun curatedVariantBehavesAsBefore() {
+        // toCandidate keeps the curated contract: everything passes through,
+        // the checksum stays required, and no signers are pinned.
+        val v = testVariant("apk-bytes".toByteArray(), version = 7)
+        val c = v.toCandidate()
+        assertEquals(v.url, c.url)
+        assertEquals(v.sha256, c.sha256)
+        assertEquals(v.size, c.size)
+        assertEquals(v.versionCode, c.versionCode)
+        assertTrue(c.requireChecksum)
+        assertTrue(c.pinnedSigners.isEmpty())
+    }
+
+    @Test fun sourceCandidateWithoutChecksumInstalls() = runBlocking {
+        // 72 MB clears MAX_INSTALL_BYTES (64 MiB): only the update cap lets it through.
+        val size = 72_000_000L
+        val c = UpdateCandidate(
+            url = "https://example.com/b.apk",
+            sha256 = null,
+            size = size,
+            versionCode = null,
+            requireChecksum = false,
+        )
+        val reads = AtomicInteger()
+        val u = updater(
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer },
+            fakeBody = ZeroStream(size),
+            fakeLength = size,
+        )
+        u.start(pkg, c, "9")
+        val end = u.awaitState { it is AppUpdateUiState.Done }
+        assertEquals(AppUpdateUiState.Done("9"), end)
+        assertFalse(updateFile().exists())
+    }
+
+    @Test fun sourceCandidateWrongPackageRejected() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = UpdateCandidate(
+            url = "https://example.com/b.apk",
+            sha256 = null,
+            size = bytes.size.toLong(),
+            versionCode = null,
+            requireChecksum = false,
+        )
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val u = updater(
+            candidate = c,
+            apkFacts = ApkFacts("com.evil.app", 3, signer),
+            helperCalls = helperCalls,
+        )
+        u.start(pkg, c, "9")
+        val end = u.awaitState { it is AppUpdateUiState.Failed }
+        assertEquals("Wrong package: com.evil.app.", (end as AppUpdateUiState.Failed).reason.english())
+        assertTrue(helperCalls.isEmpty())
+        assertFalse(updateFile().exists())
+    }
+
+    @Test fun sourceCandidateNotNewerRejected() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = UpdateCandidate(
+            url = "https://example.com/b.apk",
+            sha256 = null,
+            size = bytes.size.toLong(),
+            versionCode = null,
+            requireChecksum = false,
+        )
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val u = updater(
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 2, signer),
+            helperCalls = helperCalls,
+        )
+        u.start(pkg, c, "9")
+        val end = u.awaitState { it is AppUpdateUiState.Failed }
+        assertEquals(
+            "Not newer than the installed version.",
+            (end as AppUpdateUiState.Failed).reason.english(),
+        )
+        assertTrue(helperCalls.isEmpty())
+        assertFalse(updateFile().exists())
+    }
+
+    @Test fun sourceCandidateSignerMismatchRejected() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = UpdateCandidate(
+            url = "https://example.com/b.apk",
+            sha256 = null,
+            size = bytes.size.toLong(),
+            versionCode = null,
+            requireChecksum = false,
+        )
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val u = updater(
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, setOf("0".repeat(64))),
+            helperCalls = helperCalls,
+        )
+        u.start(pkg, c, "9")
+        val end = u.awaitState { it is AppUpdateUiState.Failed }
+        val reason = (end as AppUpdateUiState.Failed).reason.english()
+        assertTrue(reason, reason.contains("Signer"))
+        assertTrue(helperCalls.isEmpty())
+        assertFalse(updateFile().exists())
+    }
+
+    @Test fun unknownSizeUsesUpdateCap() = runBlocking {
+        // The reported length tops the update cap, so the length gate trips
+        // before any byte is trusted. A wider cap would stream the body and
+        // reach the helper instead.
+        val over = CommandAllowlist.MAX_UPDATE_BYTES + 1
+        val c = UpdateCandidate(
+            url = "https://example.com/b.apk",
+            sha256 = null,
+            size = null,
+            versionCode = 3,
+            requireChecksum = false,
+        )
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val u = updater(
+            candidate = c,
+            fakeBody = ZeroStream(over),
+            fakeLength = over,
+            helperCalls = helperCalls,
+        )
+        u.start(pkg, c, "9")
+        val end = u.awaitState { it is AppUpdateUiState.Failed }
+        assertEquals("Download failed.", (end as AppUpdateUiState.Failed).reason.english())
+        assertTrue(helperCalls.isEmpty())
+        assertFalse(updateFile().exists())
+    }
+
+    @Test fun unknownSizeSkipsSpaceCheck() = runBlocking {
+        // No known size means nothing to double: even zero free bytes pass.
+        val bytes = "apk-bytes".toByteArray()
+        val c = UpdateCandidate(
+            url = "https://example.com/b.apk",
+            sha256 = null,
+            size = null,
+            versionCode = null,
+            requireChecksum = false,
+        )
+        val reads = AtomicInteger()
+        val u = updater(
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            freeBytes = 0,
+            installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer },
+        )
+        u.start(pkg, c, "9")
+        val end = u.awaitState { it is AppUpdateUiState.Done }
+        assertEquals(AppUpdateUiState.Done("9"), end)
+        assertFalse(updateFile().exists())
+    }
+
+    @Test fun waitsForApkVersionWhenCandidateHasNone() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = UpdateCandidate(
+            url = "https://example.com/b.apk",
+            sha256 = null,
+            size = bytes.size.toLong(),
+            versionCode = null,
+            requireChecksum = false,
+        )
+        val reads = AtomicInteger()
+        val u = updater(
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer },
+        )
+        u.start(pkg, c, "9")
+        val end = u.awaitState { it is AppUpdateUiState.Done }
+        assertEquals(AppUpdateUiState.Done("9"), end)
+        assertFalse(updateFile().exists())
+    }
+
+    @Test fun httpUrlRefusedWithoutDownload() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val requested = Collections.synchronizedList(mutableListOf<String>())
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val c = UpdateCandidate(
+            url = "http://example.com/b.apk",
+            sha256 = null,
+            size = bytes.size.toLong(),
+            versionCode = 3,
+            requireChecksum = false,
+        )
+        val u = updater(candidate = c, requestedUrls = requested, helperCalls = helperCalls)
+        u.start(pkg, c, "9")
+        val end = u.awaitState { it is AppUpdateUiState.Failed }
+        assertEquals("Download failed.", (end as AppUpdateUiState.Failed).reason.english())
+        assertTrue(requested.isEmpty())
+        assertTrue(helperCalls.isEmpty())
+        assertFalse(updateFile().exists())
+    }
+
+    /** Endless zeros up to [remaining] bytes, without materialising them. */
+    private class ZeroStream(private var remaining: Long) : InputStream() {
+        override fun read(): Int = if (remaining-- > 0) 0 else -1
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (remaining <= 0) return -1
+            val n = minOf(len.toLong(), remaining, 65_536L).toInt()
+            Arrays.fill(b, off, off + n, 0.toByte())
+            remaining -= n
+            return n
+        }
     }
 
     /** Finite body with a per-chunk delay, so cancel lands mid-download. */

@@ -41,7 +41,11 @@ fun parseSha256Sums(text: String, fileName: String): String? {
  * [expectedPackage] is SideSpeed's own package for self-updates, or the updated app's package
  * for sideloaded-app updates. [expectedVersionCode] is null for self-updates (any newer version
  * is accepted) and the catalog variant's version code for app updates (the APK must match it
- * exactly, and it must be newer than the installed one).
+ * exactly, and it must be newer than the installed one). Sources the person adds often give no
+ * checksum or version code: with [checksumRequired] false a missing checksum is skipped (a given
+ * one is still checked), and with [expectedVersionCode] null any newer version is accepted, as
+ * long as the package and the exact signer set match. When [pinnedSigners] is non-empty the
+ * APK's signer set must equal it too, after the installed-set equality check.
  */
 fun verifyUpdate(
     fileSha256: String,
@@ -51,9 +55,12 @@ fun verifyUpdate(
     installedSignerSha256: Set<String>,
     expectedPackage: String,
     expectedVersionCode: Long? = null,
+    checksumRequired: Boolean = true,
+    pinnedSigners: Set<String> = emptySet(),
 ): VerifyResult {
-    if (expectedSha256 == null) return VerifyResult.Rejected(UiText.Res(R.string.update_verify_no_checksum))
-    if (!fileSha256.equals(expectedSha256, ignoreCase = true)) {
+    if (expectedSha256 == null) {
+        if (checksumRequired) return VerifyResult.Rejected(UiText.Res(R.string.update_verify_no_checksum))
+    } else if (!fileSha256.equals(expectedSha256, ignoreCase = true)) {
         return VerifyResult.Rejected(UiText.Res(R.string.update_verify_checksum_mismatch))
     }
     if (apk == null) return VerifyResult.Rejected(UiText.Res(R.string.update_verify_unreadable_apk))
@@ -70,6 +77,9 @@ fun verifyUpdate(
         return VerifyResult.Rejected(UiText.Res(R.string.update_verify_signer_unknown))
     }
     if (apk.signerSha256 != installedSignerSha256) {
+        return VerifyResult.Rejected(UiText.Res(R.string.update_verify_signer_mismatch))
+    }
+    if (pinnedSigners.isNotEmpty() && apk.signerSha256 != pinnedSigners) {
         return VerifyResult.Rejected(UiText.Res(R.string.update_verify_signer_mismatch))
     }
     return VerifyResult.Ok
