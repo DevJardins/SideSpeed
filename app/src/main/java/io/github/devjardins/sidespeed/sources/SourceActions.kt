@@ -1,6 +1,10 @@
 package io.github.devjardins.sidespeed.sources
 
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** What adding a source did. The TV screen and the Companion calls map these to copy or codes. */
 sealed interface SourceAddOutcome {
@@ -26,28 +30,24 @@ const val FORCED_CHECK_COOLDOWN_MS = 60_000L
  * apply the same rules. In phase 1 every source belongs to an installed,
  * sideloaded app picked when it is added ([pkg]); SideSpeed itself is refused.
  *
- * @param checkNow awaits one forced check (the production one serialises
- * overlapping checks in [SourceCheck]); true when the state is fresh after it.
- * @param checkSoon fires one check without awaiting it (the production one
- * launches it on the app scope); only [add] uses it.
+ * @param checkNow runs one check of an id unless its last completed check is
+ * younger than the given age (production: [SourceCheck.checkOneNow], which
+ * judges freshness under its own lock).
+ * @param scope where [checkSoon] runs its fire-and-forget checks.
  */
 class SourceActions(
     private val store: SourceStore,
-    checkNow: suspend (id: String) -> Boolean,
-    checkSoon: (id: String) -> Unit,
+    checkNow: suspend (id: String, minAgeMs: Long) -> SourceCheckResult,
+    private val scope: CoroutineScope,
     private val eligible: (pkg: String) -> Boolean,
     private val ownPackage: String,
     private val clock: () -> Long,
 ) {
-    private val awaitCheck = checkNow
-    private val fireCheck = checkSoon
+    private val runCheck = checkNow
     private val pendingLock = Any()
 
-    /**
-     * Ids with a fire-and-forget check outstanding that no forced check has
-     * superseded yet. A second [checkSoon] while pending is dropped.
-     */
-    private val pendingChecks = mutableSetOf<String>()
+    /** One fire-and-forget check per id; each job removes only its own entry. */
+    private val pendingChecks = mutableMapOf<String, Job>()
 
     suspend fun add(rawUrl: String, pkg: String): SourceAddOutcome {
         if (pkg == ownPackage || !eligible(pkg)) return SourceAddOutcome.NotEligible
@@ -66,7 +66,11 @@ class SourceActions(
         }
     }
 
-    suspend fun remove(id: String): Boolean = store.remove(id)
+    /** Removes a source and cancels its pending fire-and-forget check, if any. */
+    suspend fun remove(id: String): Boolean {
+        synchronized(pendingLock) { pendingChecks.remove(id) }?.cancel()
+        return store.remove(id)
+    }
 
     /**
      * Changes one source's pre-release flag and/or asset filter in a single
@@ -95,27 +99,36 @@ class SourceActions(
      * Forced check of one source: awaits the whole check, so a caller holding
      * an effect lock (the Companion's `source_check` job) holds it until the
      * check really finishes. A check completed within [FORCED_CHECK_COOLDOWN_MS]
-     * returns true at once with no network call. Returns false only when
-     * nothing ran: an unknown id, a kind with no resolver, or a spent
-     * rate-limit budget. Either way a forced check supersedes a pending
-     * fire-and-forget one for the same id.
+     * makes it return [SourceCheckResult.FRESH] with no network call.
      */
-    suspend fun checkNow(id: String): Boolean {
-        try {
-            val last = store.states.first()[id]?.lastCheckMs ?: 0L
-            if (last > 0L && clock() - last < FORCED_CHECK_COOLDOWN_MS) return true
-            return awaitCheck(id)
-        } finally {
-            synchronized(pendingLock) { pendingChecks.remove(id) }
-        }
-    }
+    suspend fun checkNow(id: String): SourceCheckResult = runCheck(id, FORCED_CHECK_COOLDOWN_MS)
 
     /**
-     * Fire-and-forget check, coalesced: at most one pending check per id.
-     * A second request while one is still pending is dropped.
+     * Fire-and-forget check, coalesced: at most one pending check per id, and
+     * it goes through the same cooldown as [checkNow]. A second request while
+     * one is still pending is dropped.
      */
     fun checkSoon(id: String) {
-        synchronized(pendingLock) { if (!pendingChecks.add(id)) return }
-        fireCheck(id)
+        val job = synchronized(pendingLock) {
+            if (pendingChecks[id]?.isActive == true) return
+            lateinit var self: Job
+            self = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    runCheck(id, FORCED_CHECK_COOLDOWN_MS)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A failed background check leaves the source as it was.
+                } finally {
+                    synchronized(pendingLock) { if (pendingChecks[id] === self) pendingChecks.remove(id) }
+                }
+            }
+            pendingChecks[id] = self
+            self
+        }
+        job.start()
     }
+
+    /** Ids with a fire-and-forget check still pending (tests). */
+    internal fun pendingIds(): Set<String> = synchronized(pendingLock) { pendingChecks.keys.toSet() }
 }

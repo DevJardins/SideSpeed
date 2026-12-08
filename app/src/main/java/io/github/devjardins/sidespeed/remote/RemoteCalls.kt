@@ -11,6 +11,7 @@ import io.github.devjardins.sidespeed.launch.LaunchShareStore
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.sources.AssetGlob
 import io.github.devjardins.sidespeed.sources.SourceActions
+import io.github.devjardins.sidespeed.sources.SourceCheckResult
 import io.github.devjardins.sidespeed.sources.SourceAddOutcome
 import io.github.devjardins.sidespeed.sources.SourceCheck
 import io.github.devjardins.sidespeed.sources.SourceStore
@@ -569,13 +570,13 @@ class RemoteCalls(
                     topic, RemoteWire.ACTION_SOURCES_CHECK, RemoteWire.ERR_INVALID_ARG,
                 )
                 // Awaits the whole check, so the sources lock stays held until
-                // it really finishes. A false result (removed mid-flight, no
-                // resolver, or a spent rate-limit budget) changed nothing, so
-                // the job still completes ok, with a count of 0 instead of 1.
-                val changed = actions.checkNow(id)
+                // it really finishes. Only a stored result counts: a fresh
+                // state (cooldown), a source removed mid-flight, no resolver,
+                // or a spent rate-limit budget complete ok with a count of 0.
+                val result = actions.checkNow(id)
                 sampleAfterAction { reads?.refreshSources() }
                 done(topic, RemoteWire.ACTION_SOURCES_CHECK, RemoteWire.CODE_OK)
-                    .copy(count = if (changed) 1 else 0)
+                    .copy(count = if (result == SourceCheckResult.CHECKED) 1 else 0)
             }
         }
     }

@@ -304,16 +304,17 @@ Keep it true when you change anything below.
   names. App calls require a listed installed package, and SideSpeed's own
   package is refused for keep, `app_mode`, measure, timed compile and Try speed. Source
   calls go through `SourceActions`: `source_add` requires a listed installed sideloaded
-  app (SideSpeed's own package refused, F-Droid repos must name that app, the raw
+  app (SideSpeed's own package refused, an F-Droid address's `pkg`, when given, must name that app, the raw
   `url` extra is at most 2048 printable ASCII chars with no trimming leniency), and
   `source_remove`, `source_set` and the single-source `source_check` require an
   existing source id (an unknown check id fails inside the job as `invalid_arg`).
-  A forced check within 60 s of the last completed check returns at once with no
-  network call; fire-and-forget checks coalesce to one pending check per id. The `app`
+  A check within 60 s of the source's last completed check (judged under the check
+  lock) runs no network call; the check after an add is a fire-and-forget job, one
+  pending per id, cancelled when the source is removed. The `app`
   row carries the stored filters (`before_filter`/`after_filter`, known names
   only) and `share` follows the TV's own share check, with `not_showing` when
   nothing is ready. The `/sources` rows carry one source each in store order with
-  columns `id`, `source_kind`, `url`, `pkg`, `state`, `latest` (the picked release's
+  the standard `v` and `kind` columns plus the source columns `id`, `source_kind`, `url`, `pkg`, `state`, `latest` (the picked release's
   version name), `prerelease`, `filter`, `last_check`, `error`; `direct_url` rows omit
   the URL's query string and fragment. Only `extras_off` and `extras_on` accept the typed `variant`
   string extra,

@@ -384,8 +384,8 @@ internal class RemoteToolsFixture(
     val sourceCheck = SourceCheck(mapOf(SourceKind.GITHUB to fakeResolver), memSourceStore) { sourceNow }
     val sourceActions = SourceActions(
         memSourceStore,
-        checkNow = { id -> sourceCheck.checkNow(id) },
-        checkSoon = { id -> scope.launch { sourceCheck.checkNow(id) } },
+        checkNow = { id, minAgeMs -> sourceCheck.checkOneNow(id, minAgeMs) },
+        scope = scope,
         eligible = { pkg -> appEntries.any { it.packageName == pkg && it.isSideloaded } },
         ownPackage = ownPackage,
         clock = { sourceActionsNow },

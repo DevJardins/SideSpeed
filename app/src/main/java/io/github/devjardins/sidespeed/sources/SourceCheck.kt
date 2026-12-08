@@ -13,6 +13,16 @@ const val GITHUB_CALLS_PER_HOUR = 40
 
 private const val HOUR_MS = 3_600_000L
 
+/** What one forced check did. */
+enum class SourceCheckResult {
+    /** A check ran and its result was stored. */
+    CHECKED,
+    /** The last completed check is newer than the asked minimum age: nothing ran. */
+    FRESH,
+    /** Nothing was stored: unknown or removed source, no resolver, or a spent GitHub budget. */
+    SKIPPED,
+}
+
 /**
  * Runs due source checks, oldest first. Serialised with a [Mutex], so no two
  * checks ever run at once. GitHub calls are capped at [GITHUB_CALLS_PER_HOUR]
@@ -40,9 +50,21 @@ class SourceCheck(
     }
 
     /** Checks one source now, ignoring the 24 h rule but not the GitHub budget. */
-    suspend fun checkNow(id: String): Boolean = mutex.withLock {
-        val source = store.sources.first().find { it.id == id } ?: return false
-        checkOne(source, store.states.first()[id])
+    suspend fun checkNow(id: String): Boolean = checkOneNow(id, minAgeMs = 0L) == SourceCheckResult.CHECKED
+
+    /**
+     * Checks one source now unless its last completed check is younger than
+     * [minAgeMs]. Freshness is judged under the same lock that runs checks, so
+     * a request queued behind a check of the same source sees its result.
+     */
+    suspend fun checkOneNow(id: String, minAgeMs: Long): SourceCheckResult = mutex.withLock {
+        val source = store.sources.first().find { it.id == id } ?: return SourceCheckResult.SKIPPED
+        val old = store.states.first()[id]
+        val last = old?.lastCheckMs ?: 0L
+        if (minAgeMs > 0L && last > 0L && clock() - last < minAgeMs) return SourceCheckResult.FRESH
+        if (!checkOne(source, old)) return SourceCheckResult.SKIPPED
+        // The store drops results for a source removed while it was being checked.
+        if (store.sources.first().none { it.id == id }) SourceCheckResult.SKIPPED else SourceCheckResult.CHECKED
     }
 
     private suspend fun checkOne(source: AppSource, old: SourceState?): Boolean {
@@ -61,13 +83,14 @@ class SourceCheck(
             val blockedUntil = clock() + HOUR_MS
             store.updateGithubBudget { it.copy(blockedUntilMs = maxOf(it.blockedUntilMs, blockedUntil)) }
         }
+        val done = clock() // Freshness counts from when the check finished.
         val next = when (outcome) {
             is ResolveOutcome.Releases ->
-                SourceState(source.id, outcome.etag, now, null, outcome.releases.take(10))
+                SourceState(source.id, outcome.etag, done, null, outcome.releases.take(10))
             ResolveOutcome.NotModified ->
-                SourceState(source.id, old?.etag, now, null, old?.releases ?: emptyList())
+                SourceState(source.id, old?.etag, done, null, old?.releases ?: emptyList())
             is ResolveOutcome.Failed ->
-                SourceState(source.id, old?.etag, now, outcome.error, old?.releases ?: emptyList())
+                SourceState(source.id, old?.etag, done, outcome.error, old?.releases ?: emptyList())
         }
         store.putState(next)
         return true

@@ -58,10 +58,11 @@ class FakeSourceStore : SourceStore {
         if (sourceFlow.value.none { it.id == state.id }) return
         stateFlow.value += (state.id to state)
     }
-    private var budget = GithubBudget()
+    var githubBudget = GithubBudget()
+        private set
 
     override suspend fun updateGithubBudget(change: (GithubBudget) -> GithubBudget) {
-        budget = change(budget)
+        githubBudget = change(githubBudget)
     }
 
 }
@@ -365,8 +366,40 @@ class SourceCheckTest {
         }
         val checker = SourceCheck(mapOf(SourceKind.GITHUB to resolver), store, clock = { now })
         assertEquals(2, checker.checkDue())
+        // The budget records each request when it starts...
+        assertEquals(listOf(started, started + 2_000), store.githubBudget.requestTimes)
+        // ...and freshness counts from when each check finished.
         val states = store.states.first()
-        assertEquals(started, states.getValue(first.id).lastCheckMs)
-        assertEquals(started + 2_000, states.getValue(second.id).lastCheckMs)
+        assertEquals(started + 2_000, states.getValue(first.id).lastCheckMs)
+        assertEquals(started + 4_000, states.getValue(second.id).lastCheckMs)
+    }
+
+    @Test fun queuedForcedCheckSeesTheCheckItWaitedFor() = runTest {
+        val store = FakeSourceStore()
+        var now = SOURCE_CHECK_INTERVAL_MS
+        val source = githubSource("b20000000003")
+        seed(store, source to null)
+        var calls = 0
+        val resolver = FakeResolver(SourceKind.GITHUB) { _, _ -> calls++; ResolveOutcome.NotModified }
+        val checker = SourceCheck(mapOf(SourceKind.GITHUB to resolver), store, clock = { now })
+        assertEquals(SourceCheckResult.CHECKED, checker.checkOneNow(source.id, FORCED_CHECK_COOLDOWN_MS))
+        now += 1_000
+        assertEquals(SourceCheckResult.FRESH, checker.checkOneNow(source.id, FORCED_CHECK_COOLDOWN_MS))
+        assertEquals(1, calls)
+        now += FORCED_CHECK_COOLDOWN_MS
+        assertEquals(SourceCheckResult.CHECKED, checker.checkOneNow(source.id, FORCED_CHECK_COOLDOWN_MS))
+        assertEquals(2, calls)
+    }
+
+    @Test fun removedDuringCheckIsSkipped() = runTest {
+        val store = FakeSourceStore()
+        val source = githubSource("b20000000004")
+        seed(store, source to null)
+        val resolver = FakeResolver(SourceKind.GITHUB) { _, _ ->
+            store.remove(source.id)
+            ResolveOutcome.NotModified
+        }
+        val checker = SourceCheck(mapOf(SourceKind.GITHUB to resolver), store, clock = { SOURCE_CHECK_INTERVAL_MS })
+        assertEquals(SourceCheckResult.SKIPPED, checker.checkOneNow(source.id, 0L))
     }
 }
