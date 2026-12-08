@@ -27,7 +27,7 @@
 
 Store-installed TV apps are compiled to native machine code ahead of time; sideloaded APKs skip that step, so they start and run slower. SideSpeed compiles the apps you pick on the TV, times how fast they launch before and after, and keeps them optimized whenever they update.
 
-- **Latest release:** SideSpeed 0.9.14 fixes automatic Smart Mode switching and adds combined compile recommendations, lets you turn Smart Mode off anytime, adds explicit **Auto** / `speed` / `speed-profile` overrides per app, and tightens Companion security checks — see the [v0.9.14 release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.14).
+- **Latest release:** SideSpeed 0.9.15 adds a Linux `.AppImage` package for SideSpeed Companion with AppImage-aware login startup and update checks — see the [v0.9.15 release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.9.15).
 
 ### Quick install
 
