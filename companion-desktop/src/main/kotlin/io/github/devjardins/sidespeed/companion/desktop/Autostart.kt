@@ -6,8 +6,19 @@ import java.io.File
 object Autostart {
     const val APP_ID = "io.github.devjardins.sidespeed.companion"
 
-    /** The packaged launcher, set by jpackage; null when run from Gradle or an IDE (autostart then does nothing). */
-    fun launchPath(): String? = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
+    /**
+     * The packaged launcher, set by jpackage; null when run from Gradle or an IDE (autostart then does nothing).
+     * When running inside a Linux AppImage, resolves to the persistent `.AppImage` file rather than the ephemeral mount.
+     */
+    fun launchPath(
+        osName: String = System.getProperty("os.name").orEmpty(),
+        jpackageAppPath: String? = System.getProperty("jpackage.app-path"),
+        appDir: String? = System.getenv("APPDIR"),
+        appImage: String? = System.getenv("APPIMAGE"),
+    ): String? {
+        AppImageRuntime.currentAppImagePath(osName, jpackageAppPath, appDir, appImage)?.let { return it }
+        return jpackageAppPath?.takeIf { it.isNotBlank() }
+    }
 
     fun macPlist(path: String): String = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -338,7 +338,7 @@ Keep it true when you change anything below.
 - Pushing a `v*` tag makes CI (`.github/workflows/build.yml`) build everything
   and create a draft release.
 - The draft carries versioned files, `SHA256SUMS.txt`, and fixed-name copies
-  (`SideSpeed.apk`, `SideSpeed-Companion.apk`, `.dmg`, `.msi`, `.deb`, `.rpm`)
+  (`SideSpeed.apk`, `SideSpeed-Companion.apk`, `.dmg`, `.msi`, `.deb`, `.rpm`, `.AppImage`)
   for the Downloader code and sidespeed.app links.
 - Publishing the draft is manual and needs the owner's go-ahead.
 - Before tagging, merge the open Weblate translation PRs whose checks pass.
@@ -374,7 +374,7 @@ Keep it true when you change anything below.
 - Release builds per module (see "Building" in `README.md`):
   `./gradlew :app:assembleRelease`
   `./gradlew :companion-android:assembleRelease`
-  `./gradlew :companion-desktop:packageDmg :companion-desktop:packageMsi :companion-desktop:packageDeb :companion-desktop:packageRpm`
+  `./gradlew :companion-desktop:packageDmg :companion-desktop:packageMsi :companion-desktop:packageDeb :companion-desktop:packageRpm :companion-desktop:packageAppImage`
 - The emulator binary is
   `/opt/homebrew/share/android-commandlinetools/emulator/emulator`
   (not on PATH).

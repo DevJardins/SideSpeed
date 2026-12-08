@@ -20,6 +20,7 @@ Downloader code 3503400 and the sidespeed.app links always fetch `releases/lates
 | `SideSpeed-Companion-windows-x64.msi` | `/windows` |
 | `SideSpeed-Companion-linux-amd64.deb` | `/linux` |
 | `SideSpeed-Companion-linux-x86_64.rpm` | `/linux-rpm` |
+| `SideSpeed-Companion-linux-x86_64.AppImage` | `/linux-appimage` |
 
 CI uploads these next to the versioned files and `SHA256SUMS.txt`.
 

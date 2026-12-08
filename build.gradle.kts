@@ -104,6 +104,7 @@ val sizeBudgets = listOf(
     sidespeed.size.Budget("msi", "companion-desktop/build/compose/binaries/main/msi", "msi", 80 * sidespeed.size.SizeBudget.MIB),
     sidespeed.size.Budget("deb", "companion-desktop/build/compose/binaries/main/deb", "deb", 74 * sidespeed.size.SizeBudget.MIB),
     sidespeed.size.Budget("rpm", "companion-desktop/build/compose/binaries/main/rpm", "rpm", 74 * sidespeed.size.SizeBudget.MIB),
+    sidespeed.size.Budget("appimage", "companion-desktop/build/compose/binaries/main/appimage", "AppImage", 76 * sidespeed.size.SizeBudget.MIB),
 )
 tasks.register("checkSizeBudget") {
     group = "verification"

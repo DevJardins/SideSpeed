@@ -47,4 +47,21 @@ class SizeBudgetTest {
     fun unknown_key_fails() {
         SizeBudget.select(listOf(apk, deb), "dmg")
     }
+
+    @Test
+    fun mixed_case_extension_budget_passes_and_enforces_limit() {
+        val appImage = Budget(
+            key = "appimage",
+            dir = "companion-desktop/build/compose/binaries/main/appimage",
+            extension = "AppImage",
+            maxBytes = 76 * SizeBudget.MIB,
+        )
+        val ok = mapOf("appimage" to listOf("SideSpeed-Companion-0.9.13-linux-x86_64.AppImage" to 70 * SizeBudget.MIB))
+        assertEquals(emptyList<String>(), SizeBudget.check(listOf(appImage), ok))
+
+        val over = mapOf("appimage" to listOf("SideSpeed-Companion-0.9.13-linux-x86_64.AppImage" to 76 * SizeBudget.MIB + 1))
+        val problems = SizeBudget.check(listOf(appImage), over)
+        assertEquals(1, problems.size)
+        assertTrue(problems[0], problems[0].contains("76.0 MiB"))
+    }
 }

@@ -155,14 +155,24 @@ class CompanionUpdateTest {
     @Test fun windowsGetsMsi() =
         assertEquals(WINDOWS_ASSET, pickDesktopAsset("Windows 11", "amd64", dpkgPresent = false))
 
+    @Test fun linuxAppImageWhenRunningAsAppImage() {
+        assertEquals(
+            LINUX_APPIMAGE_ASSET,
+            pickDesktopAsset("Linux", "x86_64", dpkgPresent = true, rpmPresent = true, appImage = true),
+        )
+    }
+
     @Test fun linuxDebWhenDpkg() =
         assertEquals(LINUX_DEB_ASSET, pickDesktopAsset("Linux", "amd64", dpkgPresent = true))
 
-    @Test fun linuxRpmWithoutDpkg() =
-        assertEquals(LINUX_RPM_ASSET, pickDesktopAsset("Linux", "x86_64", dpkgPresent = false))
+    @Test fun linuxRpmWhenRpmWithoutDpkg() =
+        assertEquals(LINUX_RPM_ASSET, pickDesktopAsset("Linux", "x86_64", dpkgPresent = false, rpmPresent = true))
+
+    @Test fun linuxAppImageFallbackWithoutDpkgOrRpm() =
+        assertEquals(LINUX_APPIMAGE_ASSET, pickDesktopAsset("Linux", "x86_64", dpkgPresent = false, rpmPresent = false))
 
     @Test fun linuxArmHasNoAsset() =
-        assertNull(pickDesktopAsset("Linux", "aarch64", dpkgPresent = true))
+        assertNull(pickDesktopAsset("Linux", "aarch64", dpkgPresent = true, rpmPresent = true, appImage = true))
 
     @Test fun unknownOsHasNoAsset() =
         assertNull(pickDesktopAsset("FreeBSD", "amd64", dpkgPresent = false))
