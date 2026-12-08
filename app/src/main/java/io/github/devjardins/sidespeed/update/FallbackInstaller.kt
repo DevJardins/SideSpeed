@@ -15,8 +15,34 @@ import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.text.uiText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 import java.io.File
+
+/** The system installer's final word on a fallback session. */
+enum class FallbackResult { Success, Failure }
+
+/**
+ * A fallback install session's outcome, stamped when the system reports it.
+ * The stamp lets a waiter ignore sessions that finished before it started
+ * listening: the bus replays buffered outcomes to every new collector.
+ */
+data class FallbackStatus(val result: FallbackResult, val emittedAtNanos: Long = System.nanoTime())
+
+/**
+ * The fallback session's status reports. [InstallStatusReceiver] emits every
+ * non-prompt outcome here; the updater waiting on its own session takes the
+ * first one stamped after it started waiting and ignores older sessions.
+ */
+object FallbackInstallStatus {
+    private val _results = MutableSharedFlow<FallbackStatus>(extraBufferCapacity = 64)
+    val results: SharedFlow<FallbackStatus> = _results.asSharedFlow()
+    fun emit(result: FallbackResult) {
+        _results.tryEmit(FallbackStatus(result))
+    }
+}
 
 /** The fallback install decision: open the unknown-sources settings, or install directly. */
 enum class FallbackAction { OpenSettings, Install }
@@ -91,18 +117,24 @@ class FallbackInstaller(
 
 /**
  * Receives the fallback session's status. The confirmation screen ([Intent.EXTRA_INTENT] on
- * [PackageInstaller.STATUS_PENDING_USER_ACTION]) is the only status acted on; every other
- * outcome needs no in-app handling — success replaces the app, failure leaves it running.
+ * [PackageInstaller.STATUS_PENDING_USER_ACTION]) launches for the person to confirm;
+ * every other outcome is reported on [FallbackInstallStatus] so the waiting
+ * updater learns the final result instead of sitting in AwaitingConfirmation.
  */
 class InstallStatusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1) != PackageInstaller.STATUS_PENDING_USER_ACTION) return
-        val confirm: Intent? = if (Build.VERSION.SDK_INT >= 33) {
-            intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(Intent.EXTRA_INTENT)
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirm: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                }
+                confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { context.startActivity(it) }
+            }
+            PackageInstaller.STATUS_SUCCESS -> FallbackInstallStatus.emit(FallbackResult.Success)
+            else -> FallbackInstallStatus.emit(FallbackResult.Failure)
         }
-        confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { context.startActivity(it) }
     }
 }

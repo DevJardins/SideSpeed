@@ -8,6 +8,9 @@ import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.update.ApkFacts
 import io.github.devjardins.sidespeed.update.CONFIRM_POLL_MS
 import io.github.devjardins.sidespeed.update.CONFIRM_TIMEOUT_MS
+import io.github.devjardins.sidespeed.update.FallbackInstallStatus
+import io.github.devjardins.sidespeed.update.FallbackResult
+import io.github.devjardins.sidespeed.update.FallbackStatus
 import io.github.devjardins.sidespeed.update.UpdateDownload
 import io.github.devjardins.sidespeed.update.VerifyResult
 import io.github.devjardins.sidespeed.update.sha256Hex
@@ -19,8 +22,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -58,6 +63,7 @@ class AppUpdater(
     private val cacheDir: File,
     private val freeSpace: () -> Long = { cacheDir.usableSpace },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val statusResults: SharedFlow<FallbackStatus> = FallbackInstallStatus.results,
     private val confirmTimeoutMs: Long = CONFIRM_TIMEOUT_MS,
     private val confirmPollMs: Long = CONFIRM_POLL_MS,
     // How long a cut connection still gets to land: big APKs can install for minutes
@@ -77,10 +83,19 @@ class AppUpdater(
 
     private var job: Job? = null
 
+    /**
+     * The fallback-session waiter: while the system installer owns the prompt
+     * after hand-off, this listens for its status report. Tracked apart from
+     * [job] so reopening the Compile screen can reset an
+     * [AppUpdateUiState.AwaitingConfirmation] with no install job active.
+     */
+    private var statusJob: Job? = null
+
     /** Starts the update, unless one is already running. */
     @Synchronized
     fun start(pkg: String, candidate: UpdateCandidate, versionName: String) {
         if (job?.isActive == true) return
+        statusJob?.cancel()
         _pkg.value = pkg
         job = scope.launch {
             try {
@@ -99,13 +114,43 @@ class AppUpdater(
     /** Cancels a running update; the install itself cannot be cancelled once started. */
     fun cancel() {
         job?.cancel()
+        statusJob?.cancel()
     }
 
     /** Back to idle, e.g. when the Compile screen opens for another app. Cancels a running update. */
     fun reset() {
         job?.cancel()
+        statusJob?.cancel()
         _pkg.value = null
         _state.value = AppUpdateUiState.Idle
+    }
+
+    /**
+     * Back to idle when nothing is running: a terminal Done or Failed would
+     * hide "Check and update" on reopen, and an AwaitingConfirmation with no
+     * install job left owns nothing (the system installer owns its prompt
+     * after hand-off). Never interrupts a running update: a job that already
+     * reached a settled state owns nothing live, so it is dropped; anything
+     * earlier (queued, downloading, checking, installing) keeps running.
+     */
+    @Synchronized
+    fun resetIfIdle(pkg: String) {
+        if (job?.isActive == true) {
+            when (_state.value) {
+                is AppUpdateUiState.Done,
+                is AppUpdateUiState.Failed,
+                is AppUpdateUiState.AwaitingConfirmation,
+                -> job?.cancel()
+                else -> return
+            }
+        }
+        when (_state.value) {
+            is AppUpdateUiState.Done,
+            is AppUpdateUiState.Failed,
+            is AppUpdateUiState.AwaitingConfirmation,
+            -> reset()
+            else -> if (_pkg.value != null && _pkg.value != pkg) reset()
+        }
     }
 
     /** Deletes the update dir's contents; called on app start and after every outcome. */
@@ -114,6 +159,9 @@ class AppUpdater(
     }
 
     private suspend fun execute(pkg: String, candidate: UpdateCandidate, versionName: String) {
+        // The versionCode before this attempt: a fallback install only counts
+        // as Done when the system later reports success for a risen install.
+        val baseline = runCatching { installed(pkg).first }.getOrNull()
         if (!candidate.url.startsWith("https://")) {
             return fail(UiText.Res(R.string.update_error_download_failed))
         }
@@ -159,7 +207,7 @@ class AppUpdater(
             // The helper died before any body byte: the APK is untouched, so hand it to the
             // system installer instead. This fallback is only for HelperDown, never for a cut
             // connection, where the helper's install may still be running.
-            is InstallOutcome.HelperDown -> return finishFallback(apk)
+            is InstallOutcome.HelperDown -> return finishFallback(pkg, apk, versionName, baseline)
             is InstallOutcome.Disconnected -> {
                 // The install may still land minutes later (big APKs install slowly), so wait
                 // it out: only a risen versionCode makes Done, otherwise Failed, never the
@@ -190,12 +238,18 @@ class AppUpdater(
     /**
      * Hands [apk] to the system installer. The APK must still be present: this runs only when
      * the helper was down before any body byte ([InstallOutcome.HelperDown]), and nothing
-     * above deletes files first.
+     * above deletes files first. The committed session reports back through the
+     * fallback status bus; the waiter below turns that report into Done or
+     * Failed instead of leaving the state stuck at AwaitingConfirmation.
      */
-    private suspend fun finishFallback(apk: File) {
+    private suspend fun finishFallback(pkg: String, apk: File, versionName: String, baseline: Long?) {
         when (val fb = fallbackInstall(apk)) {
             is InstallOutcome.Started -> {
                 deleteUpdateFiles() // session committed; the system takes over
+                // The waiter first: once AwaitingConfirmation is visible the
+                // reset path may drop this job, and the waiter must already
+                // exist to be dropped with it.
+                awaitFallbackStatus(pkg, versionName, baseline)
                 _state.value = AppUpdateUiState.AwaitingConfirmation
             }
             is InstallOutcome.Disconnected -> return fail(UiText.Res(R.string.update_error_helper_down))
@@ -203,6 +257,32 @@ class AppUpdater(
                 fb.lastLine?.let(UiText::Raw) ?: UiText.Res(R.string.update_error_install_failed),
             )
             is InstallOutcome.HelperDown -> return fail(UiText.Res(R.string.update_error_helper_down))
+        }
+    }
+
+    /**
+     * Waits for the system installer's report on the committed session. The
+     * wait owns no install job: reopening the Compile screen may still reset
+     * the state, and [reset] cancels this waiter. Only a report stamped after
+     * this wait started counts, so an older session's buffered report cannot
+     * complete a newer update; and only a risen versionCode makes Done, never
+     * the report alone.
+     */
+    private fun awaitFallbackStatus(pkg: String, versionName: String, baseline: Long?) {
+        val sinceNanos = System.nanoTime()
+        statusJob?.cancel()
+        statusJob = scope.launch {
+            val status = statusResults.first { it.emittedAtNanos > sinceNanos }
+            if (status.result == FallbackResult.Success) {
+                val current = runCatching { installed(pkg).first }.getOrNull()
+                if (baseline == null || (current != null && current > baseline)) {
+                    _state.value = AppUpdateUiState.Done(versionName)
+                } else {
+                    fail(UiText.Res(R.string.update_error_didnt_install))
+                }
+            } else {
+                fail(UiText.Res(R.string.update_error_install_failed))
+            }
         }
     }
 
@@ -234,20 +314,4 @@ class AppUpdater(
         // crash the update coroutine.
         File(cacheDir, APP_UPDATES_DIR).listFiles()?.forEach { runCatching { it.deleteRecursively() } }
     }
-}
-
-/**
- * Whether opening the Compile screen for [pkg] should reset the updater.
- * Another package's update keeps running but resets when idle or finished;
- * this package's terminal Done or Failed would hide "Check and update", so
- * it resets too. A live update never resets.
- */
-fun shouldResetAppUpdater(currentPkg: String?, pkg: String, state: AppUpdateUiState): Boolean {
-    if (currentPkg == null) return false
-    if (currentPkg != pkg) {
-        return state !is AppUpdateUiState.Downloading &&
-            state !is AppUpdateUiState.Checking &&
-            state !is AppUpdateUiState.Installing
-    }
-    return state is AppUpdateUiState.Done || state is AppUpdateUiState.Failed
 }

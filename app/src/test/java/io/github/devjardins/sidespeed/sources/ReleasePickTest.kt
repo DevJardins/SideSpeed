@@ -18,6 +18,15 @@ private fun release(
 )
 
 class ReleasePickTest {
+    private val abis = listOf("arm64-v8a")
+
+    private fun best(
+        releases: List<ResolvedRelease>,
+        includePrereleases: Boolean = false,
+        installedName: String? = "1.0",
+        installedCode: Long = 10L,
+        filter: String? = null,
+    ): ResolvedRelease? = pickBestRelease(releases, includePrereleases, installedName, installedCode, filter, abis)
     @Test fun skipsPrereleaseByDefault() {
         val releases = listOf(
             release("v2.0.0-beta1", prerelease = true),
@@ -48,32 +57,64 @@ class ReleasePickTest {
         assertEquals("1.0-rc1", pickRelease(releases, includePrereleases = true)!!.versionName)
     }
 
-    @Test fun highestRelease_prefersHigherCodeOverListOrder() {
+    @Test fun bestRelease_prefersHigherCodeOverListOrder() {
         val releases = listOf(
             release("1.0", versionCode = 20L),
             release("2.0", versionCode = 15L),
         )
-        assertEquals("1.0", pickHighestRelease(releases, includePrereleases = false)!!.versionName)
+        assertEquals("1.0", best(releases)!!.versionName)
     }
 
-    @Test fun highestRelease_prefersHigherNameWithoutCodes() {
+    @Test fun bestRelease_prefersHigherNameWithoutCodes() {
         val releases = listOf(release("1.0"), release("2.0"))
-        assertEquals("2.0", pickHighestRelease(releases, includePrereleases = false)!!.versionName)
+        assertEquals("2.0", best(releases)!!.versionName)
     }
 
-    @Test fun highestRelease_skipsIneligible() {
+    @Test fun bestRelease_skipsIneligible() {
         val releases = listOf(
             release("9.9", prerelease = true),
             release("2.0"),
         )
-        assertEquals("2.0", pickHighestRelease(releases, includePrereleases = false)!!.versionName)
+        assertEquals("2.0", best(releases)!!.versionName)
     }
 
-    @Test fun highestRelease_tieKeepsFirstListed() {
+    @Test fun bestRelease_tieKeepsFirstListed() {
         val releases = listOf(
             release("2.0", versionCode = 11L),
             release("3.0", versionCode = 11L),
         )
-        assertEquals("2.0", pickHighestRelease(releases, includePrereleases = false)!!.versionName)
+        assertEquals("2.0", best(releases)!!.versionName)
+    }
+
+    @Test fun bestRelease_nonNumericNameLosesToNumeric() {
+        // "latest" has no numeric runs, so it is never provably newer.
+        val releases = listOf(release("latest"), release("3.0"))
+        assertEquals("3.0", best(releases)!!.versionName)
+    }
+
+    @Test fun bestRelease_incompatibleAbiExcluded() {
+        val releases = listOf(
+            release("4.0", assetNames = listOf("app-x86_64.apk")),
+            release("3.0", assetNames = listOf("app.apk")),
+        )
+        assertEquals("3.0", best(releases)!!.versionName)
+    }
+
+    @Test fun bestRelease_stableBeatsPrereleaseEitherOrder() {
+        val rcFirst = listOf(release("3.0-rc1"), release("3.0"))
+        val stableFirst = listOf(release("3.0"), release("3.0-rc1"))
+        assertEquals("3.0", best(rcFirst, includePrereleases = true)!!.versionName)
+        assertEquals("3.0", best(stableFirst, includePrereleases = true)!!.versionName)
+    }
+
+    @Test fun bestRelease_skipsNothingNewer() {
+        assertNull(best(listOf(release("0.9"), release("1.0"))))
+        assertNull(best(listOf(release("1.0", versionCode = 10L))))
+        assertNull(best(listOf(release("2.0", versionCode = 9L))))
+    }
+
+    @Test fun bestRelease_skipsUnusableAssets() {
+        val releases = listOf(release("2.0", assetNames = listOf("app-x86_64.apk")))
+        assertNull(best(releases))
     }
 }

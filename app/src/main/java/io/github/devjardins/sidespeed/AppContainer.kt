@@ -40,6 +40,7 @@ import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.helper.HelperClient
 import io.github.devjardins.sidespeed.helper.HelperPaths
 import java.io.File
+import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.apps.AppIcons
 import io.github.devjardins.sidespeed.apps.InstalledApps
 import io.github.devjardins.sidespeed.apps.packageChanges
@@ -77,6 +78,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -421,12 +424,28 @@ class AppContainer(context: Context) {
 
     /**
      * Ticks on start and when any package is added, replaced or removed, so
-     * the update maps below re-read the installed list after an install.
+     * the update maps below re-read the installed list after an install. A
+     * replacing uninstall and its reinstall arrive as one burst: coalesce it
+     * so one snapshot serves both maps, and start eagerly so the first
+     * collectors never wait for a package event.
      */
     private val installedChanges: Flow<Unit> by lazy {
         appContext.packageChanges()
+            .debounce(500)
             .onStart { emit(Unit) }
             .shareIn(appScope, SharingStarted.Eagerly, replay = 1)
+    }
+
+    /**
+     * One installed-apps read per package burst, shared by both update maps
+     * below instead of one PackageManager read each.
+     */
+    private val installedSnapshot: Flow<List<AppEntry>> by lazy {
+        installedChanges.map {
+            runCatching { installedApps.list() }.getOrDefault(emptyList())
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(appScope, SharingStarted.Eagerly, emptyList())
     }
 
     /**
@@ -435,16 +454,18 @@ class AppContainer(context: Context) {
      * packages so the in-memory map stays small, and shared so every collector
      * (Home, My Apps, Compile) sees the same parse. A package with any source
      * never uses the curated feed: sourced packages are dropped here, so every
-     * consumer gets the precedence for free.
+     * consumer gets the precedence for free. Only a changed sourced-package
+     * set reparses the catalog: check-result and budget writes leave it alone.
      */
     val appUpdateCatalog: Flow<Map<String, UpdateEntry>> by lazy {
-        combine(appUpdateStore.json, sourceStore.sources, installedChanges) { raw, sources, _ ->
+        combine(
+            appUpdateStore.json,
+            sourceStore.sources.map { io.github.devjardins.sidespeed.sources.sourcedPackages(it) }
+                .distinctUntilChanged(),
+            installedSnapshot,
+        ) { raw, sourced, apps ->
             if (raw == null) return@combine emptyMap<String, UpdateEntry>()
-            val installed = runCatching {
-                installedApps.list().map { it.packageName }.toSet()
-            }.getOrDefault(emptySet())
-            val parsed = parseAppUpdates(raw, installed) ?: emptyMap()
-            val sourced = io.github.devjardins.sidespeed.sources.sourcedPackages(sources)
+            val parsed = parseAppUpdates(raw, apps.map { it.packageName }.toSet()) ?: emptyMap()
             if (sourced.isEmpty()) parsed else parsed - sourced
         }
             .flowOn(Dispatchers.Default)
@@ -457,8 +478,7 @@ class AppContainer(context: Context) {
      * the installed packages change.
      */
     val sourceUpdates: Flow<Map<String, io.github.devjardins.sidespeed.sources.SourceUpdate>> by lazy {
-        combine(sourceStore.sources, sourceStore.states, installedChanges) { sources, states, _ ->
-            val apps = runCatching { installedApps.list() }.getOrDefault(emptyList())
+        combine(sourceStore.sources, sourceStore.states, installedSnapshot) { sources, states, apps ->
             val abis = Build.SUPPORTED_ABIS.toList()
             io.github.devjardins.sidespeed.sources.buildSourceUpdates(apps, sources, states, abis)
         }

@@ -43,19 +43,57 @@ private fun isEligibleRelease(r: ResolvedRelease, includePrereleases: Boolean): 
     r.assets.any { it.name.endsWith(".apk", ignoreCase = true) } &&
         (includePrereleases || (!r.prerelease && !isPrereleaseName(r.versionName)))
 
-/**
- * The newest eligible release: highest version code when both sides know it,
- * else the higher version name. Ties keep the earliest listed release.
- */
-fun pickHighestRelease(releases: List<ResolvedRelease>, includePrereleases: Boolean): ResolvedRelease? =
-    releases.filter { isEligibleRelease(it, includePrereleases) }
-        .maxWithOrNull { a, b -> compareReleases(a, b, includePrereleases) }
+/** Whether the release names a pre-release, by flag or by name marker. */
+private fun isPrerelease(r: ResolvedRelease): Boolean =
+    r.prerelease || isPrereleaseName(r.versionName)
 
-private fun compareReleases(a: ResolvedRelease, b: ResolvedRelease, includePrereleases: Boolean): Int {
+/**
+ * The release to offer: the highest one that is eligible under the
+ * pre-release opt-in, newer than the installed app (by version code when the
+ * release knows one, else by version name), and has a file this TV can use
+ * ([pickAsset] chooses one file or asks for a filter). Highest wins; an
+ * equal numeric version prefers the stable release over a pre-release no
+ * matter the listing order; a full tie keeps the earliest listed release.
+ */
+fun pickBestRelease(
+    releases: List<ResolvedRelease>,
+    includePrereleases: Boolean,
+    installedVersionName: String?,
+    installedVersionCode: Long,
+    assetFilter: String?,
+    supportedAbis: List<String>,
+): ResolvedRelease? {
+    val installedName = installedVersionName?.takeIf { it.isNotBlank() }
+    return releases.filter { r ->
+        if (!isEligibleRelease(r, includePrereleases)) return@filter false
+        val code = r.versionCode
+        val newer = if (code != null) {
+            code > installedVersionCode
+        } else {
+            if (installedName == null) return@filter false
+            (compareSourceVersions(r.versionName, installedName, includePrereleases) ?: return@filter false) > 0
+        }
+        if (!newer) return@filter false
+        pickAsset(r.assets, assetFilter, supportedAbis) !is AssetPick.None
+    }.maxWithOrNull { a, b -> compareReleases(a, b) }
+}
+
+private fun compareReleases(a: ResolvedRelease, b: ResolvedRelease): Int {
     val ac = a.versionCode
     val bc = b.versionCode
+    // Both sides know their code: it decides, and equal codes tie (the
+    // earliest listed release wins) even when the names differ.
     if (ac != null && bc != null) return ac.compareTo(bc)
-    return compareSourceVersions(a.versionName, b.versionName, includePrereleases) ?: 0
+    // Otherwise the names decide with opt-in comparison (pre-releases
+    // comparable), an incomparable pair ties; either way a stable release
+    // beats a pre-release on an equal numeric version, whatever order they
+    // were listed in.
+    val cmp = compareSourceVersions(a.versionName, b.versionName, includePrereleases = true)
+    if (cmp != null && cmp != 0) return cmp
+    val ap = isPrerelease(a)
+    val bp = isPrerelease(b)
+    if (ap != bp) return if (ap) -1 else 1
+    return 0
 }
 
 sealed interface AssetPick {

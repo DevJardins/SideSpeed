@@ -69,12 +69,32 @@ private fun sourceHost(url: String): String =
     runCatching { java.net.URI(url).host?.takeIf { it.isNotBlank() } }.getOrNull()
         ?: url.substringAfter("https://").substringBefore('/')
 
+/** One source's offer plus its release version code, or null when it has nothing newer. */
+private data class RankedUpdate(val update: SourceUpdate, val code: Long?, val addedAtMs: Long)
+
+/**
+ * Orders two offers under one total order: a direct file link ranks below
+ * any versioned offer; when every offer knows its version code the codes
+ * decide, otherwise the version names do (with pre-releases comparable, an
+ * incomparable pair counting as equal). Zero means a tie, broken by earliest
+ * added source.
+ */
+private fun compareRanked(a: RankedUpdate, b: RankedUpdate, allCoded: Boolean): Int {
+    val aDirect = a.update.kind == SourceKind.DIRECT_URL
+    val bDirect = b.update.kind == SourceKind.DIRECT_URL
+    if (aDirect != bDirect) return if (aDirect) -1 else 1
+    if (aDirect) return 0
+    if (allCoded) return a.code!!.compareTo(b.code!!)
+    return compareSourceVersions(a.update.versionName, b.update.versionName, includePrereleases = true) ?: 0
+}
+
 /**
  * The source update for [app], or null when no attached source has anything
- * newer. Only sideloaded apps qualify, never SideSpeed itself. Several sources
- * for one package resolve to the highest version (version code first, else
- * version names); ties keep the earliest added source. A direct file link
- * always qualifies but never outranks a versioned update.
+ * newer. Only sideloaded apps qualify, never SideSpeed itself. Several
+ * sources for one package resolve under one total order (version codes when
+ * every offer knows one, else version names); ties keep the earliest added
+ * source, so the winner never depends on the sources' listing order. A
+ * direct file link always qualifies but never outranks a versioned update.
  */
 fun sourceUpdateFor(
     app: AppEntry,
@@ -84,35 +104,20 @@ fun sourceUpdateFor(
 ): SourceUpdate? {
     if (!app.isSideloaded) return null
     if (app.packageName in SideSpeedPackages.ALL) return null
-    val mine = sources.filter { it.packageName == app.packageName }.sortedBy { it.addedAtMs }
-    if (mine.isEmpty()) return null
-    var best: SourceUpdate? = null
-    var bestCode: Long? = null
-    var bestName = ""
-    for (source in mine) {
-        val state = states[source.id]
-        val evaluated = evaluate(app, source, state, supportedAbis) ?: continue
-        val (update, code) = evaluated
-        val better = when {
-            best == null -> true
-            code != null && bestCode != null -> code > bestCode
-            // Only one side knows its code: the version names decide; when they can't be
-            // compared, the side with a known code wins.
-            update.versionName.isNotBlank() && bestName.isNotBlank() -> {
-                val cmp = compareSourceVersions(update.versionName, bestName, includePrereleases = true)
-                if (cmp == null) code != null && bestCode == null else cmp > 0
-            }
-            (code != null) != (bestCode != null) -> code != null
-            update.versionName.isNotBlank() != bestName.isNotBlank() -> update.versionName.isNotBlank()
-            else -> false
+    val ranked = sources
+        .filter { it.packageName == app.packageName }
+        .mapNotNull { source ->
+            val (update, code) = evaluate(app, source, states[source.id], supportedAbis)
+                ?: return@mapNotNull null
+            RankedUpdate(update, code, source.addedAtMs)
         }
-        if (better) {
-            best = update
-            bestCode = code
-            bestName = update.versionName
-        }
-    }
-    return best
+    if (ranked.isEmpty()) return null
+    val allCoded = ranked.all { it.code != null }
+    // Earliest added first: maxWithOrNull keeps the first maximum, so ties
+    // always keep the earliest added source whatever the listing order.
+    return ranked.sortedBy { it.addedAtMs }
+        .maxWithOrNull { a, b -> compareRanked(a, b, allCoded) }!!
+        .update
 }
 
 /**
@@ -155,15 +160,15 @@ private fun evaluate(
             needsFilter = false,
         ) to null
     }
-    val release = pickHighestRelease(state?.releases.orEmpty(), source.includePrereleases) ?: return null
-    val releaseCode = release.versionCode
-    val newer = if (releaseCode != null) {
-        releaseCode > app.versionCode
-    } else {
-        val installed = app.versionName?.takeIf { it.isNotBlank() } ?: return null
-        (compareSourceVersions(release.versionName, installed, source.includePrereleases) ?: return null) > 0
-    }
-    if (!newer) return null
+    // Eligibility, newness and file choice rank the source's own releases first.
+    val release = pickBestRelease(
+        state?.releases.orEmpty(),
+        source.includePrereleases,
+        app.versionName,
+        app.versionCode,
+        source.assetFilter,
+        supportedAbis,
+    ) ?: return null
     val pick = pickAsset(release.assets, source.assetFilter, supportedAbis)
     val candidate = when (pick) {
         is AssetPick.One -> UpdateCandidate(

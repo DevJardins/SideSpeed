@@ -324,6 +324,69 @@ class SourceUpdatesTest {
         assertEquals("3.0", u!!.versionName)
     }
 
+    @Test fun threeSources_winnerIgnoresListingOrder() {
+        // Mixed codes: not every offer knows one, so the names decide and
+        // 2.0 wins in all 6 listing orders.
+        val a = source(id = "a1b2c3d4e5f6", addedAtMs = 1L)
+        val b = source(id = "b1b2c3d4e5f6", addedAtMs = 2L)
+        val c = source(id = "c1b2c3d4e5f6", addedAtMs = 3L)
+        val states = mapOf(
+            "a1b2c3d4e5f6" to state("a1b2c3d4e5f6", release("2.0", versionCode = 200L)),
+            "b1b2c3d4e5f6" to state("b1b2c3d4e5f6", release("1.95")),
+            "c1b2c3d4e5f6" to state("c1b2c3d4e5f6", release("1.9", versionCode = 210L)),
+        )
+        val orders = listOf(
+            listOf(a, b, c),
+            listOf(a, c, b),
+            listOf(b, a, c),
+            listOf(b, c, a),
+            listOf(c, a, b),
+            listOf(c, b, a),
+        )
+        for (order in orders) {
+            val u = sourceUpdateFor(app(), order, states, abis)
+            assertEquals(order.toString(), "2.0", u!!.versionName)
+            assertEquals(order.toString(), "a1b2c3d4e5f6", u.sourceId)
+        }
+    }
+
+    @Test fun directUrlLosesToVersionedEitherOrder() {
+        val versioned = source(id = "a1b2c3d4e5f6", addedAtMs = 2L)
+        val direct = source(
+            id = "b1b2c3d4e5f6",
+            kind = SourceKind.DIRECT_URL,
+            url = "https://example.com/app.apk",
+            addedAtMs = 1L,
+        )
+        val states = mapOf(
+            "a1b2c3d4e5f6" to state("a1b2c3d4e5f6", release("1.1")),
+        )
+        for (order in listOf(listOf(versioned, direct), listOf(direct, versioned))) {
+            val u = sourceUpdateFor(app(), order, states, abis)
+            assertEquals(order.toString(), "1.1", u!!.versionName)
+            assertEquals(order.toString(), "a1b2c3d4e5f6", u.sourceId)
+        }
+    }
+
+    @Test fun directUrlTieKeepsEarliestAdded() {
+        val first = source(
+            id = "a1b2c3d4e5f6",
+            kind = SourceKind.DIRECT_URL,
+            url = "https://example.com/a.apk",
+            addedAtMs = 1L,
+        )
+        val second = source(
+            id = "b1b2c3d4e5f6",
+            kind = SourceKind.DIRECT_URL,
+            url = "https://example.com/b.apk",
+            addedAtMs = 2L,
+        )
+        for (order in listOf(listOf(first, second), listOf(second, first))) {
+            val u = sourceUpdateFor(app(), order, emptyMap(), abis)
+            assertEquals(order.toString(), "a1b2c3d4e5f6", u!!.sourceId)
+        }
+    }
+
     @Test fun equalVersionCodeKeepsEarliestAdded() {
         val u = sourceUpdateFor(
             app(),
