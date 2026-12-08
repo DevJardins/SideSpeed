@@ -41,6 +41,26 @@ fun pickRelease(releases: List<ResolvedRelease>, includePrereleases: Boolean): R
     return null
 }
 
+/** The same eligibility rule as [pickRelease]: an APK asset and no un-opted-in pre-release. */
+private fun isEligibleRelease(r: ResolvedRelease, includePrereleases: Boolean): Boolean =
+    r.assets.any { it.name.endsWith(".apk", ignoreCase = true) } &&
+        (includePrereleases || (!r.prerelease && !isPrereleaseName(r.versionName)))
+
+/**
+ * The newest eligible release: highest version code when both sides know it,
+ * else the higher version name. Ties keep the earliest listed release.
+ */
+fun pickHighestRelease(releases: List<ResolvedRelease>, includePrereleases: Boolean): ResolvedRelease? =
+    releases.filter { isEligibleRelease(it, includePrereleases) }
+        .maxWithOrNull { a, b -> compareReleases(a, b, includePrereleases) }
+
+private fun compareReleases(a: ResolvedRelease, b: ResolvedRelease, includePrereleases: Boolean): Int {
+    val ac = a.versionCode
+    val bc = b.versionCode
+    if (ac != null && bc != null) return ac.compareTo(bc)
+    return compareSourceVersions(a.versionName, b.versionName, includePrereleases) ?: 0
+}
+
 sealed interface AssetPick {
     data class One(val asset: ResolvedAsset) : AssetPick
     data class NeedsFilter(val names: List<String>) : AssetPick

@@ -311,6 +311,39 @@ class SourceUpdatesTest {
         assertEquals("a1b2c3d4e5f6", u!!.sourceId)
     }
 
+    @Test fun equalVersionCodeKeepsEarliestAdded() {
+        val u = sourceUpdateFor(
+            app(),
+            listOf(source(id = "a1b2c3d4e5f6", addedAtMs = 1L), source(id = "b1b2c3d4e5f6", addedAtMs = 2L)),
+            mapOf(
+                "a1b2c3d4e5f6" to state("a1b2c3d4e5f6", release("2.0", versionCode = 11L)),
+                "b1b2c3d4e5f6" to state("b1b2c3d4e5f6", release("3.0", versionCode = 11L)),
+            ),
+            abis,
+        )
+        assertEquals("a1b2c3d4e5f6", u!!.sourceId)
+        assertEquals("2.0", u.versionName)
+    }
+
+    @Test fun backportDoesNotHideNewerRelease() {
+        val u = sourceUpdateFor(
+            app(versionName = "1.0", versionCode = 10L),
+            listOf(source()),
+            mapOf("a1b2c3d4e5f6" to state("a1b2c3d4e5f6", release("1.0"), release("2.0"))),
+            abis,
+        )
+        assertEquals("2.0", u!!.versionName)
+    }
+
+    @Test fun buildSourceUpdates_recomputesWithNewAppList() {
+        val sources = listOf(source())
+        val states = mapOf("a1b2c3d4e5f6" to state("a1b2c3d4e5f6", release("2.0")))
+        val before = buildSourceUpdates(listOf(app(versionName = "1.0")), sources, states, abis)
+        assertEquals("2.0", before.getValue("com.example.app").versionName)
+        val after = buildSourceUpdates(listOf(app(versionName = "2.0")), sources, states, abis)
+        assertTrue(after.isEmpty())
+    }
+
     @Test fun sourcedPackagesDropCuratedEntries() {
         val catalog = mapOf("com.example.app" to UpdateEntry("Example", "1.1"))
         val kept = catalog - sourcedPackages(listOf(source()))

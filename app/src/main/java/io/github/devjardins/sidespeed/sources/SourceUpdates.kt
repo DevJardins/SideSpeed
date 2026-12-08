@@ -95,7 +95,7 @@ fun sourceUpdateFor(
         val (update, code) = evaluated
         val better = when {
             best == null -> true
-            code != null && bestCode != null && code != bestCode -> code > bestCode
+            code != null && bestCode != null -> code > bestCode
             (code != null) != (bestCode != null) -> code != null
             update.versionName.isNotBlank() && bestName.isNotBlank() -> {
                 val cmp = compareSourceVersions(update.versionName, bestName, includePrereleases = true)
@@ -112,6 +112,20 @@ fun sourceUpdateFor(
     }
     return best
 }
+
+/**
+ * One update per installed app with a newer release (or a direct file link).
+ * Pure mapping over the inputs, so collectors recompute it with a fresh app
+ * list whenever packages change instead of keeping a stale map.
+ */
+fun buildSourceUpdates(
+    apps: List<AppEntry>,
+    sources: List<AppSource>,
+    states: Map<String, SourceState>,
+    supportedAbis: List<String>,
+): Map<String, SourceUpdate> = apps.mapNotNull { app ->
+    sourceUpdateFor(app, sources, states, supportedAbis)?.let { app.packageName to it }
+}.toMap()
 
 /** One source's update plus its release version code for ranking, or null when it has none. */
 private fun evaluate(
@@ -139,7 +153,7 @@ private fun evaluate(
             needsFilter = false,
         ) to null
     }
-    val release = pickRelease(state?.releases.orEmpty(), source.includePrereleases) ?: return null
+    val release = pickHighestRelease(state?.releases.orEmpty(), source.includePrereleases) ?: return null
     val releaseCode = release.versionCode
     val newer = if (releaseCode != null) {
         releaseCode > app.versionCode
