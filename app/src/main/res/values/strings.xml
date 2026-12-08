@@ -96,10 +96,16 @@
     <string name="apps_pill_checking">Checking…</string>
 
     <!-- Compile and launch -->
-    <!-- Label before the compile mode toggle buttons (speed / speed-profile). -->
+    <!-- Label before the compile mode toggle buttons (Auto / speed / speed-profile). -->
     <string name="compile_mode_label">Mode</string>
+    <!-- Compile mode option letting Smart Mode choose the compile setting automatically. -->
+    <string name="compile_mode_auto">Auto</string>
     <!-- Label for a selected option or mode button. %1$s is the option name. -->
     <string name="compile_selected">✓ %1$s</string>
+    <!-- Line under the compile mode picker when a specific mode was chosen manually. %1$s is the compile mode name (speed or speed-profile), not translated. -->
+    <string name="compile_mode_override_note">Always uses %1$s. Smart Mode won\'t change it.</string>
+    <!-- Line under the compile mode picker when Auto is selected and Smart Mode is turned off. -->
+    <string name="compile_auto_reason_smart_off">Smart Mode is off. Using speed.</string>
     <!-- Line under the compile mode picker. %1$s is the compile mode name (speed or speed-profile), not translated. -->
     <string name="compile_auto_reason_own">Picked %1$s: it opened faster this way on this TV.</string>
     <!-- Line under the compile mode picker. %1$s is the compile mode name, not translated. %2$d is a number of TVs. -->

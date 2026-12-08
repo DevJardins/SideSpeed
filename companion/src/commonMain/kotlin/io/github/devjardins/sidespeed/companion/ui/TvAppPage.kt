@@ -24,7 +24,15 @@ import io.github.devjardins.sidespeed.companion.remote.formatMediumDate
 import io.github.devjardins.sidespeed.companion.remote.remoteJobKey
 import io.github.devjardins.sidespeed.companion.resources.Res
 import io.github.devjardins.sidespeed.companion.resources.common_cancel
+import io.github.devjardins.sidespeed.companion.resources.tv_app_auto_reason_default
+import io.github.devjardins.sidespeed.companion.resources.tv_app_auto_reason_global
+import io.github.devjardins.sidespeed.companion.resources.tv_app_auto_reason_model
+import io.github.devjardins.sidespeed.companion.resources.tv_app_auto_reason_own
+import io.github.devjardins.sidespeed.companion.resources.tv_app_auto_reason_smart_off
 import io.github.devjardins.sidespeed.companion.resources.tv_app_compile
+import io.github.devjardins.sidespeed.companion.resources.tv_app_mode_auto
+import io.github.devjardins.sidespeed.companion.resources.tv_app_mode_label
+import io.github.devjardins.sidespeed.companion.resources.tv_app_mode_override_note
 import io.github.devjardins.sidespeed.companion.resources.tv_app_mode_speed
 import io.github.devjardins.sidespeed.companion.resources.tv_app_mode_speed_profile
 import io.github.devjardins.sidespeed.companion.resources.tv_app_reset
@@ -106,7 +114,7 @@ fun TvAppPage(
             SsCard { SsText(stringResource(Res.string.tv_checkup_loading), Ss.body) }
             return@CenteredWideColumn
         }
-        CompileCard(pkg, s, controller)
+        CompileCard(pkg, detail, s, controller)
         ResetCard(pkg, s, controller)
         LaunchCard(pkg, detail, s, controller)
         if (detail.homeSection) {
@@ -116,31 +124,83 @@ fun TvAppPage(
     }
 }
 
-@Composable
-private fun CompileCard(pkg: String, s: TvPageState, controller: TvRemoteController) {
-    var speedProfile by remember { mutableStateOf(false) }
-    val key = remoteJobKey(RemoteWire.TOPIC_APP, TvRemoteController.ACTION_COMPILE)
-    SsCard {
-        SsSegmented(
-            options = listOf(
-                stringResource(Res.string.tv_app_mode_speed),
-                stringResource(Res.string.tv_app_mode_speed_profile),
-            ),
-            selectedIndex = if (speedProfile) 1 else 0,
-            onSelect = { speedProfile = it == 1 },
+/**
+ * Line under the compile mode picker on an app page: manual override notice, Smart Mode off, or
+ * why Auto picked the active setting. Null on older TVs without mode columns.
+ */
+internal fun appModeReasonLine(detail: RemoteAppDetail): UiText? {
+    val override = detail.modeOverride ?: return null
+    if (override == RemoteWire.APP_MODE_SPEED || override == RemoteWire.APP_MODE_SPEED_PROFILE) {
+        return UiText.Res(
+            Res.string.tv_app_mode_override_note,
+            listOf(UiText.Ltr(RemoteWire.appModeDisplayName(override))),
         )
+    }
+    val autoMode = detail.autoMode ?: return null
+    val modeLabel = UiText.Ltr(RemoteWire.appModeDisplayName(autoMode))
+    val tvs = detail.autoTvs ?: 0
+    return when (detail.autoReason) {
+        RemoteWire.AUTO_REASON_SMART_OFF -> UiText.Res(Res.string.tv_app_auto_reason_smart_off)
+        RemoteWire.AUTO_REASON_OWN -> UiText.Res(Res.string.tv_app_auto_reason_own, listOf(modeLabel))
+        RemoteWire.AUTO_REASON_MODEL -> UiText.Plural(
+            Res.plurals.tv_app_auto_reason_model,
+            tvs,
+            listOf(modeLabel, tvs),
+        )
+        RemoteWire.AUTO_REASON_GLOBAL -> UiText.Plural(
+            Res.plurals.tv_app_auto_reason_global,
+            tvs,
+            listOf(modeLabel, tvs),
+        )
+        RemoteWire.AUTO_REASON_DEFAULT -> UiText.Res(Res.string.tv_app_auto_reason_default)
+        else -> null
+    }
+}
+
+@Composable
+private fun CompileCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, controller: TvRemoteController) {
+    val modeKey = remoteJobKey(RemoteWire.TOPIC_APP, RemoteWire.METHOD_APP_MODE)
+    val compileKey = remoteJobKey(RemoteWire.TOPIC_APP, TvRemoteController.ACTION_COMPILE)
+    val busy = modeKey in s.running || compileKey in s.running
+    SsCard {
+        if (detail.modeOverride != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SsText(stringResource(Res.string.tv_app_mode_label), Ss.heading, Modifier.weight(1f))
+                if (modeKey in s.running) SsSpinner()
+            }
+            SsEqualTiles(
+                tiles = listOf(
+                    SsEqualTile(
+                        label = stringResource(Res.string.tv_app_mode_auto),
+                        onClick = { controller.setAppMode(pkg, RemoteWire.APP_MODE_AUTO) },
+                        enabled = !busy,
+                        selected = detail.modeOverride == RemoteWire.APP_MODE_AUTO,
+                    ),
+                    SsEqualTile(
+                        label = stringResource(Res.string.tv_app_mode_speed),
+                        onClick = { controller.setAppMode(pkg, RemoteWire.APP_MODE_SPEED) },
+                        enabled = !busy,
+                        selected = detail.modeOverride == RemoteWire.APP_MODE_SPEED,
+                    ),
+                    SsEqualTile(
+                        label = stringResource(Res.string.tv_app_mode_speed_profile),
+                        onClick = { controller.setAppMode(pkg, RemoteWire.APP_MODE_SPEED_PROFILE) },
+                        enabled = !busy,
+                        selected = detail.modeOverride == RemoteWire.APP_MODE_SPEED_PROFILE,
+                    ),
+                ),
+            )
+            appModeReasonLine(detail)?.let { SsText(it.resolve(), Ss.caption) }
+            s.notices[modeKey]?.let { AppNotice(it) }
+        }
         SsButton(
             stringResource(Res.string.tv_app_compile),
-            {
-                controller.compileApp(
-                    pkg,
-                    if (speedProfile) RemoteWire.TIMED_MODE_SPEED_PROFILE else RemoteWire.TIMED_MODE_SPEED,
-                )
-            },
+            { controller.compileApp(pkg) },
+            enabled = !busy,
             style = SsButtonStyle.PRIMARY,
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         )
-        s.notices[key]?.let { AppNotice(it) }
+        s.notices[compileKey]?.let { AppNotice(it) }
     }
 }
 

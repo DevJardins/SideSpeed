@@ -1,5 +1,8 @@
 package io.github.devjardins.sidespeed.ui.compile
 
+import io.github.devjardins.sidespeed.compile.CompileMode
+import io.github.devjardins.sidespeed.launch.Pick
+import io.github.devjardins.sidespeed.launch.PickReason
 import io.github.devjardins.sidespeed.testing.EnglishStrings
 import io.github.devjardins.sidespeed.testing.english
 import io.github.devjardins.sidespeed.ui.text.resolve
@@ -45,6 +48,81 @@ class CompileScreenTest {
         assertEquals(
             "Downloads 12 MB from \u2066f-droid.org\u2069. SideSpeed checks it is a real update of the app you have, then installs it. Your data in the app stays.",
             updateSummaryText(12 * 1_048_576L, url).resolve(EnglishStrings, rtl = true),
+        )
+    }
+
+    @Test fun modeReasonLine_coversOverrideSmartOffAndAutoReasons() {
+        assertEquals(
+            "Always uses speed. Smart Mode won't change it.",
+            modeReasonLine(
+                CompileMode.SPEED,
+                Pick(CompileMode.SPEED_PROFILE, PickReason.OWN),
+                smartModeOn = true,
+            )!!.english(),
+        )
+        assertEquals(
+            "Always uses speed-profile. Smart Mode won't change it.",
+            modeReasonLine(
+                CompileMode.SPEED_PROFILE,
+                Pick(CompileMode.SPEED, PickReason.DEFAULT),
+                smartModeOn = false,
+            )!!.english(),
+        )
+        assertEquals(
+            "Smart Mode is off. Using speed.",
+            modeReasonLine(
+                manualOverride = null,
+                autoPick = Pick(CompileMode.SPEED_PROFILE, PickReason.MODEL, tvs = 3),
+                smartModeOn = false,
+            )!!.english(),
+        )
+        assertEquals(
+            "Picked speed-profile: it opened faster this way on this TV.",
+            modeReasonLine(
+                manualOverride = null,
+                autoPick = Pick(CompileMode.SPEED_PROFILE, PickReason.OWN),
+                smartModeOn = true,
+            )!!.english(),
+        )
+        assertEquals(
+            "Picked speed-profile: it opened faster this way on 1 TV like this one.",
+            modeReasonLine(
+                manualOverride = null,
+                autoPick = Pick(CompileMode.SPEED_PROFILE, PickReason.MODEL, tvs = 1),
+                smartModeOn = true,
+            )!!.english(),
+        )
+        assertEquals(
+            "Picked speed-profile: it opened faster this way on 3 TVs like this one.",
+            modeReasonLine(
+                manualOverride = null,
+                autoPick = Pick(CompileMode.SPEED_PROFILE, PickReason.MODEL, tvs = 3),
+                smartModeOn = true,
+            )!!.english(),
+        )
+        assertEquals(
+            "Picked speed-profile: it opened faster this way on 1 TV.",
+            modeReasonLine(
+                manualOverride = null,
+                autoPick = Pick(CompileMode.SPEED_PROFILE, PickReason.GLOBAL, tvs = 1),
+                smartModeOn = true,
+            )!!.english(),
+        )
+        assertEquals(
+            "Picked speed-profile: it opened faster this way on 4 TVs.",
+            modeReasonLine(
+                manualOverride = null,
+                autoPick = Pick(CompileMode.SPEED_PROFILE, PickReason.GLOBAL, tvs = 4),
+                smartModeOn = true,
+            )!!.english(),
+        )
+        assertEquals(
+            "Picked speed. There's not enough launch data for this app yet.",
+            modeReasonLine(
+                manualOverride = null,
+                autoPick = Pick(CompileMode.SPEED, PickReason.DEFAULT),
+                smartModeOn = true,
+            )!!.english(),
         )
     }
 }

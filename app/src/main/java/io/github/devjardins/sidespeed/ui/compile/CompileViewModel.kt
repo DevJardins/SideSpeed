@@ -183,11 +183,11 @@ class CompileViewModel(
     private fun sequencesBusy(): Boolean = launches?.isBusy() == true || homeCompile?.isBusy() == true
 
     /** Starts a compile; ignored while one is already running or a sequence owns the screen. */
-    fun start(pkg: PackageName, mode: CompileMode, label: String) {
+    fun start(pkg: PackageName, mode: CompileMode, label: String, pinChoice: Boolean = true) {
         if (_state.value.running || sequencesBusy()) return
         _state.value = CompileUiState(running = true, startedAtMs = clock())
         viewModelScope.launch(dispatcher) {
-            compileActions.record(pkg.value, mode)
+            if (pinChoice) compileActions.record(pkg.value, mode)
             compileActions.pollBeforeCompile()
             doCompile(pkg, mode, label)
         }
@@ -447,16 +447,16 @@ class CompileViewModel(
      * applies, otherwise a plain compile. Never runs from background
      * maintenance — only from this screen.
      */
-    fun startMaybeTimed(pkg: PackageName, mode: CompileMode, label: String): Job? {
+    fun startMaybeTimed(pkg: PackageName, mode: CompileMode, label: String, pinChoice: Boolean = true): Job? {
         val r = launches
         val l = _launch.value
         if (r == null || !l.checked || !l.needsBefore || !l.launchable || l.busy != null) {
-            start(pkg, mode, label)
+            start(pkg, mode, label, pinChoice = pinChoice)
             return null
         }
         if (_state.value.running || sequencesBusy()) return null
         val job = r.startTimed(pkg, mode) { p, m ->
-            compileActions.record(p.value, m)
+            if (pinChoice) compileActions.record(p.value, m)
             doCompile(p, m, label)
         } ?: return null
         viewModelScope.launch(dispatcher) {

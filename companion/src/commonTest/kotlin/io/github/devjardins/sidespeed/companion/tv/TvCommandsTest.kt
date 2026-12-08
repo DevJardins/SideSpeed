@@ -391,4 +391,31 @@ class TvCommandsTest {
             TvCommands.callLaunchCompileTimed("com.example.app", "speed; reboot")
         }
     }
+
+    @Test fun callAppModeBuildsAndValidatesCommand() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method app_mode --arg com.example.app --extra mode:s:auto",
+            TvCommands.callAppMode("com.example.app", "auto"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method app_mode --arg com.example.app --extra mode:s:speed",
+            TvCommands.callAppMode("com.example.app", "speed"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method app_mode --arg com.example.app --extra mode:s:speed_profile",
+            TvCommands.callAppMode("com.example.app", "speed_profile"),
+        )
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callAppMode("com.example.app", "speed-profile")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callAppMode("com.example.app", "verify")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callAppMode("not a package!", "speed")
+        }
+    }
 }

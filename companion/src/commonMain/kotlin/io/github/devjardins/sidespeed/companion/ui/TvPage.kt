@@ -1003,18 +1003,16 @@ private fun AutoOptimizeBlock(s: TvPageState, controller: TvRemoteController) {
     SsText(stringResource(Res.string.tv_auto_title), Ss.heading)
     val learned = apps.learned
     val learnedAvailable = apps.learnedAvailable
-    if (learned != null && learnedAvailable != null) {
+    if (learned != null) {
         val learnedKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_AUTO_LEARNED)
-        SsText(
-            stringResource(
-                if (learnedAvailable) Res.string.tv_learned_body else Res.string.tv_learned_none,
-            ),
-            Ss.caption,
-        )
+        SsText(stringResource(Res.string.tv_learned_body), Ss.caption)
+        if (learnedAvailable == false) {
+            SsText(stringResource(Res.string.tv_learned_none), Ss.caption)
+        }
         SsSwitchRow(
             label = stringResource(Res.string.tv_smart_mode_title),
             checked = learned,
-            enabled = learnedAvailable && learnedKey !in s.running,
+            enabled = learnedKey !in s.running,
             onChange = { controller.setAutoLearned(it) },
         )
         s.notices[learnedKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }

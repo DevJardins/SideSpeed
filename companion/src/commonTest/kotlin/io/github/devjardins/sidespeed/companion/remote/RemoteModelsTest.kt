@@ -1,6 +1,8 @@
 package io.github.devjardins.sidespeed.companion.remote
 
 import io.github.devjardins.sidespeed.companion.testing.english
+import io.github.devjardins.sidespeed.companion.ui.appModeReasonLine
+import io.github.devjardins.sidespeed.remote.RemoteWire
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -583,6 +585,126 @@ class RemoteModelsTest {
         assertNull(parseAppDetail(listOf(head("share" to "eventually"))))
         assertNull(parseAppDetail(listOf(head("verdict" to "eventually"))))
         assertNull(parseAppDetail(listOf(head("before_filter" to "eventually"))))
+    }
+
+    @Test fun appDetailParsesOptionalModeColumnsAndFailsClosed() {
+        val base = arrayOf(
+            "badge" to "speed_ok",
+            "kept" to "1",
+            "left_alone" to "0",
+            "before_ms" to "",
+            "after_ms" to "",
+            "runs" to "",
+            "verdict" to "",
+            "gain_low" to "",
+            "gain_high" to "",
+            "before_filter" to "",
+            "after_filter" to "",
+            "stale" to "0",
+            "launchable" to "1",
+            "home_section" to "0",
+            "share" to "none",
+        )
+        // Older TVs omit mode columns: parser stays backward-compatible.
+        val legacy = parseAppDetail(listOf(head(*base)))!!
+        assertNull(legacy.modeOverride)
+        assertNull(legacy.autoMode)
+        assertNull(legacy.autoReason)
+        assertNull(legacy.autoTvs)
+
+        val full = parseAppDetail(
+            listOf(
+                head(
+                    *base,
+                    "mode_override" to RemoteWire.APP_MODE_AUTO,
+                    "auto_mode" to RemoteWire.APP_MODE_SPEED_PROFILE,
+                    "auto_reason" to RemoteWire.AUTO_REASON_MODEL,
+                    "auto_tvs" to "3",
+                ),
+            ),
+        )!!
+        assertEquals(RemoteWire.APP_MODE_AUTO, full.modeOverride)
+        assertEquals(RemoteWire.APP_MODE_SPEED_PROFILE, full.autoMode)
+        assertEquals(RemoteWire.AUTO_REASON_MODEL, full.autoReason)
+        assertEquals(3, full.autoTvs)
+
+        assertNull(parseAppDetail(listOf(head(*base, "mode_override" to "speed-profile"))))
+        assertNull(parseAppDetail(listOf(head(*base, "auto_mode" to "auto"))))
+        assertNull(parseAppDetail(listOf(head(*base, "auto_reason" to "guess"))))
+        assertNull(parseAppDetail(listOf(head(*base, "auto_tvs" to "-1"))))
+    }
+
+    @Test fun appModeReasonLineCoversAllStates() {
+        fun detail(
+            modeOverride: String?,
+            autoMode: String? = RemoteWire.APP_MODE_SPEED_PROFILE,
+            autoReason: String? = RemoteWire.AUTO_REASON_OWN,
+            autoTvs: Int? = 0,
+        ) = RemoteAppDetail(
+            badge = "speed_ok",
+            kept = false,
+            leftAlone = false,
+            beforeMs = null,
+            afterMs = null,
+            runs = null,
+            verdict = null,
+            gainLow = null,
+            gainHigh = null,
+            beforeFilter = null,
+            afterFilter = null,
+            stale = false,
+            launchable = true,
+            homeSection = false,
+            share = "none",
+            modeOverride = modeOverride,
+            autoMode = autoMode,
+            autoReason = autoReason,
+            autoTvs = autoTvs,
+        )
+
+        assertNull(appModeReasonLine(detail(modeOverride = null)))
+        assertEquals(
+            "Always uses speed. Smart Mode won't change it.",
+            appModeReasonLine(detail(modeOverride = RemoteWire.APP_MODE_SPEED))!!.english(),
+        )
+        assertEquals(
+            "Always uses speed-profile. Smart Mode won't change it.",
+            appModeReasonLine(detail(modeOverride = RemoteWire.APP_MODE_SPEED_PROFILE))!!.english(),
+        )
+        assertEquals(
+            "Smart Mode is off. Using speed.",
+            appModeReasonLine(
+                detail(
+                    modeOverride = RemoteWire.APP_MODE_AUTO,
+                    autoMode = RemoteWire.APP_MODE_SPEED,
+                    autoReason = RemoteWire.AUTO_REASON_SMART_OFF,
+                ),
+            )!!.english(),
+        )
+        assertEquals(
+            "Picked speed-profile: it opened faster this way on this TV.",
+            appModeReasonLine(detail(RemoteWire.APP_MODE_AUTO, RemoteWire.APP_MODE_SPEED_PROFILE, RemoteWire.AUTO_REASON_OWN))!!.english(),
+        )
+        assertEquals(
+            "Picked speed-profile: it opened faster this way on 1 TV like this one.",
+            appModeReasonLine(detail(RemoteWire.APP_MODE_AUTO, RemoteWire.APP_MODE_SPEED_PROFILE, RemoteWire.AUTO_REASON_MODEL, 1))!!.english(),
+        )
+        assertEquals(
+            "Picked speed-profile: it opened faster this way on 3 TVs like this one.",
+            appModeReasonLine(detail(RemoteWire.APP_MODE_AUTO, RemoteWire.APP_MODE_SPEED_PROFILE, RemoteWire.AUTO_REASON_MODEL, 3))!!.english(),
+        )
+        assertEquals(
+            "Picked speed-profile: it opened faster this way on 1 TV.",
+            appModeReasonLine(detail(RemoteWire.APP_MODE_AUTO, RemoteWire.APP_MODE_SPEED_PROFILE, RemoteWire.AUTO_REASON_GLOBAL, 1))!!.english(),
+        )
+        assertEquals(
+            "Picked speed-profile: it opened faster this way on 4 TVs.",
+            appModeReasonLine(detail(RemoteWire.APP_MODE_AUTO, RemoteWire.APP_MODE_SPEED_PROFILE, RemoteWire.AUTO_REASON_GLOBAL, 4))!!.english(),
+        )
+        assertEquals(
+            "Picked speed. There's not enough launch data for this app yet.",
+            appModeReasonLine(detail(RemoteWire.APP_MODE_AUTO, RemoteWire.APP_MODE_SPEED, RemoteWire.AUTO_REASON_DEFAULT, 0))!!.english(),
+        )
     }
 
     @Test fun aboutRoundTrip() {

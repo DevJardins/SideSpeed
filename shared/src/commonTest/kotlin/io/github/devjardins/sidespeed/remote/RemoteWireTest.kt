@@ -144,6 +144,7 @@ class RemoteWireTest {
                 RemoteWire.METHOD_EXTRAS_RESTORE_ALL, RemoteWire.METHOD_EXTRAS_SUGGESTION,
                 RemoteWire.METHOD_RECOVERY_ON, RemoteWire.METHOD_RECOVERY_OFF,
                 RemoteWire.METHOD_KEEP_SET, RemoteWire.METHOD_AUTO_MODE, RemoteWire.METHOD_AUTO_LEARNED,
+                RemoteWire.METHOD_APP_MODE,
                 RemoteWire.METHOD_LAUNCH_MEASURE, RemoteWire.METHOD_LAUNCH_COMPILE_TIMED,
                 RemoteWire.METHOD_TRY_SPEED, RemoteWire.METHOD_SHARE_LAUNCH,
                 RemoteWire.METHOD_LAUNCH_READING, RemoteWire.METHOD_SHARE_LAUNCHES,
@@ -151,11 +152,22 @@ class RemoteWireTest {
             ),
             RemoteWire.METHODS,
         )
-        assertEquals(25, RemoteWire.METHODS.size)
+        assertEquals(26, RemoteWire.METHODS.size)
         assertEquals("pkg", RemoteWire.QUERY_PARAM_PKG)
         assertTrue(RemoteWire.APPS_MODES.containsAll(listOf("selected", "sideloaded", "all")))
         assertTrue(RemoteWire.AUTO_LEARNED_ARGS.containsAll(listOf("on", "off")))
+        assertEquals(setOf("auto", "speed", "speed_profile"), RemoteWire.APP_MODE_CHOICES)
+        assertEquals(setOf("own", "model", "global", "default", "smart_off"), RemoteWire.AUTO_REASONS)
         assertEquals(listOf(RemoteWire.COL_LEARNED, RemoteWire.COL_LEARNED_AVAILABLE), RemoteWire.appsColumns.takeLast(2))
+        assertEquals(
+            listOf(
+                RemoteWire.COL_MODE_OVERRIDE,
+                RemoteWire.COL_AUTO_MODE,
+                RemoteWire.COL_AUTO_REASON,
+                RemoteWire.COL_AUTO_TVS,
+            ),
+            RemoteWire.appColumns.takeLast(4),
+        )
         assertTrue(RemoteWire.SHARE_STATES.containsAll(listOf("none", "ready", "sent", "off")))
     }
 

@@ -62,7 +62,7 @@ class RemoteCalls(
     private val setKeep: (suspend (pkg: String, on: Boolean) -> Unit)? = null,
     private val setAutoMode: (suspend (AutoOptimizeMode) -> Unit)? = null,
     private val setLearnedPicks: (suspend (on: Boolean) -> Unit)? = null,
-    private val hasLearnedData: (suspend () -> Boolean)? = null,
+    private val setAppMode: (suspend (pkg: String, mode: CompileMode?) -> Unit)? = null,
     private val launchRunner: LaunchRunner? = null,
     private val homeCompileRunner: HomeCompileRunner? = null,
     private val appCompile: AppCompile? = null,
@@ -101,6 +101,7 @@ class RemoteCalls(
             RemoteWire.METHOD_KEEP_SET -> changeKeep(arg!!, extras[RemoteWire.EXTRA_KEEP] as Boolean)
             RemoteWire.METHOD_AUTO_MODE -> changeAutoMode(arg!!)
             RemoteWire.METHOD_AUTO_LEARNED -> changeAutoLearned(arg!!)
+            RemoteWire.METHOD_APP_MODE -> changeAppMode(arg!!, extras[RemoteWire.EXTRA_MODE] as String)
             RemoteWire.METHOD_LAUNCH_MEASURE -> startMeasure(arg!!)
             RemoteWire.METHOD_LAUNCH_COMPILE_TIMED -> startTimed(arg!!, extras[RemoteWire.EXTRA_MODE] as String)
             RemoteWire.METHOD_TRY_SPEED -> startTrySpeed(arg!!)
@@ -358,17 +359,31 @@ class RemoteCalls(
     /** Turns learned compile picks on or off, like the TV's Auto-optimize switch. Quick. */
     private suspend fun changeAutoLearned(token: String): RemoteCallResult {
         val set = setLearnedPicks ?: return refuse(RemoteWire.ERR_NOT_READY)
-        if (hasLearnedData?.invoke() != true) return refuse(RemoteWire.CODE_NO_LEARNED)
         set(token == RemoteWire.AUTO_LEARNED_ON)
         sampleAfterAction { reads?.refreshApps() }
         return RemoteCallResult(ok = true)
     }
 
-    /** The compile the runners report through: the same record-and-compile the TV screen passes. */
-    private fun uiCompile(): UiCompile? {
+    /** Sets or clears one app's manual compile-mode override (`auto`, `speed`, or `speed_profile`). Quick. */
+    private suspend fun changeAppMode(pkg: String, modeToken: String): RemoteCallResult {
+        val set = setAppMode ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (pkg == ownPackage || !listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        val mode = when (modeToken) {
+            RemoteWire.APP_MODE_SPEED -> CompileMode.SPEED
+            RemoteWire.APP_MODE_SPEED_PROFILE -> CompileMode.SPEED_PROFILE
+            RemoteWire.APP_MODE_AUTO -> null
+            else -> return refuse(RemoteWire.ERR_INVALID_ARG)
+        }
+        set(pkg, mode)
+        sampleAfterAction { reads?.refreshApps() }
+        return RemoteCallResult(ok = true)
+    }
+
+    /** The compile the runners report through: the same compile the TV screen passes. */
+    private fun uiCompile(recordChoice: Boolean): UiCompile? {
         val compile = appCompile ?: return null
         return { pkg, mode ->
-            compile.record(pkg.value, mode)
+            if (recordChoice) compile.record(pkg.value, mode)
             compile.compile(pkg, mode, appLabelOf?.invoke(pkg.value) ?: pkg.value)
         }
     }
@@ -382,7 +397,7 @@ class RemoteCalls(
     /** Measures one app's launch time, like the Compile screen's Measure now. */
     private suspend fun startMeasure(pkg: String): RemoteCallResult {
         val runner = launchRunner ?: return refuse(RemoteWire.ERR_NOT_READY)
-        val compile = uiCompile() ?: return refuse(RemoteWire.ERR_NOT_READY)
+        val compile = uiCompile(recordChoice = false) ?: return refuse(RemoteWire.ERR_NOT_READY)
         if (pkg == ownPackage || !listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
         if (!launchable(pkg)) return refuse(RemoteWire.ERR_NOT_SHOWING)
         if (runner.isBusy() || homeCompileRunner?.isBusy() == true) return refuse(RemoteWire.ERR_BUSY)
@@ -399,7 +414,7 @@ class RemoteCalls(
     /** Times one app's launch before and after a compile, like the TV's timed Start compile. */
     private suspend fun startTimed(pkg: String, modeToken: String): RemoteCallResult {
         val runner = launchRunner ?: return refuse(RemoteWire.ERR_NOT_READY)
-        val compile = uiCompile() ?: return refuse(RemoteWire.ERR_NOT_READY)
+        val compile = uiCompile(recordChoice = true) ?: return refuse(RemoteWire.ERR_NOT_READY)
         if (pkg == ownPackage || !listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
         if (!launchable(pkg)) return refuse(RemoteWire.ERR_NOT_SHOWING)
         if (runner.isBusy() || homeCompileRunner?.isBusy() == true) return refuse(RemoteWire.ERR_BUSY)
@@ -417,7 +432,7 @@ class RemoteCalls(
     /** Runs the measured speed experiment for the current Home holder. */
     private suspend fun startTrySpeed(pkg: String): RemoteCallResult {
         val runner = homeCompileRunner ?: return refuse(RemoteWire.ERR_NOT_READY)
-        val compile = uiCompile() ?: return refuse(RemoteWire.ERR_NOT_READY)
+        val compile = uiCompile(recordChoice = false) ?: return refuse(RemoteWire.ERR_NOT_READY)
         val controller = homeSwitcher ?: return refuse(RemoteWire.ERR_NOT_READY)
         if (controller.isFireOs) return refuse(RemoteWire.CODE_FIRE_OS)
         if (pkg == ownPackage || !listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
@@ -537,7 +552,8 @@ class RemoteCalls(
 
         fun validateCall(method: String, arg: String?, extras: Map<String, Any?> = emptyMap()): String? {
             val typedExtras = method == RemoteWire.METHOD_EXTRAS_OFF || method == RemoteWire.METHOD_EXTRAS_ON ||
-                method == RemoteWire.METHOD_KEEP_SET || method == RemoteWire.METHOD_LAUNCH_COMPILE_TIMED
+                method == RemoteWire.METHOD_KEEP_SET || method == RemoteWire.METHOD_LAUNCH_COMPILE_TIMED ||
+                method == RemoteWire.METHOD_APP_MODE
             if (!typedExtras && extras.isNotEmpty()) return RemoteWire.ERR_INVALID_ARG
             val valid = when (method) {
                 RemoteWire.METHOD_CHECKUP_REFRESH, RemoteWire.METHOD_CHECKUP_FIX_ALL,
@@ -568,6 +584,11 @@ class RemoteCalls(
                 }
                 RemoteWire.METHOD_AUTO_MODE -> arg in RemoteWire.APPS_MODES
                 RemoteWire.METHOD_AUTO_LEARNED -> arg in RemoteWire.AUTO_LEARNED_ARGS
+                RemoteWire.METHOD_APP_MODE -> {
+                    val mode = extras[RemoteWire.EXTRA_MODE] as? String
+                    if (extras.size != 1 || mode == null || arg == null) return RemoteWire.ERR_INVALID_ARG
+                    PackageNames.isValid(arg) && mode in RemoteWire.APP_MODE_CHOICES
+                }
                 RemoteWire.METHOD_LAUNCH_MEASURE, RemoteWire.METHOD_TRY_SPEED, RemoteWire.METHOD_SHARE_LAUNCH ->
                     arg != null && PackageNames.isValid(arg)
                 RemoteWire.METHOD_LAUNCH_COMPILE_TIMED -> {

@@ -41,7 +41,12 @@ class LaunchSummaryTest {
 
     @Test fun summaryDropsBadGroups() {
         val model = "Model X"
-        assertEquals(emptyList<ModelGroup>(), parseSummary(body(group(model, "com.a.b", "speed", 4, 1000)), model))
+        assertEquals(
+            listOf(ModelGroup("com.a.b", "speed", 1, 1000)),
+            parseSummary(body(group(model, "com.a.b", "speed", 1, 1000)), model),
+        )
+        assertEquals(emptyList<ModelGroup>(), parseSummary(body(group(model, "com.a.b", "speed", 0, 1000)), model))
+        assertEquals(emptyList<ModelGroup>(), parseSummary(body(group(model, "com.a.b", "speed", -1, 1000)), model))
         assertEquals(emptyList<ModelGroup>(), parseSummary(body(group(model, "com.a.b", "verify", 8, 1000)), model))
         assertEquals(emptyList<ModelGroup>(), parseSummary(body(group(model, "bad..pkg", "speed", 8, 1000)), model))
         assertEquals(emptyList<ModelGroup>(), parseSummary(body(group(model, "com.a.b", "speed", 8, 0)), model))

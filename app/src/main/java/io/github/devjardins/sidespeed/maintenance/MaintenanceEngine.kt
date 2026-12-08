@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -77,8 +78,11 @@ class MaintenanceEngine(
     private val beforeCompile: suspend () -> Unit = {},
     /** The compile setting picked for each app (from real launch times, or the person's own choice). */
     private val target: suspend (AppEntry) -> CompileMode = { app -> prefs.lastCompile(app.packageName).first()?.mode ?: CompileMode.SPEED },
+    /** Triggers a rescan when external learned inputs (samples, summaries, recommendations) change. */
+    private val rescanTriggers: Flow<Unit> = emptyFlow(),
 ) {
-    private class Failure(val updateTime: Long, val attempts: Int, val due: Boolean)
+    private class Failure(val updateTime: Long, val mode: CompileMode, val attempts: Int, val due: Boolean)
+    private data class Done(val updateTime: Long, val mode: CompileMode)
 
     private val _state = MutableStateFlow(MaintenanceState())
     val state: StateFlow<MaintenanceState> = _state.asStateFlow()
@@ -95,16 +99,24 @@ class MaintenanceEngine(
     private val failures = HashMap<String, Failure>()
     private val lowStorageSkipped = HashSet<String>()
 
-    /** `lastUpdateTime` of each completed install, including when Android kept its old compile state. */
-    private val done = HashMap<String, Long>()
+    /** `lastUpdateTime` and mode of each completed install, including when Android kept its old compile state. */
+    private val done = HashMap<String, Done>()
     private val scanLock = Mutex()
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
     init {
         scope.launch {
-            combine(store.maintained.distinctUntilChanged(), store.mode.distinctUntilChanged()) { _, _ -> }
+            combine(
+                store.maintained.distinctUntilChanged(),
+                store.mode.distinctUntilChanged(),
+                store.learnedPicks.distinctUntilChanged(),
+                store.manualModes.distinctUntilChanged(),
+            ) { _, _, _, _ -> }
                 .catch { }
                 .collect { doScan() }
+        }
+        scope.launch {
+            rescanTriggers.catch { }.collect { doScan() }
         }
         scope.launch { for (ignored in wake) drain() }
     }
@@ -138,15 +150,17 @@ class MaintenanceEngine(
      */
     suspend fun requestCompile(pkg: String, keepOptimized: Boolean): Boolean {
         if (pkg == ownPackage || !PackageNames.isValid(pkg)) return false
-        if (source.find(pkg) == null) return false
+        val app = source.find(pkg) ?: return false
         store.setLeftAlone(pkg, false)
         if (pkg == measuring()) {
             if (keepOptimized) store.setMaintained(pkg, true)
             return false
         }
+        val desired = target(app)
         synchronized(lock) {
             failures.remove(pkg)
             done.remove(pkg)
+            if (desired == CompileMode.SPEED_PROFILE) lowStorageSkipped.remove(pkg)
             priorityOneShot.add(pkg)
             if (running == pkg) reRequested.add(pkg)
         }
@@ -180,8 +194,9 @@ class MaintenanceEngine(
             val badgeByPkg = fetchBadges(apps.keys)
             for (app in sideloaded) {
                 val last = prefs.lastCompile(app.packageName).first()
-                if (needsCompile(app, last, badgeByPkg[app.packageName], target(app)) &&
-                    enqueueEligible(app, notApplied, keepOneShot = true)
+                val desired = target(app)
+                if (needsCompile(app, last, badgeByPkg[app.packageName], desired) &&
+                    enqueueEligible(app, notApplied, desired, keepOneShot = true)
                 ) newlyEnqueued++
             }
         }
@@ -248,15 +263,17 @@ class MaintenanceEngine(
         var enqueued = 0
         for (app in set) {
             val last = prefs.lastCompile(app.packageName).first()
+            val desired = target(app)
             val isOneShot = synchronized(lock) {
                 app.packageName in priorityOneShot || app.packageName in oneShotTargets
             }
-            if ((isOneShot || needsCompile(app, last, badgeByPkg[app.packageName], target(app))) &&
-                enqueueEligible(app, notApplied)
+            if ((isOneShot || needsCompile(app, last, badgeByPkg[app.packageName], desired)) &&
+                enqueueEligible(app, notApplied, desired)
             ) enqueued++
         }
         for (app in extraApps) {
-            if (enqueueEligible(app, notApplied)) enqueued++
+            val desired = target(app)
+            if (enqueueEligible(app, notApplied, desired)) enqueued++
         }
         publish()
         return enqueued
@@ -274,13 +291,18 @@ class MaintenanceEngine(
     private fun enqueueEligible(
         app: AppEntry,
         notApplied: Set<String>,
+        desired: CompileMode,
         keepOneShot: Boolean = false,
     ): Boolean = synchronized(lock) {
         val pkg = app.packageName
-        if (pkg in notApplied && pkg !in priorityOneShot) return false
+        if (desired == CompileMode.SPEED && pkg in notApplied && pkg !in priorityOneShot) return false
         val failure = failures[pkg]
-        if (failure?.updateTime == app.lastUpdateTime && !failure.due) return false
-        if (done[pkg] == app.lastUpdateTime) return false
+        if (failure != null && failure.updateTime == app.lastUpdateTime) {
+            if (failure.mode != desired) failures.remove(pkg)
+            else if (!failure.due) return false
+        }
+        if (done[pkg] == Done(app.lastUpdateTime, desired)) return false
+        if (desired == CompileMode.SPEED_PROFILE) lowStorageSkipped.remove(pkg)
         if (keepOneShot) oneShotTargets.add(pkg)
         enqueue(pkg)
     }
@@ -386,7 +408,7 @@ class MaintenanceEngine(
                 if (applied) prefs.setLastCompile(pkg, LastCompile(start, mode))
                 synchronized(lock) {
                     if (pkg !in reRequested) {
-                        done[pkg] = app.lastUpdateTime
+                        done[pkg] = Done(app.lastUpdateTime, mode)
                         failures.remove(pkg)
                     }
                 }
@@ -406,8 +428,10 @@ class MaintenanceEngine(
                     if (pkg in reRequested) {
                         null
                     } else {
-                        val attempts = (failures[pkg]?.attempts ?: 0) + 1
-                        Failure(app.lastUpdateTime, attempts, false).also { failures[pkg] = it }
+                        val attempts = failures[pkg]
+                            ?.takeIf { it.updateTime == app.lastUpdateTime && it.mode == mode }
+                            ?.attempts?.plus(1) ?: 1
+                        Failure(app.lastUpdateTime, mode, attempts, false).also { failures[pkg] = it }
                     }
                 }
                 if (failure != null) {
@@ -416,7 +440,7 @@ class MaintenanceEngine(
                             delay(retryDelayMs)
                             synchronized(lock) {
                                 if (failures[pkg] === failure) {
-                                    failures[pkg] = Failure(failure.updateTime, failure.attempts, true)
+                                    failures[pkg] = Failure(failure.updateTime, failure.mode, failure.attempts, true)
                                 }
                             }
                             scan()

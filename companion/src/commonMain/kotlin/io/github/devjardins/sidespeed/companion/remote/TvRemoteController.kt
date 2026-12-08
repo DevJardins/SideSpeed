@@ -499,6 +499,12 @@ class TvRemoteController(
         runJob(RemoteWire.TOPIC_APPS, TvCommands.callAutoLearned(on), RemoteWire.METHOD_AUTO_LEARNED)
     }
 
+    /** Sets or clears one app's manual compile-mode override (`auto`, `speed`, or `speed_profile`). */
+    fun setAppMode(pkg: String, mode: String) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_APP, TvCommands.callAppMode(pkg, mode), RemoteWire.METHOD_APP_MODE)
+    }
+
     /** Measures one app's launch time now, resetting it first like the TV's Measure now. */
     fun measureLaunch(pkg: String) {
         if (session == null) return
@@ -593,12 +599,12 @@ class TvRemoteController(
         runJob(RemoteWire.JOB_TOPIC_SHARE, TvCommands.CALL_REMOVE_SHARED, RemoteWire.ACTION_SHARE_REMOVE)
     }
 
-    /** Compiles one app without the keep flag, like the TV's Start compile. */
-    fun compileApp(pkg: String, mode: String) {
+    /** Compiles one app without changing its keep flag, using the TV's effective compile target. */
+    fun compileApp(pkg: String) {
         if (session == null) return
         runJob(
             RemoteWire.TOPIC_APP,
-            TvCommands.callCompilePackage(pkg, mode == RemoteWire.TIMED_MODE_SPEED_PROFILE),
+            TvCommands.callCompilePackage(pkg, keepOptimized = false),
             ACTION_COMPILE,
         )
     }
@@ -942,34 +948,43 @@ class TvRemoteController(
         val gen = generation
         val tvId = shown?.first ?: return
         val key = remoteJobKey(topic, action)
+        if (key in (_state.value?.running ?: emptySet())) return
+        updateFor(tvId) { it.copy(running = it.running + key) }
         active += scope.launch {
-            val peer = session ?: return@launch
-            val result = try {
-                withContext(io) { TvCommands.parseContentCallResult(peer.runAction(command)) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            when (result) {
-                is ContentCallResult.Unsupported -> updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
-                is ContentCallResult.Error -> when (result.error) {
-                    RemoteWire.ERR_UNKNOWN_METHOD ->
-                        updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
-                    RemoteWire.ERR_BUSY -> showNotice(key, UiText.Res(Res.string.tv_page_busy), gen, tvId)
-                    RemoteWire.ERR_NOT_SHOWING -> onNotShowing(topic, action, gen, tvId)
-                    RemoteWire.CODE_NO_LEARNED -> showNotice(key, UiText.Res(Res.string.tv_learned_none), gen, tvId)
-                    else -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+            var polled = false
+            try {
+                val peer = session ?: return@launch
+                val result = try {
+                    withContext(io) { TvCommands.parseContentCallResult(peer.runAction(command)) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
-                is ContentCallResult.Ok -> {
-                    if (result.job == null) {
-                        rereadFor(topic, action, gen, tvId)
-                    } else {
-                        updateFor(tvId) { it.copy(running = it.running + key) }
-                        pollJob(peer, topic, action, gen, tvId)
+                when (result) {
+                    is ContentCallResult.Unsupported -> updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
+                    is ContentCallResult.Error -> when (result.error) {
+                        RemoteWire.ERR_UNKNOWN_METHOD ->
+                            updateError(UiText.Res(Res.string.tv_page_needs_update), gen, tvId)
+                        RemoteWire.ERR_BUSY -> showNotice(key, UiText.Res(Res.string.tv_page_busy), gen, tvId)
+                        RemoteWire.ERR_NOT_SHOWING -> onNotShowing(topic, action, gen, tvId)
+                        RemoteWire.CODE_NO_LEARNED -> showNotice(key, UiText.Res(Res.string.tv_learned_none), gen, tvId)
+                        else -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
                     }
+                    is ContentCallResult.Ok -> {
+                        if (result.job == null) {
+                            rereadFor(topic, action, gen, tvId)
+                        } else {
+                            polled = true
+                            pollJob(peer, topic, action, gen, tvId)
+                        }
+                    }
+                    null -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
                 }
-                null -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+            } finally {
+                if (!polled && isCurrent(gen, tvId)) {
+                    updateFor(tvId) { it.copy(running = it.running - key) }
+                }
             }
         }
     }

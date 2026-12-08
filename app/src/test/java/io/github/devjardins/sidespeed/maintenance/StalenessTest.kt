@@ -109,6 +109,16 @@ class StalenessTest {
         assertFalse(needsCompile(app(1), sp, StatusBadge.SPEED_OK, CompileMode.SPEED_PROFILE))
     }
 
+    @Test fun unknownOrNullBadgeFlipsWhenTargetModeDiffers() {
+        val sp = LastCompile(2000, CompileMode.SPEED_PROFILE)
+        assertTrue(needsCompile(app(1), last(2000), StatusBadge.UNKNOWN, CompileMode.SPEED_PROFILE))
+        assertTrue(needsCompile(app(1), last(2000), null, CompileMode.SPEED_PROFILE))
+        assertTrue(needsCompile(app(1), sp, StatusBadge.UNKNOWN, CompileMode.SPEED))
+        assertTrue(needsCompile(app(1), sp, null, CompileMode.SPEED))
+        assertFalse(needsCompile(app(1), sp, StatusBadge.UNKNOWN, CompileMode.SPEED_PROFILE))
+        assertFalse(needsCompile(app(1), sp, null, CompileMode.SPEED_PROFILE))
+    }
+
     @Test fun old_record_without_key_shows_stored_text() {
         val decoded = decodeHistory("com.a.p1|My App|12345|false|Connection lost")
         assertEquals(1, decoded.size)

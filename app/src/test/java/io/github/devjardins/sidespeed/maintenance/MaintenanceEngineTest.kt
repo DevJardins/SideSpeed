@@ -22,7 +22,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
@@ -73,6 +75,7 @@ private class Harness(
     failingHistory: Boolean = false,
     statusStore: FakeCompileStatusStore? = null,
     private val target: (suspend (AppEntry) -> CompileMode)? = null,
+    private val rescanTriggers: Flow<Unit> = emptyFlow(),
 ) {
     val badges = mutableMapOf<String, StatusBadge>()
     var badgesFail = false
@@ -126,6 +129,7 @@ private class Harness(
         freeBytes = { free },
         onHelperUp = { helperUpCalls++ },
         target = target ?: { app -> prefs.lastCompile(app.packageName).first()?.mode ?: CompileMode.SPEED },
+        rescanTriggers = rescanTriggers,
     )
     fun restartEngine() {
         engineJob.cancel()
@@ -1280,5 +1284,141 @@ class MaintenanceEngineTest {
         assertEquals(5, h.calls.size)
         assertTrue(h.phases.isEmpty())
         assertEquals(0, status.snapshot().retrying)
+    }
+
+    @Test fun flipsFromSpeedToSpeedProfileInSameProcessWhenTargetChanges() = runTest {
+        val triggers = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+        var pickedMode = CompileMode.SPEED
+        val h = Harness(
+            this,
+            target = { pickedMode },
+            rescanTriggers = triggers,
+        )
+        h.source.put("a.a", updated = 100)
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED), h.calls)
+        h.badges["a.a"] = StatusBadge.SPEED_OK
+
+        // Recommendation/data flips target to speed-profile in the same process.
+        pickedMode = CompileMode.SPEED_PROFILE
+        assertTrue(triggers.tryEmit(Unit))
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED, "a.a" to CompileMode.SPEED_PROFILE), h.calls)
+
+        // Rescanning while still speed-profile does not loop even if badge still reads SPEED_OK.
+        h.engine.scan()
+        runCurrent()
+        assertEquals(2, h.calls.size)
+    }
+
+    @Test fun turningLearnedPicksOffRescansAndFlipsBackToSpeed() = runTest {
+        lateinit var h: Harness
+        h = Harness(
+            this,
+            target = { app ->
+                val manual = h.store.manualModesFlow.value[app.packageName]
+                when {
+                    manual != null -> manual
+                    h.store.learnedPicksFlow.value -> CompileMode.SPEED_PROFILE
+                    else -> CompileMode.SPEED
+                }
+            },
+        )
+        h.source.put("a.a", updated = 100)
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED_PROFILE), h.calls)
+        h.badges["a.a"] = StatusBadge.SPEED_PROFILE
+
+        h.store.setLearnedPicks(false)
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED_PROFILE, "a.a" to CompileMode.SPEED), h.calls)
+    }
+
+    @Test fun settingManualModeRescansAndCompilesOverriddenMode() = runTest {
+        lateinit var h: Harness
+        h = Harness(
+            this,
+            target = { app -> h.store.manualModesFlow.value[app.packageName] ?: CompileMode.SPEED_PROFILE },
+        )
+        h.source.put("a.a", updated = 100)
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED_PROFILE), h.calls)
+        h.badges["a.a"] = StatusBadge.SPEED_PROFILE
+
+        h.store.setManualMode("a.a", CompileMode.SPEED)
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED_PROFILE, "a.a" to CompileMode.SPEED), h.calls)
+    }
+
+    @Test fun speedNotAppliedOrLowStorageDoesNotBlockFlipToSpeedProfile() = runTest {
+        val triggers = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+        var pickedMode = CompileMode.SPEED
+        val h = Harness(
+            this,
+            target = { pickedMode },
+            rescanTriggers = triggers,
+        )
+        h.source.put("a.a", updated = 100)
+        h.source.put("b.b", updated = 100)
+        h.filter = "verify"
+        h.free = LOW_STORAGE_BYTES - 1
+        h.store.setMaintained("a.a", true)
+        h.store.setMaintained("b.b", true)
+        runCurrent()
+        // Both blocked at SPEED by low storage; clear free space for a.a to hit NOT_APPLIED first.
+        assertEquals(setOf("a.a", "b.b"), h.engine.state.value.lowStorage)
+
+        // Check NOT_APPLIED on a.a while b.b stays in lowStorageSkipped.
+        h.free = LOW_STORAGE_BYTES
+        h.engine.scan()
+        runCurrent()
+        // Both ran SPEED and hit NOT_APPLIED because filter == "verify".
+        assertEquals(2, h.calls.size)
+        assertEquals(JobMessage.NOT_APPLIED.name, h.store.historyFlow.value.first().messageKey)
+
+        // Now add a low-storage SPEED skip for c.c too.
+        h.free = LOW_STORAGE_BYTES - 1
+        h.source.put("c.c", updated = 100)
+        h.store.setMaintained("c.c", true)
+        runCurrent()
+        assertEquals(setOf("c.c"), h.engine.state.value.lowStorage)
+
+        // Flip target to SPEED_PROFILE: both NOT_APPLIED (a.a, b.b) and lowStorageSkipped (c.c) compile to SPEED_PROFILE.
+        pickedMode = CompileMode.SPEED_PROFILE
+        assertTrue(triggers.tryEmit(Unit))
+        runCurrent()
+        assertEquals(
+            listOf(
+                "a.a" to CompileMode.SPEED,
+                "b.b" to CompileMode.SPEED,
+                "a.a" to CompileMode.SPEED_PROFILE,
+                "b.b" to CompileMode.SPEED_PROFILE,
+                "c.c" to CompileMode.SPEED_PROFILE,
+            ),
+            h.calls,
+        )
+    }
+
+    @Test fun requestCompileRunsSpeedProfileAfterLowStorageSpeedSkip() = runTest {
+        val h = Harness(this)
+        h.source.put("a.a", updated = 100)
+        h.free = LOW_STORAGE_BYTES - 1
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        assertTrue(h.calls.isEmpty())
+        assertEquals(setOf("a.a"), h.engine.state.value.lowStorage)
+
+        // Flip to SPEED_PROFILE and un-tick so scan() does not auto-enqueue it; manual
+        // requestCompile (Companion's "Start compile") still runs under low storage.
+        h.store.setMaintained("a.a", false)
+        runCurrent()
+        h.prefs.saved["a.a"] = LastCompile(1L, CompileMode.SPEED_PROFILE)
+        assertTrue(h.engine.requestCompile("a.a", keepOptimized = false))
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED_PROFILE), h.calls)
+        assertTrue(h.engine.state.value.lowStorage.isEmpty())
     }
 }

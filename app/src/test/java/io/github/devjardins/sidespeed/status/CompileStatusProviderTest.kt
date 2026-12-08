@@ -1033,4 +1033,47 @@ class CompileStatusProviderTest {
         assertEquals(RemoteWire.CODE_QUEUED, byAction[RemoteWire.FIX_OPTIMIZE_NOW]?.code)
         assertEquals(1, byAction[RemoteWire.FIX_OPTIMIZE_NOW]?.count)
     }
+
+    @Test fun appModeRefusesNonShellAndInvalidExtras() = runTest {
+        for (uid in listOf(0, 10042)) {
+            val provider = CompileStatusProvider().apply { callingUid = { uid } }
+            val ex = assertThrows(SecurityException::class.java) {
+                provider.dispatchCall(
+                    RemoteWire.METHOD_APP_MODE,
+                    "com.example.app",
+                    extras = mapOf(RemoteWire.EXTRA_MODE to RemoteWire.APP_MODE_SPEED),
+                )
+            }
+            assertEquals("Shell only", ex.message)
+        }
+
+        val calls = RemoteCalls(testCheckupSource(), RemoteJobs(backgroundScope))
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteCalls = { calls }
+        }
+        val wrongKey = provider.dispatchCall(
+            RemoteWire.METHOD_APP_MODE,
+            "com.example.app",
+            extras = mapOf(RemoteWire.EXTRA_KEEP to true),
+        )
+        assertFalse(wrongKey.ok)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, wrongKey.error)
+
+        val extraKey = provider.dispatchCall(
+            RemoteWire.METHOD_APP_MODE,
+            "com.example.app",
+            extras = mapOf(RemoteWire.EXTRA_MODE to RemoteWire.APP_MODE_SPEED, "extra" to "x"),
+        )
+        assertFalse(extraKey.ok)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, extraKey.error)
+
+        val badMode = provider.dispatchCall(
+            RemoteWire.METHOD_APP_MODE,
+            "com.example.app",
+            extras = mapOf(RemoteWire.EXTRA_MODE to "speed-profile"),
+        )
+        assertFalse(badMode.ok)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, badMode.error)
+    }
 }
