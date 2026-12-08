@@ -566,6 +566,7 @@ class MainActivity : ComponentActivity() {
                                 autoOptimizeMode = (application as SideSpeedApp).container.maintenanceStore.mode,
                                 maintained = (application as SideSpeedApp).container.maintenanceStore.maintained,
                                 appUpdates = (application as SideSpeedApp).container.appUpdateCatalog,
+                                sourceUpdates = (application as SideSpeedApp).container.sourceUpdates,
                                 onToggleKeep = { pkg, on ->
                                     lifecycleScope.launch {
                                         val c = (application as SideSpeedApp).container
@@ -610,6 +611,7 @@ class MainActivity : ComponentActivity() {
                                     maintenance = c.maintenance.state,
                                     autoOptimizeMode = c.maintenanceStore.mode,
                                     appUpdates = c.appUpdateCatalog,
+                                    sourceUpdates = c.sourceUpdates,
                                     toolsStatus = toolsTileStatus(checkupResult),
                                     toolsTone = checkupTone(checkupResult),
                                     maintained = c.maintenanceStore.maintained,
@@ -708,7 +710,14 @@ class MainActivity : ComponentActivity() {
                         BackHandler { back() }
                         val container = (application as SideSpeedApp).container
                         val catalog by container.appUpdateCatalog.collectAsState(initial = emptyMap())
-                        val available = updateFor(app, app.versionName, catalog[app.packageName])
+                        val sourcedUpdates by container.sourceUpdates.collectAsState(initial = emptyMap())
+                        val sourceUpdate = sourcedUpdates[app.packageName]
+                        // A package with any source never uses the curated feed.
+                        val available = if (sourceUpdate != null) {
+                            null
+                        } else {
+                            updateFor(app, app.versionName, catalog[app.packageName])
+                        }
                         // Reopening the same app keeps its live update: reset only when a
                         // different package's update is idle or finished, never while it runs.
                         // Leaving the screen (Back) cancels nothing and is never blocked.
@@ -776,14 +785,20 @@ class MainActivity : ComponentActivity() {
                             onKeepOptimized = { MaintenanceService.start(applicationContext) },
                             onCheckHelper = { selected = null; selectedPkg = null; setupVm.checkAgain(); ready = false },
                             availableUpdate = available,
-                            pickedVariant = pickedVariant,
+                            sourceUpdate = sourceUpdate,
+                            updateCandidate = sourceUpdate?.candidate ?: pickedVariant?.toCandidate(),
                             appUpdateState = appUpdateState,
                             updatePkg = updatePkg,
                             onUpdateNow = {
-                                pickedVariant?.let { variant ->
-                                    available?.let { update ->
-                                        container.appUpdater.start(app.packageName, variant.toCandidate(), update.versionName)
-                                    }
+                                val candidate = sourceUpdate?.candidate ?: pickedVariant?.toCandidate()
+                                // A file link has no version: report the installed one. The verifier
+                                // only lets a genuinely newer file through, so Done stays honest.
+                                val versionName = sourceUpdate?.versionName?.takeIf { it.isNotBlank() }
+                                    ?: available?.versionName
+                                    ?: app.versionName
+                                    ?: getString(R.string.compile_update_version_unknown)
+                                candidate?.let {
+                                    container.appUpdater.start(app.packageName, it, versionName)
                                 }
                             },
                         )

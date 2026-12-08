@@ -56,6 +56,7 @@ import io.github.devjardins.sidespeed.ui.theme.SsSignalRow
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.bleed
 import io.github.devjardins.sidespeed.ui.theme.tabular
+import io.github.devjardins.sidespeed.sources.SourceUpdate
 import io.github.devjardins.sidespeed.updates.UpdateEntry
 import io.github.devjardins.sidespeed.updates.myAppsUpdatesCount
 import kotlinx.coroutines.flow.Flow
@@ -101,6 +102,7 @@ fun HomeScreen(
     versionName: String,
     focusedTile: HomeTile = HomeTile.MY_APPS,
     appUpdates: Flow<Map<String, UpdateEntry>> = emptyFlow(),
+    sourceUpdates: Flow<Map<String, SourceUpdate>> = emptyFlow(),
     toolsStatus: UiText,
     onVisible: () -> Unit = {},
     embedded: Boolean = false,
@@ -113,7 +115,8 @@ fun HomeScreen(
     val ticked by maintained.collectAsState(initial = emptySet())
     val selfRecord by selfCompile.collectAsState(initial = null)
     val catalog by appUpdates.collectAsState(initial = emptyMap())
-    val updateCount = remember(state.apps, catalog) { myAppsUpdatesCount(state.apps, catalog) }
+    val sourced by sourceUpdates.collectAsState(initial = emptyMap())
+    val updateCount = remember(state.apps, catalog, sourced) { myAppsUpdatesCount(state.apps, catalog, sourced) }
     BackHandler(onBack = onBack)
     // The My Apps tile counts the apps, so keep the list filled while Home shows.
     LaunchedEffect(Unit) {

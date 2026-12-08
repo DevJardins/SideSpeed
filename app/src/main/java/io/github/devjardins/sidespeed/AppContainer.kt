@@ -299,7 +299,7 @@ class AppContainer(context: Context) {
             badgesReadable = badges != null,
             gaveUpApps = state.gaveUp.map { installedApps.find(it)?.label ?: it },
             restorePendingLabel = restoreLabel,
-            updateCount = myAppsUpdatesCount(apps, appUpdateCatalog.first()),
+            updateCount = myAppsUpdatesCount(apps, appUpdateCatalog.first(), sourceUpdates.first()),
             recoveryFailed = recoveryFailed,
         )
     }
@@ -420,17 +420,39 @@ class AppContainer(context: Context) {
      * The last good catalog, parsed for badges; empty until the first successful fetch.
      * Parsed once per new body on a background thread, filtered to installed
      * packages so the in-memory map stays small, and shared so every collector
-     * (Home, My Apps, Compile) sees the same parse.
+     * (Home, My Apps, Compile) sees the same parse. A package with any source
+     * never uses the curated feed: sourced packages are dropped here, so every
+     * consumer gets the precedence for free.
      */
     val appUpdateCatalog: Flow<Map<String, UpdateEntry>> by lazy {
-        appUpdateStore.json
-            .map { raw ->
-                if (raw == null) return@map emptyMap<String, UpdateEntry>()
-                val installed = runCatching {
-                    installedApps.list().map { it.packageName }.toSet()
-                }.getOrDefault(emptySet())
-                parseAppUpdates(raw, installed) ?: emptyMap()
-            }
+        combine(appUpdateStore.json, sourceStore.sources) { raw, sources ->
+            if (raw == null) return@combine emptyMap<String, UpdateEntry>()
+            val installed = runCatching {
+                installedApps.list().map { it.packageName }.toSet()
+            }.getOrDefault(emptySet())
+            val parsed = parseAppUpdates(raw, installed) ?: emptyMap()
+            val sourced = io.github.devjardins.sidespeed.sources.sourcedPackages(sources)
+            if (sourced.isEmpty()) parsed else parsed - sourced
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(appScope, SharingStarted.Eagerly, emptyMap())
+    }
+
+    /**
+     * One source update per installed app with a newer release (or a direct
+     * file link to check). Recomputed when sources or their check results
+     * change; the installed list is a snapshot at that moment, like the
+     * curated catalog above.
+     */
+    val sourceUpdates: Flow<Map<String, io.github.devjardins.sidespeed.sources.SourceUpdate>> by lazy {
+        combine(sourceStore.sources, sourceStore.states) { sources, states ->
+            val apps = runCatching { installedApps.list() }.getOrDefault(emptyList())
+            val abis = Build.SUPPORTED_ABIS.toList()
+            apps.mapNotNull { app ->
+                io.github.devjardins.sidespeed.sources.sourceUpdateFor(app, sources, states, abis)
+                    ?.let { app.packageName to it }
+            }.toMap()
+        }
             .flowOn(Dispatchers.Default)
             .stateIn(appScope, SharingStarted.Eagerly, emptyMap())
     }

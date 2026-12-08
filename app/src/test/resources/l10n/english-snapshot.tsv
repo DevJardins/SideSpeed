@@ -501,6 +501,8 @@ update_banner_out	SideSpeed %1$s is out
 update_banner_retry	Retry
 update_banner_update_now	Update now
 update_card_title	%1$s %2$s is out. You have %3$s.
+update_card_title_file	Updates for this app come from a file link.
+update_check_and_update	Check and update
 update_error_checksums_download	Could not download the checksums.
 update_error_confirm_timeout	Couldn\\'t confirm the update. Check the app\\'s version, then try again.
 update_error_didnt_install	The update didn\\'t install.
@@ -512,8 +514,10 @@ update_error_invalid_version	Not a valid release version.
 update_error_no_checksum_for_file	No checksum found for %1$s.
 update_error_no_space	Not enough free space on the TV.
 update_error_read_installed	Could not read the installed app.
+update_needs_filter	This release has more than one file. Set a file filter for this source in Tools.
 update_source_fdroid	From F-Droid.
 update_source_github	From GitHub.
+update_source_host	From %1$s.
 update_source_izzy	From IzzyOnDroid.
 update_unknown_sources	Allow SideSpeed to install apps, then press %1$s.
 update_verify_checksum_mismatch	Checksum mismatch.

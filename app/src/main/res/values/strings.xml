@@ -471,6 +471,14 @@
     <string name="update_source_fdroid">From F-Droid.</string>
     <!-- Keep: IzzyOnDroid -->
     <string name="update_source_izzy">From IzzyOnDroid.</string>
+    <!-- Source line for an update from the person's own source. %1$s is the source host name. -->
+    <string name="update_source_host">From %1$s.</string>
+    <!-- Compile screen update card headline when the only source is a direct file link with no known version. -->
+    <string name="update_card_title_file">Updates for this app come from a file link.</string>
+    <!-- Button that downloads a direct file link to check whether it is newer than the installed app. -->
+    <string name="update_check_and_update">Check and update</string>
+    <!-- Note shown instead of an update button when the release has more than one file. -->
+    <string name="update_needs_filter">This release has more than one file. Set a file filter for this source in Tools.</string>
     <!-- Generic failure reason when an in-app update throws an unexpected error. -->
     <string name="update_error_failed">Update failed.</string>
     <!-- Failure reason when TV storage has less than twice the APK size free. -->

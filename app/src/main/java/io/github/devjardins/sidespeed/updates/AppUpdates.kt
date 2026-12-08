@@ -3,6 +3,7 @@ package io.github.devjardins.sidespeed.updates
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.helper.CommandAllowlist
+import io.github.devjardins.sidespeed.sources.badgeWorthy
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
 import org.json.JSONArray
@@ -197,7 +198,7 @@ fun pickVariant(
  * so "1.2.0-arc.3" stays stable ("arc" is not "rc") while "29.47-beta" and
  * "1.0beta2" count as pre-releases.
  */
-private val PRERELEASE_RE = Regex("(?i)(?<![a-z])(alpha|beta|rc|dev|pre|snapshot|nightly)(?![a-z])")
+internal val PRERELEASE_RE = Regex("(?i)(?<![a-z])(alpha|beta|rc|dev|pre|snapshot|nightly)(?![a-z])")
 private val NUMERIC_RUNS_RE = Regex("\\d+")
 
 fun isPrereleaseName(v: String): Boolean = PRERELEASE_RE.containsMatchIn(v)
@@ -222,7 +223,7 @@ fun compareVersionNames(catalog: String, installed: String): Int? {
 }
 
 /** The numeric runs in a version name, or an empty list when it has no digits. */
-private fun numericRuns(v: String): List<Long> {
+internal fun numericRuns(v: String): List<Long> {
     val out = ArrayList<Long>()
     for (m in NUMERIC_RUNS_RE.findAll(v)) {
         out.add(m.value.toLongOrNull() ?: return emptyList())
@@ -274,6 +275,16 @@ fun updateSourceLine(source: String?): UiText? = when (source?.lowercase()) {
     else -> null
 }
 
-/** How many installed apps have a proven update: the Home tile's update count. */
-fun myAppsUpdatesCount(apps: List<AppEntry>, catalog: Map<String, UpdateEntry>): Int =
-    apps.count { updateFor(it, it.versionName, catalog[it.packageName]) != null }
+/**
+ * How many installed apps have a proven update: the Home tile's update count.
+ * Counts curated-feed updates plus badge-worthy source updates (versioned,
+ * non-direct-URL ones; a file link never badges).
+ */
+fun myAppsUpdatesCount(
+    apps: List<AppEntry>,
+    catalog: Map<String, UpdateEntry>,
+    sourceUpdates: Map<String, io.github.devjardins.sidespeed.sources.SourceUpdate> = emptyMap(),
+): Int = apps.count {
+    updateFor(it, it.versionName, catalog[it.packageName]) != null ||
+        sourceUpdates[it.packageName]?.badgeWorthy == true
+}
