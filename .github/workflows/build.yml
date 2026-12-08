@@ -28,8 +28,48 @@ jobs:
             echo "SIDESPEED_KEY_ALIAS=${{ secrets.SIDESPEED_KEY_ALIAS }}" >> "$GITHUB_ENV"
             echo "SIDESPEED_KEY_PASSWORD=${{ secrets.SIDESPEED_KEY_PASSWORD }}" >> "$GITHUB_ENV"
           fi
-      - run: ./gradlew :shared:allTests :companion:allTests :app:testDebugUnitTest :companion-desktop:test :bench-lab:test :companion-android:assembleRelease :app:assembleRelease :companion-desktop:packageDeb :companion-desktop:packageRpm
-      - run: ./gradlew checkSizeBudget "-PsizeBudget.only=tvApk,companionApk,deb,rpm"
+      - name: Install appimagetool and runtime
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --retry-delay 5 \
+            -o "$RUNNER_TEMP/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          curl -fsSL --retry 3 --retry-delay 5 \
+            -o "$RUNNER_TEMP/runtime-x86_64" \
+            "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64"
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $RUNNER_TEMP/runtime-x86_64" | sha256sum -c -
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGETOOL_RUNTIME_FILE=$RUNNER_TEMP/runtime-x86_64" >> "$GITHUB_ENV"
+      - run: ./gradlew :shared:allTests :companion:allTests :app:testDebugUnitTest :companion-desktop:test :bench-lab:test :companion-android:assembleRelease :app:assembleRelease :companion-desktop:packageDeb :companion-desktop:packageRpm :companion-desktop:packageAppImage
+      - run: ./gradlew checkSizeBudget "-PsizeBudget.only=tvApk,companionApk,deb,rpm,appimage"
+      - name: Smoke test AppImage
+        run: |
+          set -euo pipefail
+          mapfile -t appimages < <(find companion-desktop/build/compose/binaries/main/appimage -maxdepth 1 -type f -name '*.AppImage')
+          [ "${#appimages[@]}" -eq 1 ] || { echo "expected 1 AppImage, got ${#appimages[@]}"; exit 1; }
+          appimage="$(readlink -f "${appimages[0]}")"
+          test -x "$appimage"
+          elf_magic=$(od -An -tx1 -N4 "$appimage" | tr -d ' \n')
+          [ "$elf_magic" = "7f454c46" ] || { echo "unexpected ELF magic: $elf_magic"; exit 1; }
+          ai_magic=$(od -An -tx1 -j8 -N3 "$appimage" | tr -d ' \n')
+          [ "$ai_magic" = "414902" ] || { echo "unexpected AppImage Type 2 magic: $ai_magic"; exit 1; }
+          tmpdir=$(mktemp -d)
+          trap 'rm -rf "$tmpdir"' EXIT
+          (cd "$tmpdir" && "$appimage" --appimage-extract >/dev/null)
+          root="$tmpdir/squashfs-root"
+          test -x "$root/AppRun"
+          test -f "$root/sidespeed-companion.desktop"
+          grep -q '^Exec=AppRun$' "$root/sidespeed-companion.desktop"
+          grep -q '^Icon=sidespeed-companion$' "$root/sidespeed-companion.desktop"
+          grep -q '^Categories=Utility;$' "$root/sidespeed-companion.desktop"
+          grep -q '^X-AppImage-Version=' "$root/sidespeed-companion.desktop"
+          test -f "$root/.DirIcon"
+          test -f "$root/sidespeed-companion.png"
+          test -x "$root/usr/bin/SideSpeed Companion"
+          test -f "$root/usr/lib/app/SideSpeed Companion.cfg"
+          test -f "$root/usr/lib/runtime/release"
       - run: ./gradlew -p build-logic test
       # Cheap when no translations exist. On pull requests it also compares with the
       # base branch. The summary goes to the job summary, not a PR comment, because
@@ -51,6 +91,7 @@ jobs:
             companion-android/build/outputs/apk/release/*.apk
             companion-desktop/build/compose/binaries/main/deb/*.deb
             companion-desktop/build/compose/binaries/main/rpm/*.rpm
+            companion-desktop/build/compose/binaries/main/appimage/*.AppImage
   macos:
     # Installer builds are slow; pull requests only run the Linux build and tests.
     if: github.event_name == 'push'
@@ -124,6 +165,7 @@ jobs:
           cp "$(one '*.msi')" "out/SideSpeed-Companion-$V-windows-x64.msi"
           cp "$(one '*.deb')" "out/SideSpeed-Companion-$V-linux-amd64.deb"
           cp "$(one '*.rpm')" "out/SideSpeed-Companion-$V-linux-x86_64.rpm"
+          cp "$(one '*.AppImage')" "out/SideSpeed-Companion-$V-linux-x86_64.AppImage"
           # Fixed names for releases/latest/download/<name> (Downloader code, sidespeed.app links).
           cp "out/SideSpeed-$V.apk" out/SideSpeed.apk
           cp "out/SideSpeed-Companion-$V.apk" out/SideSpeed-Companion.apk
@@ -131,6 +173,7 @@ jobs:
           cp "out/SideSpeed-Companion-$V-windows-x64.msi" out/SideSpeed-Companion-windows-x64.msi
           cp "out/SideSpeed-Companion-$V-linux-amd64.deb" out/SideSpeed-Companion-linux-amd64.deb
           cp "out/SideSpeed-Companion-$V-linux-x86_64.rpm" out/SideSpeed-Companion-linux-x86_64.rpm
+          cp "out/SideSpeed-Companion-$V-linux-x86_64.AppImage" out/SideSpeed-Companion-linux-x86_64.AppImage
           (cd out && sha256sum * > SHA256SUMS.txt)
           ls -l out
       - name: Draft the release

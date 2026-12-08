@@ -26,6 +26,8 @@ class DesktopUpdater(
     private val osName: String = System.getProperty("os.name").orEmpty(),
     private val arch: String = System.getProperty("os.arch").orEmpty(),
     private val dpkgPresent: () -> Boolean = ::defaultDpkgPresent,
+    private val rpmPresent: () -> Boolean = ::defaultRpmPresent,
+    private val runningAsAppImage: () -> Boolean = { AppImageRuntime.isRunningAsAppImage(osName = osName) },
     private val openUrl: (String) -> Unit = ::defaultOpenUrl,
 ) {
     private val check = CompanionUpdateCheck(fetchJson, installedVersion)
@@ -47,7 +49,14 @@ class DesktopUpdater(
 
     /** The download for this OS/arch, or the releases page when nothing fits. */
     fun downloadUrl(): String {
-        val asset = runCatching { pickDesktopAsset(osName, arch, dpkgPresent()) }.getOrDefault(null)
+        val os = osName.lowercase()
+        val isLinux = os.contains("linux") || os.contains("nix") || os.contains("nux")
+        val isAppImage = isLinux && runningAsAppImage()
+        val hasDpkg = isLinux && !isAppImage && dpkgPresent()
+        val hasRpm = isLinux && !isAppImage && !hasDpkg && rpmPresent()
+        val asset = runCatching {
+            pickDesktopAsset(osName, arch, dpkgPresent = hasDpkg, rpmPresent = hasRpm, appImage = isAppImage)
+        }.getOrDefault(null)
         return if (asset != null) desktopDownloadUrl(asset) else RELEASES_PAGE_URL
     }
 
@@ -87,8 +96,11 @@ suspend fun fetchReleaseJson(): String = withContext(Dispatchers.IO) {
     }
 }
 
-/** True when dpkg exists, meaning this Linux box installs the .deb; otherwise it gets the .rpm. */
+/** True when dpkg exists, meaning this Linux box installs the .deb unless running as an AppImage. */
 internal fun defaultDpkgPresent(): Boolean = runCommand("dpkg", "--version").isNotBlank()
+
+/** True when rpm exists, meaning this Linux box installs the .rpm when dpkg is absent. */
+internal fun defaultRpmPresent(): Boolean = runCommand("rpm", "--version").isNotBlank()
 
 /** Opens a URL in the default browser. */
 internal fun defaultOpenUrl(url: String) {

@@ -1,5 +1,7 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import sidespeed.l10n.includeLocalesArg
+import sidespeed.l10n.resolveExecutable
+import sidespeed.packaging.AppImageSpec
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -150,6 +152,68 @@ logger.lifecycle("SideSpeed desktop locales: ${includeLocalesArg(shippedLocaleTa
 
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
     freeArgs.add(includeLocalesArg(shippedLocaleTags))
+}
+
+tasks.register("packageAppImage") {
+    group = "compose desktop"
+    description = "Packages the Linux distributable into a self-contained .AppImage."
+    val isLinux = System.getProperty("os.name").orEmpty().lowercase().contains("linux")
+    enabled = isLinux
+
+    val appIconFile = layout.projectDirectory.file("src/main/resources/icons/app.png")
+    val appDir = layout.buildDirectory.dir("compose/tmp/appimage/SideSpeedCompanion.AppDir")
+    val outputDir = layout.buildDirectory.dir("compose/binaries/main/appimage")
+    val appVer = appVersion
+    val launcherName = "SideSpeed Companion"
+    val osArch = System.getProperty("os.arch").orEmpty()
+    val toolOverride = providers.gradleProperty("appimage.tool").orElse(providers.environmentVariable("APPIMAGETOOL"))
+    val runtimeOverride = providers.gradleProperty("appimage.runtime").orElse(providers.environmentVariable("APPIMAGETOOL_RUNTIME_FILE"))
+
+    inputs.file(appIconFile)
+    inputs.property("appVersion", appVer)
+    inputs.property("launcherName", launcherName)
+    inputs.property("osArch", osArch)
+    inputs.property("appimageTool", toolOverride).optional(true)
+    inputs.property("appimageRuntime", runtimeOverride).optional(true)
+    outputs.dir(outputDir)
+
+    val distributableDir = if (isLinux) {
+        val createDistributable = tasks.named<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>("createDistributable")
+        dependsOn(createDistributable)
+        createDistributable.flatMap { task -> task.destinationDir.dir(task.packageName) }.also {
+            inputs.dir(it)
+        }
+    } else {
+        null
+    }
+
+    doLast {
+        val distDir = distributableDir?.get()?.asFile ?: return@doLast
+        val arch = AppImageSpec.appImageArch(osArch)
+        val appImageTool = resolveExecutable("appimagetool", toolOverride.orNull)
+        val runtimeFile = AppImageSpec.resolveRuntimeFile(runtimeOverride.orNull)
+        val stagedDir = appDir.get().asFile
+        val outDir = outputDir.get().asFile
+        outDir.mkdirs()
+        outDir.listFiles().orEmpty()
+            .filter { it.isFile && it.extension.equals("AppImage", ignoreCase = true) }
+            .forEach { it.delete() }
+        AppImageSpec.stageAppDir(
+            distributableDir = distDir,
+            iconFile = appIconFile.asFile,
+            appDir = stagedDir,
+            appVersion = appVer,
+            launcherName = launcherName,
+        )
+        val outFile = outDir.resolve(AppImageSpec.outputFileName(appVer, arch))
+        AppImageSpec.runAppImageTool(
+            appImageTool = appImageTool,
+            runtimeFile = runtimeFile,
+            appDir = stagedDir,
+            outputFile = outFile,
+            arch = arch,
+        )
+    }
 }
 
 tasks.test {

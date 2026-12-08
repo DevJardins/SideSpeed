@@ -82,7 +82,7 @@ Restarting the TV, turning ADB off, or updating SideSpeed stops the helper proce
 <details>
 <summary><b>SideSpeed Companion, Trusted Networks &amp; Tailscale</b></summary>
 
-- **Installers:** Get `SideSpeed-Companion.apk` (Android), Apple Silicon `.dmg` (macOS), `.msi` (Windows), or `.deb`/`.rpm` (Linux) from [sidespeed.app](https://sidespeed.app) or [Releases](https://github.com/DevJardins/SideSpeed/releases).
+- **Installers:** Get `SideSpeed-Companion.apk` (Android), Apple Silicon `.dmg` (macOS), `.msi` (Windows), or `.deb`/`.rpm`/`.AppImage` (Linux) from [sidespeed.app](https://sidespeed.app) or [Releases](https://github.com/DevJardins/SideSpeed/releases).
 - **Unsigned desktop notice:** On macOS right-click → **Open** twice; on Windows SmartScreen click **More info** → **Run anyway**.
 - **Trusted Networks:** Companion never transmits on untrusted networks and needs no location permission. Networks match by router IP/subnet, DNS servers, and recorded router hardware address where available; IPv6-only networks are never trusted. TVs prove identity on connect (`Confirm` on Home for legacy entries). See [SECURITY.md](SECURITY.md) for boundaries and limits.
 - **Tailscale (desktop):** Adding a TV by its Tailscale address trusts your own tailnet (other tailnets are refused). Manage trusted tailnets under **Settings → Tailnets**.
@@ -118,7 +118,7 @@ Restarting the TV, turning ADB off, or updating SideSpeed stops the helper proce
 | Fire TV Cube Gen 3 (Fire OS 7.7.1.7) | Helper started via Companion / PC, app compiles verified |
 | onn 4K Pro (Android 14) | On-device Wireless debugging helper, pairing code with macOS Companion, LAN & Tailscale card states |
 | Android Companion + Fire TV Cube Gen 3 | First run, Trusted Network matching, helper restart, remote tools |
-| `.msi`, `.deb`, `.rpm` installers | Built in CI |
+| `.msi`, `.deb`, `.rpm`, `.AppImage` installers | Built in CI |
 
 ### Building & tests (JDK 21 + Android SDK)
 
@@ -133,10 +133,10 @@ Release builds:
 ```bash
 ./gradlew :app:assembleRelease
 ./gradlew :companion-android:assembleRelease
-./gradlew :companion-desktop:packageDmg :companion-desktop:packageMsi :companion-desktop:packageDeb :companion-desktop:packageRpm
+./gradlew :companion-desktop:packageDmg :companion-desktop:packageMsi :companion-desktop:packageDeb :companion-desktop:packageRpm :companion-desktop:packageAppImage
 ```
 
-Run desktop Companion from source with `./gradlew :companion-desktop:run`. For release signing, copy `keystore.properties.example` to `keystore.properties` (or set `SIDESPEED_*` env vars). See [docs/RELEASING.md](docs/RELEASING.md).
+Linux `.AppImage` builds require `appimagetool` on `PATH` (or `-Pappimage.tool=/path/to/appimagetool`). Run desktop Companion from source with `./gradlew :companion-desktop:run`. For release signing, copy `keystore.properties.example` to `keystore.properties` (or set `SIDESPEED_*` env vars). See [docs/RELEASING.md](docs/RELEASING.md).
 
 </details>
 

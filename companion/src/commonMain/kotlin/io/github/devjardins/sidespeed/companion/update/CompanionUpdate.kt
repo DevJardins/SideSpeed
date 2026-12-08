@@ -150,14 +150,22 @@ const val MACOS_ASSET = "SideSpeed-Companion-macos-arm64.dmg"
 const val WINDOWS_ASSET = "SideSpeed-Companion-windows-x64.msi"
 const val LINUX_DEB_ASSET = "SideSpeed-Companion-linux-amd64.deb"
 const val LINUX_RPM_ASSET = "SideSpeed-Companion-linux-x86_64.rpm"
+const val LINUX_APPIMAGE_ASSET = "SideSpeed-Companion-linux-x86_64.AppImage"
 
 /**
  * Picks the desktop asset for an OS/arch pair, or null when nothing fits (then the caller opens
- * the releases page). macOS has only an arm64 build; Windows takes the x64 MSI; Linux takes the
- * .deb when dpkg is present and the .rpm otherwise. Builds are not code-signed or notarized, so
+ * the releases page). macOS has only an arm64 build; Windows takes the x64 MSI; Linux picks the
+ * AppImage when running inside one, otherwise `.deb` when dpkg is present, `.rpm` when rpm is
+ * present, or `.AppImage` as the universal fallback. Builds are not code-signed or notarized, so
  * the desktop app never installs silently: this only chooses what the browser opens.
  */
-fun pickDesktopAsset(osName: String, arch: String, dpkgPresent: Boolean): String? {
+fun pickDesktopAsset(
+    osName: String,
+    arch: String,
+    dpkgPresent: Boolean,
+    rpmPresent: Boolean = false,
+    appImage: Boolean = false,
+): String? {
     val os = osName.lowercase()
     val a = arch.lowercase()
     return when {
@@ -166,7 +174,12 @@ fun pickDesktopAsset(osName: String, arch: String, dpkgPresent: Boolean): String
         os.contains("win") -> WINDOWS_ASSET
         os.contains("linux") || os.contains("nix") || os.contains("nux") ->
             if (a == "amd64" || a == "x86_64") {
-                if (dpkgPresent) LINUX_DEB_ASSET else LINUX_RPM_ASSET
+                when {
+                    appImage -> LINUX_APPIMAGE_ASSET
+                    dpkgPresent -> LINUX_DEB_ASSET
+                    rpmPresent -> LINUX_RPM_ASSET
+                    else -> LINUX_APPIMAGE_ASSET
+                }
             } else {
                 null
             }

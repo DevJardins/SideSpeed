@@ -48,4 +48,37 @@ class AutostartTest {
         val home = java.nio.file.Files.createTempDirectory("home").toFile()
         assertTrue(Autostart.set(false, "linux", home.path, null))
     }
+
+    @Test fun linuxAppImageUsesPersistentAppImagePath() {
+        assertEquals(
+            "/home/user/Apps/SideSpeed-Companion.AppImage",
+            Autostart.launchPath(
+                osName = "Linux",
+                jpackageAppPath = "/tmp/.mount_SideSp123/usr/bin/SideSpeed Companion",
+                appDir = "/tmp/.mount_SideSp123",
+                appImage = "/home/user/Apps/SideSpeed-Companion.AppImage",
+            ),
+        )
+    }
+
+    @Test fun ignoresInheritedAppImageWhenNotRunningInsideIt() {
+        assertEquals(
+            null,
+            Autostart.launchPath(
+                osName = "Linux",
+                jpackageAppPath = null,
+                appDir = "/tmp/.mount_Ide123",
+                appImage = "/home/user/Apps/Ide.AppImage",
+            ),
+        )
+        assertEquals(
+            "/opt/sidespeed-companion/bin/SideSpeed Companion",
+            Autostart.launchPath(
+                osName = "Linux",
+                jpackageAppPath = "/opt/sidespeed-companion/bin/SideSpeed Companion",
+                appDir = "/tmp/.mount_Ide123",
+                appImage = "/home/user/Apps/Ide.AppImage",
+            ),
+        )
+    }
 }
