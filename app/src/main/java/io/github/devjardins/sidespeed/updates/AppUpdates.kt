@@ -200,6 +200,8 @@ fun pickVariant(
 private val PRERELEASE_RE = Regex("(?i)(?<![a-z])(alpha|beta|rc|dev|pre|snapshot|nightly)(?![a-z])")
 private val NUMERIC_RUNS_RE = Regex("\\d+")
 
+fun isPrereleaseName(v: String): Boolean = PRERELEASE_RE.containsMatchIn(v)
+
 /**
  * Compares the sequence of numeric runs in two version names: "1.2.0-arc.3"
  * is [1, 2, 0, 3], "32.80s" is [32, 80], "v29.47" is [29, 47]. Missing parts
