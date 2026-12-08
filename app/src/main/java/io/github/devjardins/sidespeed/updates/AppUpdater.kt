@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.updates
 
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.helper.CommandAllowlist
 import io.github.devjardins.sidespeed.helper.HelperMain
 import io.github.devjardins.sidespeed.helper.InstallOutcome
 import io.github.devjardins.sidespeed.ui.text.UiText
@@ -41,8 +42,8 @@ sealed interface AppUpdateUiState {
 private const val APP_UPDATES_DIR = "app-updates"
 
 /**
- * "Update now" flow for one sideloaded app: downloads the picked variant, verifies it is a
- * genuine update of the installed app (same package, listed version, same signers), and installs
+ * "Update now" flow for one sideloaded app: downloads the picked candidate, verifies it is a
+ * genuine update of the installed app (same package, newer version, same signers), and installs
  * it through the helper (or the system installer when the helper is down). Files live in
  * `cacheDir/app-updates/` and are deleted after every outcome. One update at a time across
  * the app: [start] is a no-op while one runs.
@@ -78,12 +79,12 @@ class AppUpdater(
 
     /** Starts the update, unless one is already running. */
     @Synchronized
-    fun start(pkg: String, variant: ApkVariant, versionName: String) {
+    fun start(pkg: String, candidate: UpdateCandidate, versionName: String) {
         if (job?.isActive == true) return
         _pkg.value = pkg
         job = scope.launch {
             try {
-                execute(pkg, variant, versionName)
+                execute(pkg, candidate, versionName)
             } catch (e: CancellationException) {
                 deleteUpdateFiles()
                 _state.value = AppUpdateUiState.Idle
@@ -112,29 +113,41 @@ class AppUpdater(
         deleteUpdateFiles()
     }
 
-    private suspend fun execute(pkg: String, variant: ApkVariant, versionName: String) {
-        if (freeSpace() < variant.size * 2) return fail(UiText.Res(R.string.update_error_no_space))
+    private suspend fun execute(pkg: String, candidate: UpdateCandidate, versionName: String) {
+        if (!candidate.url.startsWith("https://")) {
+            return fail(UiText.Res(R.string.update_error_download_failed))
+        }
+        // Unknown size means nothing to double: the download cap still bounds the fetch.
+        if (freeSpace() < (candidate.size ?: 0L) * 2) return fail(UiText.Res(R.string.update_error_no_space))
         _state.value = AppUpdateUiState.Downloading(0)
         val dir = File(cacheDir, APP_UPDATES_DIR).apply { mkdirs() }
         val apk = File(dir, "$pkg.apk")
-        download.downloadTo(variant.url, apk, maxBytes = variant.size, onProgress = {
-            _state.value = AppUpdateUiState.Downloading(it)
-        }).getOrElse { return fail(UiText.Res(R.string.update_error_download_failed)) }
+        download.downloadTo(
+            candidate.url, apk,
+            maxBytes = candidate.size ?: CommandAllowlist.MAX_UPDATE_BYTES,
+            onProgress = { _state.value = AppUpdateUiState.Downloading(it) },
+        ).getOrElse { return fail(UiText.Res(R.string.update_error_download_failed)) }
         _state.value = AppUpdateUiState.Checking
         val (installedVersion, installedSigners) = try {
             installed(pkg)
         } catch (_: Exception) {
             return fail(UiText.Res(R.string.update_error_read_installed))
         }
+        val facts = readApkFacts(apk)
         when (
             val verdict = verifyUpdate(
-                sha256Hex(apk), variant.sha256, readApkFacts(apk),
-                installedVersion, installedSigners, pkg, variant.versionCode,
+                sha256Hex(apk), candidate.sha256, facts,
+                installedVersion, installedSigners, pkg, candidate.versionCode,
+                checksumRequired = candidate.requireChecksum,
+                pinnedSigners = candidate.pinnedSigners,
             )
         ) {
             is VerifyResult.Ok -> Unit
             is VerifyResult.Rejected -> return fail(verdict.reason)
         }
+        // verifyUpdate rejects a null apk, so facts is non-null past the check above.
+        val targetVersion = candidate.versionCode ?: facts?.versionCode
+            ?: return fail(UiText.Res(R.string.update_error_failed))
         _state.value = AppUpdateUiState.Installing
         // A down helper reports HelperDown without touching the APK, so the fallback below
         // runs exactly once whether the helper was never up or died on this attempt.
@@ -148,7 +161,7 @@ class AppUpdater(
                 // The install may still land minutes later (big APKs install slowly), so wait
                 // it out: only a risen versionCode makes Done, otherwise Failed, never the
                 // system installer on top of a running helper install.
-                if (awaitVersionRise(pkg, variant.versionCode, disconnectTimeoutMs)) {
+                if (awaitVersionRise(pkg, targetVersion, disconnectTimeoutMs)) {
                     deleteUpdateFiles()
                     _state.value = AppUpdateUiState.Done(versionName)
                 } else {
@@ -158,7 +171,7 @@ class AppUpdater(
             is InstallOutcome.Started -> {
                 // END:0 is the helper's word, not proof: only a risen versionCode means the
                 // update landed; anything else is a failure.
-                if (awaitVersionRise(pkg, variant.versionCode, confirmTimeoutMs)) {
+                if (awaitVersionRise(pkg, targetVersion, confirmTimeoutMs)) {
                     deleteUpdateFiles()
                     _state.value = AppUpdateUiState.Done(versionName)
                 } else {

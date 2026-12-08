@@ -40,6 +40,7 @@ import io.github.devjardins.sidespeed.status.TvAddress
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.githubReleaseFetch
 import io.github.devjardins.sidespeed.updates.pickVariant
+import io.github.devjardins.sidespeed.updates.toCandidate
 import io.github.devjardins.sidespeed.updates.updateFor
 import io.github.devjardins.sidespeed.update.installedSignerSha256
 import io.github.devjardins.sidespeed.ui.about.AboutScreen
@@ -780,7 +781,7 @@ class MainActivity : ComponentActivity() {
                             onUpdateNow = {
                                 pickedVariant?.let { variant ->
                                     available?.let { update ->
-                                        container.appUpdater.start(app.packageName, variant, update.versionName)
+                                        container.appUpdater.start(app.packageName, variant.toCandidate(), update.versionName)
                                     }
                                 }
                             },
