@@ -117,14 +117,17 @@ class AppUpdater(
         if (!candidate.url.startsWith("https://")) {
             return fail(UiText.Res(R.string.update_error_download_failed))
         }
-        // Unknown size means nothing to double: the download cap still bounds the fetch.
-        if (freeSpace() < (candidate.size ?: 0L) * 2) return fail(UiText.Res(R.string.update_error_no_space))
+        val size = candidate.size
+        if (size != null && size !in 1..CommandAllowlist.MAX_UPDATE_BYTES) {
+            return fail(UiText.Res(R.string.update_error_download_failed))
+        }
+        if (size != null && size > freeSpace() / 2) return fail(UiText.Res(R.string.update_error_no_space))
         _state.value = AppUpdateUiState.Downloading(0)
         val dir = File(cacheDir, APP_UPDATES_DIR).apply { mkdirs() }
         val apk = File(dir, "$pkg.apk")
         download.downloadTo(
             candidate.url, apk,
-            maxBytes = candidate.size ?: CommandAllowlist.MAX_UPDATE_BYTES,
+            maxBytes = size ?: CommandAllowlist.MAX_UPDATE_BYTES,
             onProgress = { _state.value = AppUpdateUiState.Downloading(it) },
         ).getOrElse { return fail(UiText.Res(R.string.update_error_download_failed)) }
         _state.value = AppUpdateUiState.Checking

@@ -77,7 +77,7 @@ class SourceUrlTest {
         )
     }
 
-    @Test fun fdroidRepoNeedsFingerprintAndPkg() {
+    @Test fun fdroidRepoKeepsExplicitPackage() {
         val fp = "A1:B2:C3:D4:E5:F6:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23"
         val lower = fp.replace(":", "").lowercase()
         assertEquals(
@@ -92,10 +92,10 @@ class SourceUrlTest {
         )
     }
 
-    @Test fun fdroidRepoMissingPkgIsBadPackage() {
+    @Test fun fdroidFingerprintAloneIsAccepted() {
         val fp = "a1b2c3d4e5f60123456789abcdef0123456789abcdef0123456789abcdef0123"
         assertEquals(
-            SourceUrlResult.Invalid(SourceUrlProblem.BAD_PACKAGE),
+            SourceUrlResult.Ok(SourceKind.FDROID_REPO, "https://repo.example.com/fdroid?fingerprint=$fp", null),
             SourceUrl.parse("https://repo.example.com/fdroid?fingerprint=$fp"),
         )
     }
@@ -163,5 +163,28 @@ class SourceUrlTest {
             SourceUrlResult.Invalid(SourceUrlProblem.UNSUPPORTED),
             SourceUrl.parse("https://example.com/app"),
         )
+    }
+
+    @Test fun fdroidValidatesPackageWhenPresent() {
+        val fp = "a".repeat(64)
+        for (pkg in listOf("", "no-dot", "org.bad-package")) {
+            assertEquals(
+                SourceUrlResult.Invalid(SourceUrlProblem.BAD_PACKAGE),
+                SourceUrl.parse("https://repo.example.com/fdroid?fingerprint=$fp&pkg=$pkg"),
+            )
+        }
+    }
+
+    @Test fun forgeDownloadLinksKeepTheWholeApkPath() {
+        for (path in listOf(
+            "github.com/o/r/releases/download/v1/app.apk",
+            "gitlab.com/o/r/-/releases/v1/downloads/app.apk?download=1",
+            "codeberg.org/o/r/releases/download/v1/app.APK",
+        )) {
+            assertEquals(
+                SourceUrlResult.Ok(SourceKind.DIRECT_URL, "https://$path", null),
+                SourceUrl.parse(path),
+            )
+        }
     }
 }

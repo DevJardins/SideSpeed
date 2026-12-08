@@ -1,31 +1,19 @@
 package io.github.devjardins.sidespeed.sources
 
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
 import java.security.cert.Certificate
 import java.util.jar.JarInputStream
+import java.util.zip.ZipInputStream
 
-/** Most uncompressed bytes read from `index-v1.json`: a hostile repo can't zip-bomb the TV. */
 internal const val MAX_INDEX_JSON_BYTES = 64L * 1024 * 1024
-
-/** Most uncompressed bytes read from any one `META-INF/` entry. */
 internal const val MAX_META_ENTRY_BYTES = 1L * 1024 * 1024
 
-/** Reads [input] to its end, or returns null once it passes [maxBytes]. */
-private fun readCapped(input: InputStream, maxBytes: Long): ByteArray? {
-    val out = ByteArrayOutputStream()
-    val buf = ByteArray(8192)
-    var total = 0L
-    while (true) {
-        val n = input.read(buf)
-        if (n < 0) return out.toByteArray()
-        total += n
-        if (total > maxBytes) return null
-        out.write(buf, 0, n)
-    }
-}
+private const val MAX_ENTRIES = 64
+private const val MAX_EXPANDED_BYTES = MAX_INDEX_JSON_BYTES + 8 * 1024 * 1024
+private const val INDEX_NAME = "index-v1.json"
+private const val META_PREFIX = "META-INF/"
 
 /** SHA-256 of a certificate's DER encoding, lowercase hex. */
 fun certSha256(cert: Certificate): String {
@@ -39,39 +27,93 @@ fun certSha256(cert: Certificate): String {
     }
 }
 
-/**
- * Returns the `index-v1.json` bytes from a signed F-Droid `index-v1.jar`
- * when exactly one signer vouches for them and that signer's certificate
- * SHA-256 matches [fingerprint] (64 lowercase hex). Null otherwise:
- * unsigned, tampered, wrong signer, extra entries, or unreadable bytes.
- */
-fun verifyIndexJar(bytes: ByteArray, fingerprint: String): ByteArray? {
-    try {
-        var indexBytes: ByteArray? = null
-        var indexCount = 0
-        JarInputStream(ByteArrayInputStream(bytes), true).use { jar ->
+/** Returns the verified index bytes, or null if the archive or its signature is refused. */
+fun verifyIndexJar(bytes: ByteArray, fingerprint: String): ByteArray? =
+    (readVerifiedIndex(bytes, fingerprint) { it.readBytes() } as? IndexJarResult.Verified)?.index
+
+internal sealed interface IndexJarResult<out T> {
+    data object BadResponse : IndexJarResult<Nothing>
+    data object BadSignature : IndexJarResult<Nothing>
+    data class Verified<T>(val index: T) : IndexJarResult<T>
+}
+
+/** Checks one pinned signer before passing the index stream to [read]. */
+internal fun <T> readVerifiedIndex(
+    bytes: ByteArray,
+    fingerprint: String,
+    read: (InputStream) -> T,
+): IndexJarResult<T> {
+    if (!indexJarWithinLimits(bytes)) return IndexJarResult.BadResponse
+    if (!indexSignatureMatches(bytes, fingerprint)) return IndexJarResult.BadSignature
+
+    // Replay the verified entry from the same archive without retaining its expanded bytes.
+    return try {
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
-                val entry = jar.nextJarEntry ?: break
-                if (entry.name == "index-v1.json") {
-                    indexCount++
-                    if (indexCount > 1) return null
-                    // Reading the entry fully is what triggers signature verification.
-                    indexBytes = readCapped(jar, MAX_INDEX_JSON_BYTES) ?: return null
-                    val signers = entry.codeSigners
-                    if (signers == null || signers.size != 1) return null
-                    val certs = signers[0].signerCertPath.certificates
-                    if (certs.isEmpty()) return null
-                    if (certSha256(certs[0]) != fingerprint) return null
-                } else if (!entry.name.startsWith("META-INF/")) {
-                    return null
+                val entry = zip.nextEntry ?: break
+                if (entry.name == INDEX_NAME) return IndexJarResult.Verified(read(zip))
+            }
+        }
+        IndexJarResult.BadResponse
+    } catch (_: Exception) {
+        IndexJarResult.BadResponse
+    }
+}
+
+private fun indexJarWithinLimits(bytes: ByteArray): Boolean {
+    val buffer = ByteArray(8192)
+    var total = 0L
+    var entries = 0
+    return try {
+        // JarInputStream may read the manifest in its constructor, before exposing any entries.
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (++entries > MAX_ENTRIES) return false
+                val limit = if (entry.name.startsWith(META_PREFIX, ignoreCase = true)) {
+                    MAX_META_ENTRY_BYTES
                 } else {
-                    readCapped(jar, MAX_META_ENTRY_BYTES) ?: return null
+                    MAX_INDEX_JSON_BYTES
+                }
+                var expanded = 0L
+                while (true) {
+                    val count = zip.read(buffer)
+                    if (count == -1) break
+                    expanded += count
+                    total += count
+                    if (expanded > limit || total > MAX_EXPANDED_BYTES) return false
                 }
             }
         }
-        if (indexCount != 1) return null
-        return indexBytes
+        true
     } catch (_: Exception) {
-        return null
+        false
+    }
+}
+
+private fun indexSignatureMatches(bytes: ByteArray, fingerprint: String): Boolean {
+    val buffer = ByteArray(8192)
+    var verified = false
+    return try {
+        JarInputStream(ByteArrayInputStream(bytes), true).use { jar ->
+            while (true) {
+                val entry = jar.nextJarEntry ?: break
+                if (entry.name != INDEX_NAME && !entry.name.startsWith(META_PREFIX)) return false
+                // Reading to the end triggers verification before codeSigners can be inspected.
+                while (jar.read(buffer) != -1) {
+                    // Drain the entry without retaining it.
+                }
+                if (entry.name == INDEX_NAME) {
+                    if (verified) return false
+                    val signer = entry.codeSigners?.singleOrNull() ?: return false
+                    val cert = signer.signerCertPath.certificates.firstOrNull() ?: return false
+                    if (certSha256(cert) != fingerprint) return false
+                    verified = true
+                }
+            }
+        }
+        verified
+    } catch (_: Exception) {
+        false
     }
 }

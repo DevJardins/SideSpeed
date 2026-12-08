@@ -8,6 +8,7 @@ import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.MalformedURLException
 import java.net.URL
 
 private const val MAX_REDIRECTS = 5
@@ -37,15 +38,24 @@ fun releaseAssetUrl(
 private fun isDebugHttpUrl(url: String): Boolean {
     if (!BuildConfig.DEBUG) return false
     if (!url.startsWith("http://")) return false
-    return url.removePrefix("http://").substringBefore('/').substringBefore(':') == "10.0.2.2"
+    return try {
+        val parsed = URL(url)
+        parsed.host == "10.0.2.2" && parsed.userInfo == null
+    } catch (_: MalformedURLException) {
+        false
+    }
 }
 
-/** Final-URL gate for downloads: https, or the debug emulator-host hook. */
-private fun isAllowedFinalUrl(url: String): Boolean =
-    url.startsWith("https://") || isDebugHttpUrl(url)
+private fun isAllowedDownloadUrl(url: String, allowDebugHttp: Boolean): Boolean =
+    url.startsWith("https://") || (allowDebugHttp && isDebugHttpUrl(url))
 
 /** Downloads release files over HTTPS with redirect, cap and cleanup handling. */
-class UpdateDownload(private val open: (url: String) -> Opened) {
+class UpdateDownload private constructor(
+    private val open: (url: String) -> Opened,
+    private val allowDebugHttp: Boolean,
+) {
+    constructor(open: (url: String) -> Opened) : this(open, allowDebugHttp = false)
+
     data class Opened(val finalUrl: String, val contentLength: Long, val body: InputStream)
 
     /** Downloads [url] to [dest] via `<dest>.tmp`, renamed only on complete success. */
@@ -66,7 +76,7 @@ class UpdateDownload(private val open: (url: String) -> Opened) {
         } catch (e: Exception) {
             return fail(e)
         }
-        if (!isAllowedFinalUrl(opened.finalUrl)) {
+        if (!isAllowedDownloadUrl(opened.finalUrl, allowDebugHttp)) {
             opened.body.close()
             return fail(IllegalStateException("Non-https final URL: ${opened.finalUrl}"))
         }
@@ -121,7 +131,7 @@ class UpdateDownload(private val open: (url: String) -> Opened) {
         } catch (e: Exception) {
             return Result.failure(e)
         }
-        if (!isAllowedFinalUrl(opened.finalUrl)) {
+        if (!isAllowedDownloadUrl(opened.finalUrl, allowDebugHttp)) {
             opened.body.close()
             return Result.failure(IllegalStateException("Non-https final URL: ${opened.finalUrl}"))
         }
@@ -156,21 +166,32 @@ class UpdateDownload(private val open: (url: String) -> Opened) {
          * Production opener: follows redirects manually, HTTPS only, at most [MAX_REDIRECTS] hops.
          * Throws on a non-https hop or too many hops.
          */
-        fun httpOpen(url: String): Opened {
+        fun httpOpen(url: String): Opened = httpOpen(url, connect = ::openConnection)
+
+        internal fun forSelfUpdate(): UpdateDownload =
+            UpdateDownload({ httpOpen(it, allowDebugHttp = true, connect = ::openConnection) }, allowDebugHttp = true)
+
+        private fun openConnection(url: URL): HttpURLConnection = url.openConnection() as HttpURLConnection
+
+        internal fun httpOpen(
+            url: String,
+            allowDebugHttp: Boolean = false,
+            connect: (URL) -> HttpURLConnection,
+        ): Opened {
             var current = url
             repeat(MAX_REDIRECTS + 1) {
-                if (!isAllowedFinalUrl(current)) {
+                if (!isAllowedDownloadUrl(current, allowDebugHttp)) {
                     throw IllegalStateException("Non-https URL: $current")
                 }
-                val conn = URL(current).openConnection() as HttpURLConnection
+                val conn = connect(URL(current))
                 conn.instanceFollowRedirects = false
                 conn.connectTimeout = 15_000
                 conn.readTimeout = 30_000
                 val code = conn.responseCode
                 if (code in 300..399) {
                     val loc = conn.getHeaderField("Location")
-                        ?: throw IllegalStateException("Redirect without Location from $current")
                     conn.disconnect()
+                    if (loc == null) throw IllegalStateException("Redirect without Location from $current")
                     current = URL(URL(current), loc).toString()
                     return@repeat
                 }
