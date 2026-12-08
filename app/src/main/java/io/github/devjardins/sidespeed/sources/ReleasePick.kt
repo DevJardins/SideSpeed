@@ -2,35 +2,32 @@ package io.github.devjardins.sidespeed.sources
 
 import io.github.devjardins.sidespeed.updates.isPrereleaseName
 
-private val ABI_TOKENS: Map<String, List<String>> = mapOf(
-    "arm64-v8a" to listOf("arm64-v8a", "arm64", "aarch64"),
-    "armeabi-v7a" to listOf("armeabi-v7a", "armeabi", "armv7", "arm32"),
-    "x86_64" to listOf("x86_64", "x64"),
-    "x86" to listOf("x86"),
+private val ABI_BY_TOKEN = mapOf(
+    "arm64-v8a" to "arm64-v8a",
+    "arm64" to "arm64-v8a",
+    "aarch64" to "arm64-v8a",
+    "armeabi-v7a" to "armeabi-v7a",
+    "armeabi" to "armeabi-v7a",
+    "armv7" to "armeabi-v7a",
+    "arm32" to "armeabi-v7a",
+    "arm" to "armeabi-v7a",
+    "x86_64" to "x86_64",
+    "x64" to "x86_64",
+    "x86" to "x86",
 )
 
-private fun tokensOf(abi: String): List<String> = ABI_TOKENS[abi].orEmpty()
-
-private fun allTokens(): List<Pair<String, List<String>>> = ABI_TOKENS.entries.map { it.key to it.value }
-
-private fun nameHasToken(lowerName: String, token: String): Boolean {
-    if (token == "x86") {
-        var from = 0
-        while (true) {
-            val at = lowerName.indexOf(token, from)
-            if (at < 0) return false
-            if (!lowerName.startsWith("_64", at + token.length)) return true
-            from = at + token.length
+private val abiToken = Regex(
+    ABI_BY_TOKEN.keys.joinToString("|") {
+        when (it) {
+            "arm" -> "(?<![a-z0-9])arm(?![a-z0-9])"
+            "x86" -> "x86(?!_64)"
+            else -> Regex.escape(it)
         }
-    }
-    return token in lowerName
-}
+    },
+)
 
-private fun matchesToken(lowerName: String, tokens: List<String>): Boolean =
-    tokens.any { nameHasToken(lowerName, it) }
-
-private fun hasAnyKnownToken(lowerName: String): Boolean =
-    allTokens().any { (_, tokens) -> matchesToken(lowerName, tokens) }
+private fun abisInName(name: String): Set<String> =
+    abiToken.findAll(name.lowercase()).map { ABI_BY_TOKEN.getValue(it.value) }.toSet()
 
 fun pickRelease(releases: List<ResolvedRelease>, includePrereleases: Boolean): ResolvedRelease? {
     for (r in releases) {
@@ -53,18 +50,18 @@ fun pickAsset(assets: List<ResolvedAsset>, filter: String?, supportedAbis: List<
         apks = apks.filter { AssetGlob.matches(filter, it.name) }
     }
     if (apks.isEmpty()) return AssetPick.None
-    if (apks.size == 1) return AssetPick.One(apks[0])
+    val abisByAsset = apks.associateWith { abisInName(it.name) }
+    if (apks.size == 1) {
+        val apk = apks.single()
+        val abis = abisByAsset.getValue(apk)
+        return if (abis.isEmpty() || supportedAbis.any { it in abis }) AssetPick.One(apk) else AssetPick.None
+    }
     for (abi in supportedAbis) {
-        val tokens = tokensOf(abi)
-        if (tokens.isEmpty()) continue
-        val hits = apks.filter { matchesToken(it.name.lowercase(), tokens) }
+        val hits = apks.filter { abi in abisByAsset.getValue(it) }
         if (hits.size == 1) return AssetPick.One(hits[0])
         if (hits.size > 1) return AssetPick.NeedsFilter(hits.map { it.name })
     }
-    val neutral = apks.filter {
-        val lower = it.name.lowercase()
-        "universal" in lower || !hasAnyKnownToken(lower)
-    }
+    val neutral = apks.filter { abisByAsset.getValue(it).isEmpty() }
     if (neutral.size == 1) return AssetPick.One(neutral[0])
     return AssetPick.NeedsFilter(apks.map { it.name })
 }

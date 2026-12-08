@@ -63,10 +63,10 @@ class FdroidRepoResolverTest {
         assertEquals(ResolveOutcome.Failed(ResolveError.BAD_SIGNATURE), outcome)
     }
 
-    @Test fun noReleaseWhenPackageMissing() = runBlocking {
+    @Test fun notFoundWhenTrackedPackageIsMissing() = runBlocking {
         val outcome = resolver(indexHttp())
-            .resolve(testSource(fdroidUrl(pkg = "com.other.app"), packageName = null), null)
-        assertEquals(ResolveOutcome.Failed(ResolveError.NO_RELEASE), outcome)
+            .resolve(testSource(fdroidUrl().substringBefore("&pkg="), packageName = "com.other.app"), null)
+        assertEquals(ResolveOutcome.Failed(ResolveError.NOT_FOUND), outcome)
     }
 
     @Test fun notModifiedOn304() = runBlocking {
@@ -104,5 +104,59 @@ class FdroidRepoResolverTest {
             assertEquals(url, ResolveOutcome.Failed(ResolveError.BAD_RESPONSE), outcome)
             assertTrue(url, http.requests.isEmpty())
         }
+    }
+
+    @Test fun fingerprintOnlyUsesTrackedPackage() = runBlocking {
+        val url = fdroidUrl().substringBefore("&pkg=")
+        val releases = releasesOf(resolver(indexHttp()).resolve(testSource(url), null))
+        assertEquals(listOf(40L, 35L, 30L), releases.map { it.versionCode })
+    }
+
+    @Test fun missingIndexV1DoesNotRequestAnotherIndexFormat() = runBlocking {
+        val http = indexHttp(code = 404)
+        val outcome = resolver(http).resolve(testSource(fdroidUrl()), null)
+        assertEquals(ResolveOutcome.Failed(ResolveError.NOT_FOUND), outcome)
+        assertEquals(1, http.requests.size)
+    }
+
+    @Test fun oversizedMetaEntryIsBadResponse() = runBlocking {
+        val archive = withExtraMetadata(1, 1024 * 1024 + 1)
+        val outcome = resolver(indexHttp(body = archive)).resolve(testSource(fdroidUrl()), null)
+        assertEquals(ResolveOutcome.Failed(ResolveError.BAD_RESPONSE), outcome)
+    }
+
+    @Test fun archiveAtEntryLimitStillVerifies() = runBlocking {
+        val archive = withExtraMetadata(59, 0)
+        val outcome = resolver(indexHttp(body = archive)).resolve(testSource(fdroidUrl()), null)
+        assertEquals(40L, releasesOf(outcome).first().versionCode)
+    }
+
+    @Test fun archiveOverEntryLimitIsBadResponse() = runBlocking {
+        val archive = withExtraMetadata(60, 0)
+        val outcome = resolver(indexHttp(body = archive)).resolve(testSource(fdroidUrl()), null)
+        assertEquals(ResolveOutcome.Failed(ResolveError.BAD_RESPONSE), outcome)
+    }
+
+    private fun withExtraMetadata(count: Int, entrySize: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(output).use { zip ->
+            // Exercise the expansion limit with ordinary, uncompressed fixture data.
+            zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+            java.util.zip.ZipInputStream(loadFixture("good.jar").inputStream()).use { original ->
+                while (true) {
+                    val entry = original.nextEntry ?: break
+                    zip.putNextEntry(java.util.zip.ZipEntry(entry.name))
+                    original.copyTo(zip)
+                    zip.closeEntry()
+                }
+            }
+            val metadata = ByteArray(entrySize)
+            repeat(count) {
+                zip.putNextEntry(java.util.zip.ZipEntry("META-INF/NOTICE-$it"))
+                zip.write(metadata)
+                zip.closeEntry()
+            }
+        }
+        return output.toByteArray()
     }
 }

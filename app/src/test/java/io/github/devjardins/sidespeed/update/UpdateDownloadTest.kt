@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.update
 
+import io.github.devjardins.sidespeed.sources.InMemoryHttpConnection
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,5 +103,30 @@ class UpdateDownloadTest {
             fail("expected failure")
         } catch (_: IllegalStateException) {
         }
+    }
+
+    @Test fun ordinaryDownloadsRejectDebugCleartextFinalUrls() = runBlocking {
+        val dl = UpdateDownload(open = {
+            UpdateDownload.Opened("http://10.0.2.2:8000/app.apk", 10L, bytes(10).inputStream())
+        })
+        val dest = tmp.root.resolve("app.apk")
+        assertTrue(dl.downloadTo("https://example.com/app.apk", dest).isFailure)
+        assertFalse(dest.exists())
+    }
+
+    @Test fun ordinaryOpenerRefusesCleartextBeforeFollowingTheRedirect() {
+        val hops = mutableListOf<String>()
+        val result = runCatching {
+            UpdateDownload.httpOpen("https://example.com/app.apk") { url ->
+                hops += url.toString()
+                if (url.protocol == "https") {
+                    InMemoryHttpConnection(url, 302, mapOf("Location" to "http://10.0.2.2:8000/app.apk"))
+                } else {
+                    InMemoryHttpConnection(url, 200)
+                }
+            }.body.close()
+        }
+        assertTrue(result.isFailure)
+        assertEquals(listOf("https://example.com/app.apk"), hops)
     }
 }

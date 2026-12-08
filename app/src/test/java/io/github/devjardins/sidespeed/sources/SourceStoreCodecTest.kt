@@ -138,4 +138,63 @@ class SourceStoreCodecTest {
         val state = SourceState(id = "0123456789ab", etag = "e:x", lastCheckMs = 5L, releases = listOf(release))
         org.junit.Assert.assertEquals(listOf(release), decodeStates(encodeStates(mapOf(state.id to state)))[state.id]?.releases)
     }
+
+    @Test fun encodedStateBoundsReleasesAssetsAndStringFields() {
+        val id = "abcdef012345"
+        val oversized = "x".repeat(2049)
+        val valid = fullRelease()
+        val asset = valid.assets.first()
+        val invalidAssets = listOf(
+            asset.copy(name = oversized),
+            asset.copy(url = "https://example.com/$oversized"),
+            asset.copy(sha256 = oversized),
+            asset.copy(signers = setOf(oversized)),
+        )
+        val emptySignerAsset = asset.copy(signers = emptySet())
+        val validAssets = List(25) { emptySignerAsset.copy(name = "app-$it.apk") }
+        val releases =
+            listOf(valid.copy(versionName = oversized), valid.copy(page = "https://example.com/$oversized"),
+                valid.copy(packageName = oversized), valid.copy(assets = invalidAssets + validAssets)) +
+                List(11) { valid.copy(versionName = "v$it") }
+        val encoded = encodeStates(mapOf(id to SourceState(id, etag = oversized, releases = releases)))
+        val entry = org.json.JSONObject(encoded).getJSONObject(id)
+        assertEquals(10, entry.getJSONArray("releases").length())
+        assertEquals(20, entry.getJSONArray("releases").getJSONObject(0).getJSONArray("assets").length())
+        val state = decodeStates(encoded).getValue(id)
+        assertEquals(null, state.etag)
+        assertEquals(valid.versionName, state.releases.first().versionName)
+        assertEquals(validAssets.take(20), state.releases.first().assets)
+    }
+
+    @Test fun stateLimitUsesEncodedUtf8Bytes() {
+        val id = "abcdef012345"
+        val release = largeRelease()
+        val encoded = encodeStates(mapOf(id to SourceState(id, releases = List(10) { release })))
+        assertTrue(org.json.JSONObject(encoded).getJSONObject(id).toString().toByteArray().size <= 64 * 1024)
+        assertTrue(decodeStates(encoded).getValue(id).releases.isNotEmpty())
+    }
+
+    @Test fun totalLimitEvictsOldestReleasesAndKeepsCheckMetadata() {
+        val release = largeRelease()
+        val states = (1L..100L).associate { checked ->
+            val id = checked.toString(16).padStart(12, '0')
+            id to SourceState(id, etag = "etag", lastCheckMs = checked, releases = listOf(release))
+        }
+        val encoded = encodeStates(states)
+        assertTrue(encoded.toByteArray().size <= 4 * 1024 * 1024)
+        val ordered = decodeStates(encoded).values.sortedBy { it.lastCheckMs }
+        assertEquals((1L..100L).toList(), ordered.map { it.lastCheckMs })
+        assertTrue(ordered.first().releases.isEmpty())
+        assertEquals(null, ordered.first().etag)
+        assertEquals(listOf(release), ordered.last().releases)
+        val withoutReleases = ordered.indexOfFirst { it.releases.isNotEmpty() }
+        assertTrue(ordered.drop(withoutReleases).all { it.releases.isNotEmpty() })
+    }
+
+    private fun largeRelease(): ResolvedRelease {
+        val release = fullRelease()
+        val asset = release.assets.first()
+        return release.copy(assets = List(8) { asset.copy(name = "é".repeat(1800) + "$it.apk",
+            url = "https://example.com/" + "f".repeat(1800)) })
+    }
 }
