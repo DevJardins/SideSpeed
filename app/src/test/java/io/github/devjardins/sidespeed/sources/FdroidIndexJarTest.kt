@@ -31,4 +31,16 @@ class FdroidIndexJarTest {
         assertNull(verifyIndexJar(ByteArray(256) { it.toByte() }, TEST_FINGERPRINT))
         assertNull(verifyIndexJar(ByteArray(0), TEST_FINGERPRINT))
     }
+
+    @Test
+    fun oversizedIndexRefusedWithoutReadingItAll() {
+        val bytes = java.io.ByteArrayOutputStream()
+        java.util.jar.JarOutputStream(bytes).use { jar ->
+            jar.putNextEntry(java.util.jar.JarEntry("index-v1.json"))
+            val zeros = ByteArray(1024 * 1024)
+            repeat(65) { jar.write(zeros) }
+            jar.closeEntry()
+        }
+        org.junit.Assert.assertNull(verifyIndexJar(bytes.toByteArray(), "0".repeat(64)))
+    }
 }
