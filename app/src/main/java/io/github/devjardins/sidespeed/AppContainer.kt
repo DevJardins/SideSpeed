@@ -42,6 +42,7 @@ import io.github.devjardins.sidespeed.helper.HelperPaths
 import java.io.File
 import io.github.devjardins.sidespeed.apps.AppIcons
 import io.github.devjardins.sidespeed.apps.InstalledApps
+import io.github.devjardins.sidespeed.apps.packageChanges
 import io.github.devjardins.sidespeed.BuildConfig
 import io.github.devjardins.sidespeed.tools.readBenchmarkConditions
 import io.github.devjardins.sidespeed.tools.readRamGb
@@ -134,6 +135,8 @@ import io.github.devjardins.sidespeed.updates.httpAppUpdateFetch
 import io.github.devjardins.sidespeed.updates.parseAppUpdates
 import io.github.devjardins.sidespeed.net.LanCandidate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import io.github.devjardins.sidespeed.net.pickLanIpv4
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -417,6 +420,16 @@ class AppContainer(context: Context) {
     }
 
     /**
+     * Ticks on start and when any package is added, replaced or removed, so
+     * the update maps below re-read the installed list after an install.
+     */
+    private val installedChanges: Flow<Unit> by lazy {
+        appContext.packageChanges()
+            .onStart { emit(Unit) }
+            .shareIn(appScope, SharingStarted.Eagerly, replay = 1)
+    }
+
+    /**
      * The last good catalog, parsed for badges; empty until the first successful fetch.
      * Parsed once per new body on a background thread, filtered to installed
      * packages so the in-memory map stays small, and shared so every collector
@@ -425,7 +438,7 @@ class AppContainer(context: Context) {
      * consumer gets the precedence for free.
      */
     val appUpdateCatalog: Flow<Map<String, UpdateEntry>> by lazy {
-        combine(appUpdateStore.json, sourceStore.sources) { raw, sources ->
+        combine(appUpdateStore.json, sourceStore.sources, installedChanges) { raw, sources, _ ->
             if (raw == null) return@combine emptyMap<String, UpdateEntry>()
             val installed = runCatching {
                 installedApps.list().map { it.packageName }.toSet()
@@ -440,18 +453,14 @@ class AppContainer(context: Context) {
 
     /**
      * One source update per installed app with a newer release (or a direct
-     * file link to check). Recomputed when sources or their check results
-     * change; the installed list is a snapshot at that moment, like the
-     * curated catalog above.
+     * file link to check). Recomputed when sources, their check results, or
+     * the installed packages change.
      */
     val sourceUpdates: Flow<Map<String, io.github.devjardins.sidespeed.sources.SourceUpdate>> by lazy {
-        combine(sourceStore.sources, sourceStore.states) { sources, states ->
+        combine(sourceStore.sources, sourceStore.states, installedChanges) { sources, states, _ ->
             val apps = runCatching { installedApps.list() }.getOrDefault(emptyList())
             val abis = Build.SUPPORTED_ABIS.toList()
-            apps.mapNotNull { app ->
-                io.github.devjardins.sidespeed.sources.sourceUpdateFor(app, sources, states, abis)
-                    ?.let { app.packageName to it }
-            }.toMap()
+            io.github.devjardins.sidespeed.sources.buildSourceUpdates(apps, sources, states, abis)
         }
             .flowOn(Dispatchers.Default)
             .stateIn(appScope, SharingStarted.Eagerly, emptyMap())
