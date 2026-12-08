@@ -2,6 +2,8 @@ package io.github.devjardins.sidespeed.sources
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +48,7 @@ class SourceCheck(
             .sortedBy { states[it.id]?.lastCheckMs ?: 0L }
         var checked = 0
         for (source in due) {
+            currentCoroutineContext().ensureActive()
             if (checkOne(source, states[source.id])) checked++
         }
         checked
@@ -71,6 +74,8 @@ class SourceCheck(
     /** True only when a result was stored for [source]. */
     private suspend fun checkOne(source: AppSource, old: SourceState?): Boolean {
         val resolver = resolvers[source.kind] ?: return false
+        // A cancelled caller never starts a new request; only one already sent finishes.
+        currentCoroutineContext().ensureActive()
         val now = clock()
         val isGithub = source.kind == SourceKind.GITHUB
         if (isGithub && !reserveGithubCall(now)) return false

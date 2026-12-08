@@ -3,6 +3,7 @@ package io.github.devjardins.sidespeed.sources
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -268,16 +269,56 @@ class SourceActionsTest {
 
     @Test fun forcedCheckFinishingFirstLeavesBackgroundEntry() = runTest {
         val gate = CompletableDeferred<Unit>()
-        val local = testActions(store, scope = bg, gate = gate)
+        var calls = 0
+        // Only the first check (the background one) waits on the gate.
+        val local = SourceActions(
+            store,
+            checkNow = { _, _ -> if (calls++ == 0) gate.await(); SourceCheckResult.CHECKED },
+            scope = bg,
+            eligible = { true },
+            ownPackage = "io.github.devjardins.sidespeed",
+            clock = { 7L },
+        )
         local.checkSoon("000000000001")
         bg.advanceUntilIdle()
-        val freshLocal = testActions(store, scope = bg)
-        // A different caller's forced check completing does not touch this entry.
-        assertEquals(SourceCheckResult.CHECKED, freshLocal.checkNow("000000000001"))
+        assertEquals(SourceCheckResult.CHECKED, local.checkNow("000000000001"))
+        // The same instance's forced check finished first; the background entry stays.
         assertEquals(setOf("000000000001"), local.pendingIds())
         gate.complete(Unit)
         bg.advanceUntilIdle()
         assertTrue(local.pendingIds().isEmpty())
+        assertEquals(2, calls)
+    }
+
+    @Test fun concurrentCheckSoonStartsOneJob() {
+        val gate = CompletableDeferred<Unit>()
+        val started = java.util.concurrent.atomic.AtomicInteger()
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        val scope = CoroutineScope(pool.asCoroutineDispatcher())
+        try {
+            val local = SourceActions(
+                store,
+                checkNow = { _, _ -> started.incrementAndGet(); gate.await(); SourceCheckResult.CHECKED },
+                scope = scope,
+                eligible = { true },
+                ownPackage = "io.github.devjardins.sidespeed",
+                clock = { 7L },
+            )
+            repeat(200) { round ->
+                val id = "%012x".format(round)
+                val ready = java.util.concurrent.CountDownLatch(1)
+                val callers = (1..8).map { pool.submit { ready.await(); local.checkSoon(id) } }
+                ready.countDown()
+                callers.forEach { it.get() }
+            }
+            Thread.sleep(200)
+            // One job per id, however many threads asked at once.
+            assertEquals(200, started.get())
+            assertEquals(200, local.pendingIds().size)
+        } finally {
+            gate.complete(Unit)
+            pool.shutdownNow()
+        }
     }
 
     @Test fun cancelBeforeStartClearsEntry() = runTest {

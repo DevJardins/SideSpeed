@@ -430,6 +430,26 @@ class SourceCheckTest {
         assertEquals(SourceCheckResult.CHECKED, checker.checkOneNow(source.id, 0L))
     }
 
+    @Test fun cancelledBatchStartsNoNewRequest() = runTest {
+        val store = FakeSourceStore()
+        val now = SOURCE_CHECK_INTERVAL_MS + 1L
+        val a = AppSource("c00000000001", SourceKind.DIRECT_URL, "https://example.com/a.apk", addedAtMs = 0L)
+        val b = AppSource("c00000000002", SourceKind.DIRECT_URL, "https://example.com/b.apk", addedAtMs = 0L)
+        seed(store, a to null, b to null)
+        val gate = CompletableDeferred<Unit>()
+        val resolver = FakeResolver(SourceKind.DIRECT_URL) { _, _ -> gate.await(); ResolveOutcome.NotModified }
+        val checker = SourceCheck(mapOf(SourceKind.DIRECT_URL to resolver), store, clock = { now })
+        val job = launch { checker.checkDue() }
+        testScheduler.runCurrent()
+        job.cancel()
+        gate.complete(Unit)
+        job.join()
+        // The request already sent finished; the second source was never asked.
+        assertEquals(1, resolver.calls.size)
+        // The lock is free again for the next caller.
+        assertEquals(SourceCheckResult.CHECKED, checker.checkOneNow(b.id, 0L))
+    }
+
     @Test fun cancelledCallerStillRecordsRateLimit() = runTest {
         val store = FakeSourceStore()
         val now = SOURCE_CHECK_INTERVAL_MS
