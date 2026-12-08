@@ -80,4 +80,25 @@ class UrlConnectionSourceHttpTest {
         }
         assertEquals("bytes=0-0", requests[2].getRequestProperty("Range"))
     }
+
+    @Test fun slowBodyPastTheDeadlineIsRefused() = kotlinx.coroutines.runBlocking {
+        var now = 0L
+        // Each read hands back one byte and advances the clock 1 s: never silent, never done in time.
+        val endless = object : java.io.InputStream() {
+            override fun read(): Int { now += 1_000L; return 1 }
+            override fun read(b: ByteArray, off: Int, len: Int): Int { now += 1_000L; b[off] = 1; return 1 }
+        }
+        val transport = UrlConnectionSourceHttp("SideSpeed", nowMs = { now }) { url ->
+            InMemoryHttpConnection(url, 200, body = { endless })
+        }
+        assertNull(transport.get("https://example.com/index-v1.jar", emptyMap(), 48L * 1024 * 1024))
+        assertTrue(now in REQUEST_DEADLINE_MS..REQUEST_DEADLINE_MS + 2_000L)
+    }
+
+    @Test fun bodyWithinTheDeadlineIsKept() = kotlinx.coroutines.runBlocking {
+        val transport = UrlConnectionSourceHttp("SideSpeed", nowMs = { 0L }) { url ->
+            InMemoryHttpConnection(url, 200, body = { "ok".toByteArray().inputStream() })
+        }
+        assertEquals("ok", String(checkNotNull(transport.get("https://example.com/a", emptyMap(), 10L)).body))
+    }
 }

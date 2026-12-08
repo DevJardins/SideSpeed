@@ -40,7 +40,8 @@ interface SourceStore {
     suspend fun add(kind: SourceKind, url: String, packageName: String?, nowMs: Long): AddResult
     suspend fun remove(id: String): Boolean
     suspend fun update(id: String, change: (AppSource) -> AppSource): AppSource?
-    suspend fun putState(state: SourceState)
+    /** Stores [state]; false when its source is gone, so nothing was written. */
+    suspend fun putState(state: SourceState): Boolean
     suspend fun updateGithubBudget(change: (GithubBudget) -> GithubBudget)
 }
 
@@ -125,11 +126,15 @@ class DataStoreSourceStore(
         return result
     }
 
-    override suspend fun putState(state: SourceState) {
+    override suspend fun putState(state: SourceState): Boolean {
+        var stored = false
         store.edit { prefs ->
+            stored = false
             if (decodeSources(prefs[sourcesKey] ?: "[]").none { it.id == state.id }) return@edit
             prefs[statesKey] = encodeStates(decodeStates(prefs[statesKey] ?: "{}") + (state.id to state))
+            stored = true
         }
+        return stored
     }
 
     override suspend fun updateGithubBudget(change: (GithubBudget) -> GithubBudget) {
