@@ -281,34 +281,54 @@ Keep it true when you change anything below.
   empty path) relies on the DUMP read permission instead of that uid check.
   `insert`, `delete`, and `update` throw. Root (uid 0) is refused
   on all shell-only paths.
-- `RemoteReads` serves twelve shell-only topics from in-memory snapshots:
+- `RemoteReads` serves thirteen shell-only topics from in-memory snapshots:
   `/checkup`, `/health`, `/jobs`, `/space`, `/animations`, `/home`, `/extras`,
-  `/recovery`, `/apps`, `/history`, `/app`, and `/about`. Only `/extras` permits
+  `/recovery`, `/apps`, `/history`, `/app`, `/about`, and `/sources`. Only `/extras` permits
   a single optional `?variant=<id>`, with exact ID syntax and membership in the
   TV's effective list, and only `/app` permits a single required `?pkg=<pkg>`
   naming an installed app in the TV's list. Unknown paths and malformed
   parameters return no cursor. Read failures and job outcomes use codes.
-- `RemoteCalls` accepts twenty-six methods: `checkup_refresh`, `checkup_fix`,
+  The TV reports API level 4.
+- `RemoteCalls` accepts thirty methods: `checkup_refresh`, `checkup_fix`,
   `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
   `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
   `extras_restore_all`, `extras_suggestion`, `recovery_on`, `recovery_off`,
   `keep_set`, `auto_mode`, `auto_learned`, `app_mode`, `launch_measure`,
   `launch_compile_timed`, `try_speed`,
-  `share_launch`, `launch_reading`, `share_launches`, and `remove_shared`.
+  `share_launch`, `launch_reading`, `share_launches`, `remove_shared`,
+  `source_add`, `source_remove`, `source_set`, and `source_check`.
   `checkup_fix` accepts only a runnable fix currently shown on the TV. Home
   changes require an eligible installed component or the recorded original, and
   Fire OS refuses Home, Try speed and recovery changes. Extras changes check the
   current list, eligibility, and a batch of at most 100 distinct valid package
   names. App calls require a listed installed package, and SideSpeed's own
-  package is refused for keep, `app_mode`, measure, timed compile and Try speed. The `app`
+  package is refused for keep, `app_mode`, measure, timed compile and Try speed. Source
+  calls go through `SourceActions`: `source_add` requires a listed installed sideloaded
+  app (SideSpeed's own package refused, an F-Droid address's `pkg`, when given, must name that app, the raw
+  `url` extra is at most 2048 printable ASCII chars with no trimming leniency), and
+  `source_remove`, `source_set` and the single-source `source_check` require an
+  existing source id (an unknown check id fails inside the job as `invalid_arg`).
+  A check within 60 s of the source's last completed check (judged under the check
+  lock) runs no network call; the check after an add is a fire-and-forget job, one
+  pending per id until it completes, cancelled once the source is removed; a
+  request already sent finishes so a GitHub rate limit still sets the back-off.
+  A `source_check` job's `count` is the number of results stored. The `app`
   row carries the stored filters (`before_filter`/`after_filter`, known names
   only) and `share` follows the TV's own share check, with `not_showing` when
-  nothing is ready. Only `extras_off` and `extras_on` accept the typed `variant`
+  nothing is ready. The `/sources` rows carry one source each in store order with
+  the standard `v` and `kind` columns plus the source columns `id`, `source_kind`, `url`, `pkg`, `state`, `latest` (the picked release's
+  version name), `prerelease`, `filter`, `last_check`, `error`; `direct_url` rows omit
+  the URL's query string and fragment. Only `extras_off` and `extras_on` accept the typed `variant`
   string extra,
-  `keep_set` the typed `keep` boolean extra, and `launch_compile_timed` and `app_mode` the
-  typed `mode` string extra. Jobs share effect locks, including the space lock
-  for manual cleanup, Check-up's clean-up fix, and Fix all, and the launch and
-  home locks for launch timing and Try speed. `recovery_off` acknowledges
+  `keep_set` the typed `keep` boolean extra, `launch_compile_timed` and `app_mode` the
+  typed `mode` string extra, `source_add` the typed `url` string extra, and `source_set`
+  the typed `prerelease` boolean and `filter` string extras; a present extra with the
+  wrong type, including an explicit null for `filter` or `prerelease`, is refused.
+  Jobs share effect locks,
+  including the space lock
+  for manual cleanup, Check-up's clean-up fix, and Fix all, the launch and
+  home locks for launch timing and Try speed, and the sources lock
+  for source checks, held until the check really finishes. `recovery_off` acknowledges
   persisted Off without creating a job. `SECURITY.md` lists each method's
   argument and effects.
 - The provider also accepts the legacy methods `compile_package`, `optimize_now`,

@@ -406,7 +406,8 @@ class AppContainer(context: Context) {
     val sourceActions: io.github.devjardins.sidespeed.sources.SourceActions by lazy {
         io.github.devjardins.sidespeed.sources.SourceActions(
             store = sourceStore,
-            check = { id -> appScope.launch { sourceCheck.checkNow(id) } },
+            checkNow = { id, minAgeMs -> sourceCheck.checkOneNow(id, minAgeMs) },
+            scope = appScope,
             eligible = { pkg ->
                 runCatching { installedApps.list().any { it.packageName == pkg && it.isSideloaded } }
                     .getOrDefault(false)
@@ -571,6 +572,7 @@ class AppContainer(context: Context) {
             socModel = socModel,
             ramGb = ramGb,
             compileTargets = compileTargets,
+            sourceStore = sourceStore,
         )
     }
 
@@ -609,6 +611,9 @@ class AppContainer(context: Context) {
             appVersion = BuildConfig.VERSION_NAME,
             socModel = socModel,
             ramGb = ramGb,
+            sourceActions = sourceActions,
+            sourceCheck = sourceCheck,
+            sourceStore = sourceStore,
         )
     }
 

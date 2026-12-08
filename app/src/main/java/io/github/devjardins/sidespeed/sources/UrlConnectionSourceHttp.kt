@@ -9,6 +9,9 @@ import java.net.URL
 private const val CONNECT_TIMEOUT_MS = 15_000
 private const val READ_TIMEOUT_MS = 15_000
 
+/** Wall-clock cap on one request, redirects and body included; the read timeout only bounds silence. */
+internal const val REQUEST_DEADLINE_MS = 120_000L
+
 /** How many redirects are followed before giving up. */
 internal const val MAX_REDIRECTS = 5
 
@@ -48,9 +51,10 @@ private fun isHttpsUrl(url: String): Boolean {
 
 class UrlConnectionSourceHttp internal constructor(
     private val userAgent: String,
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val connect: (URL) -> HttpURLConnection,
 ) : SourceHttp {
-    constructor(userAgent: String = "SideSpeed") : this(userAgent, { it.openConnection() as HttpURLConnection })
+    constructor(userAgent: String = "SideSpeed") : this(userAgent, connect = { it.openConnection() as HttpURLConnection })
 
     override suspend fun get(url: String, headers: Map<String, String>, maxBytes: Long): HttpResponse? =
         withContext(Dispatchers.IO) { request(url, headers, maxBytes, readBody = true) }
@@ -69,7 +73,9 @@ class UrlConnectionSourceHttp internal constructor(
             var current = url
             var redirects = 0
             var requestHeaders = headers
+            val deadline = nowMs() + REQUEST_DEADLINE_MS
             while (true) {
+                if (nowMs() > deadline) return null
                 val currentUrl = URL(current)
                 val conn = connect(currentUrl)
                 try {
@@ -96,7 +102,7 @@ class UrlConnectionSourceHttp internal constructor(
                         .mapKeys { it.key.lowercase() }
                         .mapValues { it.value.firstOrNull().orEmpty() }
                     val body = if (readBody && code !in 300..399) {
-                        readCapped(conn, code, maxBytes) ?: return null
+                        readCapped(conn, code, maxBytes, deadline) ?: return null
                     } else {
                         ByteArray(0)
                     }
@@ -112,7 +118,7 @@ class UrlConnectionSourceHttp internal constructor(
         }
     }
 
-    private fun readCapped(conn: HttpURLConnection, code: Int, maxBytes: Long): ByteArray? {
+    private fun readCapped(conn: HttpURLConnection, code: Int, maxBytes: Long, deadline: Long): ByteArray? {
         val stream = if (code >= 400) conn.errorStream ?: return ByteArray(0) else conn.inputStream
         stream.use {
             val out = java.io.ByteArrayOutputStream()
@@ -122,6 +128,7 @@ class UrlConnectionSourceHttp internal constructor(
                 if (n < 0) break
                 out.write(buf, 0, n)
                 if (out.size() > maxBytes) return null
+                if (nowMs() > deadline) return null
             }
             return out.toByteArray()
         }

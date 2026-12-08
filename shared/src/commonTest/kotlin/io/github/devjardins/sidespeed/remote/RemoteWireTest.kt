@@ -111,22 +111,25 @@ class RemoteWireTest {
 
     @Test fun phaseThreeTopicsUseFixedColumns() {
         assertEquals(3, RemoteWire.API_LEVEL_APPS)
-        assertEquals(3, RemoteWire.API_LEVEL)
+        assertEquals(4, RemoteWire.API_LEVEL_SOURCES)
+        assertEquals(4, RemoteWire.API_LEVEL)
         assertEquals(
             setOf(
                 RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_JOBS,
                 RemoteWire.TOPIC_SPACE, RemoteWire.TOPIC_ANIMATIONS, RemoteWire.TOPIC_HOME,
                 RemoteWire.TOPIC_EXTRAS, RemoteWire.TOPIC_RECOVERY,
                 RemoteWire.TOPIC_APPS, RemoteWire.TOPIC_HISTORY, RemoteWire.TOPIC_APP, RemoteWire.TOPIC_ABOUT,
+                RemoteWire.TOPIC_SOURCES,
             ),
             RemoteWire.TOPICS,
         )
-        assertEquals(12, RemoteWire.TOPICS.size)
+        assertEquals(13, RemoteWire.TOPICS.size)
         for (cols in listOf(
             RemoteWire.checkupColumns, RemoteWire.healthColumns, RemoteWire.jobsColumns,
             RemoteWire.spaceColumns, RemoteWire.animationsColumns, RemoteWire.homeColumns,
             RemoteWire.extrasColumns, RemoteWire.recoveryColumns,
             RemoteWire.appsColumns, RemoteWire.historyColumns, RemoteWire.appColumns, RemoteWire.aboutColumns,
+            RemoteWire.sourcesColumns,
         )) {
             assertEquals(listOf(RemoteWire.COL_V, RemoteWire.COL_KIND), cols.take(2))
             assertEquals(cols.size, cols.toSet().size)
@@ -149,10 +152,12 @@ class RemoteWireTest {
                 RemoteWire.METHOD_TRY_SPEED, RemoteWire.METHOD_SHARE_LAUNCH,
                 RemoteWire.METHOD_LAUNCH_READING, RemoteWire.METHOD_SHARE_LAUNCHES,
                 RemoteWire.METHOD_REMOVE_SHARED,
+                RemoteWire.METHOD_SOURCE_ADD, RemoteWire.METHOD_SOURCE_REMOVE,
+                RemoteWire.METHOD_SOURCE_SET, RemoteWire.METHOD_SOURCE_CHECK,
             ),
             RemoteWire.METHODS,
         )
-        assertEquals(26, RemoteWire.METHODS.size)
+        assertEquals(30, RemoteWire.METHODS.size)
         assertEquals("pkg", RemoteWire.QUERY_PARAM_PKG)
         assertTrue(RemoteWire.APPS_MODES.containsAll(listOf("selected", "sideloaded", "all")))
         assertTrue(RemoteWire.AUTO_LEARNED_ARGS.containsAll(listOf("on", "off")))

@@ -18,6 +18,10 @@ import io.github.devjardins.sidespeed.maintenance.MaintenanceState
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
+import io.github.devjardins.sidespeed.sources.AppSource
+import io.github.devjardins.sidespeed.sources.SourceKind
+import io.github.devjardins.sidespeed.sources.SourceStore
+import io.github.devjardins.sidespeed.sources.pickRelease
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
 import io.github.devjardins.sidespeed.status.BadgeSource
 import io.github.devjardins.sidespeed.tools.CheckupResult
@@ -151,6 +155,8 @@ class RemoteReads(
     private val socModel: String? = null,
     private val ramGb: Int? = null,
     private val compileTargets: CompileTargets? = null,
+    // Update sources: the same store the TV's Sources screen reads.
+    private val sourceStore: SourceStore? = null,
 ) {
     private data class SpaceSnapshot(val threshold: CleanupThreshold, val last: CleanupRecord?)
     private class Sample(val rows: List<List<String>>) {
@@ -201,6 +207,9 @@ class RemoteReads(
         val rows: List<List<String>>,
         val details: Map<String, List<String>>,
     )
+
+    @Volatile private var sourceRows: Sample? = null
+    private val sourcesLock = Mutex()
 
     @Volatile private var appsData: AppsData? = null
     @Volatile private var appsTakenAt: TimeSource.Monotonic.ValueTimeMark? = null
@@ -663,6 +672,49 @@ class RemoteReads(
         }
     }
 
+    /**
+     * `sources` rows: one item per source in store order.
+     * Cold or stale snapshots trigger a background sample and serve what the
+     * last one held; empty until the first one lands (also when no source exists).
+     */
+    fun sourcesRows(): List<List<String>> {
+        startRefresher(scope)
+        val sample = sourceRows
+        if (sample?.isFresh(refreshIntervalMs) == true) return sample.rows
+        launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
+        return sample?.rows ?: emptyList()
+    }
+
+    suspend fun refreshSources() = sourcesLock.withLock {
+        val store = sourceStore ?: return@withLock
+        val sources = store.sources.first()
+        val states = store.states.first()
+        sourceRows = Sample(sources.map { source ->
+            val state = states[source.id]
+            val picked = pickRelease(state?.releases.orEmpty(), source.includePrereleases)
+            wireRow(
+                RemoteWire.sourcesColumns,
+                RemoteWire.COL_ID to source.id,
+                RemoteWire.COL_SOURCE_KIND to source.kind.name.lowercase(),
+                // A direct URL can carry a signed link's credentials in its
+                // query string or fragment; those stay on the TV.
+                RemoteWire.COL_URL to RemoteWire.encodeText(source.urlForWire()),
+                RemoteWire.COL_PKG to source.packageName.orEmpty(),
+                RemoteWire.COL_STATE to when {
+                    state == null || state.lastCheckMs == 0L -> RemoteWire.SOURCE_UNCHECKED
+                    state.lastError != null -> RemoteWire.SOURCE_ERROR
+                    else -> RemoteWire.SOURCE_OK
+                },
+                RemoteWire.COL_LATEST to RemoteWire.encodeText(picked?.versionName.orEmpty()),
+                RemoteWire.COL_PRERELEASE to source.includePrereleases.toBit(),
+                RemoteWire.COL_FILTER to source.assetFilter.orEmpty(),
+                RemoteWire.COL_LAST_CHECK to state?.lastCheckMs?.toString().orEmpty(),
+                RemoteWire.COL_ERROR to state?.lastError?.code.orEmpty(),
+                kind = RemoteWire.KIND_ITEM,
+            )
+        })
+    }
+
     /** One `about` head row with the launch reading and sharing switches, once wired. */
     fun aboutRows(): List<List<String>>? {
         startRefresher(scope)
@@ -902,6 +954,14 @@ class RemoteReads(
         )
     }
 }
+
+/**
+ * The URL sent in a `/sources` row. Direct download URLs can carry a signed
+ * link's credentials in the query string or fragment, so those are omitted;
+ * every other kind sends the stored URL unchanged.
+ */
+internal fun AppSource.urlForWire(): String =
+    if (kind == SourceKind.DIRECT_URL) url.substringBefore('?').substringBefore('#') else url
 
 /** Match the live list with the same persisted suggestion decisions the TV applies. */
 internal suspend fun effectiveExtrasMatch(extras: Extras, device: DeviceMatch): ExtrasMatchResult =

@@ -1,6 +1,16 @@
 package io.github.devjardins.sidespeed.sources
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +21,7 @@ private class MemStore : SourceStore {
     val list = MutableStateFlow<List<AppSource>>(emptyList())
     override val sources = list
     override val states = MutableStateFlow<Map<String, SourceState>>(emptyMap())
+    var updateCalls = 0
     private var n = 0
     override suspend fun add(kind: SourceKind, url: String, packageName: String?, nowMs: Long): AddResult {
         if (list.value.any { it.kind == kind && it.url == url }) return AddResult.Duplicate
@@ -19,18 +30,21 @@ private class MemStore : SourceStore {
         list.value = list.value + s
         return AddResult.Added(s)
     }
+    var failRemove = false
     override suspend fun remove(id: String): Boolean {
+        if (failRemove) throw java.io.IOException("disk full")
         val before = list.value.size
         list.value = list.value.filterNot { it.id == id }
         return list.value.size != before
     }
     override suspend fun update(id: String, change: (AppSource) -> AppSource): AppSource? {
+        updateCalls++
         val old = list.value.find { it.id == id } ?: return null
         val new = change(old).copy(id = old.id, kind = old.kind, url = old.url)
         list.value = list.value.map { if (it.id == id) new else it }
         return new
     }
-    override suspend fun putState(state: SourceState) {}
+    override suspend fun putState(state: SourceState): Boolean = true
     private var budget = GithubBudget()
 
     override suspend fun updateGithubBudget(change: (GithubBudget) -> GithubBudget) {
@@ -39,26 +53,54 @@ private class MemStore : SourceStore {
 
 }
 
+private fun testActions(
+    store: MemStore,
+    now: () -> Long = { 7L },
+    awaited: MutableList<String> = mutableListOf(),
+    scope: CoroutineScope = CoroutineScope(StandardTestDispatcher()),
+    result: SourceCheckResult = SourceCheckResult.CHECKED,
+    gate: CompletableDeferred<Unit>? = null,
+) = SourceActions(
+    store,
+    checkNow = { id, minAgeMs ->
+        // Same freshness rule as SourceCheck.checkOneNow.
+        val last = store.states.value[id]?.lastCheckMs ?: 0L
+        if (minAgeMs > 0L && last > 0L && now() - last < minAgeMs) {
+            SourceCheckResult.FRESH
+        } else {
+            awaited += id
+            gate?.await()
+            result
+        }
+    },
+    scope = scope,
+    eligible = { it == "org.example.app" },
+    ownPackage = "io.github.devjardins.sidespeed",
+    clock = now,
+)
+
 class SourceActionsTest {
     private val fp = "a".repeat(64)
     private val store = MemStore()
-    private val checked = mutableListOf<String>()
-    private val actions = SourceActions(
-        store, check = { checked += it }, eligible = { it == "org.example.app" },
-        ownPackage = "io.github.devjardins.sidespeed", clock = { 7L },
-    )
+    private val awaited = mutableListOf<String>()
+    private val bg = TestScope()
+    private val actions = testActions(store, awaited = awaited, scope = bg)
 
-    @Test fun addsAndChecksAtOnce() = runTest {
+    @Test fun addsAndChecksSoonAtOnce() = runTest {
         val out = actions.add("github.com/acme/widget", "org.example.app")
         val source = (out as SourceAddOutcome.Added).source
         assertEquals("https://github.com/acme/widget", source.url)
         assertEquals("org.example.app", source.packageName)
-        assertEquals(listOf(source.id), checked)
+        assertEquals(setOf(source.id), actions.pendingIds())
+        bg.advanceUntilIdle()
+        assertEquals(listOf(source.id), awaited)
+        assertTrue(actions.pendingIds().isEmpty())
     }
 
     @Test fun badUrlIsInvalid() = runTest {
         assertEquals(SourceAddOutcome.Invalid(SourceUrlProblem.NOT_HTTPS), actions.add("http://github.com/a/b", "org.example.app"))
-        assertTrue(checked.isEmpty())
+        bg.advanceUntilIdle()
+        assertTrue(awaited.isEmpty())
     }
 
     @Test fun ineligibleAppRefused() = runTest {
@@ -92,5 +134,219 @@ class SourceActionsTest {
         assertTrue(actions.setIncludePrereleases(id, true))
         assertTrue(store.list.value.single().includePrereleases)
         assertFalse(actions.setIncludePrereleases("ffffffffffff", true))
+    }
+
+    @Test fun applySettingsWritesOnce() = runTest {
+        val id = (actions.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        val before = store.updateCalls
+        assertTrue(actions.applySettings(id, prerelease = true, filter = "*.apk", setFilter = true))
+        assertEquals(before + 1, store.updateCalls)
+        val row = store.list.value.single()
+        assertTrue(row.includePrereleases)
+        assertEquals("*.apk", row.assetFilter)
+    }
+
+    @Test fun applySettingsKeepsUnsetFields() = runTest {
+        val id = (actions.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        assertTrue(actions.setAssetFilter(id, "*.apk"))
+        assertTrue(actions.applySettings(id, prerelease = true, filter = null, setFilter = false))
+        val row = store.list.value.single()
+        assertTrue(row.includePrereleases)
+        assertEquals("*.apk", row.assetFilter)
+        assertTrue(actions.applySettings(id, prerelease = null, filter = null, setFilter = true))
+        assertEquals(null, store.list.value.single().assetFilter)
+    }
+
+    @Test fun applySettingsRefusesBadGlobWithoutWriting() = runTest {
+        val id = (actions.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        val before = store.updateCalls
+        assertFalse(actions.applySettings(id, prerelease = null, filter = "[x]", setFilter = true))
+        assertEquals(before, store.updateCalls)
+        assertEquals(null, store.list.value.single().assetFilter)
+    }
+
+    @Test fun applySettingsRefusesMissingRow() = runTest {
+        assertFalse(actions.applySettings("ffffffffffff", prerelease = true, filter = null, setFilter = false))
+    }
+
+    @Test fun forcedCheckSkipsFreshStateWithoutNetwork() = runTest {
+        val now = 1_000_000L
+        val checking = mutableListOf<String>()
+        val local = testActions(store, now = { now }, awaited = checking, scope = bg)
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        store.states.value = mapOf(id to SourceState(id, lastCheckMs = now - 1_000L))
+        assertEquals(SourceCheckResult.FRESH, local.checkNow(id))
+        assertTrue(checking.isEmpty())
+    }
+
+    @Test fun forcedCheckRunsAfterCooldown() = runTest {
+        val now = 1_000_000L
+        val checking = mutableListOf<String>()
+        val local = testActions(store, now = { now }, awaited = checking, scope = bg)
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        store.states.value = mapOf(id to SourceState(id, lastCheckMs = now - FORCED_CHECK_COOLDOWN_MS - 1L))
+        assertEquals(SourceCheckResult.CHECKED, local.checkNow(id))
+        assertEquals(listOf(id), checking)
+    }
+
+    @Test fun forcedCheckRunsWhenNeverChecked() = runTest {
+        val checking = mutableListOf<String>()
+        val local = testActions(store, now = { 7L }, awaited = checking, scope = bg)
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        assertTrue(store.states.first()[id] == null)
+        assertEquals(SourceCheckResult.CHECKED, local.checkNow(id))
+        assertEquals(listOf(id), checking)
+    }
+
+    @Test fun checkSoonCoalescesPerIdAndClearsWhenDone() = runTest {
+        val checking = mutableListOf<String>()
+        val gate = CompletableDeferred<Unit>()
+        val local = testActions(store, awaited = checking, scope = bg, gate = gate)
+        local.checkSoon("000000000001")
+        local.checkSoon("000000000001")
+        local.checkSoon("000000000002")
+        bg.advanceUntilIdle()
+        assertEquals(listOf("000000000001", "000000000002"), checking)
+        assertEquals(setOf("000000000001", "000000000002"), local.pendingIds())
+        gate.complete(Unit)
+        bg.advanceUntilIdle()
+        assertTrue(local.pendingIds().isEmpty())
+        local.checkSoon("000000000001")
+        bg.advanceUntilIdle()
+        assertEquals(listOf("000000000001", "000000000002", "000000000001"), checking)
+    }
+
+    @Test fun failedBackgroundCheckClearsItsEntry() = runTest {
+        val local = SourceActions(
+            store,
+            checkNow = { _, _ -> error("network down") },
+            scope = bg,
+            eligible = { true },
+            ownPackage = "io.github.devjardins.sidespeed",
+            clock = { 7L },
+        )
+        local.checkSoon("000000000001")
+        bg.advanceUntilIdle()
+        assertTrue(local.pendingIds().isEmpty())
+    }
+
+    @Test fun removeCancelsPendingCheck() = runTest {
+        val checking = mutableListOf<String>()
+        val gate = CompletableDeferred<Unit>()
+        val local = testActions(store, awaited = checking, scope = bg, gate = gate)
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        bg.advanceUntilIdle()
+        assertEquals(setOf(id), local.pendingIds())
+        assertTrue(local.remove(id))
+        assertTrue(local.pendingIds().isEmpty())
+        bg.advanceUntilIdle()
+        assertTrue(local.pendingIds().isEmpty())
+    }
+
+    @Test fun addRemoveChurnNeverGrowsPending() = runTest {
+        val local = testActions(store, scope = bg, gate = CompletableDeferred())
+        repeat(500) {
+            val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+            local.remove(id)
+        }
+        bg.advanceUntilIdle()
+        assertTrue(local.pendingIds().isEmpty())
+    }
+
+    @Test fun forcedCheckDoesNotClearPendingEntry() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val local = testActions(store, scope = bg, gate = gate)
+        local.checkSoon("000000000001")
+        bg.advanceUntilIdle()
+        // A forced check of the same id runs and finishes while the background one waits.
+        val forced = bg.async { local.checkNow("000000000001") }
+        bg.advanceUntilIdle()
+        gate.complete(Unit)
+        bg.advanceUntilIdle()
+        assertEquals(SourceCheckResult.CHECKED, forced.await())
+        assertTrue(local.pendingIds().isEmpty())
+    }
+
+    @Test fun forcedCheckFinishingFirstLeavesBackgroundEntry() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        // Only the first check (the background one) waits on the gate.
+        val local = SourceActions(
+            store,
+            checkNow = { _, _ -> if (calls++ == 0) gate.await(); SourceCheckResult.CHECKED },
+            scope = bg,
+            eligible = { true },
+            ownPackage = "io.github.devjardins.sidespeed",
+            clock = { 7L },
+        )
+        local.checkSoon("000000000001")
+        bg.advanceUntilIdle()
+        assertEquals(SourceCheckResult.CHECKED, local.checkNow("000000000001"))
+        // The same instance's forced check finished first; the background entry stays.
+        assertEquals(setOf("000000000001"), local.pendingIds())
+        gate.complete(Unit)
+        bg.advanceUntilIdle()
+        assertTrue(local.pendingIds().isEmpty())
+        assertEquals(2, calls)
+    }
+
+    @Test fun concurrentCheckSoonStartsOneJob() {
+        val gate = CompletableDeferred<Unit>()
+        val started = java.util.concurrent.atomic.AtomicInteger()
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        val scope = CoroutineScope(pool.asCoroutineDispatcher())
+        try {
+            val local = SourceActions(
+                store,
+                checkNow = { _, _ -> started.incrementAndGet(); gate.await(); SourceCheckResult.CHECKED },
+                scope = scope,
+                eligible = { true },
+                ownPackage = "io.github.devjardins.sidespeed",
+                clock = { 7L },
+            )
+            repeat(200) { round ->
+                val id = "%012x".format(round)
+                val ready = java.util.concurrent.CountDownLatch(1)
+                val callers = (1..8).map { pool.submit { ready.await(); local.checkSoon(id) } }
+                ready.countDown()
+                callers.forEach { it.get() }
+            }
+            Thread.sleep(200)
+            // One job per id, however many threads asked at once.
+            assertEquals(200, started.get())
+            assertEquals(200, local.pendingIds().size)
+        } finally {
+            gate.complete(Unit)
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun cancelBeforeStartClearsEntry() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg)
+        local.checkSoon("000000000001")
+        assertEquals(setOf("000000000001"), local.pendingIds())
+        // The scope dies before the job body is ever dispatched.
+        bg.coroutineContext[Job]!!.cancelChildren()
+        bg.advanceUntilIdle()
+        assertTrue(awaited.isEmpty())
+        assertTrue(local.pendingIds().isEmpty())
+    }
+
+    @Test fun startedButUndispatchedJobStillCoalesces() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg)
+        local.checkSoon("000000000001")
+        local.checkSoon("000000000001")
+        bg.advanceUntilIdle()
+        assertEquals(listOf("000000000001"), awaited)
+    }
+
+    @Test fun failedRemoveKeepsPendingCheck() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg)
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        store.failRemove = true
+        assertTrue(runCatching { local.remove(id) }.isFailure)
+        assertEquals(setOf(id), local.pendingIds())
+        bg.advanceUntilIdle()
+        assertEquals(listOf(id), awaited)
     }
 }
