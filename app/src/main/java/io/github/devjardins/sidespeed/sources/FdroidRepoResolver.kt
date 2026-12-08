@@ -1,13 +1,14 @@
 package io.github.devjardins.sidespeed.sources
 
-import org.json.JSONObject
+import java.io.InputStream
 
 private const val MAX_INDEX_BYTES = 48L * 1024 * 1024
+private const val MAX_RELEASES = 10
 
 /**
- * Resolves FDROID_REPO sources: fetches the repo's signed `index-v1.jar`,
- * checks its signature against the fingerprint the person gave, and maps
- * the matching package's entries to releases, newest first.
+ * Fetches the phase 1 F-Droid index format, `index-v1.jar`. A missing index is
+ * reported as NOT_FOUND. The pinned signature is checked before reading the
+ * tracked package's entries from the index.
  */
 class FdroidRepoResolver(
     private val http: SourceHttp,
@@ -17,110 +18,132 @@ class FdroidRepoResolver(
     override val kind = SourceKind.FDROID_REPO
 
     override suspend fun resolve(source: AppSource, etag: String?): ResolveOutcome {
-        val parsed = parseUrl(source.url, source.packageName)
+        val pkg = source.packageName ?: return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
+        val parsed = SourceUrl.parse(source.url) as? SourceUrlResult.Ok
             ?: return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
+        if (parsed.kind != kind || (parsed.packageName != null && parsed.packageName != pkg)) {
+            return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
+        }
+        val repoBase = parsed.url.substringBefore('?')
+        val fingerprint = parsed.url.substringAfter("?fingerprint=").substringBefore('&')
         val headers = if (etag != null) mapOf("if-none-match" to etag) else emptyMap()
-        val response = http.get("${parsed.repoBase}/index-v1.jar", headers, MAX_INDEX_BYTES)
+        val response = http.get("$repoBase/index-v1.jar", headers, MAX_INDEX_BYTES)
             ?: return ResolveOutcome.Failed(ResolveError.NETWORK)
         when (response.code) {
             304 -> return ResolveOutcome.NotModified
             404 -> return ResolveOutcome.Failed(ResolveError.NOT_FOUND)
+            200 -> Unit
+            else -> return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
         }
-        if (response.code != 200) return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
-        val index = verifyIndexJar(response.body, parsed.fingerprint)
-            ?: return ResolveOutcome.Failed(ResolveError.BAD_SIGNATURE)
-        val releases = parseIndex(index, parsed)
+        val releases = when (
+            val index = readVerifiedIndex(response.body, fingerprint) { parseIndex(it, repoBase, pkg) }
+        ) {
+            IndexJarResult.BadResponse -> return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
+            IndexJarResult.BadSignature -> return ResolveOutcome.Failed(ResolveError.BAD_SIGNATURE)
+            is IndexJarResult.Verified -> index.index ?: return ResolveOutcome.Failed(ResolveError.NOT_FOUND)
+        }
         if (releases.isEmpty()) return ResolveOutcome.Failed(ResolveError.NO_RELEASE)
         return ResolveOutcome.Releases(releases, response.headers["etag"])
     }
 
-    private data class Parsed(val repoBase: String, val fingerprint: String, val pkg: String)
-
-    private fun parseUrl(url: String, packageName: String?): Parsed? {
-        if (!url.startsWith("https://")) return null
-        val queryAt = url.indexOf('?')
-        if (queryAt < 0) return null
-        val repoBase = url.substring(0, queryAt)
-        val host = repoBase.removePrefix("https://").substringBefore('/')
-        if (host.isEmpty()) return null
-        var fingerprint: String? = null
-        var pkg: String? = null
-        for (param in url.substring(queryAt + 1).split('&')) {
-            val eq = param.indexOf('=')
-            if (eq < 0) continue
-            when (param.substring(0, eq)) {
-                "fingerprint" -> fingerprint = param.substring(eq + 1)
-                "pkg" -> pkg = param.substring(eq + 1)
+    private fun parseIndex(input: InputStream, repoBase: String, pkg: String): List<ResolvedRelease>? {
+        val json = IndexJsonReader(input.bufferedReader(Charsets.UTF_8))
+        var releases: List<ResolvedRelease>? = null
+        json.fields { field ->
+            if (field == "packages" && json.atObject()) {
+                json.fields { name ->
+                    if (name == pkg && json.atArray()) {
+                        releases = readReleases(json, repoBase, pkg)
+                    } else {
+                        json.skipValue()
+                    }
+                }
+            } else {
+                json.skipValue()
             }
         }
-        if (fingerprint == null || !isFingerprint(fingerprint)) return null
-        if (pkg.isNullOrEmpty()) return null
-        if (packageName != null && pkg != packageName) return null
-        return Parsed(repoBase, fingerprint, pkg)
+        json.requireEnd()
+        return releases
     }
 
-    private fun isFingerprint(value: String): Boolean =
-        value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' }
-
-    private fun isHex64(value: String): Boolean =
-        value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
-
-    private fun parseIndex(index: ByteArray, parsed: Parsed): List<ResolvedRelease> {
-        val entries = try {
-            JSONObject(String(index, Charsets.UTF_8))
-                .optJSONObject("packages")
-                ?.optJSONArray(parsed.pkg)
-        } catch (_: Exception) {
-            null
-        } ?: return emptyList()
-        val out = mutableListOf<ResolvedRelease>()
-        for (i in 0 until entries.length()) {
-            mapEntry(entries.optJSONObject(i), parsed)?.let { out += it }
+    private fun readReleases(json: IndexJsonReader, repoBase: String, pkg: String): List<ResolvedRelease> {
+        val releases = mutableListOf<ResolvedRelease>()
+        json.elements {
+            if (json.atObject()) {
+                val release = readRelease(json, repoBase, pkg)
+                if (release != null) {
+                    val position = releases.indexOfFirst { it.versionCode!! < release.versionCode!! }
+                    if (position >= 0) releases.add(position, release)
+                    else if (releases.size < MAX_RELEASES) releases.add(release)
+                    if (releases.size > MAX_RELEASES) releases.removeAt(MAX_RELEASES)
+                }
+            } else {
+                json.skipValue()
+            }
         }
-        return out.sortedByDescending { it.versionCode }.take(10)
+        return releases
     }
 
-    private fun mapEntry(obj: JSONObject?, parsed: Parsed): ResolvedRelease? {
-        if (obj == null) return null
-        val versionName = obj.opt("versionName") as? String
-        if (versionName.isNullOrBlank()) return null
-        val versionCode = when (val raw = obj.opt("versionCode")) {
-            is Number -> raw.toLong()
-            is String -> raw.toLongOrNull()
-            else -> null
-        }?.takeIf { it > 0 } ?: return null
-        val apkName = obj.opt("apkName") as? String
-        if (apkName.isNullOrEmpty() || "/" in apkName || ".." in apkName || !apkName.endsWith(".apk")) {
-            return null
+    private fun readRelease(json: IndexJsonReader, repoBase: String, pkg: String): ResolvedRelease? {
+        var versionName: String? = null
+        var versionCode: Long? = null
+        var apkName: String? = null
+        var minSdk: Long? = null
+        var abiSupported = true
+        var hashType: String? = null
+        var hash: String? = null
+        var size: Long? = null
+        var signer: String? = null
+        json.fields { field ->
+            when (field) {
+                "versionName" -> versionName = json.string()
+                "versionCode" -> versionCode = json.long(allowQuoted = true)
+                "apkName" -> apkName = json.string()
+                "minSdkVersion" -> minSdk = json.long()
+                "nativecode" -> abiSupported = readNativeCode(json)
+                "hashType" -> hashType = json.string()
+                "hash" -> hash = json.string()
+                "size" -> size = json.long()
+                "signer" -> signer = json.string()
+                else -> json.skipValue()
+            }
         }
-        val minSdk = (obj.opt("minSdkVersion") as? Number)?.toInt()
-        if (minSdk != null && minSdk > sdkInt) return null
-        val nativecode = obj.optJSONArray("nativecode")
-        if (nativecode != null && nativecode.length() > 0) {
-            val entryAbis = (0 until nativecode.length()).mapNotNull { nativecode.opt(it) as? String }
-            if (entryAbis.none { it in supportedAbis }) return null
-        }
-        val sha256 = if ((obj.opt("hashType") as? String) == "sha256") {
-            (obj.opt("hash") as? String)?.takeIf { isHex64(it) }?.lowercase()
-        } else {
-            null
-        }
-        val size = (obj.opt("size") as? Number)?.toLong()?.takeIf { it > 0 }
-        val signer = (obj.opt("signer") as? String)?.takeIf { isHex64(it) }?.lowercase()
+        val name = versionName?.takeIf { it.isNotBlank() } ?: return null
+        val code = versionCode?.takeIf { it > 0 } ?: return null
+        val apk = apkName?.takeIf { '/' !in it && ".." !in it && it.endsWith(".apk") } ?: return null
+        if ((minSdk ?: 0L) > sdkInt || !abiSupported) return null
+
         val asset = ResolvedAsset(
-            name = apkName,
-            url = "${parsed.repoBase}/$apkName",
-            size = size,
-            sha256 = sha256,
-            signers = if (signer != null) setOf(signer) else emptySet(),
+            name = apk,
+            url = "$repoBase/$apk",
+            size = size?.takeIf { it > 0 },
+            sha256 = if (hashType == "sha256") hash?.toSha256() else null,
+            signers = setOfNotNull(signer?.toSha256()),
         )
         return ResolvedRelease(
-            versionName = versionName,
-            versionCode = versionCode,
-            prerelease = false,
+            versionName = name,
+            versionCode = code,
             assets = listOf(asset),
-            page = parsed.repoBase,
-            packageName = parsed.pkg,
+            page = repoBase,
+            packageName = pkg,
         )
     }
+
+    private fun readNativeCode(json: IndexJsonReader): Boolean {
+        if (!json.atArray()) {
+            json.skipValue()
+            return true
+        }
+        var hasEntries = false
+        var matches = false
+        json.elements {
+            hasEntries = true
+            if (json.string() in supportedAbis) matches = true
+        }
+        return !hasEntries || matches
+    }
+
+    private fun String.toSha256(): String? =
+        takeIf { it.length == 64 && it.all { ch -> ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' } }
+            ?.lowercase()
 }

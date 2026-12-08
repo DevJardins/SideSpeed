@@ -1,5 +1,7 @@
 package io.github.devjardins.sidespeed.sources
 
+private val oneByteRange = Regex("bytes 0-0/([0-9]+)", RegexOption.IGNORE_CASE)
+
 /**
  * Resolves DIRECT_URL sources: a fixed `https` APK link. The file has no
  * version metadata, so a check only reports whether it changed since the
@@ -7,7 +9,8 @@ package io.github.devjardins.sidespeed.sources
  * version is known only after download"; callers handle it.
  *
  * Stored etag format: `e:<etag>` or `m:<last-modified>`, joined by newline
- * when both are present; `l:<content-length>` when neither header exists.
+ * when both are present. Without either validator, `l:<size>` records an
+ * observed length and `l:` records an unknown length.
  */
 class DirectUrlResolver(private val http: SourceHttp) : SourceResolver {
     override val kind = SourceKind.DIRECT_URL
@@ -19,7 +22,8 @@ class DirectUrlResolver(private val http: SourceHttp) : SourceResolver {
         val conditional = conditionalHeaders(etag)
         val head = http.head(source.url, conditional)
             ?: return ResolveOutcome.Failed(ResolveError.NETWORK)
-        val response = if (head.code == 405 || head.code == 501) {
+        val rangeProbe = head.code == 405 || head.code == 501
+        val response = if (rangeProbe) {
             http.get(source.url, conditional + mapOf("range" to "bytes=0-0"), 1L)
                 ?: return ResolveOutcome.Failed(ResolveError.NETWORK)
         } else {
@@ -30,8 +34,23 @@ class DirectUrlResolver(private val http: SourceHttp) : SourceResolver {
             404, 410 -> return ResolveOutcome.Failed(ResolveError.NOT_FOUND)
         }
         if (response.code !in 200..299) return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
-        val token = tokenOf(response.headers)
-        if (token != null && token == etag) return ResolveOutcome.NotModified
+        val size = if (rangeProbe) {
+            val contentRange = response.headers["content-range"].orEmpty()
+            oneByteRange.matchEntire(contentRange)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 }
+        } else {
+            response.headers["content-length"]?.toLongOrNull()?.takeIf { it >= 0 }
+        }
+        val validator = validatorOf(response.headers)
+        val token = validator ?: "l:${size?.toString().orEmpty()}"
+        if (etag != null) {
+            val changed = if (validator != null) {
+                validator != etag
+            } else {
+                val previousSize = etag.takeIf { it.startsWith("l:") }?.substring(2)?.toLongOrNull()
+                size != null && previousSize != null && size != previousSize
+            }
+            if (!changed) return ResolveOutcome.NotModified
+        }
         val name = source.url.substringBefore('?').substringBefore('#')
             .substringAfterLast('/').ifBlank { "download.apk" }
         val release = ResolvedRelease(
@@ -40,7 +59,7 @@ class DirectUrlResolver(private val http: SourceHttp) : SourceResolver {
                 ResolvedAsset(
                     name = name,
                     url = source.url,
-                    size = response.headers["content-length"]?.toLongOrNull()?.takeIf { it >= 0 },
+                    size = size,
                 ),
             ),
             page = source.url,
@@ -60,7 +79,7 @@ class DirectUrlResolver(private val http: SourceHttp) : SourceResolver {
         return out
     }
 
-    private fun tokenOf(headers: Map<String, String>): String? {
+    private fun validatorOf(headers: Map<String, String>): String? {
         val etag = headers["etag"]?.takeIf { it.isNotEmpty() }
         val lastModified = headers["last-modified"]?.takeIf { it.isNotEmpty() }
         val parts = listOfNotNull(
@@ -68,8 +87,6 @@ class DirectUrlResolver(private val http: SourceHttp) : SourceResolver {
             lastModified?.let { "m:$it" },
         )
         if (parts.isNotEmpty()) return parts.joinToString("\n")
-        val length = headers["content-length"]?.takeIf { it.isNotEmpty() }
-        if (length != null) return "l:$length"
         return null
     }
 }

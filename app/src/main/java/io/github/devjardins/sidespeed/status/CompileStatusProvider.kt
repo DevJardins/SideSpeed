@@ -210,6 +210,8 @@ class CompileStatusProvider : ContentProvider() {
                 QueryTable(RemoteWire.appColumns, remoteReadsTarget()?.appRow(pkg ?: return null) ?: return null)
             RemoteWire.TOPIC_ABOUT ->
                 QueryTable(RemoteWire.aboutColumns, remoteReadsTarget()?.aboutRows() ?: return null)
+            RemoteWire.TOPIC_SOURCES ->
+                QueryTable(RemoteWire.sourcesColumns, remoteReadsTarget()?.sourcesRows() ?: return null)
             else -> null
         }
     }
@@ -217,17 +219,19 @@ class CompileStatusProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         if (callingUid() != SHELL_UID) throw SecurityException("Shell only")
         val parsed = try {
-            val allowedKey = when (method) {
-                METHOD_COMPILE_PACKAGE -> RemoteWire.EXTRA_KEEP
-                RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON -> RemoteWire.EXTRA_VARIANT
-                RemoteWire.METHOD_KEEP_SET -> RemoteWire.EXTRA_KEEP
-                RemoteWire.METHOD_LAUNCH_COMPILE_TIMED, RemoteWire.METHOD_APP_MODE -> RemoteWire.EXTRA_MODE
-                else -> null
+            val allowedKeys = when (method) {
+                METHOD_COMPILE_PACKAGE -> setOf(RemoteWire.EXTRA_KEEP)
+                RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON -> setOf(RemoteWire.EXTRA_VARIANT)
+                RemoteWire.METHOD_KEEP_SET -> setOf(RemoteWire.EXTRA_KEEP)
+                RemoteWire.METHOD_LAUNCH_COMPILE_TIMED, RemoteWire.METHOD_APP_MODE -> setOf(RemoteWire.EXTRA_MODE)
+                RemoteWire.METHOD_SOURCE_ADD -> setOf(RemoteWire.EXTRA_URL)
+                RemoteWire.METHOD_SOURCE_SET -> setOf(RemoteWire.EXTRA_PRERELEASE, RemoteWire.EXTRA_FILTER)
+                else -> emptySet()
             }
             @Suppress("DEPRECATION")
             extras?.let { bundle ->
                 val keys = bundle.keySet()
-                if (keys.any { it != allowedKey }) {
+                if (keys.any { it !in allowedKeys }) {
                     return RemoteCallResult(ok = false, error = RemoteWire.ERR_INVALID_ARG).toBundle()
                 }
                 keys.associateWith { bundle.get(it) }

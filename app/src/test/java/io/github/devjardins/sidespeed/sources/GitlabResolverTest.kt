@@ -73,4 +73,22 @@ class GitlabResolverTest {
         val http = FakeGitlabHttp { _, _ -> gitlabResp(304) }
         assertEquals(ResolveOutcome.NotModified, GitlabResolver(http).resolve(gitlabSource(), "e"))
     }
+
+    @Test fun jsonAboveNestingLimitIsBadResponse() = runTest {
+        val body = "[".repeat(65) + "0" + "]".repeat(65)
+        val http = FakeSourceHttp { _, _, _ -> gitlabResp(200, body) }
+        val result = GitlabResolver(http).resolve(gitlabSource(), null)
+        assertEquals(ResolveOutcome.Failed(ResolveError.BAD_RESPONSE), result)
+    }
+
+    @Test fun assetNameComesFromDownloadUrlPath() = runTest {
+        val body = """
+            [{"tag_name":"v1","assets":{"links":[
+                {"name":"Android download","url":"https://files.example.com/app-arm.apk?download=1"}
+            ]}}]
+        """.trimIndent()
+        val http = FakeSourceHttp { _, _, _ -> gitlabResp(200, body) }
+        val outcome = GitlabResolver(http).resolve(gitlabSource(), null) as ResolveOutcome.Releases
+        assertEquals("app-arm.apk", outcome.releases.single().assets.single().name)
+    }
 }

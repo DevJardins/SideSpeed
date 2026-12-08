@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.security.SecureRandom
@@ -21,6 +22,12 @@ data class SourceState(
     val releases: List<ResolvedRelease> = emptyList(),
 )
 
+/** Rolling unauthenticated GitHub budget, shared by scheduled and manual checks. */
+data class GithubBudget(
+    val requestTimes: List<Long> = emptyList(),
+    val blockedUntilMs: Long = 0L,
+)
+
 sealed interface AddResult {
     data class Added(val source: AppSource) : AddResult
     data object Duplicate : AddResult
@@ -33,13 +40,23 @@ interface SourceStore {
     suspend fun add(kind: SourceKind, url: String, packageName: String?, nowMs: Long): AddResult
     suspend fun remove(id: String): Boolean
     suspend fun update(id: String, change: (AppSource) -> AppSource): AppSource?
-    suspend fun putState(state: SourceState)
+    /** Stores [state]; false when its source is gone, so nothing was written. */
+    suspend fun putState(state: SourceState): Boolean
+    suspend fun updateGithubBudget(change: (GithubBudget) -> GithubBudget)
 }
 
 private val Context.sourceDataStore by preferencesDataStore("sidespeed_sources")
 
 private val sourcesKey = stringPreferencesKey("sources_json")
 private val statesKey = stringPreferencesKey("states_json")
+private val githubRequestsKey = stringPreferencesKey("github_request_times")
+private val githubBlockedUntilKey = longPreferencesKey("github_blocked_until_ms")
+
+private const val MAX_CACHED_RELEASES = 10
+private const val MAX_CACHED_ASSETS = 20
+private const val MAX_CACHED_STRING_CHARS = 2048
+private const val MAX_STATE_BYTES = 64 * 1024
+private const val MAX_STATES_BYTES = 4 * 1024 * 1024
 
 private val sourceIdRegex = Regex("[0-9a-f]{12}")
 private val signerRegex = Regex("[0-9a-f]{64}")
@@ -109,10 +126,27 @@ class DataStoreSourceStore(
         return result
     }
 
-    override suspend fun putState(state: SourceState) {
+    override suspend fun putState(state: SourceState): Boolean {
+        var stored = false
         store.edit { prefs ->
+            stored = false
             if (decodeSources(prefs[sourcesKey] ?: "[]").none { it.id == state.id }) return@edit
             prefs[statesKey] = encodeStates(decodeStates(prefs[statesKey] ?: "{}") + (state.id to state))
+            stored = true
+        }
+        return stored
+    }
+
+    override suspend fun updateGithubBudget(change: (GithubBudget) -> GithubBudget) {
+        store.edit { prefs ->
+            val requestTimes = prefs[githubRequestsKey].orEmpty().split(',')
+                .mapNotNull { it.toLongOrNull() }.takeLast(GITHUB_CALLS_PER_HOUR)
+            val current = GithubBudget(requestTimes, prefs[githubBlockedUntilKey] ?: 0L)
+            val next = change(current)
+            if (next != current) {
+                prefs[githubRequestsKey] = next.requestTimes.takeLast(GITHUB_CALLS_PER_HOUR).joinToString(",")
+                prefs[githubBlockedUntilKey] = next.blockedUntilMs
+            }
         }
     }
 }
@@ -211,19 +245,56 @@ private fun decodeSigners(array: JSONArray?): Set<String>? {
 }
 
 internal fun encodeStates(states: Map<String, SourceState>): String {
-    val root = JSONObject()
-    for ((id, state) in states) {
-        val obj = JSONObject()
-        if (state.etag != null) obj.put("etag", state.etag)
-        obj.put("lastCheckMs", state.lastCheckMs)
-        if (state.lastError != null) obj.put("lastError", state.lastError.code)
-        val releases = JSONArray()
-        for (release in state.releases) releases.put(encodeRelease(release))
-        obj.put("releases", releases)
-        root.put(id, obj)
+    val entries = states.entries.asSequence()
+        .filter { sourceIdRegex.matches(it.key) }
+        .take(MAX_SOURCES)
+        .toList()
+    val encoded = entries.associateTo(linkedMapOf()) { (id, state) -> id to encodeState(state) }
+    // Braces, commas, quoted ASCII IDs and a colon per entry.
+    var bytes = 2 + (encoded.size - 1).coerceAtLeast(0) +
+        encoded.entries.sumOf { (id, json) -> id.length + 3 + json.utf8Bytes() }
+    if (bytes > MAX_STATES_BYTES) {
+        for ((id, state) in entries.sortedBy { it.value.lastCheckMs }) {
+            if (state.releases.isEmpty()) continue
+            // A dropped release cache needs a fresh response on its next check.
+            val empty = encodeState(state.copy(etag = null, releases = emptyList()))
+            bytes -= encoded.getValue(id).utf8Bytes() - empty.utf8Bytes()
+            encoded[id] = empty
+            if (bytes <= MAX_STATES_BYTES) break
+        }
     }
-    return root.toString()
+    return encoded.entries.joinToString(",", "{", "}") { (id, json) -> "${JSONObject.quote(id)}:$json" }
 }
+
+private fun encodeState(state: SourceState): String {
+    val obj = JSONObject()
+    state.etag?.takeIf { it.length <= MAX_CACHED_STRING_CHARS }?.let { obj.put("etag", it) }
+    obj.put("lastCheckMs", state.lastCheckMs)
+    if (state.lastError != null) obj.put("lastError", state.lastError.code)
+    val releases = JSONArray()
+    obj.put("releases", releases)
+    var bytes = obj.toString().utf8Bytes()
+    for (release in state.releases.asSequence().filter { it.hasBoundedStrings() }.take(MAX_CACHED_RELEASES)) {
+        val item = encodeRelease(release)
+        val size = item.toString().utf8Bytes() + if (releases.length() == 0) 0 else 1
+        if (bytes + size > MAX_STATE_BYTES) continue
+        releases.put(item)
+        bytes += size
+    }
+    if (releases.length() == 0 && state.releases.isNotEmpty()) obj.remove("etag")
+    return obj.toString()
+}
+
+private fun String.utf8Bytes(): Int = toByteArray(Charsets.UTF_8).size
+
+private fun ResolvedRelease.hasBoundedStrings(): Boolean =
+    versionName.length <= MAX_CACHED_STRING_CHARS && page.length <= MAX_CACHED_STRING_CHARS &&
+        (packageName?.length ?: 0) <= MAX_CACHED_STRING_CHARS
+
+private fun ResolvedAsset.hasBoundedStrings(): Boolean =
+    name.length <= MAX_CACHED_STRING_CHARS && url.length <= MAX_CACHED_STRING_CHARS &&
+        (sha256?.length ?: 0) <= MAX_CACHED_STRING_CHARS &&
+        signers.all { it.length <= MAX_CACHED_STRING_CHARS }
 
 internal fun decodeStates(json: String): Map<String, SourceState> {
     val root = try {
@@ -247,6 +318,7 @@ private fun decodeState(id: String, obj: JSONObject): SourceState? = try {
     val array = obj.optJSONArray("releases")
     if (array != null) {
         for (i in 0 until array.length()) {
+            if (releases.size == MAX_CACHED_RELEASES) break
             val item = array.optJSONObject(i) ?: continue
             decodeRelease(item)?.let { releases += it }
         }
@@ -254,10 +326,10 @@ private fun decodeState(id: String, obj: JSONObject): SourceState? = try {
     val errorCode = obj.optStringOrNull("lastError")
     SourceState(
         id = id,
-        etag = obj.optStringOrNull("etag"),
+        etag = obj.optStringOrNull("etag")?.takeIf { it.length <= MAX_CACHED_STRING_CHARS },
         lastCheckMs = obj.optLong("lastCheckMs", 0L),
         lastError = ResolveError.values().find { it.code == errorCode },
-        releases = releases.take(10),
+        releases = releases,
     )
 } catch (_: Exception) {
     null
@@ -269,7 +341,7 @@ private fun encodeRelease(release: ResolvedRelease): JSONObject {
     if (release.versionCode != null) obj.put("versionCode", release.versionCode)
     obj.put("prerelease", release.prerelease)
     val assets = JSONArray()
-    for (asset in release.assets) {
+    for (asset in release.assets.asSequence().filter { it.hasBoundedStrings() }.take(MAX_CACHED_ASSETS)) {
         val item = JSONObject()
         item.put("name", asset.name)
         item.put("url", asset.url)
@@ -295,6 +367,7 @@ private fun decodeRelease(obj: JSONObject): ResolvedRelease? = try {
     val array = obj.optJSONArray("assets")
     if (array != null) {
         for (i in 0 until array.length()) {
+            if (assets.size == MAX_CACHED_ASSETS) break
             val item = array.optJSONObject(i) ?: continue
             decodeAsset(item)?.let { assets += it }
         }
@@ -306,7 +379,7 @@ private fun decodeRelease(obj: JSONObject): ResolvedRelease? = try {
         assets = assets,
         page = page,
         packageName = obj.optStringOrNull("packageName"),
-    )
+    ).takeIf { it.hasBoundedStrings() }
 } catch (_: Exception) {
     null
 }
@@ -324,7 +397,7 @@ private fun decodeAsset(obj: JSONObject): ResolvedAsset? = try {
         size = if (obj.has("size") && !obj.isNull("size")) obj.optLong("size") else null,
         sha256 = sha256,
         signers = decodeSigners(obj.optJSONArray("signers")) ?: return null,
-    )
+    ).takeIf { it.hasBoundedStrings() }
 } catch (_: Exception) {
     null
 }
