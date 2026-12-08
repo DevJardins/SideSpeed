@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 import io.github.devjardins.sidespeed.status.TvAddress
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.githubReleaseFetch
+import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.updates.pickVariant
 import io.github.devjardins.sidespeed.updates.shouldResetAppUpdater
 import io.github.devjardins.sidespeed.updates.toCandidate
@@ -786,12 +787,17 @@ class MainActivity : ComponentActivity() {
                             updatePkg = updatePkg,
                             onUpdateNow = {
                                 val candidate = sourceUpdate?.candidate ?: pickedVariant?.toCandidate()
-                                // A file link has no version: report the installed one. The verifier
-                                // only lets a genuinely newer file through, so Done stays honest.
-                                val versionName = sourceUpdate?.versionName?.takeIf { it.isNotBlank() }
-                                    ?: available?.versionName
-                                    ?: app.versionName
-                                    ?: getString(R.string.compile_update_version_unknown)
+                                // A file link has no version: report none, so Done stays
+                                // version-free. The verifier only lets a genuinely newer
+                                // file through, so the bare line stays honest.
+                                val versionName = if (sourceUpdate?.kind == SourceKind.DIRECT_URL) {
+                                    ""
+                                } else {
+                                    sourceUpdate?.versionName?.takeIf { it.isNotBlank() }
+                                        ?: available?.versionName
+                                        ?: app.versionName
+                                        ?: getString(R.string.compile_update_version_unknown)
+                                }
                                 candidate?.let {
                                     container.appUpdater.start(app.packageName, it, versionName)
                                 }

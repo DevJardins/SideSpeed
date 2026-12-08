@@ -494,9 +494,15 @@ fun updateHost(url: String): String =
 fun updateSummaryText(size: Long, url: String): UiText =
     uiText(R.string.compile_update_summary, formatUpdateSize(size), UiText.Ltr(updateHost(url)))
 
-/** Update completion line with LTR-isolated version name. */
+/** Update completion line with LTR-isolated version name, or version-free for a file link (""). */
 fun updateDoneText(versionName: String): UiText =
-    uiText(R.string.compile_update_done, UiText.Ltr(versionName))
+    if (versionName.isBlank()) UiText.Res(R.string.update_done_file)
+    else uiText(R.string.compile_update_done, UiText.Ltr(versionName))
+
+/** Card heading: a direct file link has no version, so it gets its own heading. */
+fun updateCardHeading(sourceUpdate: SourceUpdate?): UiText =
+    if (sourceUpdate?.kind == SourceKind.DIRECT_URL) UiText.Res(R.string.update_heading_file)
+    else UiText.Res(R.string.compile_update_available)
 
 /**
  * Update notice above the launch-time card: what is out, what is installed,
@@ -527,7 +533,7 @@ private fun UpdateAvailableCard(
             updateState is AppUpdateUiState.Installing)
     SsCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.compile_update_available), style = SsType.Title, color = SsColors.TextPrimary)
+            Text(updateCardHeading(sourceUpdate).resolve(), style = SsType.Title, color = SsColors.TextPrimary)
             if (sourceUpdate != null && sourceUpdate.versionName.isBlank()) {
                 Text(
                     stringResource(R.string.update_card_title_file),

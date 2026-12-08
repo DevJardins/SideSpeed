@@ -182,6 +182,8 @@
     <string name="compile_update_confirm">Your TV will ask you to confirm the install.</string>
     <!-- Confirmation after an in-app update finishes. %1$s is the version name. -->
     <string name="compile_update_done">Updated to %1$s.</string>
+    <!-- Confirmation after a direct file-link update finishes. There is no version name to show. -->
+    <string name="update_done_file">Update installed.</string>
     <string name="compile_update_try_again">Try again</string>
     <!-- Card title for measuring app launch time before and after compilation. -->
     <string name="compile_launch_title">Launch time</string>
@@ -475,6 +477,8 @@
     <string name="update_source_host">From %1$s.</string>
     <!-- Compile screen update card headline when the only source is a direct file link with no known version. -->
     <string name="update_card_title_file">Updates for this app come from a file link.</string>
+    <!-- Compile screen update card heading for an app whose updates come from a direct download link. -->
+    <string name="update_heading_file">File link</string>
     <!-- Button that downloads a direct file link to check whether it is newer than the installed app. -->
     <string name="update_check_and_update">Check and update</string>
     <!-- Note shown instead of an update button when the release has more than one file. -->
