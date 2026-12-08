@@ -52,6 +52,13 @@ class SourceUrlTest {
         )
     }
 
+    @Test fun gitlabGitSuffixStripped() {
+        assertEquals(
+            SourceUrlResult.Ok(SourceKind.GITLAB, "https://gitlab.com/g/proj", null),
+            SourceUrl.parse("https://gitlab.com/g/proj.git"),
+        )
+    }
+
     @Test fun codebergIsForgejo() {
         assertEquals(
             SourceUrlResult.Ok(SourceKind.FORGEJO, "https://codeberg.org/a/b", null),

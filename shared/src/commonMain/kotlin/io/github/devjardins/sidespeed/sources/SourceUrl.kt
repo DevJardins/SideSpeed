@@ -73,7 +73,10 @@ object SourceUrl {
             }
             "gitlab.com" -> {
                 if (port != null) return SourceUrlResult.Invalid(SourceUrlProblem.BAD_HOST)
-                val cut = splitPath(path).takeWhile { it != "-" }
+                val cut = splitPath(path).takeWhile { it != "-" }.toMutableList()
+                if (cut.isNotEmpty() && cut.last().endsWith(".git") && cut.last().length > 4) {
+                    cut[cut.lastIndex] = cut.last().dropLast(4)
+                }
                 if (cut.size < 2 || cut.size > 5 || cut.any { !isSegment(it) }) {
                     SourceUrlResult.Invalid(SourceUrlProblem.UNSUPPORTED)
                 } else {
