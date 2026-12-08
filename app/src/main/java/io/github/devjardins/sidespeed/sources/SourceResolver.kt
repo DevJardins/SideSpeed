@@ -10,12 +10,19 @@ interface SourceResolver {
     suspend fun resolve(source: AppSource, etag: String?): ResolveOutcome
 }
 
-/** A plain HTTP GET seam so resolvers are tested with fixtures, never the network. */
-fun interface HttpGet {
-    /** Returns null on network failure. Follows at most 5 redirects, all https. */
-    suspend fun get(url: String, headers: Map<String, String>): HttpResponse?
+/** The HTTP seam, so resolvers are tested with fixtures, never the network. */
+interface SourceHttp {
+    /**
+     * GET [url]. Returns null on network failure, a non-https URL or redirect,
+     * more than 5 redirects, or a body over [maxBytes].
+     */
+    suspend fun get(url: String, headers: Map<String, String>, maxBytes: Long): HttpResponse?
+
+    /** HEAD [url] under the same rules; the body is empty. */
+    suspend fun head(url: String, headers: Map<String, String>): HttpResponse?
 }
 
+/** Header names are lowercase. */
 class HttpResponse(
     val code: Int,
     val headers: Map<String, String>,
