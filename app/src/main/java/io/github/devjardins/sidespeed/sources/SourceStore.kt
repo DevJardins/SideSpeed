@@ -287,8 +287,8 @@ private fun encodeRelease(release: ResolvedRelease): JSONObject {
 }
 
 private fun decodeRelease(obj: JSONObject): ResolvedRelease? = try {
-    val versionName = obj.optStringOrNull("versionName")
-    if (versionName.isNullOrEmpty()) return null
+    // Blank is valid: a direct-URL source that changed, version known only after download.
+    val versionName = obj.optStringOrNull("versionName") ?: return null
     val page = obj.optStringOrNull("page")
     if (page == null || !page.startsWith("https://")) return null
     val assets = mutableListOf<ResolvedAsset>()

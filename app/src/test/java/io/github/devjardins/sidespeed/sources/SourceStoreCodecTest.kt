@@ -127,4 +127,15 @@ class SourceStoreCodecTest {
         assertEquals(listOf("abcdef012345"), decoded.keys.toList())
         assertTrue(decoded.getValue("abcdef012345").releases.isEmpty())
     }
+
+    @org.junit.Test
+    fun blankVersionNameSurvives() {
+        val release = ResolvedRelease(
+            versionName = "",
+            assets = listOf(ResolvedAsset("app.apk", "https://example.com/app.apk")),
+            page = "https://example.com/app.apk",
+        )
+        val state = SourceState(id = "0123456789ab", etag = "e:x", lastCheckMs = 5L, releases = listOf(release))
+        org.junit.Assert.assertEquals(listOf(release), decodeStates(encodeStates(mapOf(state.id to state)))[state.id]?.releases)
+    }
 }
