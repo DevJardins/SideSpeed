@@ -328,6 +328,12 @@ internal class RemoteToolsFixture(
     val memSourceStore = object : SourceStore {
         override val sources = sourceList
         override val states = sourceStates
+        private var budget = io.github.devjardins.sidespeed.sources.GithubBudget()
+        override suspend fun updateGithubBudget(
+            change: (io.github.devjardins.sidespeed.sources.GithubBudget) -> io.github.devjardins.sidespeed.sources.GithubBudget,
+        ) {
+            budget = change(budget)
+        }
         override suspend fun add(kind: SourceKind, url: String, packageName: String?, nowMs: Long): AddResult {
             if (sourceList.value.any { it.kind == kind && it.url == url }) return AddResult.Duplicate
             if (sourceList.value.size >= MAX_SOURCES) return AddResult.Full
