@@ -592,4 +592,16 @@ class AppUpdaterTest {
             return n
         }
     }
+
+    @Test fun invalidDeclaredSizeFailsBeforeOpeningTheDownload() = runBlocking {
+        for (size in listOf(0L, -1L, CommandAllowlist.MAX_UPDATE_BYTES + 1, Long.MAX_VALUE)) {
+            val candidate = UpdateCandidate("https://example.com/app.apk", null, size, 3, requireChecksum = false)
+            val opened = mutableListOf<String>()
+            val updater = updater(candidate = candidate, requestedUrls = opened)
+            updater.start(pkg, candidate, "3")
+            val end = updater.awaitState { it is AppUpdateUiState.Failed || it is AppUpdateUiState.Done }
+            assertEquals("size=$size", "Download failed.", (end as? AppUpdateUiState.Failed)?.reason?.english())
+            assertTrue("size=$size opened $opened", opened.isEmpty())
+        }
+    }
 }

@@ -83,7 +83,13 @@ class GitlabResolver(private val http: SourceHttp) : SourceResolver {
                 val direct = a.opt("direct_asset_url") as? String
                 val fallback = a.opt("url") as? String
                 val url = httpsUrlOrNull(direct?.takeIf { it.isNotBlank() } ?: fallback) ?: continue
-                assets += ResolvedAsset(name = (a.opt("name") as? String).orEmpty(), url = url)
+                val path = try {
+                    java.net.URI(url).path
+                } catch (_: java.net.URISyntaxException) {
+                    continue
+                }
+                val name = path?.substringAfterLast('/')?.takeIf { it.isNotEmpty() } ?: continue
+                assets += ResolvedAsset(name = name, url = url)
             }
         }
         return ResolvedRelease(

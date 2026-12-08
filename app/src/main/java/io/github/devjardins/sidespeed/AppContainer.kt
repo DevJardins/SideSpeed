@@ -326,7 +326,7 @@ class AppContainer(context: Context) {
     val selfUpdater: SelfUpdater by lazy {
         val fallback = FallbackInstaller(appContext)
         SelfUpdater(
-            download = UpdateDownload(UpdateDownload::httpOpen),
+            download = UpdateDownload.forSelfUpdate(),
             readApkFacts = { readApkFacts(appContext.packageManager, it) },
             installed = {
                 selfBuild.versionCode to installedSignerSha256(appContext.packageManager, appContext.packageName)

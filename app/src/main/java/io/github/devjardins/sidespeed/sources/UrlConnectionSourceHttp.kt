@@ -22,24 +22,36 @@ internal fun mayFollowRedirect(redirectsDone: Int): Boolean = redirectsDone < MA
 internal fun resolveRedirect(currentUrl: String, location: String): String? {
     if (location.isBlank()) return null
     return try {
-        val resolved = URL(URL(currentUrl), location).toString()
-        if (resolved.startsWith("https://") && resolved.length > "https://".length) resolved else null
+        URL(URL(currentUrl), location).toString().takeIf(::isHttpsUrl)
     } catch (_: IOException) {
         null
     }
 }
 
+private val redirectStatuses = setOf(301, 302, 303, 307, 308)
+
+private fun sameOrigin(from: URL, to: URL): Boolean =
+    from.protocol == to.protocol &&
+        from.host.equals(to.host, ignoreCase = true) &&
+        (if (from.port == -1) from.defaultPort else from.port) ==
+        (if (to.port == -1) to.defaultPort else to.port)
+
 private fun isHttpsUrl(url: String): Boolean {
     if (!url.startsWith("https://") || url.length <= "https://".length) return false
     return try {
-        URL(url)
-        true
+        val parsed = URL(url)
+        parsed.host.isNotEmpty() && parsed.userInfo == null
     } catch (_: IOException) {
         false
     }
 }
 
-class UrlConnectionSourceHttp(private val userAgent: String = "SideSpeed") : SourceHttp {
+class UrlConnectionSourceHttp internal constructor(
+    private val userAgent: String,
+    private val connect: (URL) -> HttpURLConnection,
+) : SourceHttp {
+    constructor(userAgent: String = "SideSpeed") : this(userAgent, { it.openConnection() as HttpURLConnection })
+
     override suspend fun get(url: String, headers: Map<String, String>, maxBytes: Long): HttpResponse? =
         withContext(Dispatchers.IO) { request(url, headers, maxBytes, readBody = true) }
 
@@ -56,20 +68,25 @@ class UrlConnectionSourceHttp(private val userAgent: String = "SideSpeed") : Sou
             if (!isHttpsUrl(url)) return null
             var current = url
             var redirects = 0
+            var requestHeaders = headers
             while (true) {
-                val conn = URL(current).openConnection() as HttpURLConnection
+                val currentUrl = URL(current)
+                val conn = connect(currentUrl)
                 try {
                     conn.instanceFollowRedirects = false
                     conn.connectTimeout = CONNECT_TIMEOUT_MS
                     conn.readTimeout = READ_TIMEOUT_MS
                     conn.setRequestProperty("User-Agent", userAgent)
-                    for ((name, value) in headers) conn.setRequestProperty(name, value)
+                    for ((name, value) in requestHeaders) conn.setRequestProperty(name, value)
                     conn.requestMethod = if (readBody) "GET" else "HEAD"
                     val code = conn.responseCode
-                    if (code in 300..399) {
+                    val location = conn.getHeaderField("Location")
+                    if (code in redirectStatuses && location != null) {
                         if (!mayFollowRedirect(redirects)) return null
-                        val next = conn.getHeaderField("Location")?.let { resolveRedirect(current, it) }
-                            ?: return null
+                        val next = resolveRedirect(current, location) ?: return null
+                        if (!sameOrigin(currentUrl, URL(next))) {
+                            requestHeaders = requestHeaders.filterKeys { !it.startsWith("if-", ignoreCase = true) }
+                        }
                         redirects++
                         current = next
                         continue
@@ -78,7 +95,7 @@ class UrlConnectionSourceHttp(private val userAgent: String = "SideSpeed") : Sou
                         .filterKeys { it != null }
                         .mapKeys { it.key.lowercase() }
                         .mapValues { it.value.firstOrNull().orEmpty() }
-                    val body = if (readBody) {
+                    val body = if (readBody && code !in 300..399) {
                         readCapped(conn, code, maxBytes) ?: return null
                     } else {
                         ByteArray(0)
