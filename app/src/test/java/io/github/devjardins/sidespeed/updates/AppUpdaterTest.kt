@@ -1,8 +1,10 @@
 package io.github.devjardins.sidespeed.updates
 
+import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.helper.CommandAllowlist
 import io.github.devjardins.sidespeed.helper.InstallOutcome
 import io.github.devjardins.sidespeed.testing.english
+import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.update.ApkFacts
 import io.github.devjardins.sidespeed.update.UpdateDownload
 import io.github.devjardins.sidespeed.update.sha256Hex
@@ -573,6 +575,33 @@ class AppUpdaterTest {
             remaining -= n
             return n
         }
+    }
+
+    @Test fun shouldReset_samePkgTerminalOnly() {
+        val failed = AppUpdateUiState.Failed(UiText.Res(R.string.update_error_failed))
+        assertTrue(shouldResetAppUpdater(pkg, pkg, AppUpdateUiState.Done("2")))
+        assertTrue(shouldResetAppUpdater(pkg, pkg, failed))
+        assertFalse(shouldResetAppUpdater(pkg, pkg, AppUpdateUiState.Idle))
+        assertFalse(shouldResetAppUpdater(pkg, pkg, AppUpdateUiState.Downloading(0)))
+        assertFalse(shouldResetAppUpdater(pkg, pkg, AppUpdateUiState.Checking))
+        assertFalse(shouldResetAppUpdater(pkg, pkg, AppUpdateUiState.Installing))
+        assertFalse(shouldResetAppUpdater(pkg, pkg, AppUpdateUiState.AwaitingConfirmation))
+    }
+
+    @Test fun shouldReset_otherPkgLeavesRunningAlone() {
+        val failed = AppUpdateUiState.Failed(UiText.Res(R.string.update_error_failed))
+        assertTrue(shouldResetAppUpdater("com.other.app", pkg, AppUpdateUiState.Idle))
+        assertTrue(shouldResetAppUpdater("com.other.app", pkg, AppUpdateUiState.Done("2")))
+        assertTrue(shouldResetAppUpdater("com.other.app", pkg, failed))
+        assertTrue(shouldResetAppUpdater("com.other.app", pkg, AppUpdateUiState.AwaitingConfirmation))
+        assertFalse(shouldResetAppUpdater("com.other.app", pkg, AppUpdateUiState.Downloading(0)))
+        assertFalse(shouldResetAppUpdater("com.other.app", pkg, AppUpdateUiState.Checking))
+        assertFalse(shouldResetAppUpdater("com.other.app", pkg, AppUpdateUiState.Installing))
+    }
+
+    @Test fun shouldReset_noCurrentNeverResets() {
+        assertFalse(shouldResetAppUpdater(null, pkg, AppUpdateUiState.Idle))
+        assertFalse(shouldResetAppUpdater(null, pkg, AppUpdateUiState.Done("2")))
     }
 
     /** Finite body with a per-chunk delay, so cancel lands mid-download. */

@@ -40,6 +40,7 @@ import io.github.devjardins.sidespeed.status.TvAddress
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.githubReleaseFetch
 import io.github.devjardins.sidespeed.updates.pickVariant
+import io.github.devjardins.sidespeed.updates.shouldResetAppUpdater
 import io.github.devjardins.sidespeed.updates.toCandidate
 import io.github.devjardins.sidespeed.updates.updateFor
 import io.github.devjardins.sidespeed.update.installedSignerSha256
@@ -718,20 +719,14 @@ class MainActivity : ComponentActivity() {
                         } else {
                             updateFor(app, app.versionName, catalog[app.packageName])
                         }
-                        // Reopening the same app keeps its live update: reset only when a
-                        // different package's update is idle or finished, never while it runs.
-                        // Leaving the screen (Back) cancels nothing and is never blocked.
+                        // Reopening the same app keeps its live update, but a terminal
+                        // Done or Failed would hide "Check and update": reset that too,
+                        // never while it runs. Leaving the screen (Back) cancels
+                        // nothing and is never blocked.
                         LaunchedEffect(app.packageName) {
                             val updater = container.appUpdater
-                            val current = updater.pkg.value
-                            if (current != null && current != app.packageName) {
-                                when (updater.state.value) {
-                                    is AppUpdateUiState.Downloading,
-                                    is AppUpdateUiState.Checking,
-                                    is AppUpdateUiState.Installing,
-                                        -> Unit // Another app is updating: leave it running.
-                                    else -> updater.reset()
-                                }
+                            if (shouldResetAppUpdater(updater.pkg.value, app.packageName, updater.state.value)) {
+                                updater.reset()
                             }
                         }
                         // Signer reads go through PackageManager: off the main thread.

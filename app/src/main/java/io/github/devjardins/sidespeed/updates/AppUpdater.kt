@@ -232,3 +232,19 @@ class AppUpdater(
         File(cacheDir, APP_UPDATES_DIR).listFiles()?.forEach { runCatching { it.deleteRecursively() } }
     }
 }
+
+/**
+ * Whether opening the Compile screen for [pkg] should reset the updater.
+ * Another package's update keeps running but resets when idle or finished;
+ * this package's terminal Done or Failed would hide "Check and update", so
+ * it resets too. A live update never resets.
+ */
+fun shouldResetAppUpdater(currentPkg: String?, pkg: String, state: AppUpdateUiState): Boolean {
+    if (currentPkg == null) return false
+    if (currentPkg != pkg) {
+        return state !is AppUpdateUiState.Downloading &&
+            state !is AppUpdateUiState.Checking &&
+            state !is AppUpdateUiState.Installing
+    }
+    return state is AppUpdateUiState.Done || state is AppUpdateUiState.Failed
+}
