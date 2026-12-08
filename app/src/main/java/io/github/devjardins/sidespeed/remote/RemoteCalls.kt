@@ -526,15 +526,16 @@ class RemoteCalls(
         return RemoteCallResult(ok = true)
     }
 
-    /** Changes one source's pre-release flag and/or asset filter. Quick. */
+    /**
+     * Changes one source's pre-release flag and/or asset filter in one store
+     * write, like the TV's Sources screen. Quick. A missing row (including one
+     * removed after the existence check above) reads as invalid_arg.
+     */
     private suspend fun setSource(id: String, prerelease: Boolean?, filter: String?): RemoteCallResult {
         val actions = sourceActions ?: return refuse(RemoteWire.ERR_NOT_READY)
         if (sourceStore == null) return refuse(RemoteWire.ERR_NOT_READY)
         if (!knownSource(id)) return refuse(RemoteWire.ERR_INVALID_ARG)
-        if (prerelease != null && actions.setIncludePrereleases(id, prerelease) == null) {
-            return refuse(RemoteWire.ERR_INVALID_ARG)
-        }
-        if (filter != null && actions.setAssetFilter(id, filter.ifEmpty { null }) == null) {
+        if (!actions.applySettings(id, prerelease, filter?.ifEmpty { null }, setFilter = filter != null)) {
             return refuse(RemoteWire.ERR_INVALID_ARG)
         }
         sampleAfterAction { reads?.refreshSources() }
@@ -543,8 +544,9 @@ class RemoteCalls(
 
     /**
      * Checks update sources: every due source, or one source by id.
-     * The single check goes through [SourceActions], whose production check is
-     * asynchronous; [SourceCheck] itself serialises overlapping checks.
+     * The single check awaits the whole check under the sources lock, so the
+     * lock is held until the check really finishes; [SourceCheck] itself
+     * serialises overlapping checks.
      */
     private fun checkSources(id: String?): RemoteCallResult {
         if (id == null && sourceCheck == null) return refuse(RemoteWire.ERR_NOT_READY)
@@ -566,9 +568,14 @@ class RemoteCalls(
                 if (!knownSource(id)) return@startJob done(
                     topic, RemoteWire.ACTION_SOURCES_CHECK, RemoteWire.ERR_INVALID_ARG,
                 )
-                actions.checkNow(id)
+                // Awaits the whole check, so the sources lock stays held until
+                // it really finishes. A false result (removed mid-flight, no
+                // resolver, or a spent rate-limit budget) changed nothing, so
+                // the job still completes ok, with a count of 0 instead of 1.
+                val changed = actions.checkNow(id)
                 sampleAfterAction { reads?.refreshSources() }
                 done(topic, RemoteWire.ACTION_SOURCES_CHECK, RemoteWire.CODE_OK)
+                    .copy(count = if (changed) 1 else 0)
             }
         }
     }
@@ -694,6 +701,11 @@ class RemoteCalls(
                     if (extras.size != 1 || url == null || arg == null || !PackageNames.isValid(arg)) {
                         return RemoteWire.ERR_INVALID_ARG
                     }
+                    // The raw extra travels as-is: no trimming leniency, so a
+                    // whitespace-padded URL never reaches the parser.
+                    if (url.length > SourceUrl.MAX_LENGTH || url.any { it < '!' || it > '~' }) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
                     when (val parsed = SourceUrl.parse(url)) {
                         is SourceUrlResult.Ok -> parsed.packageName == null || parsed.packageName == arg
                         is SourceUrlResult.Invalid -> false
@@ -706,11 +718,23 @@ class RemoteCalls(
                     if (!extras.keys.all { it == RemoteWire.EXTRA_PRERELEASE || it == RemoteWire.EXTRA_FILTER }) {
                         return RemoteWire.ERR_INVALID_ARG
                     }
-                    val prerelease = extras[RemoteWire.EXTRA_PRERELEASE]
-                    val filter = extras[RemoteWire.EXTRA_FILTER]
-                    if (prerelease != null && prerelease !is Boolean) return RemoteWire.ERR_INVALID_ARG
-                    if (filter != null && filter !is String) return RemoteWire.ERR_INVALID_ARG
-                    if (prerelease == null && filter == null) return RemoteWire.ERR_INVALID_ARG
+                    // Every present extra keeps its exact type: an explicit
+                    // null for either key is refused, not read as absent.
+                    if (extras.containsKey(RemoteWire.EXTRA_PRERELEASE) &&
+                        extras[RemoteWire.EXTRA_PRERELEASE] !is Boolean
+                    ) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
+                    if (extras.containsKey(RemoteWire.EXTRA_FILTER) &&
+                        extras[RemoteWire.EXTRA_FILTER] !is String
+                    ) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
+                    // Checked above: a present extra has its exact type.
+                    val filter = extras[RemoteWire.EXTRA_FILTER] as? String
+                    if (extras[RemoteWire.EXTRA_PRERELEASE] == null && filter == null) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
                     filter == null || filter.isEmpty() || AssetGlob.isValid(filter)
                 }
                 RemoteWire.METHOD_SOURCE_CHECK ->

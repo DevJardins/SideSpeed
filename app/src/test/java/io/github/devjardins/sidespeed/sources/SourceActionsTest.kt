@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.sources
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +12,7 @@ private class MemStore : SourceStore {
     val list = MutableStateFlow<List<AppSource>>(emptyList())
     override val sources = list
     override val states = MutableStateFlow<Map<String, SourceState>>(emptyMap())
+    var updateCalls = 0
     private var n = 0
     override suspend fun add(kind: SourceKind, url: String, packageName: String?, nowMs: Long): AddResult {
         if (list.value.any { it.kind == kind && it.url == url }) return AddResult.Duplicate
@@ -25,6 +27,7 @@ private class MemStore : SourceStore {
         return list.value.size != before
     }
     override suspend fun update(id: String, change: (AppSource) -> AppSource): AppSource? {
+        updateCalls++
         val old = list.value.find { it.id == id } ?: return null
         val new = change(old).copy(id = old.id, kind = old.kind, url = old.url)
         list.value = list.value.map { if (it.id == id) new else it }
@@ -33,26 +36,40 @@ private class MemStore : SourceStore {
     override suspend fun putState(state: SourceState) {}
 }
 
+private fun testActions(
+    store: MemStore,
+    now: () -> Long = { 7L },
+    awaited: MutableList<String> = mutableListOf(),
+    fired: MutableList<String> = mutableListOf(),
+    awaitResult: Boolean = true,
+) = SourceActions(
+    store,
+    checkNow = { id -> awaited += id; awaitResult },
+    checkSoon = { id -> fired += id },
+    eligible = { it == "org.example.app" },
+    ownPackage = "io.github.devjardins.sidespeed",
+    clock = now,
+)
+
 class SourceActionsTest {
     private val fp = "a".repeat(64)
     private val store = MemStore()
-    private val checked = mutableListOf<String>()
-    private val actions = SourceActions(
-        store, check = { checked += it }, eligible = { it == "org.example.app" },
-        ownPackage = "io.github.devjardins.sidespeed", clock = { 7L },
-    )
+    private val awaited = mutableListOf<String>()
+    private val fired = mutableListOf<String>()
+    private val actions = testActions(store, awaited = awaited, fired = fired)
 
-    @Test fun addsAndChecksAtOnce() = runTest {
+    @Test fun addsAndFiresCheckSoonAtOnce() = runTest {
         val out = actions.add("github.com/acme/widget", "org.example.app")
         val source = (out as SourceAddOutcome.Added).source
         assertEquals("https://github.com/acme/widget", source.url)
         assertEquals("org.example.app", source.packageName)
-        assertEquals(listOf(source.id), checked)
+        assertEquals(listOf(source.id), fired)
+        assertTrue(awaited.isEmpty())
     }
 
     @Test fun badUrlIsInvalid() = runTest {
         assertEquals(SourceAddOutcome.Invalid(SourceUrlProblem.NOT_HTTPS), actions.add("http://github.com/a/b", "org.example.app"))
-        assertTrue(checked.isEmpty())
+        assertTrue(fired.isEmpty())
     }
 
     @Test fun ineligibleAppRefused() = runTest {
@@ -86,5 +103,86 @@ class SourceActionsTest {
         assertTrue(actions.setIncludePrereleases(id, true))
         assertTrue(store.list.value.single().includePrereleases)
         assertFalse(actions.setIncludePrereleases("ffffffffffff", true))
+    }
+
+    @Test fun applySettingsWritesOnce() = runTest {
+        val id = (actions.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        val before = store.updateCalls
+        assertTrue(actions.applySettings(id, prerelease = true, filter = "*.apk", setFilter = true))
+        assertEquals(before + 1, store.updateCalls)
+        val row = store.list.value.single()
+        assertTrue(row.includePrereleases)
+        assertEquals("*.apk", row.assetFilter)
+    }
+
+    @Test fun applySettingsKeepsUnsetFields() = runTest {
+        val id = (actions.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        assertTrue(actions.setAssetFilter(id, "*.apk"))
+        assertTrue(actions.applySettings(id, prerelease = true, filter = null, setFilter = false))
+        val row = store.list.value.single()
+        assertTrue(row.includePrereleases)
+        assertEquals("*.apk", row.assetFilter)
+        assertTrue(actions.applySettings(id, prerelease = null, filter = null, setFilter = true))
+        assertEquals(null, store.list.value.single().assetFilter)
+    }
+
+    @Test fun applySettingsRefusesBadGlobWithoutWriting() = runTest {
+        val id = (actions.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        val before = store.updateCalls
+        assertFalse(actions.applySettings(id, prerelease = null, filter = "[x]", setFilter = true))
+        assertEquals(before, store.updateCalls)
+        assertEquals(null, store.list.value.single().assetFilter)
+    }
+
+    @Test fun applySettingsRefusesMissingRow() = runTest {
+        assertFalse(actions.applySettings("ffffffffffff", prerelease = true, filter = null, setFilter = false))
+    }
+
+    @Test fun forcedCheckSkipsFreshStateWithoutNetwork() = runTest {
+        var now = 1_000_000L
+        val checking = mutableListOf<String>()
+        val local = testActions(store, now = { now }, awaited = checking)
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        store.states.value = mapOf(id to SourceState(id, lastCheckMs = now - 1_000L))
+        assertTrue(local.checkNow(id))
+        assertTrue(checking.isEmpty())
+    }
+
+    @Test fun forcedCheckRunsAfterCooldown() = runTest {
+        var now = 1_000_000L
+        val checking = mutableListOf<String>()
+        val local = testActions(store, now = { now }, awaited = checking)
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        store.states.value = mapOf(id to SourceState(id, lastCheckMs = now - FORCED_CHECK_COOLDOWN_MS - 1L))
+        assertTrue(local.checkNow(id))
+        assertEquals(listOf(id), checking)
+    }
+
+    @Test fun forcedCheckRunsWhenNeverChecked() = runTest {
+        val checking = mutableListOf<String>()
+        val local = testActions(store, now = { 7L }, awaited = checking)
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        assertTrue(store.states.first()[id] == null)
+        assertTrue(local.checkNow(id))
+        assertEquals(listOf(id), checking)
+    }
+
+    @Test fun checkSoonCoalescesPerId() = runTest {
+        val firedSoon = mutableListOf<String>()
+        val local = testActions(store, fired = firedSoon)
+        local.checkSoon("000000000001")
+        local.checkSoon("000000000001")
+        assertEquals(listOf("000000000001"), firedSoon)
+        local.checkSoon("000000000002")
+        assertEquals(listOf("000000000001", "000000000002"), firedSoon)
+    }
+
+    @Test fun forcedCheckSupersedesPendingSoon() = runTest {
+        val firedSoon = mutableListOf<String>()
+        val local = testActions(store, now = { 7L }, fired = firedSoon)
+        local.checkSoon("000000000001")
+        assertTrue(local.checkNow("000000000001"))
+        local.checkSoon("000000000001")
+        assertEquals(listOf("000000000001", "000000000001"), firedSoon)
     }
 }

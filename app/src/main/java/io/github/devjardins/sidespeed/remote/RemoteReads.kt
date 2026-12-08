@@ -18,6 +18,8 @@ import io.github.devjardins.sidespeed.maintenance.MaintenanceState
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
+import io.github.devjardins.sidespeed.sources.AppSource
+import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceStore
 import io.github.devjardins.sidespeed.sources.pickRelease
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
@@ -694,7 +696,9 @@ class RemoteReads(
                 RemoteWire.sourcesColumns,
                 RemoteWire.COL_ID to source.id,
                 RemoteWire.COL_SOURCE_KIND to source.kind.name.lowercase(),
-                RemoteWire.COL_URL to RemoteWire.encodeText(source.url),
+                // A direct URL can carry a signed link's credentials in its
+                // query string or fragment; those stay on the TV.
+                RemoteWire.COL_URL to RemoteWire.encodeText(source.urlForWire()),
                 RemoteWire.COL_PKG to source.packageName.orEmpty(),
                 RemoteWire.COL_STATE to when {
                     state == null || state.lastCheckMs == 0L -> RemoteWire.SOURCE_UNCHECKED
@@ -950,6 +954,14 @@ class RemoteReads(
         )
     }
 }
+
+/**
+ * The URL sent in a `/sources` row. Direct download URLs can carry a signed
+ * link's credentials in the query string or fragment, so those are omitted;
+ * every other kind sends the stored URL unchanged.
+ */
+internal fun AppSource.urlForWire(): String =
+    if (kind == SourceKind.DIRECT_URL) url.substringBefore('?').substringBefore('#') else url
 
 /** Match the live list with the same persisted suggestion decisions the TV applies. */
 internal suspend fun effectiveExtrasMatch(extras: Extras, device: DeviceMatch): ExtrasMatchResult =

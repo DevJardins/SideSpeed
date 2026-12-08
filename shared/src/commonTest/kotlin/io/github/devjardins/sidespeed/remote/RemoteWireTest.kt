@@ -111,7 +111,8 @@ class RemoteWireTest {
 
     @Test fun phaseThreeTopicsUseFixedColumns() {
         assertEquals(3, RemoteWire.API_LEVEL_APPS)
-        assertEquals(3, RemoteWire.API_LEVEL)
+        assertEquals(4, RemoteWire.API_LEVEL_SOURCES)
+        assertEquals(4, RemoteWire.API_LEVEL)
         assertEquals(
             setOf(
                 RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_JOBS,

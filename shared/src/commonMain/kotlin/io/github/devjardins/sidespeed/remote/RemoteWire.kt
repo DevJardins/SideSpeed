@@ -25,7 +25,8 @@ object RemoteWire {
     const val API_LEVEL_CHECKUP = 1
     const val API_LEVEL_TOOLS = 2
     const val API_LEVEL_APPS = 3
-    const val API_LEVEL = API_LEVEL_APPS
+    const val API_LEVEL_SOURCES = 4
+    const val API_LEVEL = API_LEVEL_SOURCES
     const val COL_API = "api"
 
     const val WIRE_VERSION = "1"

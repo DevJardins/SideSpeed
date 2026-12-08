@@ -288,6 +288,7 @@ Keep it true when you change anything below.
   TV's effective list, and only `/app` permits a single required `?pkg=<pkg>`
   naming an installed app in the TV's list. Unknown paths and malformed
   parameters return no cursor. Read failures and job outcomes use codes.
+  The TV reports API level 4.
 - `RemoteCalls` accepts thirty methods: `checkup_refresh`, `checkup_fix`,
   `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
   `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
@@ -303,21 +304,28 @@ Keep it true when you change anything below.
   names. App calls require a listed installed package, and SideSpeed's own
   package is refused for keep, `app_mode`, measure, timed compile and Try speed. Source
   calls go through `SourceActions`: `source_add` requires a listed installed sideloaded
-  app (SideSpeed's own package refused, F-Droid repos must name that app), and
+  app (SideSpeed's own package refused, F-Droid repos must name that app, the raw
+  `url` extra is at most 2048 printable ASCII chars with no trimming leniency), and
   `source_remove`, `source_set` and the single-source `source_check` require an
-  existing source id. The `app`
+  existing source id (an unknown check id fails inside the job as `invalid_arg`).
+  A forced check within 60 s of the last completed check returns at once with no
+  network call; fire-and-forget checks coalesce to one pending check per id. The `app`
   row carries the stored filters (`before_filter`/`after_filter`, known names
   only) and `share` follows the TV's own share check, with `not_showing` when
-  nothing is ready. The `/sources` rows carry one source each in store order, with
-  the picked release's version name as `latest`. Only `extras_off` and `extras_on` accept the typed `variant`
+  nothing is ready. The `/sources` rows carry one source each in store order with
+  columns `id`, `source_kind`, `url`, `pkg`, `state`, `latest` (the picked release's
+  version name), `prerelease`, `filter`, `last_check`, `error`; `direct_url` rows omit
+  the URL's query string and fragment. Only `extras_off` and `extras_on` accept the typed `variant`
   string extra,
   `keep_set` the typed `keep` boolean extra, `launch_compile_timed` and `app_mode` the
   typed `mode` string extra, `source_add` the typed `url` string extra, and `source_set`
-  the typed `prerelease` boolean and `filter` string extras. Jobs share effect locks,
+  the typed `prerelease` boolean and `filter` string extras; a present extra with the
+  wrong type, including an explicit null for `filter` or `prerelease`, is refused.
+  Jobs share effect locks,
   including the space lock
   for manual cleanup, Check-up's clean-up fix, and Fix all, the launch and
   home locks for launch timing and Try speed, and the sources lock
-  for source checks. `recovery_off` acknowledges
+  for source checks, held until the check really finishes. `recovery_off` acknowledges
   persisted Off without creating a job. `SECURITY.md` lists each method's
   argument and effects.
 - The provider also accepts the legacy methods `compile_package`, `optimize_now`,

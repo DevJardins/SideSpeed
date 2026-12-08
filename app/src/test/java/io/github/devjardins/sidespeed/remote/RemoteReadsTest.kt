@@ -656,7 +656,7 @@ class RemoteReadsTest {
         fixture.memSourceStore.add(SourceKind.GITHUB, "https://github.com/acme/widget", "com.example.one", 1L)
         fixture.memSourceStore.add(
             SourceKind.DIRECT_URL,
-            "https://example.com/app.apk?x=1&y=2",
+            "https://example.com/app.apk?x=1&y=2#frag",
             null,
             2L,
         )
@@ -671,10 +671,12 @@ class RemoteReadsTest {
         val rows = fixture.reads.sourcesRows().map { rowToMap(cols, it) }
         assertEquals(listOf(ids[0], ids[1], ids[2]), rows.map { it[RemoteWire.COL_ID] })
         assertEquals(listOf("github", "direct_url", "gitlab"), rows.map { it[RemoteWire.COL_SOURCE_KIND] })
-        // URLs and version names round-trip through the wire encoding.
+        // URLs and version names round-trip through the wire encoding. A direct
+        // URL omits its query string and fragment: a signed link's credentials
+        // stay on the TV, while every other kind sends the stored URL unchanged.
         assertEquals("https://github.com/acme/widget", RemoteWire.decodeText(rows[0][RemoteWire.COL_URL]!!))
         assertEquals(
-            "https://example.com/app.apk?x=1&y=2",
+            "https://example.com/app.apk",
             RemoteWire.decodeText(rows[1][RemoteWire.COL_URL]!!),
         )
         assertEquals(listOf("com.example.one", "", "com.example.two"), rows.map { it[RemoteWire.COL_PKG] })

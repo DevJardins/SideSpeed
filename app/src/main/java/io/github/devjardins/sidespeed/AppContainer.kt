@@ -406,7 +406,11 @@ class AppContainer(context: Context) {
     val sourceActions: io.github.devjardins.sidespeed.sources.SourceActions by lazy {
         io.github.devjardins.sidespeed.sources.SourceActions(
             store = sourceStore,
-            check = { id -> appScope.launch { sourceCheck.checkNow(id) } },
+            checkNow = { id -> sourceCheck.checkNow(id) },
+            checkSoon = { id ->
+                appScope.launch { sourceCheck.checkNow(id) }
+                Unit
+            },
             eligible = { pkg ->
                 runCatching { installedApps.list().any { it.packageName == pkg && it.isSideloaded } }
                     .getOrDefault(false)
