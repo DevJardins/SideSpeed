@@ -616,6 +616,7 @@ class MainActivity : ComponentActivity() {
                                     onVisible = {
                                         lifecycleScope.launch(Dispatchers.IO) {
                                             runCatching { c.appUpdateCheck.checkIfDue() }
+                                            runCatching { c.sourceCheck.checkDue() }
                                             runCatching { c.checkup.refresh() }
                                         }
                                     },

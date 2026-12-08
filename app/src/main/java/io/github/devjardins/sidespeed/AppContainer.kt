@@ -382,6 +382,40 @@ class AppContainer(context: Context) {
         )
     }
 
+    /** Update sources the person added (Obtainium-like). Stored on the TV only. */
+    val sourceStore: io.github.devjardins.sidespeed.sources.SourceStore by lazy {
+        io.github.devjardins.sidespeed.sources.DataStoreSourceStore(appContext)
+    }
+
+    /** Daily source checks, straight from the TV to each source's host. */
+    val sourceCheck: io.github.devjardins.sidespeed.sources.SourceCheck by lazy {
+        val http = io.github.devjardins.sidespeed.sources.UrlConnectionSourceHttp()
+        val resolvers = listOf(
+            io.github.devjardins.sidespeed.sources.GithubResolver(http),
+            io.github.devjardins.sidespeed.sources.GitlabResolver(http),
+            io.github.devjardins.sidespeed.sources.ForgejoResolver(http),
+            io.github.devjardins.sidespeed.sources.FdroidRepoResolver(
+                http, Build.SUPPORTED_ABIS.toList(), Build.VERSION.SDK_INT,
+            ),
+            io.github.devjardins.sidespeed.sources.DirectUrlResolver(http),
+        ).associateBy { it.kind }
+        io.github.devjardins.sidespeed.sources.SourceCheck(resolvers, sourceStore, System::currentTimeMillis)
+    }
+
+    /** Adds, removes and changes sources; shared by the TV screen and the Companion calls. */
+    val sourceActions: io.github.devjardins.sidespeed.sources.SourceActions by lazy {
+        io.github.devjardins.sidespeed.sources.SourceActions(
+            store = sourceStore,
+            check = { id -> appScope.launch { sourceCheck.checkNow(id) } },
+            eligible = { pkg ->
+                runCatching { installedApps.list().any { it.packageName == pkg && it.isSideloaded } }
+                    .getOrDefault(false)
+            },
+            ownPackage = ownPackage,
+            clock = System::currentTimeMillis,
+        )
+    }
+
     /**
      * The last good catalog, parsed for badges; empty until the first successful fetch.
      * Parsed once per new body on a background thread, filtered to installed
