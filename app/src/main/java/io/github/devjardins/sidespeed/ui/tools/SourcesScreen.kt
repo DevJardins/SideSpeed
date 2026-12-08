@@ -78,11 +78,9 @@ import io.github.devjardins.sidespeed.ui.theme.SsSwitchRow
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.bleed
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val CHECK_TIMEOUT_MS = 30_000L
 
 /** Example release address shown inside the empty address field. */
 internal const val SOURCES_URL_EXAMPLE = "https://github.com/owner/app"
@@ -121,7 +119,6 @@ fun SourcesScreen(
     var urlText by remember { mutableStateOf("") }
     var addError by remember { mutableStateOf<UiText?>(null) }
     var checkingId by remember { mutableStateOf<String?>(null) }
-    var checkBaseline by remember { mutableStateOf<SourceState?>(null) }
     // The row to land on when the detail view or the Add flow closes.
     var pendingFocusId by remember { mutableStateOf<String?>(null) }
     val addFocus = remember { FocusRequester() }
@@ -140,17 +137,6 @@ fun SourcesScreen(
     // field never takes first focus); the app picker focuses its first row.
     LaunchedEffect(addStep, detailId) {
         if (detailId == null && addStep !is AddStep.PickApp) runCatching { addFocus.requestFocus() }
-    }
-    // The check runs off in the store: Checking ends when this source's state
-    // changes, or after a timeout when the state never moves.
-    LaunchedEffect(checkingId, states) {
-        val id = checkingId
-        if (id != null && states[id] != checkBaseline) checkingId = null
-    }
-    LaunchedEffect(checkingId) {
-        val id = checkingId ?: return@LaunchedEffect
-        delay(CHECK_TIMEOUT_MS)
-        if (checkingId == id) checkingId = null
     }
     // Back from a detail view or the Add flow lands on the row it came from.
     LaunchedEffect(detailId, addStep, pendingFocusId) {
@@ -242,9 +228,16 @@ fun SourcesScreen(
                     onFilterFocused = { filterFieldFocused = it },
                     checkNowFocus = checkNowFocus,
                     onCheck = {
-                        checkBaseline = states[detail.id]
-                        checkingId = detail.id
-                        scope.launch { actions.checkNow(detail.id) }
+                        val id = detail.id
+                        checkingId = id
+                        // checkNow returns once the check has finished (or was fresh).
+                        scope.launch {
+                            try {
+                                actions.checkNow(id)
+                            } finally {
+                                if (checkingId == id) checkingId = null
+                            }
+                        }
                     },
                     onPrereleases = { on -> scope.launch { actions.setIncludePrereleases(detail.id, on) } },
                     onFilter = { filter -> scope.launch { actions.setAssetFilter(detail.id, filter) } },
