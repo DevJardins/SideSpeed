@@ -77,6 +77,8 @@ import io.github.devjardins.sidespeed.ui.tools.HomeCard
 import io.github.devjardins.sidespeed.ui.tools.RebootConfirmScreen
 import io.github.devjardins.sidespeed.ui.tools.RebootRecoverySlot
 import io.github.devjardins.sidespeed.ui.tools.SpaceCard
+import io.github.devjardins.sidespeed.ui.tools.SourcesCard
+import io.github.devjardins.sidespeed.ui.tools.SourcesScreen
 import io.github.devjardins.sidespeed.ui.tools.ToolsFocusTarget
 import io.github.devjardins.sidespeed.ui.tools.ToolsPlaceholder
 import io.github.devjardins.sidespeed.ui.tools.ToolsScreen
@@ -94,6 +96,7 @@ import io.github.devjardins.sidespeed.ui.theme.SideSpeedTheme
 /** Saved sub-route names for the full-focus screens above the rail sections. */
 private const val SUB_COMPILE = "COMPILE"
 private const val SUB_EXTRAS = "EXTRAS"
+private const val SUB_SOURCES = "SOURCES"
 private const val SUB_LANGUAGE = "LANGUAGE"
 private const val SUB_REBOOT_CONFIRM = "REBOOT_CONFIRM"
 private const val SUB_REBOOT_PAIRING = "REBOOT_PAIRING"
@@ -236,6 +239,7 @@ class MainActivity : ComponentActivity() {
                 val rebootRecoveryFocus = remember { FocusRequester() }
                 val checkupOpenFocus = remember { FocusRequester() }
                 val extrasOpenFocus = remember { FocusRequester() }
+                val sourcesOpenFocus = remember { FocusRequester() }
                 val section = TvSection.fromSaved(sectionName)
                 val goSection: (TvSection) -> Unit = {
                     sectionName = it.name
@@ -368,6 +372,16 @@ class MainActivity : ComponentActivity() {
                             onBack = { applyBack(TvRoute.Extras) },
                         )
                     }
+                    subRouteName == SUB_SOURCES && app == null -> {
+                        val c = (application as SideSpeedApp).container
+                        SourcesScreen(
+                            store = c.sourceStore,
+                            actions = c.sourceActions,
+                            installedApps = c.installedApps,
+                            ownPackage = c.ownPackage,
+                            onBack = { applyBack(TvRoute.Sources) },
+                        )
+                    }
                     subRouteName == SUB_LANGUAGE && app == null -> {
                         val shipped = remember { AppLanguage.shipped }
                         val chosen = remember { AppLanguage.chosen(this@MainActivity) }
@@ -493,6 +507,15 @@ class MainActivity : ComponentActivity() {
                                     val homeCompilePackage by c.homeCompileRunner.measuring.collectAsState()
                                     HomeCard(c.homeSwitcher, icons, homeCompileBusy = homeCompilePackage != null)
                                 },
+                                sources = {
+                                    SourcesCard(
+                                        onOpen = {
+                                            toolsFocusTargetName = ToolsFocusTarget.SOURCES.name
+                                            subRouteName = SUB_SOURCES
+                                        },
+                                        openButtonFocus = sourcesOpenFocus,
+                                    )
+                                },
                                 autoOptimize = {
                                     val c = (application as SideSpeedApp).container
                                     AutoOptimizePane(
@@ -526,6 +549,7 @@ class MainActivity : ComponentActivity() {
                                 innerFocusRequesters = mapOf(
                                     ToolsFocusTarget.CHECKUP to checkupOpenFocus,
                                     ToolsFocusTarget.EXTRAS to extrasOpenFocus,
+                                    ToolsFocusTarget.SOURCES to sourcesOpenFocus,
                                     ToolsFocusTarget.REBOOT_RECOVERY to rebootRecoveryFocus,
                                 ),
                                 embedded = true,

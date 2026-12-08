@@ -1,0 +1,69 @@
+package io.github.devjardins.sidespeed.sources
+
+import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.apps.AppEntry
+import io.github.devjardins.sidespeed.ui.text.UiText
+import io.github.devjardins.sidespeed.ui.text.uiText
+
+/** Apps that can take an update source: sideloaded, not SideSpeed itself, by label. */
+fun eligibleApps(apps: List<AppEntry>, ownPkg: String): List<AppEntry> =
+    apps.filter { it.isSideloaded && it.packageName != ownPkg }
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+
+/** The state pill of one source row: "Not checked yet" before the first check. */
+fun sourceRowPill(state: SourceState?): UiText {
+    if (state == null || (state.lastCheckMs == 0L && state.lastError == null && state.releases.isEmpty())) {
+        return UiText.Res(R.string.sources_pill_not_checked)
+    }
+    state.lastError?.let { error ->
+        return if (error == ResolveError.RATE_LIMITED) {
+            UiText.Res(R.string.sources_pill_rate_limited)
+        } else {
+            UiText.Res(R.string.sources_pill_check_failed)
+        }
+    }
+    val latest = state.releases.firstOrNull()
+    if (latest == null) return UiText.Res(R.string.sources_pill_not_checked)
+    if (latest.versionName.isBlank()) return UiText.Res(R.string.sources_pill_file_link)
+    return uiText(R.string.sources_pill_latest, UiText.Ltr(latest.versionName))
+}
+
+/** What the Add flow shows for [outcome]: null when the source was added. */
+fun addOutcomeMessage(outcome: SourceAddOutcome): UiText? = when (outcome) {
+    is SourceAddOutcome.Added -> null
+    is SourceAddOutcome.Invalid -> when (outcome.problem) {
+        SourceUrlProblem.EMPTY -> UiText.Res(R.string.sources_error_empty)
+        SourceUrlProblem.TOO_LONG -> UiText.Res(R.string.sources_error_too_long)
+        SourceUrlProblem.NOT_ASCII -> UiText.Res(R.string.sources_error_not_ascii)
+        SourceUrlProblem.NOT_HTTPS -> UiText.Res(R.string.sources_error_not_https)
+        SourceUrlProblem.HAS_CREDENTIALS -> UiText.Res(R.string.sources_error_credentials)
+        SourceUrlProblem.BAD_HOST,
+        SourceUrlProblem.UNSUPPORTED,
+        -> UiText.Res(R.string.sources_error_unsupported)
+        SourceUrlProblem.BAD_FINGERPRINT -> UiText.Res(R.string.sources_error_bad_fingerprint)
+        SourceUrlProblem.BAD_PACKAGE -> UiText.Res(R.string.sources_error_bad_package)
+    }
+    SourceAddOutcome.WrongPackage -> UiText.Res(R.string.sources_error_wrong_package)
+    SourceAddOutcome.NotEligible -> UiText.Res(R.string.sources_error_not_eligible)
+    SourceAddOutcome.Duplicate -> UiText.Res(R.string.sources_error_duplicate)
+    SourceAddOutcome.Full -> UiText.Plural(
+        R.plurals.sources_error_full,
+        MAX_SOURCES,
+        listOf(UiText.Integer(MAX_SOURCES.toLong())),
+    )
+}
+
+/** The file-filter error line, or null when [filter] is empty (clears) or valid. */
+fun assetFilterMessage(filter: String): UiText? =
+    if (filter.isEmpty() || AssetGlob.isValid(filter)) null
+    else UiText.Res(R.string.sources_filter_error)
+
+/** The host and path of [url] without its query, or [url] when it has no host. */
+fun sourceHostPath(url: String): String {
+    val afterScheme = url.substringAfter("://", "")
+    if (afterScheme.isEmpty()) return url
+    val host = afterScheme.substringBefore('/').substringBefore('?')
+    if (host.isEmpty() || '.' !in host) return url
+    val path = afterScheme.substringAfter('/', "").substringBefore('?').trimEnd('/')
+    return if (path.isEmpty()) host else "$host/$path"
+}

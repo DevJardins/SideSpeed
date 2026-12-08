@@ -633,6 +633,66 @@
     <string name="tools_home_excluded">That app can\'t be the home screen.</string>
     <string name="tools_home_not_a_home_app">That app isn\'t a home screen app.</string>
     <string name="tools_home_invalid_saved">The saved home screen isn\'t valid any more.</string>
+    <!-- Tools: update sources. A "source" is a release address SideSpeed checks for one app. "Follow" means checking that address for updates. -->
+    <!-- Title of the Update sources card and screen. -->
+    <string name="sources_title">Update sources</string>
+    <string name="sources_body">Follow an app\'s own releases to get update badges for it.</string>
+    <string name="sources_empty">No sources yet.</string>
+    <string name="sources_add">Add source</string>
+    <string name="sources_caveat">SideSpeed checks this address from your TV. The site can see which apps you follow.</string>
+    <string name="sources_choose_app">Choose an app to follow.</string>
+    <!-- Shown in the Add flow when no sideloaded app is installed. -->
+    <string name="sources_no_apps">No sideloaded apps to follow yet.</string>
+    <string name="sources_type_address">Type the address of the app\'s releases.</string>
+    <!-- Kinds of release addresses SideSpeed can follow. Keep: GitHub, GitLab, Codeberg, F-Droid, .apk -->
+    <string name="sources_supported_kinds">GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.</string>
+    <!-- Pill on a source row before the first check ran. -->
+    <string name="sources_pill_not_checked">Not checked yet</string>
+    <!-- Pill on a source row whose last check failed. -->
+    <string name="sources_pill_check_failed">Couldn\'t check</string>
+    <!-- Pill on a source row refused for checking too often; it retries later. -->
+    <string name="sources_pill_rate_limited">Checked too often. Trying later.</string>
+    <!-- Pill on a source row with releases. %1$s is the newest release name, shown left-to-right. -->
+    <string name="sources_pill_latest">Latest: %1$s</string>
+    <!-- Pill on a direct file-link source with no release name. -->
+    <string name="sources_pill_file_link">File link</string>
+    <!-- Switch letting pre-releases count for this source. -->
+    <string name="sources_detail_prereleases">Include pre-releases</string>
+    <string name="sources_prereleases_caveat">Pre-releases can be unstable.</string>
+    <!-- A glob over release file names; translators: "file filter" is a pattern like *.apk. -->
+    <string name="sources_filter_label">File filter</string>
+    <!-- Shown when a source has no file filter. -->
+    <string name="sources_filter_none">None</string>
+    <!-- Shown when the file filter has other characters. Keep: * and ? -->
+    <string name="sources_filter_error">Use letters, numbers, dots, dashes, * and ? only.</string>
+    <string name="sources_check_now">Check now</string>
+    <!-- Shown on a source row while a check runs. -->
+    <string name="sources_checking">Checking…</string>
+    <string name="sources_remove">Remove</string>
+    <!-- Confirmation prompt before a source is removed. -->
+    <string name="sources_remove_confirm">Stop following this source?</string>
+    <!-- Shown when the address field is empty. -->
+    <string name="sources_error_empty">Type an address.</string>
+    <string name="sources_error_too_long">That address is too long.</string>
+    <string name="sources_error_not_ascii">Use only plain letters, numbers and symbols.</string>
+    <!-- Keep: https:// -->
+    <string name="sources_error_not_https">The address must start with https://.</string>
+    <string name="sources_error_credentials">Remove the user name and password from the address.</string>
+    <!-- Shown when the address names a host or page SideSpeed can\'t follow. Keep: SideSpeed -->
+    <string name="sources_error_unsupported">SideSpeed can\'t follow this address.</string>
+    <!-- Shown when the F-Droid fingerprint isn\'t 64 letters and numbers. Keep: F-Droid -->
+    <string name="sources_error_bad_fingerprint">The F-Droid fingerprint must be 64 letters and numbers.</string>
+    <string name="sources_error_bad_package">The app name in this address isn\'t valid.</string>
+    <!-- Shown when the F-Droid address names another app than the one picked. Keep: F-Droid -->
+    <string name="sources_error_wrong_package">This F-Droid address is for a different app.</string>
+    <!-- Shown when the picked app isn\'t sideloaded. Keep: SideSpeed -->
+    <string name="sources_error_not_eligible">SideSpeed can only follow apps you installed yourself.</string>
+    <string name="sources_error_duplicate">You already follow this address.</string>
+    <!-- Shown when the source list is full. %1$d is the most sources one TV keeps. -->
+    <plurals name="sources_error_full">
+        <item quantity="one">You can follow up to %1$d sources.</item>
+        <item quantity="other">You can follow up to %1$d sources.</item>
+    </plurals>
     <!-- Title of the Turn off extras card and screen. -->
     <string name="extras_title">Turn off extras</string>
     <string name="extras_card_body">Turn off apps your TV maker added that you don\'t use. You can turn them back on any time.</string>

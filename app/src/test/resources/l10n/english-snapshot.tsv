@@ -408,6 +408,42 @@ setup_step_wireless_debugging_path	Settings > System > Developer options
 setup_warning_ack	I understand
 setup_warning_title	Before you start
 setup_windows_note	On Windows use PowerShell or Terminal, not Command Prompt.
+sources_add	Add source
+sources_body	Follow an app\\'s own releases to get update badges for it.
+sources_caveat	SideSpeed checks this address from your TV. The site can see which apps you follow.
+sources_check_now	Check now
+sources_checking	Checking…
+sources_choose_app	Choose an app to follow.
+sources_detail_prereleases	Include pre-releases
+sources_empty	No sources yet.
+sources_error_bad_fingerprint	The F-Droid fingerprint must be 64 letters and numbers.
+sources_error_bad_package	The app name in this address isn\\'t valid.
+sources_error_credentials	Remove the user name and password from the address.
+sources_error_duplicate	You already follow this address.
+sources_error_empty	Type an address.
+sources_error_full#one	You can follow up to %1$d sources.
+sources_error_full#other	You can follow up to %1$d sources.
+sources_error_not_ascii	Use only plain letters, numbers and symbols.
+sources_error_not_eligible	SideSpeed can only follow apps you installed yourself.
+sources_error_not_https	The address must start with https://.
+sources_error_too_long	That address is too long.
+sources_error_unsupported	SideSpeed can\\'t follow this address.
+sources_error_wrong_package	This F-Droid address is for a different app.
+sources_filter_error	Use letters, numbers, dots, dashes, * and ? only.
+sources_filter_label	File filter
+sources_filter_none	None
+sources_no_apps	No sideloaded apps to follow yet.
+sources_pill_check_failed	Couldn\\'t check
+sources_pill_file_link	File link
+sources_pill_latest	Latest: %1$s
+sources_pill_not_checked	Not checked yet
+sources_pill_rate_limited	Checked too often. Trying later.
+sources_prereleases_caveat	Pre-releases can be unstable.
+sources_remove	Remove
+sources_remove_confirm	Stop following this source?
+sources_supported_kinds	GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.
+sources_title	Update sources
+sources_type_address	Type the address of the app\\'s releases.
 tools_animations_body	Makes menus and screen changes move faster. It does not make apps load faster. Off removes animations completely; a few apps may look odd.
 tools_animations_faster	Faster (0.5×)
 tools_animations_fire_tv_note	On Fire TV, app animations stay at normal speed so the Settings menu keeps working.
