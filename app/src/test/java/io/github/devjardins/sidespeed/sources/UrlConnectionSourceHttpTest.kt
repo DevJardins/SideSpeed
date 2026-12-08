@@ -33,4 +33,17 @@ class UrlConnectionSourceHttpTest {
         assertTrue(mayFollowRedirect(4))
         assertFalse(mayFollowRedirect(5))
     }
+
+    @Test fun redirectsCover301Through308Except304() {
+        assertTrue(isRedirect(301))
+        assertTrue(isRedirect(302))
+        assertTrue(isRedirect(307))
+        assertTrue(isRedirect(308))
+        assertFalse(isRedirect(200))
+        assertFalse(isRedirect(404))
+    }
+
+    @Test fun notModifiedIsNotARedirect() {
+        assertFalse(isRedirect(304))
+    }
 }

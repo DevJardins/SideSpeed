@@ -16,6 +16,12 @@ internal const val MAX_REDIRECTS = 5
 internal fun mayFollowRedirect(redirectsDone: Int): Boolean = redirectsDone < MAX_REDIRECTS
 
 /**
+ * True for redirect statuses. 304 (not modified) is not one: conditional
+ * checks rely on it reaching the resolvers, which map it to [ResolveOutcome.NotModified].
+ */
+internal fun isRedirect(code: Int): Boolean = code in 300..399 && code != 304
+
+/**
  * Resolves [location] against [currentUrl]. Returns null when the target is
  * not an https URL or either side is malformed.
  */
@@ -66,7 +72,7 @@ class UrlConnectionSourceHttp(private val userAgent: String = "SideSpeed") : Sou
                     for ((name, value) in headers) conn.setRequestProperty(name, value)
                     conn.requestMethod = if (readBody) "GET" else "HEAD"
                     val code = conn.responseCode
-                    if (code in 300..399) {
+                    if (isRedirect(code)) {
                         if (!mayFollowRedirect(redirects)) return null
                         val next = conn.getHeaderField("Location")?.let { resolveRedirect(current, it) }
                             ?: return null
