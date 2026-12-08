@@ -43,19 +43,20 @@ fun sourcedPackages(sources: List<AppSource>): Set<String> =
  */
 fun compareSourceVersions(latest: String, installed: String, includePrereleases: Boolean): Int? {
     if (!includePrereleases) return compareVersionNames(latest, installed)
-    val a = numericRuns(baseBeforePrerelease(latest))
-    val b = numericRuns(baseBeforePrerelease(installed))
+    val numeric = compareSourceVersionNumbers(latest, installed) ?: return null
+    if (numeric != 0) return numeric
+    return isPrereleaseName(installed).compareTo(isPrereleaseName(latest))
+}
+
+internal fun compareSourceVersionNumbers(left: String, right: String): Int? {
+    val a = numericRuns(baseBeforePrerelease(left))
+    val b = numericRuns(baseBeforePrerelease(right))
     if (a.isEmpty() || b.isEmpty()) return null
-    val n = maxOf(a.size, b.size)
-    for (i in 0 until n) {
+    for (i in 0 until maxOf(a.size, b.size)) {
         val diff = a.getOrElse(i) { 0L }.compareTo(b.getOrElse(i) { 0L })
         if (diff != 0) return diff
     }
-    return when {
-        isPrereleaseName(latest) && !isPrereleaseName(installed) -> 0
-        !isPrereleaseName(latest) && isPrereleaseName(installed) -> 1
-        else -> 0
-    }
+    return 0
 }
 
 /** The text before the first pre-release marker, or the whole name when stable. */
@@ -72,20 +73,14 @@ private fun sourceHost(url: String): String =
 /** One source's offer plus its release version code, or null when it has nothing newer. */
 private data class RankedUpdate(val update: SourceUpdate, val code: Long?, val addedAtMs: Long)
 
-/**
- * Orders two offers under one total order: a direct file link ranks below
- * any versioned offer; when every offer knows its version code the codes
- * decide, otherwise the version names do (with pre-releases comparable, an
- * incomparable pair counting as equal). Zero means a tie, broken by earliest
- * added source.
- */
-private fun compareRanked(a: RankedUpdate, b: RankedUpdate, allCoded: Boolean): Int {
-    val aDirect = a.update.kind == SourceKind.DIRECT_URL
-    val bDirect = b.update.kind == SourceKind.DIRECT_URL
-    if (aDirect != bDirect) return if (aDirect) -1 else 1
-    if (aDirect) return 0
-    if (allCoded) return a.code!!.compareTo(b.code!!)
-    return compareSourceVersions(a.update.versionName, b.update.versionName, includePrereleases = true) ?: 0
+private fun compareOfferNames(a: RankedUpdate, b: RankedUpdate): Int {
+    val left = a.update.versionName
+    val right = b.update.versionName
+    // When numeric comparison is unavailable, classifying each name separately
+    // keeps every unparseable name below every parseable one.
+    return compareSourceVersions(left, right, includePrereleases = true)
+        ?: numericRuns(baseBeforePrerelease(left)).isNotEmpty()
+            .compareTo(numericRuns(baseBeforePrerelease(right)).isNotEmpty())
 }
 
 /**
@@ -111,13 +106,15 @@ fun sourceUpdateFor(
                 ?: return@mapNotNull null
             RankedUpdate(update, code, source.addedAtMs)
         }
-    if (ranked.isEmpty()) return null
-    val allCoded = ranked.all { it.code != null }
-    // Earliest added first: maxWithOrNull keeps the first maximum, so ties
-    // always keep the earliest added source whatever the listing order.
-    return ranked.sortedBy { it.addedAtMs }
-        .maxWithOrNull { a, b -> compareRanked(a, b, allCoded) }!!
-        .update
+    val versioned = ranked.filter { it.update.kind != SourceKind.DIRECT_URL }
+    if (versioned.isEmpty()) return ranked.minByOrNull { it.addedAtMs }?.update
+    // A single comparison basis for the full set keeps the ordering transitive.
+    val byVersion = if (versioned.all { it.code != null }) {
+        compareBy<RankedUpdate> { it.code }
+    } else {
+        Comparator(::compareOfferNames)
+    }
+    return versioned.maxWithOrNull(byVersion.thenByDescending { it.addedAtMs })?.update
 }
 
 /**

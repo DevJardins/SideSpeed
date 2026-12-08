@@ -350,6 +350,39 @@ class SourceUpdatesTest {
         }
     }
 
+    @Test fun directUrlDoesNotChangeCodeRanking() {
+        val highCode = source(id = "higher-code", addedAtMs = 3)
+        val highName = source(id = "higher-name", addedAtMs = 2)
+        val direct = source(id = "direct", kind = SourceKind.DIRECT_URL, addedAtMs = 1)
+        val states = mapOf(
+            highCode.id to state(highCode.id, release("2.0", versionCode = 30)),
+            highName.id to state(highName.id, release("3.0", versionCode = 20)),
+        )
+        assertEquals(highCode.id, sourceUpdateFor(app(), listOf(direct, highName, highCode), states, abis)?.sourceId)
+    }
+
+    @Test fun mixedVersionNamesRankAcrossAllPermutations() {
+        val unknown = source(id = "unknown", addedAtMs = 1, includePrereleases = true)
+        val higherCode = source(id = "higher-code", addedAtMs = 2)
+        val tiedLater = source(id = "tied-later", addedAtMs = 4)
+        val winner = source(id = "winner", addedAtMs = 3)
+        val states = mapOf(
+            unknown.id to state(unknown.id, release("nightly", versionCode = 99)),
+            higherCode.id to state(higherCode.id, release("2.0", versionCode = 30)),
+            tiedLater.id to state(tiedLater.id, release("3.0.0", versionCode = 20)),
+            winner.id to state(winner.id, release("3.0")),
+        )
+        val offers = listOf(unknown, higherCode, tiedLater, winner)
+        assertEquals(winner.id, sourceUpdateFor(app(), listOf(unknown, winner), states, abis)?.sourceId)
+        for (order in permutations(offers)) {
+            assertEquals(order.map { it.id }.toString(), winner.id, sourceUpdateFor(app(), order, states, abis)?.sourceId)
+        }
+    }
+
+    private fun <T> permutations(items: List<T>): List<List<T>> =
+        if (items.isEmpty()) listOf(emptyList())
+        else items.flatMap { first -> permutations(items - first).map { listOf(first) + it } }
+
     @Test fun directUrlLosesToVersionedEitherOrder() {
         val versioned = source(id = "a1b2c3d4e5f6", addedAtMs = 2L)
         val direct = source(
@@ -452,7 +485,7 @@ class SourceUpdatesTest {
 
     @Test fun compareAllowsPrereleaseWithOptIn() {
         assertTrue(compareSourceVersions("2.0-beta", "1.0", includePrereleases = true)!! > 0)
-        assertEquals(0, compareSourceVersions("1.3.0-beta", "1.3.0", includePrereleases = true))
+        assertEquals(-1, compareSourceVersions("1.3.0-beta", "1.3.0", includePrereleases = true))
         assertTrue(compareSourceVersions("1.3.0", "1.3.0-beta", includePrereleases = true)!! > 0)
         assertNull(compareSourceVersions("beta", "1.0", includePrereleases = true))
     }

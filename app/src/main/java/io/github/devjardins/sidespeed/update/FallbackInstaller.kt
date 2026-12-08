@@ -10,37 +10,36 @@ import android.os.Build
 import android.provider.Settings
 import androidx.annotation.StringRes
 import io.github.devjardins.sidespeed.R
-import io.github.devjardins.sidespeed.helper.InstallOutcome
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
 import io.github.devjardins.sidespeed.ui.text.uiText
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /** The system installer's final word on a fallback session. */
 enum class FallbackResult { Success, Failure }
 
-/**
- * A fallback install session's outcome, stamped when the system reports it.
- * The stamp lets a waiter ignore sessions that finished before it started
- * listening: the bus replays buffered outcomes to every new collector.
- */
-data class FallbackStatus(val result: FallbackResult, val emittedAtNanos: Long = System.nanoTime())
+/** A commit hands the APK to Android. The terminal result arrives separately. */
+sealed interface FallbackInstallOutcome {
+    data class Committed(val sessionId: Int) : FallbackInstallOutcome
+    data class Failed(val message: String?) : FallbackInstallOutcome
+}
 
-/**
- * The fallback session's status reports. [InstallStatusReceiver] emits every
- * non-prompt outcome here; the updater waiting on its own session takes the
- * first one stamped after it started waiting and ignores older sessions.
- */
+/** Recent terminal results, including reports delivered before the updater starts waiting. */
 object FallbackInstallStatus {
-    private val _results = MutableSharedFlow<FallbackStatus>(extraBufferCapacity = 64)
-    val results: SharedFlow<FallbackStatus> = _results.asSharedFlow()
-    fun emit(result: FallbackResult) {
-        _results.tryEmit(FallbackStatus(result))
+    private const val MAX_RESULTS = 16
+    private val _results = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+    val results = _results.asStateFlow()
+
+    fun emit(sessionId: Int, result: FallbackResult) {
+        _results.update { previous ->
+            val ordered = (previous - sessionId) + (sessionId to result)
+            ordered.entries.toList().takeLast(MAX_RESULTS).associate { it.key to it.value }
+        }
     }
 }
 
@@ -60,14 +59,13 @@ fun unknownSourcesMessage(retryLabel: UiText): UiText =
 
 /**
  * System-installer fallback for when the helper is down: hands the verified APK to a
- * PackageInstaller session. Android shows its own confirmation, so [InstallOutcome.Started]
- * means the session was committed, not that the install finished.
+ * PackageInstaller session. Android shows its own confirmation after the session is committed.
  */
 class FallbackInstaller(
     private val context: Context,
     @StringRes private val retryLabel: Int = R.string.update_banner_retry,
 ) {
-    suspend fun install(apk: File): InstallOutcome = withContext(Dispatchers.IO) {
+    suspend fun install(apk: File): FallbackInstallOutcome = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val canRequest = if (Build.VERSION.SDK_INT >= 26) pm.canRequestPackageInstalls() else true
         if (fallbackAction(Build.VERSION.SDK_INT, canRequest) == FallbackAction.OpenSettings) {
@@ -78,10 +76,10 @@ class FallbackInstaller(
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     },
                 )
-                InstallOutcome.Failed(0, unknownSourcesMessage(UiText.Res(retryLabel)).resolve(context))
+                FallbackInstallOutcome.Failed(unknownSourcesMessage(UiText.Res(retryLabel)).resolve(context))
             } catch (_: Exception) {
                 // No settings screen (some rooted ROMs): only the Downloader caption remains.
-                InstallOutcome.Failed(0, null)
+                FallbackInstallOutcome.Failed(null)
             }
         }
         try {
@@ -108,9 +106,9 @@ class FallbackInstaller(
                 }
                 session.commit(status.intentSender)
             }
-            InstallOutcome.Started
+            FallbackInstallOutcome.Committed(sessionId)
         } catch (e: Exception) {
-            InstallOutcome.Failed(0, e.message)
+            FallbackInstallOutcome.Failed(e.message)
         }
     }
 }
@@ -123,7 +121,9 @@ class FallbackInstaller(
  */
 class InstallStatusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
+        val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        if (sessionId < 0) return
+        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Int.MIN_VALUE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm: Intent? = if (Build.VERSION.SDK_INT >= 33) {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
@@ -133,8 +133,10 @@ class InstallStatusReceiver : BroadcastReceiver() {
                 }
                 confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { context.startActivity(it) }
             }
-            PackageInstaller.STATUS_SUCCESS -> FallbackInstallStatus.emit(FallbackResult.Success)
-            else -> FallbackInstallStatus.emit(FallbackResult.Failure)
+            PackageInstaller.STATUS_SUCCESS -> FallbackInstallStatus.emit(sessionId, FallbackResult.Success)
+            else -> if (status > PackageInstaller.STATUS_SUCCESS) {
+                FallbackInstallStatus.emit(sessionId, FallbackResult.Failure)
+            }
         }
     }
 }

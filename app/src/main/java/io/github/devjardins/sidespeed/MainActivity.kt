@@ -39,10 +39,6 @@ import kotlinx.coroutines.withContext
 import io.github.devjardins.sidespeed.status.TvAddress
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.githubReleaseFetch
-import io.github.devjardins.sidespeed.sources.SourceKind
-import io.github.devjardins.sidespeed.sources.SourceUpdate
-import io.github.devjardins.sidespeed.updates.AvailableUpdate
-import io.github.devjardins.sidespeed.updates.UpdateCandidate
 import io.github.devjardins.sidespeed.updates.pickVariant
 import io.github.devjardins.sidespeed.updates.toCandidate
 import io.github.devjardins.sidespeed.updates.updateFor
@@ -87,7 +83,6 @@ import io.github.devjardins.sidespeed.ui.tools.ToolsScreen
 import io.github.devjardins.sidespeed.ui.compile.CompileScreen
 import io.github.devjardins.sidespeed.ui.compile.CompileViewModel
 import io.github.devjardins.sidespeed.updates.ApkVariant
-import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import io.github.devjardins.sidespeed.ui.setup.PairingScreen
 import io.github.devjardins.sidespeed.ui.setup.SetupScreen
 import io.github.devjardins.sidespeed.ui.setup.SetupViewModel
@@ -713,8 +708,7 @@ class MainActivity : ComponentActivity() {
                         }
                         BackHandler { back() }
                         val container = (application as SideSpeedApp).container
-                        val appUpdateState by container.appUpdater.state.collectAsState()
-                        val updatePkg by container.appUpdater.pkg.collectAsState()
+                        val appUpdate by container.appUpdater.progress.collectAsState()
                         val catalog by container.appUpdateCatalog.collectAsState(initial = emptyMap())
                         val sourcedUpdates by container.sourceUpdates.collectAsState(initial = emptyMap())
                         val sourceUpdate = sourcedUpdates[app.packageName]
@@ -724,12 +718,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             updateFor(app, app.versionName, catalog[app.packageName])
                         }
-                        // Reopening the screen resets an idle updater: a terminal
-                        // Done or Failed would hide "Check and update", and an
-                        // AwaitingConfirmation with no job owns nothing (the
-                        // system installer owns its prompt after hand-off).
-                        // Never while it runs. Leaving the screen (Back) cancels
-                        // nothing and is never blocked.
+                        // Reopening permits another check after a settled attempt.
                         LaunchedEffect(app.packageName) {
                             container.appUpdater.resetIfIdle(app.packageName)
                         }
@@ -752,28 +741,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        // While this package's update runs (or just finished), a package
-                        // broadcast clears the offer that started it. Keep showing the
-                        // last offer until the updater goes idle, so the focused
-                        // progress row stays on screen through Done.
-                        val updateLive = updatePkg == app.packageName &&
-                            appUpdateState !is AppUpdateUiState.Idle
-                        var stickySource by remember(app.packageName) { mutableStateOf<SourceUpdate?>(null) }
-                        var stickyAvailable by remember(app.packageName) { mutableStateOf<AvailableUpdate?>(null) }
-                        val rawCandidate = sourceUpdate?.candidate ?: pickedVariant?.toCandidate()
-                        var stickyCandidate by remember(app.packageName) { mutableStateOf<UpdateCandidate?>(null) }
-                        if (updateLive) {
-                            if (sourceUpdate != null) stickySource = sourceUpdate
-                            if (available != null) stickyAvailable = available
-                            if (rawCandidate != null) stickyCandidate = rawCandidate
-                        } else {
-                            stickySource = sourceUpdate
-                            stickyAvailable = available
-                            stickyCandidate = rawCandidate
-                        }
-                        val effectiveSource = if (updateLive) stickySource ?: sourceUpdate else sourceUpdate
-                        val effectiveAvailable = if (updateLive) stickyAvailable ?: available else available
-                        val effectiveCandidate = if (updateLive) stickyCandidate ?: rawCandidate else rawCandidate
                         val manualModes by container.maintenanceStore.manualModes.collectAsState(initial = emptyMap())
                         val manualModesSeeded by container.maintenanceStore.manualModesSeeded.collectAsState(initial = false)
                         val learnedOn by container.maintenanceStore.learnedPicks.collectAsState(initial = true)
@@ -803,28 +770,11 @@ class MainActivity : ComponentActivity() {
                             onBack = back,
                             onKeepOptimized = { MaintenanceService.start(applicationContext) },
                             onCheckHelper = { selected = null; selectedPkg = null; setupVm.checkAgain(); ready = false },
-                            availableUpdate = effectiveAvailable,
-                            sourceUpdate = effectiveSource,
-                            updateCandidate = effectiveCandidate,
-                            appUpdateState = appUpdateState,
-                            updatePkg = updatePkg,
-                            onUpdateNow = {
-                                val candidate = effectiveCandidate
-                                // A file link has no version: report none, so Done stays
-                                // version-free. The verifier only lets a genuinely newer
-                                // file through, so the bare line stays honest.
-                                val versionName = if (effectiveSource?.kind == SourceKind.DIRECT_URL) {
-                                    ""
-                                } else {
-                                    effectiveSource?.versionName?.takeIf { it.isNotBlank() }
-                                        ?: effectiveAvailable?.versionName
-                                        ?: app.versionName
-                                        ?: getString(R.string.compile_update_version_unknown)
-                                }
-                                candidate?.let {
-                                    container.appUpdater.start(app.packageName, it, versionName)
-                                }
-                            },
+                            availableUpdate = available,
+                            sourceUpdate = sourceUpdate,
+                            updateCandidate = if (sourceUpdate != null) sourceUpdate.candidate else pickedVariant?.toCandidate(),
+                            appUpdate = appUpdate,
+                            onUpdateNow = container.appUpdater::start,
                         )
                     }
                 }

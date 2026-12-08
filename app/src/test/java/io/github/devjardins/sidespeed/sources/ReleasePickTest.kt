@@ -100,6 +100,28 @@ class ReleasePickTest {
         assertEquals("3.0", best(releases)!!.versionName)
     }
 
+    @Test fun bestRelease_skipsMultipleIncompatibleApks() {
+        val incompatible = release("4.0", assetNames = listOf("app-x86.apk", "app-x86_64.apk"))
+        val universal = release("3.0", assetNames = listOf("app-universal.apk"))
+        assertEquals(universal, best(listOf(incompatible, universal)))
+        assertNull(best(listOf(incompatible)))
+    }
+
+    @Test fun bestRelease_prefersUsableApkBeforeFilterOnlyReleases() {
+        val newer = release("5.0", assetNames = listOf("free-arm64.apk", "paid-arm64.apk"))
+        val older = release("3.0", assetNames = listOf("free.apk", "paid.apk"))
+        val usable = release("2.0")
+        assertEquals(usable, best(listOf(older, newer, usable)))
+        assertEquals(newer, best(listOf(older, newer)))
+    }
+
+    @Test fun bestRelease_stableBeatsPrereleaseWithEqualCodes() {
+        val prerelease = release("3.0", prerelease = true, versionCode = 30)
+        val stable = release("3.0", versionCode = 30)
+        assertEquals(stable, best(listOf(prerelease, stable), includePrereleases = true))
+        assertEquals(stable, best(listOf(stable, prerelease), includePrereleases = true))
+    }
+
     @Test fun bestRelease_stableBeatsPrereleaseEitherOrder() {
         val rcFirst = listOf(release("3.0-rc1"), release("3.0"))
         val stableFirst = listOf(release("3.0"), release("3.0-rc1"))

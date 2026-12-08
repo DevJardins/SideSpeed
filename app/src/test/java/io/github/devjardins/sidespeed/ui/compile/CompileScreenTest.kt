@@ -3,12 +3,9 @@ package io.github.devjardins.sidespeed.ui.compile
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.launch.Pick
 import io.github.devjardins.sidespeed.launch.PickReason
-import io.github.devjardins.sidespeed.sources.SourceKind
-import io.github.devjardins.sidespeed.sources.SourceUpdate
 import io.github.devjardins.sidespeed.testing.EnglishStrings
 import io.github.devjardins.sidespeed.testing.english
 import io.github.devjardins.sidespeed.ui.text.resolve
-import io.github.devjardins.sidespeed.updates.UpdateCandidate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -47,25 +44,8 @@ class CompileScreenTest {
     }
 
     @Test fun updateCardHeading_fileLinkVsAvailable() {
-        val file = SourceUpdate(
-            packageName = "com.example.app",
-            sourceId = "a1b2c3d4e5f6",
-            kind = SourceKind.DIRECT_URL,
-            host = "example.com",
-            versionName = "",
-            page = null,
-            candidate = UpdateCandidate(
-                url = "https://example.com/app.apk",
-                sha256 = null,
-                size = null,
-                versionCode = null,
-                requireChecksum = false,
-            ),
-            needsFilter = false,
-        )
-        assertEquals("File link", updateCardHeading(file).english())
-        assertEquals("Update available", updateCardHeading(null).english())
-        assertEquals("Update available", updateCardHeading(file.copy(kind = SourceKind.GITHUB, versionName = "2.0")).english())
+        assertEquals("File link", updateCardHeading(fileLink = true).english())
+        assertEquals("Update available", updateCardHeading(fileLink = false).english())
     }
 
     @Test fun updateSummaryText_english_and_rtl() {

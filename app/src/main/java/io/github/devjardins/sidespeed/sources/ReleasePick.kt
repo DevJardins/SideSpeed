@@ -50,10 +50,10 @@ private fun isPrerelease(r: ResolvedRelease): Boolean =
 /**
  * The release to offer: the highest one that is eligible under the
  * pre-release opt-in, newer than the installed app (by version code when the
- * release knows one, else by version name), and has a file this TV can use
- * ([pickAsset] chooses one file or asks for a filter). Highest wins; an
- * equal numeric version prefers the stable release over a pre-release no
- * matter the listing order; a full tie keeps the earliest listed release.
+ * release knows one, else by version name). Prefer releases with one usable APK.
+ * If every usable release needs a file filter, pick the highest of those.
+ * A stable release beats a pre-release on a version tie. Full ties keep the
+ * earliest listed release.
  */
 fun pickBestRelease(
     releases: List<ResolvedRelease>,
@@ -64,36 +64,38 @@ fun pickBestRelease(
     supportedAbis: List<String>,
 ): ResolvedRelease? {
     val installedName = installedVersionName?.takeIf { it.isNotBlank() }
-    return releases.filter { r ->
-        if (!isEligibleRelease(r, includePrereleases)) return@filter false
-        val code = r.versionCode
+    val eligible = releases.mapNotNull { release ->
+        if (!isEligibleRelease(release, includePrereleases)) return@mapNotNull null
+        val code = release.versionCode
         val newer = if (code != null) {
             code > installedVersionCode
         } else {
-            if (installedName == null) return@filter false
-            (compareSourceVersions(r.versionName, installedName, includePrereleases) ?: return@filter false) > 0
+            if (installedName == null) return@mapNotNull null
+            (compareSourceVersions(release.versionName, installedName, includePrereleases) ?: 0) > 0
         }
-        if (!newer) return@filter false
-        pickAsset(r.assets, assetFilter, supportedAbis) !is AssetPick.None
-    }.maxWithOrNull { a, b -> compareReleases(a, b) }
+        if (!newer) return@mapNotNull null
+        when (pickAsset(release.assets, assetFilter, supportedAbis)) {
+            is AssetPick.One -> release to true
+            is AssetPick.NeedsFilter -> release to false
+            AssetPick.None -> null
+        }
+    }
+    return eligible.maxWithOrNull(
+        compareBy<Pair<ResolvedRelease, Boolean>> { it.second }
+            .thenComparator { a, b -> compareReleases(a.first, b.first) },
+    )?.first
 }
 
 private fun compareReleases(a: ResolvedRelease, b: ResolvedRelease): Int {
     val ac = a.versionCode
     val bc = b.versionCode
-    // Both sides know their code: it decides, and equal codes tie (the
-    // earliest listed release wins) even when the names differ.
-    if (ac != null && bc != null) return ac.compareTo(bc)
-    // Otherwise the names decide with opt-in comparison (pre-releases
-    // comparable), an incomparable pair ties; either way a stable release
-    // beats a pre-release on an equal numeric version, whatever order they
-    // were listed in.
-    val cmp = compareSourceVersions(a.versionName, b.versionName, includePrereleases = true)
-    if (cmp != null && cmp != 0) return cmp
-    val ap = isPrerelease(a)
-    val bp = isPrerelease(b)
-    if (ap != bp) return if (ap) -1 else 1
-    return 0
+    val version = if (ac != null && bc != null) {
+        ac.compareTo(bc)
+    } else {
+        compareSourceVersionNumbers(a.versionName, b.versionName) ?: 0
+    }
+    if (version != 0) return version
+    return isPrerelease(b).compareTo(isPrerelease(a))
 }
 
 sealed interface AssetPick {
@@ -120,6 +122,9 @@ fun pickAsset(assets: List<ResolvedAsset>, filter: String?, supportedAbis: List<
         if (hits.size > 1) return AssetPick.NeedsFilter(hits.map { it.name })
     }
     val neutral = apks.filter { abisByAsset.getValue(it).isEmpty() }
-    if (neutral.size == 1) return AssetPick.One(neutral[0])
-    return AssetPick.NeedsFilter(apks.map { it.name })
+    return when (neutral.size) {
+        0 -> AssetPick.None
+        1 -> AssetPick.One(neutral.single())
+        else -> AssetPick.NeedsFilter(neutral.map { it.name })
+    }
 }

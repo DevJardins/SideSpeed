@@ -67,6 +67,8 @@ import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.bleed
 import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceUpdate
+import io.github.devjardins.sidespeed.updates.AppUpdateProgress
+import io.github.devjardins.sidespeed.updates.AppUpdateRequest
 import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import io.github.devjardins.sidespeed.updates.AvailableUpdate
 import io.github.devjardins.sidespeed.updates.UpdateCandidate
@@ -156,9 +158,8 @@ fun CompileScreen(
     availableUpdate: AvailableUpdate? = null,
     sourceUpdate: SourceUpdate? = null,
     updateCandidate: UpdateCandidate? = null,
-    appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
-    updatePkg: String? = null,
-    onUpdateNow: () -> Unit = {},
+    appUpdate: AppUpdateProgress? = null,
+    onUpdateNow: (AppUpdateRequest) -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
     val launch by vm.launch.collectAsState()
@@ -282,15 +283,15 @@ fun CompileScreen(
                         Text("${app.packageName} · ${mode.arg}", style = SsType.Caption, color = SsColors.TextSecondary)
                     }
                 }
-                if (availableUpdate != null || sourceUpdate != null) {
+                val currentUpdate = appUpdate?.forPackage(app.packageName)
+                if (currentUpdate != null || availableUpdate != null || sourceUpdate != null) {
                     UpdateAvailableCard(
                         availableUpdate,
                         sourceUpdate,
-                        appName = app.label,
-                        installedVersion = app.versionName ?: stringResource(R.string.compile_update_version_unknown),
+                        app = app,
                         updateCandidate = updateCandidate,
-                        updateState = appUpdateState,
-                        updatePkg = updatePkg,
+                        currentUpdate = currentUpdate,
+                        otherUpdateState = appUpdate?.state?.takeIf { currentUpdate == null },
                         onUpdateNow = onUpdateNow,
                     )
                 }
@@ -500,8 +501,8 @@ fun updateDoneText(versionName: String): UiText =
     else uiText(R.string.compile_update_done, UiText.Ltr(versionName))
 
 /** Card heading: a direct file link has no version, so it gets its own heading. */
-fun updateCardHeading(sourceUpdate: SourceUpdate?): UiText =
-    if (sourceUpdate?.kind == SourceKind.DIRECT_URL) UiText.Res(R.string.update_heading_file)
+fun updateCardHeading(fileLink: Boolean): UiText =
+    if (fileLink) UiText.Res(R.string.update_heading_file)
     else UiText.Res(R.string.compile_update_available)
 
 /**
@@ -517,24 +518,42 @@ fun updateCardHeading(sourceUpdate: SourceUpdate?): UiText =
 private fun UpdateAvailableCard(
     update: AvailableUpdate?,
     sourceUpdate: SourceUpdate?,
-    appName: String,
-    installedVersion: String,
+    app: AppEntry,
     updateCandidate: UpdateCandidate?,
-    updateState: AppUpdateUiState,
-    updatePkg: String?,
-    onUpdateNow: () -> Unit,
+    currentUpdate: AppUpdateProgress?,
+    otherUpdateState: AppUpdateUiState?,
+    onUpdateNow: (AppUpdateRequest) -> Unit,
 ) {
-    val pkg = update?.packageName ?: sourceUpdate?.packageName.orEmpty()
-    // Another app's update is running: say so in plain text instead of offering
-    // Update now, and keep this card's QR below as the manual way.
-    val elsewhereRunning = updatePkg != null && updatePkg != pkg &&
-        (updateState is AppUpdateUiState.Downloading ||
-            updateState is AppUpdateUiState.Checking ||
-            updateState is AppUpdateUiState.Installing)
+    val installedVersion = app.versionName ?: stringResource(R.string.compile_update_version_unknown)
+    val currentRequest = currentUpdate?.request
+    val fileLink = currentRequest?.fileLink ?: (sourceUpdate?.kind == SourceKind.DIRECT_URL)
+    val sourceLabel = if (currentRequest != null) {
+        currentRequest.sourceLabel
+    } else {
+        sourceUpdate?.let { uiText(R.string.update_source_host, UiText.Ltr(it.host)) }
+            ?: updateSourceLine(update?.source)
+    }
+    val versionName = currentRequest?.versionName ?: update?.versionName ?: sourceUpdate?.versionName.orEmpty()
+    val link = if (currentRequest != null) currentRequest.pageLink else update?.link
+    val request = currentRequest ?: updateCandidate?.let {
+        AppUpdateRequest(
+            pkg = app.packageName,
+            candidate = it,
+            versionName = if (fileLink) "" else versionName.ifBlank { installedVersion },
+            sourceLabel = sourceLabel,
+            fileLink = fileLink,
+            pageLink = link,
+        )
+    }
+    val elsewhereRunning = when (otherUpdateState) {
+        is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
+        AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation -> true
+        else -> false
+    }
     SsCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(updateCardHeading(sourceUpdate).resolve(), style = SsType.Title, color = SsColors.TextPrimary)
-            if (sourceUpdate != null && sourceUpdate.versionName.isBlank()) {
+            Text(updateCardHeading(fileLink).resolve(), style = SsType.Title, color = SsColors.TextPrimary)
+            if (fileLink || (currentRequest == null && sourceUpdate != null && versionName.isBlank())) {
                 Text(
                     stringResource(R.string.update_card_title_file),
                     style = SsType.Body,
@@ -543,46 +562,40 @@ private fun UpdateAvailableCard(
             } else {
                 Text(
                     updateCardTitle(
-                        update?.name ?: appName,
-                        update?.versionName ?: sourceUpdate?.versionName.orEmpty(),
+                        (if (currentRequest == null) update?.name else null) ?: app.label,
+                        versionName,
                         installedVersion,
                     ).resolve(),
                     style = SsType.Body,
                     color = SsColors.TextBody,
                 )
             }
-            if (sourceUpdate != null) {
-                Text(
-                    uiText(R.string.update_source_host, UiText.Ltr(sourceUpdate.host)).resolve(),
-                    style = SsType.Body,
-                    color = SsColors.TextBody,
-                )
-            } else {
-                updateSourceLine(update?.source)?.let {
-                    Text(it.resolve(), style = SsType.Body, color = SsColors.TextBody)
-                }
-            }
+            sourceLabel?.let { Text(it.resolve(), style = SsType.Body, color = SsColors.TextBody) }
             if (elsewhereRunning) {
                 Text(
                     stringResource(R.string.compile_update_elsewhere_running),
                     style = SsType.Body,
                     color = SsColors.TextBody,
                 )
-            } else if (sourceUpdate != null && sourceUpdate.needsFilter) {
+            } else if (currentRequest == null && sourceUpdate?.needsFilter == true) {
                 Text(
                     stringResource(R.string.update_needs_filter),
                     style = SsType.Body,
                     color = SsColors.TextBody,
                 )
-            } else if (updateCandidate != null) {
-                val label = if (sourceUpdate?.kind == SourceKind.DIRECT_URL) {
+            } else if (request != null) {
+                val label = if (fileLink) {
                     stringResource(R.string.update_check_and_update)
                 } else {
                     stringResource(R.string.compile_update_now)
                 }
-                UpdateNowSection(updateCandidate, updateState, onUpdateNow, label)
+                UpdateNowSection(
+                    request.candidate,
+                    currentUpdate?.state ?: AppUpdateUiState.Idle,
+                    { onUpdateNow(request) },
+                    label,
+                )
             }
-            val link = update?.link
             if (!link.isNullOrBlank()) {
                 Image(
                     rememberQrBitmap(link),
@@ -617,13 +630,14 @@ private fun UpdateNowSection(
     val progressFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
     val doneFocus = remember { FocusRequester() }
-    LaunchedEffect(updateState) {
-        when (updateState) {
-            is AppUpdateUiState.Idle -> Unit
-            is AppUpdateUiState.Failed -> runCatching { retryFocus.requestFocus() }
-            is AppUpdateUiState.Done -> runCatching { doneFocus.requestFocus() }
-            else -> runCatching { progressFocus.requestFocus() }
-        }
+    val updateFocus = when (updateState) {
+        AppUpdateUiState.Idle -> null
+        is AppUpdateUiState.Failed -> retryFocus
+        is AppUpdateUiState.Done -> doneFocus
+        else -> progressFocus
+    }
+    LaunchedEffect(updateFocus) {
+        if (updateFocus != null) runCatching { updateFocus.requestFocus() }
     }
     when (updateState) {
         is AppUpdateUiState.Idle -> {
@@ -636,31 +650,37 @@ private fun UpdateNowSection(
             }
             SsButton(buttonLabel, onClick = onUpdateNow)
         }
-        is AppUpdateUiState.Downloading -> {
+        is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
+        AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation -> {
             SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(progressFocus)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SsSpinner(24.dp)
-                    Text(
-                        stringResource(R.string.compile_update_downloading, updateState.percent),
+                when (updateState) {
+                    is AppUpdateUiState.Downloading -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        SsSpinner(24.dp)
+                        Text(
+                            stringResource(R.string.compile_update_downloading, updateState.percent),
+                            style = SsType.Title,
+                            color = SsColors.TextPrimary,
+                        )
+                    }
+                    AppUpdateUiState.Checking -> Text(
+                        stringResource(R.string.compile_update_checking),
                         style = SsType.Title,
                         color = SsColors.TextPrimary,
                     )
+                    AppUpdateUiState.Installing -> Text(
+                        stringResource(R.string.compile_update_installing),
+                        style = SsType.Title,
+                        color = SsColors.TextPrimary,
+                    )
+                    AppUpdateUiState.AwaitingConfirmation -> Text(
+                        stringResource(R.string.compile_update_confirm),
+                        style = SsType.Body,
+                        color = SsColors.TextBody,
+                    )
                 }
-            }
-        }
-        is AppUpdateUiState.Checking -> {
-            SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(progressFocus)) {
-                Text(stringResource(R.string.compile_update_checking), style = SsType.Title, color = SsColors.TextPrimary)
-            }
-        }
-        is AppUpdateUiState.Installing -> {
-            SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(progressFocus)) {
-                Text(stringResource(R.string.compile_update_installing), style = SsType.Title, color = SsColors.TextPrimary)
-            }
-        }
-        is AppUpdateUiState.AwaitingConfirmation -> {
-            SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(progressFocus)) {
-                Text(stringResource(R.string.compile_update_confirm), style = SsType.Body, color = SsColors.TextBody)
             }
         }
         is AppUpdateUiState.Done -> {

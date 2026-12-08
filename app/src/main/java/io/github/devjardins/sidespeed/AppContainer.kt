@@ -37,6 +37,7 @@ import io.github.devjardins.sidespeed.launch.runLaunchLogcat
 import kotlin.coroutines.cancellation.CancellationException
 import io.github.devjardins.sidespeed.data.DataStorePrefs
 import io.github.devjardins.sidespeed.data.Prefs
+import io.github.devjardins.sidespeed.helper.InstallOutcome
 import io.github.devjardins.sidespeed.helper.HelperClient
 import io.github.devjardins.sidespeed.helper.HelperPaths
 import java.io.File
@@ -66,6 +67,7 @@ import io.github.devjardins.sidespeed.tools.DeviceMatch
 import io.github.devjardins.sidespeed.tools.HomeCompileRunner
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.maintenance.JobPhase
+import io.github.devjardins.sidespeed.update.FallbackInstallOutcome
 import io.github.devjardins.sidespeed.update.FallbackInstaller
 import io.github.devjardins.sidespeed.tools.ToolResult
 import io.github.devjardins.sidespeed.tools.ToolsCommands
@@ -339,7 +341,12 @@ class AppContainer(context: Context) {
             },
             helperUp = { helper.ping() != null },
             helperInstall = { helper.installSelf(it) },
-            fallbackInstall = { fallback.install(it) },
+            fallbackInstall = { apk ->
+                when (val outcome = fallback.install(apk)) {
+                    is FallbackInstallOutcome.Committed -> InstallOutcome.Started
+                    is FallbackInstallOutcome.Failed -> InstallOutcome.Failed(0, outcome.message)
+                }
+            },
             cacheDir = appContext.cacheDir,
             busy = updateBusy,
             ownPackage = ownPackage,
