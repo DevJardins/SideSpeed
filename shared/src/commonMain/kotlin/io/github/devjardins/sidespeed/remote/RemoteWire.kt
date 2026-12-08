@@ -83,6 +83,7 @@ object RemoteWire {
     const val METHOD_KEEP_SET = "keep_set"
     const val METHOD_AUTO_MODE = "auto_mode"
     const val METHOD_AUTO_LEARNED = "auto_learned"
+    const val METHOD_APP_MODE = "app_mode"
     const val METHOD_LAUNCH_MEASURE = "launch_measure"
     const val METHOD_LAUNCH_COMPILE_TIMED = "launch_compile_timed"
     const val METHOD_TRY_SPEED = "try_speed"
@@ -97,7 +98,7 @@ object RemoteWire {
         METHOD_HOME_MAKE, METHOD_HOME_BACK,
         METHOD_EXTRAS_OFF, METHOD_EXTRAS_ON, METHOD_EXTRAS_RESTORE_ALL, METHOD_EXTRAS_SUGGESTION,
         METHOD_RECOVERY_ON, METHOD_RECOVERY_OFF,
-        METHOD_KEEP_SET, METHOD_AUTO_MODE, METHOD_AUTO_LEARNED,
+        METHOD_KEEP_SET, METHOD_AUTO_MODE, METHOD_AUTO_LEARNED, METHOD_APP_MODE,
         METHOD_LAUNCH_MEASURE, METHOD_LAUNCH_COMPILE_TIMED, METHOD_TRY_SPEED,
         METHOD_SHARE_LAUNCH, METHOD_LAUNCH_READING, METHOD_SHARE_LAUNCHES, METHOD_REMOVE_SHARED,
     )
@@ -402,6 +403,26 @@ object RemoteWire {
     const val TIMED_MODE_SPEED_PROFILE = "speed_profile"
     val TIMED_MODES: Set<String> = setOf(TIMED_MODE_SPEED, TIMED_MODE_SPEED_PROFILE)
 
+    /** Per-app mode override choices (`app_mode` `--extra mode:s:<token>` and `/app` `mode_override`). */
+    const val APP_MODE_AUTO = "auto"
+    const val APP_MODE_SPEED = "speed"
+    const val APP_MODE_SPEED_PROFILE = "speed_profile"
+    val APP_MODE_CHOICES: Set<String> = setOf(APP_MODE_AUTO, APP_MODE_SPEED, APP_MODE_SPEED_PROFILE)
+
+    /** Why Auto picked `auto_mode` for `/app` (`auto_reason` column). */
+    const val AUTO_REASON_OWN = "own"
+    const val AUTO_REASON_MODEL = "model"
+    const val AUTO_REASON_GLOBAL = "global"
+    const val AUTO_REASON_DEFAULT = "default"
+    const val AUTO_REASON_SMART_OFF = "smart_off"
+    val AUTO_REASONS: Set<String> = setOf(
+        AUTO_REASON_OWN, AUTO_REASON_MODEL, AUTO_REASON_GLOBAL, AUTO_REASON_DEFAULT, AUTO_REASON_SMART_OFF,
+    )
+
+    /** Display label for an app compile mode token (`speed` or `speed-profile`). */
+    fun appModeDisplayName(token: String): String =
+        if (token == APP_MODE_SPEED_PROFILE) "speed-profile" else APP_MODE_SPEED
+
     // history columns (items only: one row per JobRecord, newest first, at most HISTORY_LIMIT).
     const val COL_MS = "ms"
     const val COL_OK = "ok"
@@ -437,11 +458,16 @@ object RemoteWire {
     const val COL_LAUNCHABLE = "launchable"
     const val COL_HOME_SECTION = "home_section"
     const val COL_SHARE = "share"
+    const val COL_MODE_OVERRIDE = "mode_override"
+    const val COL_AUTO_MODE = "auto_mode"
+    const val COL_AUTO_REASON = "auto_reason"
+    const val COL_AUTO_TVS = "auto_tvs"
     val appColumns: List<String> = listOf(
         COL_V, COL_KIND, COL_BADGE, COL_KEPT, COL_LEFT_ALONE,
         COL_BEFORE_MS, COL_AFTER_MS, COL_RUNS, COL_VERDICT, COL_GAIN_LOW, COL_GAIN_HIGH,
         COL_BEFORE_FILTER, COL_AFTER_FILTER,
         COL_STALE, COL_LAUNCHABLE, COL_HOME_SECTION, COL_SHARE,
+        COL_MODE_OVERRIDE, COL_AUTO_MODE, COL_AUTO_REASON, COL_AUTO_TVS,
     )
 
     /** Engine verdicts: the lowercase `Verdict` names; empty when an older result has none. */

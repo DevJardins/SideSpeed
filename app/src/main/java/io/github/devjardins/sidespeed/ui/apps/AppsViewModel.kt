@@ -28,6 +28,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -129,10 +134,20 @@ class AppsViewModel(
         maintenance?.learnedPicks?.stateIn(viewModelScope, SharingStarted.Eagerly, true)
             ?: MutableStateFlow(true).asStateFlow()
 
-    private val _learnedAvailable = MutableStateFlow(false)
-
-    /** True when any listed app has learned data, using each app's installed version. */
-    val learnedAvailable: StateFlow<Boolean> = _learnedAvailable.asStateFlow()
+    /** True when any listed app has learned data, updating reactively as samples, summaries, or recommendations arrive. */
+    val learnedAvailable: StateFlow<Boolean> = if (targets == null) {
+        MutableStateFlow(false).asStateFlow()
+    } else {
+        combine(
+            _state.map { it.apps }.distinctUntilChanged(),
+            targets.learnedDataChanges,
+        ) { apps, _ ->
+            apps.any { app -> targets.hasLearned(app.packageName, app.versionCode) }
+        }
+            .flowOn(ioDispatcher)
+            .catch { emit(false) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    }
 
     /** Turns learned compile picks on or off. */
     fun setLearnedPicks(on: Boolean) {
@@ -148,9 +163,6 @@ class AppsViewModel(
         loadJob = viewModelScope.launch(ioDispatcher) {
             val apps = sortForPicker(source.list())
             _state.update { it.copy(apps = apps, loading = false, statusLoading = true) }
-            _learnedAvailable.value = targets?.let { t ->
-                apps.any { app -> t.hasLearned(app.packageName, app.versionCode) }
-            } == true
             val statuses = try {
                 badgeSource.badges(apps.map { it.packageName })
             } catch (e: CancellationException) {

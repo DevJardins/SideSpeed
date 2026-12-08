@@ -101,15 +101,30 @@ internal fun autoPickLine(pick: Pick?, mode: CompileMode): UiText? {
         PickReason.MODEL -> UiText.Plural(
             R.plurals.compile_auto_reason_model,
             pick.tvs,
-            listOf(UiText.Ltr(mode.arg), UiText.Integer(pick.tvs.toLong())),
+            listOf(UiText.Ltr(mode.arg), pick.tvs),
         )
         PickReason.GLOBAL -> UiText.Plural(
             R.plurals.compile_auto_reason_global,
             pick.tvs,
-            listOf(UiText.Ltr(mode.arg), UiText.Integer(pick.tvs.toLong())),
+            listOf(UiText.Ltr(mode.arg), pick.tvs),
         )
         PickReason.DEFAULT -> UiText.Res(R.string.compile_auto_reason_default)
     }
+}
+
+/**
+ * The line under the compile mode picker explaining the active mode: either a manual override
+ * (Smart Mode won't change it), Smart Mode off (using speed), or why Auto picked [autoPick].
+ */
+internal fun modeReasonLine(
+    manualOverride: CompileMode?,
+    autoPick: Pick?,
+    smartModeOn: Boolean,
+): UiText? = when {
+    manualOverride != null ->
+        UiText.Res(R.string.compile_mode_override_note, listOf(UiText.Ltr(manualOverride.arg)))
+    !smartModeOn -> UiText.Res(R.string.compile_auto_reason_smart_off)
+    else -> autoPickLine(autoPick, autoPick?.mode ?: CompileMode.SPEED)
 }
 
 /** "MM:SS" in digits 0–9; the colon is a separator, not a decimal point. */
@@ -133,6 +148,9 @@ fun CompileScreen(
     onKeepOptimized: () -> Unit = {},
     onModeChange: (CompileMode) -> Unit = {},
     autoPick: Pick? = null,
+    manualOverride: CompileMode? = null,
+    smartModeOn: Boolean = true,
+    onModeOverrideChange: (CompileMode?) -> Unit = {},
     availableUpdate: AvailableUpdate? = null,
     pickedVariant: ApkVariant? = null,
     appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
@@ -182,7 +200,7 @@ fun CompileScreen(
     // it down, past the bottom edge: scroll it back into view once that content is laid out.
     val startInView = remember { BringIntoViewRequester() }
     var startFocused by remember { mutableStateOf(false) }
-    LaunchedEffect(launch.launchable, launch.stored, launch.needsBefore, home.visible, autoPick) {
+    LaunchedEffect(launch.launchable, launch.stored, launch.needsBefore, home.visible, autoPick, manualOverride, smartModeOn) {
         if (!startFocused) return@LaunchedEffect
         withFrameNanos { }
         runCatching { startInView.bringIntoView() }
@@ -273,23 +291,31 @@ fun CompileScreen(
                 }
                 if (!state.running) {
                     Text(stringResource(R.string.compile_mode_label), style = SsType.Caption, color = SsColors.TextSecondary)
-                    val modes = CompileMode.entries
-                    SsEqualTileRows(itemCount = modes.size, columns = 2) { index, tileModifier ->
-                        val m = modes[index]
+                    val options = listOf<Pair<CompileMode?, String>>(
+                        null to stringResource(R.string.compile_mode_auto),
+                        CompileMode.SPEED to CompileMode.SPEED.arg,
+                        CompileMode.SPEED_PROFILE to CompileMode.SPEED_PROFILE.arg,
+                    )
+                    SsEqualTileRows(itemCount = options.size, columns = 2) { index, tileModifier ->
+                        val (choice, label) = options[index]
+                        val selected = choice == manualOverride
                         SsButton(
-                            onClick = { onModeChange(m) },
-                            selected = m == mode,
+                            onClick = {
+                                onModeOverrideChange(choice)
+                                if (choice != null) onModeChange(choice)
+                            },
+                            selected = selected,
                             enabled = !seqBusy,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             modifier = tileModifier,
                         ) {
                             Text(
-                                if (m == mode) stringResource(R.string.compile_selected, m.arg) else m.arg,
+                                if (selected) stringResource(R.string.compile_selected, label) else label,
                                 style = SsType.Caption,
                             )
                         }
                     }
-                    autoPickLine(autoPick, mode)?.let { line ->
+                    modeReasonLine(manualOverride, autoPick, smartModeOn)?.let { line ->
                         Text(line.resolve(), style = SsType.Caption, color = SsColors.TextSecondary)
                     }
                 }
@@ -311,7 +337,7 @@ fun CompileScreen(
                         SsButton(
                             stringResource(R.string.compile_start),
                             style = SsButtonStyle.PRIMARY,
-                            onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
+                            onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label, pinChoice = manualOverride != null) },
                             enabled = pkg != null && !seqBusy,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -360,7 +386,7 @@ fun CompileScreen(
                         )
                         SsButton(
                             stringResource(R.string.compile_again),
-                            onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label) },
+                            onClick = { if (pkg != null) vm.startMaybeTimed(pkg, mode, app.label, pinChoice = manualOverride != null) },
                             enabled = pkg != null && !seqBusy,
                             modifier = Modifier.weight(1f).focusRequester(startFocus),
                         )

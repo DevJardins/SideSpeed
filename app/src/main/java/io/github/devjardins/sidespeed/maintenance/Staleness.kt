@@ -24,7 +24,7 @@ fun needsCompile(app: AppEntry, last: LastCompile?, badge: StatusBadge?, target:
         StatusBadge.NEEDS_RECOMPILE -> true
         StatusBadge.SPEED_PROFILE -> target == CompileMode.SPEED
         StatusBadge.SPEED_OK -> target == CompileMode.SPEED_PROFILE && last?.mode != CompileMode.SPEED_PROFILE
-        else -> false
+        else -> last != null && last.mode != target
     }
 }
 

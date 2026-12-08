@@ -137,50 +137,25 @@ fun AutoOptimizePane(
             Text(stringResource(R.string.maint_auto_optimize_title), style = SsType.Headline, color = SsColors.TextPrimary)
         }
             current?.let {
-                if (learnedData) {
-                    Text(
-                        stringResource(R.string.maint_learned_body),
-                        style = SsType.Caption,
-                        color = SsColors.TextSecondary,
-                    )
-                    SsSwitchRow(
-                        label = stringResource(R.string.maint_smart_mode_title),
-                        checked = learnedOn,
-                        onChange = onLearned,
-                        onLabel = stringResource(R.string.tools_reboot_state_on),
-                        offLabel = stringResource(R.string.tools_reboot_state_off),
-                    )
-                } else {
-                    // No learned data yet: the row stays focusable with the normal ring,
-                    // but OK does nothing and the row reads in the secondary color.
+                Text(
+                    stringResource(R.string.maint_learned_body),
+                    style = SsType.Caption,
+                    color = SsColors.TextSecondary,
+                )
+                if (!learnedData) {
                     Text(
                         stringResource(R.string.maint_learned_none),
                         style = SsType.Caption,
                         color = SsColors.TextSecondary,
                     )
-                    SsRow(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                stringResource(R.string.maint_smart_mode_title),
-                                style = SsType.Body,
-                                color = SsColors.TextSecondary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            SsPill(
-                                label = stringResource(
-                                    if (learnedOn) R.string.tools_reboot_state_on
-                                    else R.string.tools_reboot_state_off,
-                                ),
-                                background = SsColors.Surface,
-                                text = SsColors.TextSecondary,
-                            )
-                        }
-                    }
                 }
+                SsSwitchRow(
+                    label = stringResource(R.string.maint_smart_mode_title),
+                    checked = learnedOn,
+                    onChange = onLearned,
+                    onLabel = stringResource(R.string.tools_reboot_state_on),
+                    offLabel = stringResource(R.string.tools_reboot_state_off),
+                )
                 Text(
                     autoOptimizeOption(it).description.resolve(),
                     style = SsType.Caption,

@@ -76,6 +76,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -214,6 +215,12 @@ class AppContainer(context: Context) {
         startServiceIfNeeded()
     }
 
+    /** Sets or clears one app's manual compile-mode override (`null` = Auto), then starts the service if needed. */
+    suspend fun setAppModeOverride(pkg: String, mode: CompileMode?) {
+        compileTargets.setManualOverride(pkg, mode)
+        startServiceIfNeeded()
+    }
+
     /** True when any listed app has learned data, using each app's installed version. */
     suspend fun hasLearnedData(): Boolean = withContext(Dispatchers.IO) {
         installedApps.list().any { app ->
@@ -235,11 +242,7 @@ class AppContainer(context: Context) {
             status = compileStatus,
             helperUp = { helper.ping() != null },
             beforeCompile = beforeCompilePoll,
-            recordChoice = { pkg, mode ->
-                installedApps.find(pkg)?.versionCode?.let { code ->
-                    compileTargets.recordChoice(pkg, code, mode)
-                }
-            },
+            recordChoice = { pkg, mode -> compileTargets.setManualOverride(pkg, mode) },
         )
     }
 
@@ -533,6 +536,7 @@ class AppContainer(context: Context) {
             appVersion = BuildConfig.VERSION_NAME,
             socModel = socModel,
             ramGb = ramGb,
+            compileTargets = compileTargets,
         )
     }
 
@@ -554,7 +558,7 @@ class AppContainer(context: Context) {
             setKeep = ::setKeepAndStart,
             setAutoMode = ::setAutoModeAndStart,
             setLearnedPicks = ::setLearnedPicksAndStart,
-            hasLearnedData = ::hasLearnedData,
+            setAppMode = ::setAppModeOverride,
             launchRunner = launchRunner,
             homeCompileRunner = homeCompileRunner,
             appCompile = appCompile,
@@ -880,6 +884,7 @@ class AppContainer(context: Context) {
                 runCatching { compileTargets.current(app.packageName, app.versionCode).mode }
                     .getOrElse { e -> if (e is CancellationException) throw e else CompileMode.SPEED }
             },
+            rescanTriggers = compileTargets.learnedDataChanges.drop(1),
         )
     }
 

@@ -214,6 +214,14 @@ data class RemoteAppDetail(
     val homeSection: Boolean,
     /** A [RemoteWire.SHARE_STATES] token. */
     val share: String,
+    /** Current per-app override (`auto`, `speed`, `speed_profile`), or null on older TVs. */
+    val modeOverride: String? = null,
+    /** Current Auto pick (`speed`, `speed_profile`), or null on older TVs. */
+    val autoMode: String? = null,
+    /** Why Auto picked [autoMode] (`own`, `model`, `global`, `default`, `smart_off`), or null on older TVs. */
+    val autoReason: String? = null,
+    /** TV count behind `model`/`global` auto picks, or null on older TVs. */
+    val autoTvs: Int? = null,
 )
 
 /** The TV's launch reading and sharing switches. */
@@ -560,6 +568,25 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
         else -> return null
     }
     val share = head[RemoteWire.COL_SHARE]?.takeIf { it in RemoteWire.SHARE_STATES } ?: return null
+    val modeOverrideRaw = head[RemoteWire.COL_MODE_OVERRIDE] ?: ""
+    val modeOverride = when {
+        modeOverrideRaw.isEmpty() -> null
+        modeOverrideRaw in RemoteWire.APP_MODE_CHOICES -> modeOverrideRaw
+        else -> return null
+    }
+    val autoModeRaw = head[RemoteWire.COL_AUTO_MODE] ?: ""
+    val autoMode = when {
+        autoModeRaw.isEmpty() -> null
+        autoModeRaw == RemoteWire.APP_MODE_SPEED || autoModeRaw == RemoteWire.APP_MODE_SPEED_PROFILE -> autoModeRaw
+        else -> return null
+    }
+    val autoReasonRaw = head[RemoteWire.COL_AUTO_REASON] ?: ""
+    val autoReason = when {
+        autoReasonRaw.isEmpty() -> null
+        autoReasonRaw in RemoteWire.AUTO_REASONS -> autoReasonRaw
+        else -> return null
+    }
+    val autoTvs = head.optInt(RemoteWire.COL_AUTO_TVS) ?: return null
     return RemoteAppDetail(
         badge = badge,
         kept = head[RemoteWire.COL_KEPT] == "1",
@@ -576,6 +603,10 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
         launchable = head[RemoteWire.COL_LAUNCHABLE] == "1",
         homeSection = head[RemoteWire.COL_HOME_SECTION] == "1",
         share = share,
+        modeOverride = modeOverride,
+        autoMode = autoMode,
+        autoReason = autoReason,
+        autoTvs = autoTvs.value,
     )
 }
 

@@ -918,8 +918,8 @@ class TvRemoteControllerTest {
         assertFalse(TvCommands.QUERY_ABOUT in fake.sent)
     }
 
-    private fun appsRows(mode: String = "selected") =
-        "Row: 0 v=1, kind=head, mode=$mode, pkg=, label=, sideloaded=, box=, phase=, last_ms=, last_mode=, badge=\n" +
+    private fun appsRows(mode: String = "selected", extraHead: String = "") =
+        "Row: 0 v=1, kind=head, mode=$mode, pkg=, label=, sideloaded=, box=, phase=, last_ms=, last_mode=, badge=$extraHead\n" +
             "Row: 1 v=1, kind=item, mode=, pkg=com.example.one, label=One, sideloaded=1, box=1, " +
             "phase=waiting, last_ms=7000, last_mode=speed, badge=speed_ok"
 
@@ -929,10 +929,10 @@ class TvRemoteControllerTest {
     private fun aboutRows() =
         "Row: 0 v=1, kind=head, reading_off=0, share_launches=0"
 
-    private fun appRows(pkg: String = "com.example.one") =
+    private fun appRows(pkg: String = "com.example.one", extraHead: String = "") =
         "Row: 0 v=1, kind=head, badge=speed_ok, kept=1, left_alone=0, before_ms=1200, after_ms=900, " +
             "runs=7, verdict=faster, gain_low=20, gain_high=30, before_filter=verify, after_filter=speed, " +
-            "stale=0, launchable=1, home_section=0, share=ready"
+            "stale=0, launchable=1, home_section=0, share=ready$extraHead"
 
     private fun fullFakeApi3(extra: Map<String, String> = emptyMap()) = FakeTvSession(
         mapOf(
@@ -1031,5 +1031,94 @@ class TvRemoteControllerTest {
         assertEquals(2, opened.size)
         assertTrue(opened[1].sent.contains(TvCommands.QUERY_APPS))
         assertNull(ctrl.state.value!!.error)
+    }
+
+    @Test fun setAppModeSendsCommandAndRereadsAppAndApps() = runTest(UnconfinedTestDispatcher()) {
+        val callCmd = TvCommands.callAppMode("com.example.one", RemoteWire.APP_MODE_SPEED)
+        val initialApp = appRows(
+            extraHead = ", mode_override=auto, auto_mode=speed_profile, auto_reason=own, auto_tvs=0",
+        )
+        val updatedApp = appRows(
+            extraHead = ", mode_override=speed, auto_mode=speed_profile, auto_reason=own, auto_tvs=0",
+        )
+        val fake = fullFakeApi3(
+            mapOf(
+                TvCommands.queryApp("com.example.one") to initialApp,
+                callCmd to "Bundle[{ok=true, req_seq=0}]",
+            ),
+        )
+        val ctrl = TvRemoteController(
+            this,
+            stillAllowed = { true },
+            open = { fake },
+            io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        ctrl.openApp("com.example.one")
+        runCurrent()
+        assertEquals(RemoteWire.APP_MODE_AUTO, ctrl.state.value!!.appDetail!!.modeOverride)
+
+        val appsReadsBefore = fake.sent.count { it == TvCommands.QUERY_APPS }
+        val appReadsBefore = fake.sent.count { it == TvCommands.queryApp("com.example.one") }
+        fake.nextAnswers[TvCommands.queryApp("com.example.one")] = ArrayDeque(listOf(updatedApp))
+        ctrl.setAppMode("com.example.one", RemoteWire.APP_MODE_SPEED)
+        runCurrent()
+
+        assertEquals(1, fake.sent.count { it == callCmd })
+        assertTrue(fake.sent.count { it == TvCommands.QUERY_APPS } > appsReadsBefore)
+        assertTrue(fake.sent.count { it == TvCommands.queryApp("com.example.one") } > appReadsBefore)
+        assertEquals(RemoteWire.APP_MODE_SPEED, ctrl.state.value!!.appDetail!!.modeOverride)
+    }
+
+    @Test fun compileAppNeverPassesKeepTrue() = runTest(UnconfinedTestDispatcher()) {
+        val compileNoKeep = TvCommands.callCompilePackage("com.example.one", keepOptimized = false)
+        val compileKeep = TvCommands.callCompilePackage("com.example.one", keepOptimized = true)
+        val fake = fullFakeApi3(mapOf(compileNoKeep to "Bundle[{ok=true, queued=1, req_seq=0}]"))
+        val ctrl = TvRemoteController(
+            this,
+            stillAllowed = { true },
+            open = { fake },
+            io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        ctrl.openApp("com.example.one")
+        runCurrent()
+
+        ctrl.compileApp("com.example.one")
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == compileNoKeep })
+        assertEquals(0, fake.sent.count { it == compileKeep })
+    }
+
+    @Test fun setAutoLearnedWorksEvenWhenLearnedAvailableIsNo() = runTest(UnconfinedTestDispatcher()) {
+        val offCmd = TvCommands.callAutoLearned(false)
+        val fake = fullFakeApi3(
+            mapOf(
+                TvCommands.QUERY_APPS to appsRows(extraHead = ", learned=on, learned_available=no"),
+                offCmd to "Bundle[{ok=true, req_seq=0}]",
+            ),
+        )
+        val ctrl = TvRemoteController(
+            this,
+            stillAllowed = { true },
+            open = { fake },
+            io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertEquals(true, ctrl.state.value!!.apps!!.learned)
+        assertEquals(false, ctrl.state.value!!.apps!!.learnedAvailable)
+
+        fake.nextAnswers[TvCommands.QUERY_APPS] = ArrayDeque(
+            listOf(appsRows(extraHead = ", learned=off, learned_available=no")),
+        )
+        ctrl.setAutoLearned(false)
+        runCurrent()
+
+        assertEquals(1, fake.sent.count { it == offCmd })
+        assertEquals(false, ctrl.state.value!!.apps!!.learned)
     }
 }

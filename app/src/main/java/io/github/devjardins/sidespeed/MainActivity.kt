@@ -167,10 +167,7 @@ class MainActivity : ComponentActivity() {
                     ramGb = c.ramGb,
                     beforeCompile = c.beforeCompilePoll,
                     recordChoice = { pkg, mode ->
-                        val container = (application as SideSpeedApp).container
-                        container.installedApps.find(pkg)?.versionCode?.let { code ->
-                            container.compileTargets.recordChoice(pkg, code, mode)
-                        }
+                        (application as SideSpeedApp).container.compileTargets.setManualOverride(pkg, mode)
                     },
                 ) as T
         })[CompileViewModel::class.java]
@@ -747,20 +744,32 @@ class MainActivity : ComponentActivity() {
                         }
                         val appUpdateState by container.appUpdater.state.collectAsState()
                         val updatePkg by container.appUpdater.pkg.collectAsState()
+                        val manualModes by container.maintenanceStore.manualModes.collectAsState(initial = emptyMap())
+                        val manualModesSeeded by container.maintenanceStore.manualModesSeeded.collectAsState(initial = false)
+                        val learnedOn by container.maintenanceStore.learnedPicks.collectAsState(initial = true)
                         var autoPick by remember(app.packageName) { mutableStateOf<Pick?>(null) }
-                        LaunchedEffect(app.packageName) {
-                            autoPick = runCatching {
-                                container.compileTargets.auto(app.packageName, app.versionCode)
-                            }.getOrNull()
-                            runCatching {
-                                container.compileTargets.current(app.packageName, app.versionCode)
-                            }.getOrNull()?.let { selectedMode = it.mode }
+                        LaunchedEffect(app.packageName, learnedOn) {
+                            runCatching { container.compileTargets.manualOverride(app.packageName) }
+                            container.compileTargets.learnedDataChanges.collect {
+                                autoPick = runCatching {
+                                    container.compileTargets.auto(app.packageName, app.versionCode)
+                                }.getOrNull()
+                            }
                         }
+                        val manualOverride = if (manualModesSeeded) manualModes[app.packageName] else null
+                        val effectiveMode = manualOverride ?: autoPick?.mode ?: selectedMode
                         CompileScreen(
-                            compileVm, app, selectedMode,
+                            compileVm, app, effectiveMode,
                             icon = icons,
                             autoPick = autoPick,
+                            manualOverride = manualOverride,
+                            smartModeOn = learnedOn,
                             onModeChange = { selectedMode = it },
+                            onModeOverrideChange = { choice ->
+                                lifecycleScope.launch {
+                                    container.setAppModeOverride(app.packageName, choice)
+                                }
+                            },
                             onBack = back,
                             onKeepOptimized = { MaintenanceService.start(applicationContext) },
                             onCheckHelper = { selected = null; selectedPkg = null; setupVm.checkAgain(); ready = false },

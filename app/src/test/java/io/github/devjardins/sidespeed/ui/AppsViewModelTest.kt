@@ -3,7 +3,16 @@ package io.github.devjardins.sidespeed.ui
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.apps.AppSource
+import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.data.SelfCompile
+import io.github.devjardins.sidespeed.launch.CompileTargets
+import io.github.devjardins.sidespeed.launch.LaunchSample
+import io.github.devjardins.sidespeed.launch.LaunchStore
+import io.github.devjardins.sidespeed.launch.LaunchSummaryStore
+import io.github.devjardins.sidespeed.launch.ModelGroup
+import io.github.devjardins.sidespeed.launch.RecommendationsStore
+import io.github.devjardins.sidespeed.launch.RemoteRecommendation
+import io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore
 import io.github.devjardins.sidespeed.ui.apps.AppsViewModel
 import io.github.devjardins.sidespeed.ui.apps.BadgePill
 import io.github.devjardins.sidespeed.ui.apps.headerCaption
@@ -20,6 +29,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -181,5 +191,47 @@ class AppsViewModelTest {
         } finally {
             exec.shutdownNow()
         }
+    }
+
+    @Test fun learnedAvailableReactsToIncomingRecommendations() = runBlocking {
+        val recs = MutableStateFlow<List<RemoteRecommendation>>(emptyList())
+        val targets = CompileTargets(
+            launches = object : LaunchStore {
+                override val samples = MutableStateFlow<List<LaunchSample>>(emptyList())
+                override val lastReadMs = MutableStateFlow(0L)
+                override suspend fun add(new: List<LaunchSample>, readUpToMs: Long) {}
+            },
+            summary = object : LaunchSummaryStore {
+                override val groups = MutableStateFlow<List<ModelGroup>>(emptyList())
+                override val fetchedAtMs = MutableStateFlow(0L)
+                override suspend fun save(groups: List<ModelGroup>, atMs: Long) {}
+            },
+            maintenance = FakeMaintenanceStore(),
+            recommendations = object : RecommendationsStore {
+                override val items = recs
+                override val fetchedAtMs = MutableStateFlow(0L)
+                override suspend fun save(items: List<RemoteRecommendation>, atMs: Long) {}
+            },
+        )
+        val v = AppsViewModel(
+            Source(listOf(nuvio)),
+            Badges({ emptyMap() }),
+            Dispatchers.Unconfined,
+            maintenance = FakeMaintenanceStore(),
+            targets = targets,
+        )
+        v.load()
+        withTimeout(10_000) { v.state.first { !it.loading } }
+        assertFalse(v.learnedAvailable.value)
+
+        recs.value = listOf(
+            RemoteRecommendation(nuvio.packageName, CompileMode.SPEED_PROFILE, confirmed = true, devices = 2, forModel = false),
+        )
+        withTimeout(10_000) { v.learnedAvailable.first { it } }
+        assertTrue(v.learnedAvailable.value)
+
+        recs.value = emptyList()
+        withTimeout(10_000) { v.learnedAvailable.first { !it } }
+        assertFalse(v.learnedAvailable.value)
     }
 }

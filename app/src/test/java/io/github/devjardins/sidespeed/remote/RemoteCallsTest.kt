@@ -11,8 +11,15 @@ import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.data.SelfCompile
+import io.github.devjardins.sidespeed.launch.CompileTargets
 import io.github.devjardins.sidespeed.launch.LaunchReadingStore
+import io.github.devjardins.sidespeed.launch.LaunchSample
 import io.github.devjardins.sidespeed.launch.LaunchShareStore
+import io.github.devjardins.sidespeed.launch.LaunchStore
+import io.github.devjardins.sidespeed.launch.LaunchSummaryStore
+import io.github.devjardins.sidespeed.launch.ModelGroup
+import io.github.devjardins.sidespeed.launch.RecommendationsStore
+import io.github.devjardins.sidespeed.launch.RemoteRecommendation
 import io.github.devjardins.sidespeed.launch.mayGrantReadLogs
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.BssidState
@@ -296,11 +303,14 @@ internal class RemoteToolsFixture(
         override suspend fun setLastLaunchUploadMs(v: Long) {}
     }
     val shares = BenchmarkShareRepository(toolsStore, BenchmarkClient(http = { _, _, _ -> 201 }))
+    val scriptCommands = mutableListOf<String>()
     val hangingLaunches = mutableSetOf<String>()
     private val scriptRunner = object : CommandRunner {
         override fun shell(command: String) = flow {
+            scriptCommands += command
             when {
-                command.startsWith("pm compile -m verify -f ") -> emit(ShellEvent.Line("Success"))
+                command.startsWith("pm compile -m ") -> emit(ShellEvent.Line("Success"))
+                command.startsWith("force-stop ") || command == "bring-back" -> Unit
                 command.startsWith("launch-time ") -> {
                     if (command in hangingLaunches) awaitCancellation()
                     emit(ShellEvent.Line("Starting: Intent { cmp=x }"))
@@ -313,9 +323,34 @@ internal class RemoteToolsFixture(
         }
     }
     private val launchCommands = ToolsCommands(scriptRunner) { true }
+    val launchSamples = MutableStateFlow<List<LaunchSample>>(emptyList())
+    private val launchSampleStore = object : LaunchStore {
+        override val samples = launchSamples
+        override val lastReadMs = MutableStateFlow(0L)
+        override suspend fun add(new: List<LaunchSample>, readUpToMs: Long) {}
+    }
+    val summaryGroups = MutableStateFlow<List<ModelGroup>>(emptyList())
+    private val summaryStore = object : LaunchSummaryStore {
+        override val groups = summaryGroups
+        override val fetchedAtMs = MutableStateFlow(0L)
+        override suspend fun save(groups: List<ModelGroup>, atMs: Long) {}
+    }
+    val recommendationItems = MutableStateFlow<List<RemoteRecommendation>>(emptyList())
+    private val recommendationsStore = object : RecommendationsStore {
+        override val items = recommendationItems
+        override val fetchedAtMs = MutableStateFlow(0L)
+        override suspend fun save(items: List<RemoteRecommendation>, atMs: Long) {}
+    }
+    val compileTargets = CompileTargets(
+        launches = launchSampleStore,
+        summary = summaryStore,
+        maintenance = maintStore,
+        recommendations = recommendationsStore,
+    )
     val appCompile = AppCompile(
         CompileRunner(scriptRunner), launchPrefs, maintStore,
         status = null, helperUp = { true }, clock = { 9_000L },
+        recordChoice = { pkg, mode -> compileTargets.setManualOverride(pkg, mode) },
     )
     val launchRunner = LaunchRunner(
         commands = launchCommands, store = toolsStore, prefs = launchPrefs,
@@ -380,6 +415,7 @@ internal class RemoteToolsFixture(
         tvModel = "Box",
         androidApi = 34,
         appVersion = "1.0",
+        compileTargets = compileTargets,
     )
     val calls = RemoteCalls(
         checkup, jobs, reads, cleanup, animations, home, { homeCompileBusy || homeCompileRunner.isBusy() }, { extras },
@@ -396,7 +432,10 @@ internal class RemoteToolsFixture(
             maintStore.setLearnedPicks(on)
             events += "service"
         },
-        hasLearnedData = { learnedDataAvailable },
+        setAppMode = { pkg, mode ->
+            compileTargets.setManualOverride(pkg, mode)
+            events += "service"
+        },
         launchRunner = launchRunner,
         homeCompileRunner = homeCompileRunner,
         appCompile = appCompile,
@@ -528,14 +567,110 @@ class RemoteCallsTest {
         assertTrue(fixture.jobs.snapshot().isEmpty())
     }
 
-    @Test fun autoLearnedRefusedWithoutData() = runTest {
+    @Test fun autoLearnedAllowedWithoutData() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         fixture.learnedDataAvailable = false
-        val refused = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, RemoteWire.AUTO_LEARNED_OFF)
-        assertFalse(refused.ok)
-        assertEquals(RemoteWire.CODE_NO_LEARNED, refused.error)
-        assertTrue(fixture.jobs.snapshot().isEmpty())
+        val off = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, RemoteWire.AUTO_LEARNED_OFF)
+        assertTrue(off.ok)
+        assertNull(off.job)
+        assertFalse(fixture.maintStore.learnedPicks.first())
+        assertTrue("service" in fixture.events)
+        val on = fixture.calls.call(RemoteWire.METHOD_AUTO_LEARNED, RemoteWire.AUTO_LEARNED_ON)
+        assertTrue(on.ok)
         assertTrue(fixture.maintStore.learnedPicks.first())
+    }
+
+    @Test fun appModeValidatesAndPersistsOverride() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_APP_MODE,
+                fixture.ownPackage,
+                mapOf(RemoteWire.EXTRA_MODE to RemoteWire.APP_MODE_SPEED),
+            ).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_APP_MODE,
+                "com.example.unknown",
+                mapOf(RemoteWire.EXTRA_MODE to RemoteWire.APP_MODE_SPEED),
+            ).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_APP_MODE,
+                "not a package!",
+                mapOf(RemoteWire.EXTRA_MODE to RemoteWire.APP_MODE_SPEED),
+            ).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_APP_MODE,
+                "com.example.one",
+                mapOf(RemoteWire.EXTRA_MODE to "speed-profile"),
+            ).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_APP_MODE, "com.example.one").error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_APP_MODE,
+                "com.example.one",
+                mapOf(RemoteWire.EXTRA_MODE to RemoteWire.APP_MODE_SPEED, "extra" to true),
+            ).error,
+        )
+
+        val setSpeed = fixture.calls.call(
+            RemoteWire.METHOD_APP_MODE,
+            "com.example.one",
+            mapOf(RemoteWire.EXTRA_MODE to RemoteWire.APP_MODE_SPEED),
+        )
+        assertTrue(setSpeed.ok)
+        assertNull(setSpeed.job)
+        assertEquals(CompileMode.SPEED, fixture.compileTargets.manualOverride("com.example.one"))
+
+        val setProfile = fixture.calls.call(
+            RemoteWire.METHOD_APP_MODE,
+            "com.example.one",
+            mapOf(RemoteWire.EXTRA_MODE to RemoteWire.APP_MODE_SPEED_PROFILE),
+        )
+        assertTrue(setProfile.ok)
+        assertEquals(CompileMode.SPEED_PROFILE, fixture.compileTargets.manualOverride("com.example.one"))
+
+        val setAuto = fixture.calls.call(
+            RemoteWire.METHOD_APP_MODE,
+            "com.example.one",
+            mapOf(RemoteWire.EXTRA_MODE to RemoteWire.APP_MODE_AUTO),
+        )
+        assertTrue(setAuto.ok)
+        assertNull(fixture.compileTargets.manualOverride("com.example.one"))
+        assertTrue("service" in fixture.events)
+    }
+
+    @Test fun launchMeasureDoesNotPinManualOverrideWhileTimedCompileDoes() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val measure = fixture.calls.call(RemoteWire.METHOD_LAUNCH_MEASURE, "com.example.one")
+        assertTrue(measure.ok)
+        runCurrent()
+        assertTrue("pm compile -m speed -f com.example.one" in fixture.scriptCommands)
+        assertNull(fixture.compileTargets.manualOverride("com.example.one"))
+
+        val timed = fixture.calls.call(
+            RemoteWire.METHOD_LAUNCH_COMPILE_TIMED,
+            "com.example.one",
+            mapOf(RemoteWire.EXTRA_MODE to RemoteWire.TIMED_MODE_SPEED_PROFILE),
+        )
+        assertTrue(timed.ok)
+        runCurrent()
+        assertTrue("pm compile -m speed-profile -f com.example.one" in fixture.scriptCommands)
+        assertEquals(CompileMode.SPEED_PROFILE, fixture.compileTargets.manualOverride("com.example.one"))
     }
 
     @Test fun autoLearnedSetsStore() = runTest {

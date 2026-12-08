@@ -31,7 +31,7 @@ internal const val SUMMARY_FETCH_INTERVAL_MS = 24 * 3_600_000L
 /** Production download cap: the summary body is small; anything larger is dropped. */
 internal const val MAX_SUMMARY_BYTES = 2 * 1024 * 1024
 
-private const val MIN_GROUP_TVS = 5
+private const val MIN_GROUP_TVS = 1
 private const val MIN_MEDIAN_MS = 1
 private const val MAX_MEDIAN_MS = 60_000
 

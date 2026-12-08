@@ -221,7 +221,7 @@ class CompileStatusProvider : ContentProvider() {
                 METHOD_COMPILE_PACKAGE -> RemoteWire.EXTRA_KEEP
                 RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON -> RemoteWire.EXTRA_VARIANT
                 RemoteWire.METHOD_KEEP_SET -> RemoteWire.EXTRA_KEEP
-                RemoteWire.METHOD_LAUNCH_COMPILE_TIMED -> RemoteWire.EXTRA_MODE
+                RemoteWire.METHOD_LAUNCH_COMPILE_TIMED, RemoteWire.METHOD_APP_MODE -> RemoteWire.EXTRA_MODE
                 else -> null
             }
             @Suppress("DEPRECATION")

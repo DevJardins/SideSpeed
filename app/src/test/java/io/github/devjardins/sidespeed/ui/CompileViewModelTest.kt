@@ -356,6 +356,27 @@ class CompileViewModelTest {
         assertEquals(CompileMode.SPEED_PROFILE, store.manualModesFlow.value["com.nuvio.tv"])
     }
 
+    @Test fun startRespectsPinChoiceFlag() = runTest(timeout = 10.seconds) {
+        val recorded = mutableListOf<Pair<String, CompileMode>>()
+        val v = CompileViewModel(
+            CompileRunner(fake()),
+            StatusChecker(fake()),
+            FakePrefs(),
+            dispatcher,
+            clock = { 1234L },
+            recordChoice = { p, m -> recorded += p to m },
+        )
+
+        v.start(pkg, CompileMode.SPEED, "Nuvio", pinChoice = false)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(recorded.isEmpty())
+        assertEquals(true, v.state.value.result?.success)
+
+        v.start(pkg, CompileMode.SPEED, "Nuvio", pinChoice = true)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("com.nuvio.tv" to CompileMode.SPEED), recorded)
+    }
+
     @Test fun confirmResetFailureChangesNothing() = runTest(timeout = 10.seconds) {
         val adb = FakeAdbBackend().apply {
             on("pm compile --reset com.nuvio.tv") { listOf("Failure") to 1 }

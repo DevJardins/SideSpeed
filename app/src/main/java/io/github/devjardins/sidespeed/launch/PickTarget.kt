@@ -4,6 +4,8 @@ import io.github.devjardins.sidespeed.bench.BenchStats
 import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,7 +80,8 @@ private const val MODEL_MIN_GAIN = 1.05
 
 /**
  * Reads the stores and picks. [current] honours the manual choice; [auto] ignores it.
- * [recordChoice] keeps a manual choice only while it differs from the automatic pick.
+ * [recordChoice] pins an explicit manual choice so future automatic changes never revert it;
+ * [setManualOverride] sets or clears (`null` = Auto) that override.
  * Both first run the one-time seed from [lastCompiles], so no pick is made before the person's
  * earlier speed-profile choices are kept.
  */
@@ -91,11 +94,29 @@ class CompileTargets(
 ) {
     private val seedLock = Mutex()
 
+    /** Emits whenever local launch samples, model summaries, or server recommendations update. */
+    val learnedDataChanges: Flow<Unit> = combine(
+        launches.samples,
+        summary.groups,
+        recommendations.items,
+    ) { _, _, _ -> Unit }
+
     private suspend fun ensureSeeded() {
         if (maintenance.manualModesSeeded.first()) return
         seedLock.withLock {
             if (!maintenance.manualModesSeeded.first()) maintenance.seedManualModes(lastCompiles())
         }
+    }
+
+    suspend fun manualOverride(pkg: String): CompileMode? {
+        ensureSeeded()
+        return maintenance.manualModes.first()[pkg]
+    }
+
+    suspend fun setManualOverride(pkg: String, mode: CompileMode?) {
+        ensureSeeded()
+        if (mode == null) maintenance.clearManualMode(pkg)
+        else maintenance.setManualMode(pkg, mode)
     }
 
     suspend fun current(pkg: String, versionCode: Long): Pick {
@@ -115,11 +136,9 @@ class CompileTargets(
         pickTarget(null, ownSamples(pkg), versionCode, modelGroups(pkg), recommendationFor(pkg)).reason in
             setOf(PickReason.OWN, PickReason.MODEL, PickReason.GLOBAL)
 
-    /** Called when the person starts a compile from the Compile screen. */
+    /** Called when the person starts a compile with an explicit mode: always pins [mode] as a manual override. */
     suspend fun recordChoice(pkg: String, versionCode: Long, mode: CompileMode) {
-        ensureSeeded()
-        if (mode == auto(pkg, versionCode).mode) maintenance.clearManualMode(pkg)
-        else maintenance.setManualMode(pkg, mode)
+        setManualOverride(pkg, mode)
     }
 
     private suspend fun ownSamples(pkg: String): List<LaunchSample> =

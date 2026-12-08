@@ -850,10 +850,32 @@
     <!-- One app's page -->
     <!-- Compile button starting one compile. -->
     <string name="tv_app_compile">Start compile</string>
+    <!-- Section heading above the per-app compile mode chooser (Auto / speed / speed-profile). -->
+    <string name="tv_app_mode_label">Mode</string>
+    <!-- Compile mode option letting Smart Mode choose the compile setting automatically. -->
+    <string name="tv_app_mode_auto">Auto</string>
     <!-- Compile mode option for the "speed" filter. Keep "speed". -->
     <string name="tv_app_mode_speed">speed</string>
     <!-- Compile mode option for the "speed-profile" filter. Keep "speed-profile". -->
     <string name="tv_app_mode_speed_profile">speed-profile</string>
+    <!-- Line under the compile mode picker when a specific mode was chosen manually. %1$s is the compile mode name (speed or speed-profile), not translated. -->
+    <string name="tv_app_mode_override_note">Always uses %1$s. Smart Mode won't change it.</string>
+    <!-- Line under the compile mode picker when Auto is selected and Smart Mode is turned off. -->
+    <string name="tv_app_auto_reason_smart_off">Smart Mode is off. Using speed.</string>
+    <!-- Line under the compile mode picker when Auto picked from this TV's own launch times. %1$s is the compile mode name, not translated. -->
+    <string name="tv_app_auto_reason_own">Picked %1$s: it opened faster this way on this TV.</string>
+    <!-- Line under the compile mode picker when Auto picked from TVs of the same model. %1$s is the compile mode name, not translated. %2$d is a number of TVs. -->
+    <plurals name="tv_app_auto_reason_model">
+        <item quantity="one">Picked %1$s: it opened faster this way on %2$d TV like this one.</item>
+        <item quantity="other">Picked %1$s: it opened faster this way on %2$d TVs like this one.</item>
+    </plurals>
+    <!-- Line under the compile mode picker when Auto picked from other TV models. %1$s is the compile mode name, not translated. %2$d is a number of TVs. -->
+    <plurals name="tv_app_auto_reason_global">
+        <item quantity="one">Picked %1$s: it opened faster this way on %2$d TV.</item>
+        <item quantity="other">Picked %1$s: it opened faster this way on %2$d TVs.</item>
+    </plurals>
+    <!-- Line under the compile mode picker when Auto has no launch data to choose from. -->
+    <string name="tv_app_auto_reason_default">Picked speed. There's not enough launch data for this app yet.</string>
     <!-- Reset button dropping the app's compiled code. -->
     <string name="tv_app_reset">Reset</string>
     <!-- Reset confirm body. -->

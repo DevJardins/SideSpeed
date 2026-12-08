@@ -4,10 +4,13 @@ import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.apps.PkgVersion
 import io.github.devjardins.sidespeed.apps.sortForPicker
 import io.github.devjardins.sidespeed.bench.Verdict
+import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.helper.PackageNames
+import io.github.devjardins.sidespeed.launch.CompileTargets
 import io.github.devjardins.sidespeed.launch.LaunchReadingStore
 import io.github.devjardins.sidespeed.launch.LaunchShareStore
+import io.github.devjardins.sidespeed.launch.PickReason
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.JobPhase
 import io.github.devjardins.sidespeed.maintenance.JobRecord
@@ -147,6 +150,7 @@ class RemoteReads(
     private val appVersion: String = "",
     private val socModel: String? = null,
     private val ramGb: Int? = null,
+    private val compileTargets: CompileTargets? = null,
 ) {
     private data class SpaceSnapshot(val threshold: CleanupThreshold, val last: CleanupRecord?)
     private class Sample(val rows: List<List<String>>) {
@@ -700,11 +704,12 @@ class RemoteReads(
         }
         val home = withContext(io) { homeSwitcher?.currentWithFallback() }
         val fireOs = homeSwitcher?.isFireOs == true
+        val learnedOn = store.learnedPicks.first()
         val head = wireRow(
             RemoteWire.appsColumns,
             RemoteWire.COL_MODE to mode.name.lowercase(),
             RemoteWire.COL_LEARNED to
-                if (store.learnedPicks.first()) RemoteWire.AUTO_LEARNED_ON else RemoteWire.AUTO_LEARNED_OFF,
+                if (learnedOn) RemoteWire.AUTO_LEARNED_ON else RemoteWire.AUTO_LEARNED_OFF,
             RemoteWire.COL_LEARNED_AVAILABLE to if (hasLearnedData?.invoke() == true) "yes" else "no",
         )
         val rows = apps.map { app ->
@@ -751,6 +756,28 @@ class RemoteReads(
                 cachedShareLaunches -> RemoteWire.SHARE_READY
                 else -> RemoteWire.SHARE_OFF
             }
+            val override = compileTargets?.manualOverride(app.packageName)
+            val autoPick = compileTargets?.auto(app.packageName, app.versionCode)
+            val modeOverrideToken = if (compileTargets == null) "" else when (override) {
+                CompileMode.SPEED -> RemoteWire.APP_MODE_SPEED
+                CompileMode.SPEED_PROFILE -> RemoteWire.APP_MODE_SPEED_PROFILE
+                null -> RemoteWire.APP_MODE_AUTO
+            }
+            val autoModeToken = if (autoPick == null) "" else when (autoPick.mode) {
+                CompileMode.SPEED -> RemoteWire.APP_MODE_SPEED
+                CompileMode.SPEED_PROFILE -> RemoteWire.APP_MODE_SPEED_PROFILE
+            }
+            val autoReasonToken = if (autoPick == null) "" else if (!learnedOn) {
+                RemoteWire.AUTO_REASON_SMART_OFF
+            } else {
+                when (autoPick.reason) {
+                    PickReason.OWN -> RemoteWire.AUTO_REASON_OWN
+                    PickReason.MODEL -> RemoteWire.AUTO_REASON_MODEL
+                    PickReason.GLOBAL -> RemoteWire.AUTO_REASON_GLOBAL
+                    PickReason.DEFAULT, PickReason.MANUAL -> RemoteWire.AUTO_REASON_DEFAULT
+                }
+            }
+            val autoTvsToken = if (autoPick == null) "" else if (!learnedOn) "0" else autoPick.tvs.toString()
             app.packageName to wireRow(
                 RemoteWire.appColumns,
                 RemoteWire.COL_BADGE to badges[app.packageName]?.name?.lowercase()
@@ -776,6 +803,10 @@ class RemoteReads(
                 RemoteWire.COL_LAUNCHABLE to (withContext(io) { launchActivityOf?.invoke(app.packageName) } != null).toBit(),
                 RemoteWire.COL_HOME_SECTION to (!fireOs && home?.pkg == app.packageName).toBit(),
                 RemoteWire.COL_SHARE to share,
+                RemoteWire.COL_MODE_OVERRIDE to modeOverrideToken,
+                RemoteWire.COL_AUTO_MODE to autoModeToken,
+                RemoteWire.COL_AUTO_REASON to autoReasonToken,
+                RemoteWire.COL_AUTO_TVS to autoTvsToken,
             )
         }
         appsData = AppsData(mode, listOf(head) + rows, details)

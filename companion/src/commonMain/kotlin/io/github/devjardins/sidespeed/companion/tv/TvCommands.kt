@@ -289,6 +289,16 @@ object TvCommands {
         return capped("content call --uri $STATUS_URI --method auto_learned --arg $arg")
     }
 
+    /** Sets or clears one app's manual compile-mode override (`auto`, `speed`, or `speed_profile`). */
+    fun callAppMode(pkg: String, mode: String): String {
+        requirePackage(pkg)
+        require(mode in RemoteWire.APP_MODE_CHOICES) { "unknown app mode override: $mode" }
+        return capped(
+            "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_APP_MODE} " +
+                "--arg $pkg --extra ${RemoteWire.EXTRA_MODE}:s:$mode",
+        )
+    }
+
     /** Measures one app's launch time now, resetting it first like the TV's Measure now. */
     fun callLaunchMeasure(pkg: String): String {
         requirePackage(pkg)

@@ -3,6 +3,8 @@ package io.github.devjardins.sidespeed.remote
 import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.data.LastCompile
+import io.github.devjardins.sidespeed.launch.LaunchSample
+import io.github.devjardins.sidespeed.launch.RemoteRecommendation
 import io.github.devjardins.sidespeed.maintenance.BssidState
 import io.github.devjardins.sidespeed.maintenance.JobPhase
 import io.github.devjardins.sidespeed.maintenance.JobRecord
@@ -652,5 +654,68 @@ class RemoteReadsTest {
         runCurrent()
         assertEquals("1", row()[RemoteWire.COL_READING_OFF])
         assertEquals("1", row()[RemoteWire.COL_SHARE_LAUNCHES])
+    }
+
+    @Test fun appRowEmitsModeOverrideAndAutoReason() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        suspend fun readRow(): Map<String, String> {
+            fixture.reads.refreshApps()
+            return rowToMap(RemoteWire.appColumns, fixture.reads.appRow("com.example.one")!!.single())
+        }
+
+        fixture.maintStore.setLearnedPicks(false)
+        val smartOff = readRow()
+        assertEquals(RemoteWire.APP_MODE_AUTO, smartOff[RemoteWire.COL_MODE_OVERRIDE])
+        assertEquals(RemoteWire.APP_MODE_SPEED, smartOff[RemoteWire.COL_AUTO_MODE])
+        assertEquals(RemoteWire.AUTO_REASON_SMART_OFF, smartOff[RemoteWire.COL_AUTO_REASON])
+        assertEquals("0", smartOff[RemoteWire.COL_AUTO_TVS])
+
+        fixture.maintStore.setLearnedPicks(true)
+        val fallback = readRow()
+        assertEquals(RemoteWire.APP_MODE_AUTO, fallback[RemoteWire.COL_MODE_OVERRIDE])
+        assertEquals(RemoteWire.APP_MODE_SPEED, fallback[RemoteWire.COL_AUTO_MODE])
+        assertEquals(RemoteWire.AUTO_REASON_DEFAULT, fallback[RemoteWire.COL_AUTO_REASON])
+        assertEquals("0", fallback[RemoteWire.COL_AUTO_TVS])
+
+        fixture.recommendationItems.value = listOf(
+            RemoteRecommendation("com.example.one", CompileMode.SPEED_PROFILE, confirmed = true, devices = 4, forModel = false),
+        )
+        val globalPick = readRow()
+        assertEquals(RemoteWire.APP_MODE_SPEED_PROFILE, globalPick[RemoteWire.COL_AUTO_MODE])
+        assertEquals(RemoteWire.AUTO_REASON_GLOBAL, globalPick[RemoteWire.COL_AUTO_REASON])
+        assertEquals("4", globalPick[RemoteWire.COL_AUTO_TVS])
+
+        fixture.recommendationItems.value = listOf(
+            RemoteRecommendation("com.example.one", CompileMode.SPEED_PROFILE, confirmed = false, devices = 3, forModel = true),
+        )
+        val modelPick = readRow()
+        assertEquals(RemoteWire.APP_MODE_SPEED_PROFILE, modelPick[RemoteWire.COL_AUTO_MODE])
+        assertEquals(RemoteWire.AUTO_REASON_MODEL, modelPick[RemoteWire.COL_AUTO_REASON])
+        assertEquals("3", modelPick[RemoteWire.COL_AUTO_TVS])
+
+        fixture.launchSamples.value =
+            listOf(490, 495, 500, 505, 510, 515).mapIndexed { i, ms ->
+                LaunchSample("com.example.one", 7L, "speed-profile", 1_000L + i, ms)
+            } + listOf(890, 895, 900, 905, 910, 915).mapIndexed { i, ms ->
+                LaunchSample("com.example.one", 7L, "speed", 2_000L + i, ms)
+            }
+        val ownPick = readRow()
+        assertEquals(RemoteWire.APP_MODE_SPEED_PROFILE, ownPick[RemoteWire.COL_AUTO_MODE])
+        assertEquals(RemoteWire.AUTO_REASON_OWN, ownPick[RemoteWire.COL_AUTO_REASON])
+        assertEquals("0", ownPick[RemoteWire.COL_AUTO_TVS])
+
+        fixture.compileTargets.setManualOverride("com.example.one", CompileMode.SPEED)
+        val speedOverride = readRow()
+        assertEquals(RemoteWire.APP_MODE_SPEED, speedOverride[RemoteWire.COL_MODE_OVERRIDE])
+        assertEquals(RemoteWire.APP_MODE_SPEED_PROFILE, speedOverride[RemoteWire.COL_AUTO_MODE])
+        assertEquals(RemoteWire.AUTO_REASON_OWN, speedOverride[RemoteWire.COL_AUTO_REASON])
+
+        fixture.compileTargets.setManualOverride("com.example.one", CompileMode.SPEED_PROFILE)
+        val profileOverride = readRow()
+        assertEquals(RemoteWire.APP_MODE_SPEED_PROFILE, profileOverride[RemoteWire.COL_MODE_OVERRIDE])
+        assertEquals(RemoteWire.APP_MODE_SPEED_PROFILE, profileOverride[RemoteWire.COL_AUTO_MODE])
+
+        fixture.compileTargets.setManualOverride("com.example.one", null)
+        assertEquals(RemoteWire.APP_MODE_AUTO, readRow()[RemoteWire.COL_MODE_OVERRIDE])
     }
 }
