@@ -29,6 +29,8 @@ dependencies {
     implementation(libs.jb.compose.foundation)
     implementation(libs.jb.compose.ui)
     implementation(libs.kotlinx.coroutines.core)
+    // Linux tray: StatusNotifierItem over D-Bus. Java's tray speaks only XEmbed there, whose menu KDE and GNOME do not open.
+    implementation(libs.composenativetray)
 
     constraints {
         implementation(libs.bouncycastle.bcprov.jdk18on) {

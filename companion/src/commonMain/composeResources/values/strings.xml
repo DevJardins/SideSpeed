@@ -371,6 +371,8 @@
     </plurals>
     <!-- Desktop Settings switch row label launching SideSpeed Companion automatically at login. -->
     <string name="settings_start_at_login">Start when I log in</string>
+    <!-- Desktop Settings button that exits SideSpeed Companion, including its tray icon and background checks. Keep: SideSpeed Companion -->
+    <string name="settings_quit">Quit SideSpeed Companion</string>
     <!-- Button in Settings opening the Language screen. -->
     <string name="settings_language">Language</string>
     <!-- First row on the Language screen: follow the device language. -->

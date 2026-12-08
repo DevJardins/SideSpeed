@@ -257,6 +257,12 @@ These are known limits. Each one is a choice, and the reason is given.
   `org.conscrypt.*` that the ADB library looks for
   (`companion/src/desktopMain/kotlin/org/conscrypt/`).
   They are used only for ADB, never for the app's other connections.
+- **The Linux tray uses a small native library.** Java's own tray does not work on
+  current Linux desktops, so on Linux the Companion uses ComposeNativeTray, which shows
+  the icon and menu over D-Bus. On first use it copies its library into
+  `~/.cache/nucleus/native/` and loads it from there. Anything that can write to your home
+  folder can change that file, but it could already run programs as you.
+  Linux notifications are sent with `notify-send`, as a fixed command.
 
 ## Rules for contributors
 

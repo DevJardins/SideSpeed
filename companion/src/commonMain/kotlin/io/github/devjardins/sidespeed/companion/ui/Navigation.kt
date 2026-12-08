@@ -169,6 +169,7 @@ fun CompanionApp(
     dropHighlightTvId: String? = null,
     dropHintVisible: Boolean = false,
     installDrop: InstallDropHook? = null,
+    onQuit: (() -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     var page by nav::page
@@ -340,6 +341,7 @@ fun CompanionApp(
                     onLanguage = { page = Page.LANGUAGE },
                     focusLanguage = focusLanguage,
                     onConsumeLanguageFocus = { focusLanguage = false },
+                    onQuit = onQuit,
                 )
                 Screen.LANGUAGE -> {
                     val controller = language
