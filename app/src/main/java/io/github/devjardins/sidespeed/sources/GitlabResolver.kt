@@ -73,7 +73,7 @@ class GitlabResolver(private val http: SourceHttp) : SourceResolver {
     private fun mapRelease(o: JSONObject, rawPath: String): ResolvedRelease? {
         val versionName = (o.opt("tag_name") as? String)?.takeIf { it.isNotBlank() } ?: return null
         val page = ((o.optJSONObject("_links")?.opt("self")) as? String)
-            ?.takeIf { it.startsWith("https://") }
+            ?.takeIf { it.startsWith("https://gitlab.com/") }
             ?: "https://gitlab.com/$rawPath/-/releases"
         val assets = ArrayList<ResolvedAsset>()
         val links = o.optJSONObject("assets")?.opt("links")

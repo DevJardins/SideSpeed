@@ -32,37 +32,6 @@ private fun matchesToken(lowerName: String, tokens: List<String>): Boolean =
 private fun hasAnyKnownToken(lowerName: String): Boolean =
     allTokens().any { (_, tokens) -> matchesToken(lowerName, tokens) }
 
-/**
- * Glob over asset file names: `*` runs, `?` chars, case-insensitive, whole
- * name, linear time. Stands in for AssetGlob, which is not on this branch.
- */
-internal fun globMatches(pattern: String, name: String): Boolean {
-    val p = pattern.lowercase()
-    val s = name.lowercase()
-    var pi = 0
-    var si = 0
-    var star = -1
-    var back = 0
-    while (si < s.length) {
-        if (pi < p.length && (p[pi] == '?' || p[pi] == s[si])) {
-            pi++
-            si++
-        } else if (pi < p.length && p[pi] == '*') {
-            star = pi
-            back = si
-            pi++
-        } else if (star >= 0) {
-            back++
-            si = back
-            pi = star + 1
-        } else {
-            return false
-        }
-    }
-    while (pi < p.length && p[pi] == '*') pi++
-    return pi == p.length
-}
-
 fun pickRelease(releases: List<ResolvedRelease>, includePrereleases: Boolean): ResolvedRelease? {
     for (r in releases) {
         if (r.assets.none { it.name.endsWith(".apk", ignoreCase = true) }) continue
@@ -81,7 +50,7 @@ sealed interface AssetPick {
 fun pickAsset(assets: List<ResolvedAsset>, filter: String?, supportedAbis: List<String>): AssetPick {
     var apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
     if (filter != null) {
-        apks = apks.filter { globMatches(filter, it.name) }
+        apks = apks.filter { AssetGlob.matches(filter, it.name) }
     }
     if (apks.isEmpty()) return AssetPick.None
     if (apks.size == 1) return AssetPick.One(apks[0])

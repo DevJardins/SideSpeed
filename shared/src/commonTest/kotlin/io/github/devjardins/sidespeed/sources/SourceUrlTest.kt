@@ -59,6 +59,17 @@ class SourceUrlTest {
         )
     }
 
+    @Test fun dotSegmentsRefused() {
+        assertEquals(
+            SourceUrlResult.Invalid(SourceUrlProblem.UNSUPPORTED),
+            SourceUrl.parse("https://github.com/../.."),
+        )
+        assertEquals(
+            SourceUrlResult.Invalid(SourceUrlProblem.UNSUPPORTED),
+            SourceUrl.parse("https://gitlab.com/g/.."),
+        )
+    }
+
     @Test fun codebergIsForgejo() {
         assertEquals(
             SourceUrlResult.Ok(SourceKind.FORGEJO, "https://codeberg.org/a/b", null),

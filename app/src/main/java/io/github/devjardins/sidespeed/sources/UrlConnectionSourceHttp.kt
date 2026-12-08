@@ -88,7 +88,9 @@ class UrlConnectionSourceHttp(private val userAgent: String = "SideSpeed") : Sou
                     conn.disconnect()
                 }
             }
-        } catch (_: IOException) {
+        } catch (_: Exception) {
+            // IOException, and also IllegalArgumentException from a header value with a line
+            // break (a stored etag comes from the server): every failure is a null, never a throw.
             return null
         }
     }

@@ -127,7 +127,7 @@ object SourceUrl {
     private fun splitPath(path: String): List<String> = path.split('/').filter { it.isNotEmpty() }
 
     private fun isSegment(s: String): Boolean =
-        s.length in 1..100 && s.all { it in segmentChars }
+        s.length in 1..100 && s != "." && s != ".." && s.all { it in segmentChars }
 
     private fun isDnsName(host: String): Boolean {
         if (host.isEmpty() || host.length > 253) return false

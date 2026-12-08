@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class FakeSourceHttp(
+private class ForgeFakeHttp(
     private val handler: (url: String, headers: Map<String, String>) -> HttpResponse?,
 ) : SourceHttp {
     data class Call(
@@ -40,7 +40,7 @@ private fun fixture(name: String): String =
 
 class GithubResolverTest {
     @Test fun requestsReleasesWithHeaders() = runTest {
-        val http = FakeSourceHttp { _, _ -> resp(200, "[]") }
+        val http = ForgeFakeHttp { _, _ -> resp(200, "[]") }
         val out = GithubResolver(http).resolve(githubSource(), etag = null)
         assertEquals(ResolveOutcome.Failed(ResolveError.NO_RELEASE), out)
         assertEquals(1, http.calls.size)
@@ -53,13 +53,13 @@ class GithubResolverTest {
     }
 
     @Test fun sendsIfNoneMatchWhenEtagGiven() = runTest {
-        val http = FakeSourceHttp { _, _ -> resp(200, "[]") }
+        val http = ForgeFakeHttp { _, _ -> resp(200, "[]") }
         GithubResolver(http).resolve(githubSource(), etag = "W/\"abc\"")
         assertEquals("W/\"abc\"", http.calls.single().headers["If-None-Match"])
     }
 
     @Test fun mapsReleasesAndSkipsDrafts() = runTest {
-        val http = FakeSourceHttp { _, _ -> resp(200, fixture("github-releases.json")) }
+        val http = ForgeFakeHttp { _, _ -> resp(200, fixture("github-releases.json")) }
         val out = GithubResolver(http).resolve(githubSource(), etag = null)
         val releases = (out as ResolveOutcome.Releases).releases
         assertEquals(listOf("v2.0.0-beta1", "v1.9.0"), releases.map { it.versionName })
@@ -80,12 +80,12 @@ class GithubResolverTest {
     }
 
     @Test fun notModifiedOn304() = runTest {
-        val http = FakeSourceHttp { _, _ -> resp(304) }
+        val http = ForgeFakeHttp { _, _ -> resp(304) }
         assertEquals(ResolveOutcome.NotModified, GithubResolver(http).resolve(githubSource(), "e"))
     }
 
     @Test fun notFoundOn404() = runTest {
-        val http = FakeSourceHttp { _, _ -> resp(404, "{}") }
+        val http = ForgeFakeHttp { _, _ -> resp(404, "{}") }
         assertEquals(
             ResolveOutcome.Failed(ResolveError.NOT_FOUND),
             GithubResolver(http).resolve(githubSource(), null),
@@ -93,14 +93,14 @@ class GithubResolverTest {
     }
 
     @Test fun rateLimitedOn403WithZeroRemaining() = runTest {
-        val limited = FakeSourceHttp { _, _ ->
+        val limited = ForgeFakeHttp { _, _ ->
             resp(403, "{}", mapOf("x-ratelimit-remaining" to "0"))
         }
         assertEquals(
             ResolveOutcome.Failed(ResolveError.RATE_LIMITED),
             GithubResolver(limited).resolve(githubSource(), null),
         )
-        val forbidden = FakeSourceHttp { _, _ -> resp(403, "{}") }
+        val forbidden = ForgeFakeHttp { _, _ -> resp(403, "{}") }
         assertEquals(
             ResolveOutcome.Failed(ResolveError.BAD_RESPONSE),
             GithubResolver(forbidden).resolve(githubSource(), null),
@@ -108,7 +108,7 @@ class GithubResolverTest {
     }
 
     @Test fun badResponseOnGarbage() = runTest {
-        val http = FakeSourceHttp { _, _ -> resp(200, "not json{{") }
+        val http = ForgeFakeHttp { _, _ -> resp(200, "not json{{") }
         assertEquals(
             ResolveOutcome.Failed(ResolveError.BAD_RESPONSE),
             GithubResolver(http).resolve(githubSource(), null),
@@ -116,7 +116,7 @@ class GithubResolverTest {
     }
 
     @Test fun networkOnNull() = runTest {
-        val http = FakeSourceHttp { _, _ -> null }
+        val http = ForgeFakeHttp { _, _ -> null }
         assertEquals(
             ResolveOutcome.Failed(ResolveError.NETWORK),
             GithubResolver(http).resolve(githubSource(), null),
@@ -124,7 +124,7 @@ class GithubResolverTest {
     }
 
     @Test fun noReleaseWhenEmpty() = runTest {
-        val http = FakeSourceHttp { _, _ -> resp(200, "[]") }
+        val http = ForgeFakeHttp { _, _ -> resp(200, "[]") }
         assertEquals(
             ResolveOutcome.Failed(ResolveError.NO_RELEASE),
             GithubResolver(http).resolve(githubSource(), null),
@@ -133,13 +133,13 @@ class GithubResolverTest {
 
     @Test fun dropsNonHttpsAssets() = runTest {
         val body = """[{"tag_name":"v1.0","draft":false,"prerelease":false,"html_url":"https://github.com/acme/widget/releases/tag/v1.0","assets":[{"name":"plain.apk","browser_download_url":"http://example.com/plain.apk","size":10},{"name":"good.apk","browser_download_url":"https://example.com/good.apk","size":10}]}]"""
-        val http = FakeSourceHttp { _, _ -> resp(200, body) }
+        val http = ForgeFakeHttp { _, _ -> resp(200, body) }
         val out = GithubResolver(http).resolve(githubSource(), null) as ResolveOutcome.Releases
         assertEquals(listOf("good.apk"), out.releases.single().assets.map { it.name })
     }
 
     @Test fun badUrlFailsWithoutRequest() = runTest {
-        val http = FakeSourceHttp { _, _ -> resp(200, "[]") }
+        val http = ForgeFakeHttp { _, _ -> resp(200, "[]") }
         assertEquals(
             ResolveOutcome.Failed(ResolveError.BAD_RESPONSE),
             GithubResolver(http).resolve(githubSource("https://example.com/acme/widget"), null),
@@ -148,14 +148,14 @@ class GithubResolverTest {
     }
 
     @Test fun returnsEtag() = runTest {
-        val http = FakeSourceHttp { _, _ ->
+        val http = ForgeFakeHttp { _, _ ->
             resp(200, "[]", mapOf("etag" to "W/\"v1\""))
         }
         assertEquals(
             ResolveOutcome.Failed(ResolveError.NO_RELEASE),
             GithubResolver(http).resolve(githubSource(), null),
         )
-        val withRelease = FakeSourceHttp { _, _ ->
+        val withRelease = ForgeFakeHttp { _, _ ->
             resp(200, fixture("github-releases.json"), mapOf("etag" to "W/\"v2\""))
         }
         val out = GithubResolver(withRelease).resolve(githubSource(), null) as ResolveOutcome.Releases
