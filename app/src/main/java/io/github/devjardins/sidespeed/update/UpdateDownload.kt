@@ -6,9 +6,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.MalformedURLException
+import java.net.SocketTimeoutException
 import java.net.URL
 
 private const val MAX_REDIRECTS = 5
@@ -49,12 +51,16 @@ private fun isDebugHttpUrl(url: String): Boolean {
 private fun isAllowedDownloadUrl(url: String, allowDebugHttp: Boolean): Boolean =
     url.startsWith("https://") || (allowDebugHttp && isDebugHttpUrl(url))
 
+/** Wall-clock budget for one download: 10 minutes covers a 200 MiB cap on a slow link. */
+internal const val DOWNLOAD_DEADLINE_MS = 10 * 60 * 1000L
+
 /** Downloads release files over HTTPS with redirect, cap and cleanup handling. */
-class UpdateDownload private constructor(
+class UpdateDownload(
     private val open: (url: String) -> Opened,
-    private val allowDebugHttp: Boolean,
+    private val allowDebugHttp: Boolean = false,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val deadlineMs: Long = DOWNLOAD_DEADLINE_MS,
 ) {
-    constructor(open: (url: String) -> Opened) : this(open, allowDebugHttp = false)
 
     data class Opened(val finalUrl: String, val contentLength: Long, val body: InputStream)
 
@@ -65,6 +71,7 @@ class UpdateDownload private constructor(
         maxBytes: Long = CommandAllowlist.MAX_INSTALL_BYTES,
         onProgress: (Int) -> Unit = {},
     ): Result<File> {
+        val startedMs = nowMs()
         val part = File(dest.path + ".tmp")
         fun fail(e: Throwable): Result<File> {
             part.delete()
@@ -92,6 +99,9 @@ class UpdateDownload private constructor(
                     var lastPercent = -1
                     while (true) {
                         currentCoroutineContext().ensureActive()
+                        if (nowMs() - startedMs > deadlineMs) {
+                            return fail(SocketTimeoutException("Download exceeded ${deadlineMs}ms"))
+                        }
                         val n = body.read(buf)
                         if (n < 0) break
                         total += n
@@ -199,9 +209,23 @@ class UpdateDownload private constructor(
                     conn.disconnect()
                     throw IllegalStateException("HTTP $code from $current")
                 }
-                return Opened(current, conn.contentLengthLong, conn.inputStream)
+                return Opened(current, conn.contentLengthLong, DisconnectOnCloseStream(conn.inputStream, conn))
             }
             throw IllegalStateException("Too many redirects from $url")
+        }
+    }
+}
+
+/** Closes the open connection when its body is closed, so pooled sockets are not held. */
+private class DisconnectOnCloseStream(
+    delegate: InputStream,
+    private val conn: HttpURLConnection,
+) : FilterInputStream(delegate) {
+    override fun close() {
+        try {
+            super.close()
+        } finally {
+            conn.disconnect()
         }
     }
 }

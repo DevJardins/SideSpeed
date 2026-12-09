@@ -119,6 +119,13 @@ class SourcesUiTest {
         }
     }
 
+    @Test fun storeErrorMapsToSaveFailed() {
+        assertEquals(
+            UiText.Res(R.string.sources_save_failed),
+            addOutcomeMessage(SourceAddOutcome.StoreError),
+        )
+    }
+
     @Test fun otherOutcomesMap() {
         assertEquals(
             UiText.Res(R.string.sources_error_wrong_package),

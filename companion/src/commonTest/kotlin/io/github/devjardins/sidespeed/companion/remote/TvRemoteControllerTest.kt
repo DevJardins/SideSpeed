@@ -1305,6 +1305,83 @@ class TvRemoteControllerTest {
         assertEquals(1, ctrl.state.value!!.sourcesAdded)
     }
 
+    @Test fun setSourceFilterWithSpaceShowsRefusedWithoutSending() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.setSourceFilter("abcdef012345", "a b")
+        runCurrent()
+        val key = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, "abcdef012345")
+        assertEquals(UiText.Res(Res.string.tv_sources_add_refused), ctrl.state.value!!.notices[key])
+        assertTrue(key !in ctrl.state.value!!.running)
+        assertFalse(fake.sent.any { RemoteWire.METHOD_SOURCE_SET in it })
+    }
+
+    @Test fun setSourceFilterWithSlashShowsRefusedWithoutSending() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.setSourceFilter("abcdef012345", "a/b")
+        runCurrent()
+        val key = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, "abcdef012345")
+        assertEquals(UiText.Res(Res.string.tv_sources_add_refused), ctrl.state.value!!.notices[key])
+        assertTrue(key !in ctrl.state.value!!.running)
+        assertFalse(fake.sent.any { RemoteWire.METHOD_SOURCE_SET in it })
+    }
+
+    @Test fun removeSourceWithBadIdShowsRefusedWithoutSending() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.removeSource("not-an-id")
+        runCurrent()
+        val key = sourceJobKey(RemoteWire.METHOD_SOURCE_REMOVE, "not-an-id")
+        assertEquals(UiText.Res(Res.string.tv_sources_add_refused), ctrl.state.value!!.notices[key])
+        assertTrue(key !in ctrl.state.value!!.running)
+        assertFalse(fake.sent.any { RemoteWire.METHOD_SOURCE_REMOVE in it })
+    }
+
+    @Test fun setSourcePrereleaseWithBadIdShowsRefusedWithoutSending() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.setSourcePrerelease("not-an-id", true)
+        runCurrent()
+        val key = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, "not-an-id")
+        assertEquals(UiText.Res(Res.string.tv_sources_add_refused), ctrl.state.value!!.notices[key])
+        assertTrue(key !in ctrl.state.value!!.running)
+        assertFalse(fake.sent.any { RemoteWire.METHOD_SOURCE_SET in it })
+    }
+
+    @Test fun checkSourceWithBadIdShowsRefusedWithoutSending() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.checkSource("not-an-id")
+        runCurrent()
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.ACTION_SOURCES_CHECK)
+        assertEquals(UiText.Res(Res.string.tv_sources_add_refused), ctrl.state.value!!.notices[key])
+        assertTrue(key !in ctrl.state.value!!.running)
+        assertFalse(fake.sent.any { RemoteWire.METHOD_SOURCE_CHECK in it })
+    }
+
+    @Test fun setSourceFilterValidSends() = runTest(UnconfinedTestDispatcher()) {
+        val set = TvCommands.callSourceSet("abcdef012345", prerelease = null, filter = "*.apk")
+        val fake = fullFakeApi4(mapOf(set to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.setSourceFilter("abcdef012345", "*.apk")
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == set })
+        assertNull(ctrl.state.value!!.notices[sourceJobKey(RemoteWire.METHOD_SOURCE_SET, "abcdef012345")])
+    }
+
     @Test fun checkAllPollsAndShowsCount() = runTest(UnconfinedTestDispatcher()) {
         val check = TvCommands.callSourceCheck()
         val fake = fullFakeApi4(mapOf(check to "Bundle[{ok=true, job=sources, req_seq=0}]"))

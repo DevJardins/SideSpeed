@@ -120,6 +120,25 @@ class SourceActionsTest {
         assertEquals(SourceAddOutcome.Duplicate, actions.add("https://github.com/a/b/releases", "org.example.app"))
     }
 
+    @Test fun unreadableStoreAddFailsAsStoreError() = runTest {
+        val broken = object : SourceStore by MemStore() {
+            override suspend fun add(kind: SourceKind, url: String, packageName: String?, nowMs: Long): AddResult =
+                AddResult.StoreError
+        }
+        val local = SourceActions(
+            broken,
+            checkNow = { _, _ -> SourceCheckResult.CHECKED },
+            scope = bg,
+            eligible = { true },
+            ownPackage = "io.github.devjardins.sidespeed",
+            clock = { 7L },
+        )
+        assertEquals(
+            SourceAddOutcome.StoreError,
+            local.add("https://github.com/acme/widget", "org.example.app"),
+        )
+    }
+
     @Test fun invalidFilterRefusedAndNullClears() = runTest {
         val id = (actions.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
         assertFalse(actions.setAssetFilter(id, "[x]"))

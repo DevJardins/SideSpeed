@@ -416,9 +416,12 @@ class TvRemoteController(
     fun removeSource(id: String) {
         if (session == null) return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        val command = invalidSourceCommand(
+            sourceJobKey(RemoteWire.METHOD_SOURCE_REMOVE, id),
+        ) { TvCommands.callSourceRemove(id) } ?: return
         runJob(
             RemoteWire.TOPIC_SOURCES,
-            TvCommands.callSourceRemove(id),
+            command,
             RemoteWire.METHOD_SOURCE_REMOVE,
             key = sourceJobKey(RemoteWire.METHOD_SOURCE_REMOVE, id),
         )
@@ -428,9 +431,12 @@ class TvRemoteController(
     fun setSourcePrerelease(id: String, on: Boolean) {
         if (session == null) return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        val command = invalidSourceCommand(
+            sourceJobKey(RemoteWire.METHOD_SOURCE_SET, id),
+        ) { TvCommands.callSourceSet(id, prerelease = on, filter = null) } ?: return
         runJob(
             RemoteWire.TOPIC_SOURCES,
-            TvCommands.callSourceSet(id, prerelease = on, filter = null),
+            command,
             RemoteWire.METHOD_SOURCE_SET,
             key = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, id),
         )
@@ -440,9 +446,12 @@ class TvRemoteController(
     fun setSourceFilter(id: String, filter: String) {
         if (session == null) return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        val command = invalidSourceCommand(
+            sourceJobKey(RemoteWire.METHOD_SOURCE_SET, id),
+        ) { TvCommands.callSourceSet(id, prerelease = null, filter = filter) } ?: return
         runJob(
             RemoteWire.TOPIC_SOURCES,
-            TvCommands.callSourceSet(id, prerelease = null, filter = filter),
+            command,
             RemoteWire.METHOD_SOURCE_SET,
             key = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, id),
         )
@@ -452,7 +461,23 @@ class TvRemoteController(
     fun checkSource(id: String?) {
         if (session == null) return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
-        runJob(RemoteWire.TOPIC_SOURCES, TvCommands.callSourceCheck(id), RemoteWire.ACTION_SOURCES_CHECK)
+        val command = invalidSourceCommand(
+            remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.ACTION_SOURCES_CHECK),
+        ) { TvCommands.callSourceCheck(id) } ?: return
+        runJob(RemoteWire.TOPIC_SOURCES, command, RemoteWire.ACTION_SOURCES_CHECK)
+    }
+
+    /**
+     * Builds one sources command, showing the same invalid-input notice [addSource] uses
+     * when the builder refuses it instead of throwing to the caller. Null builds nothing.
+     */
+    private fun invalidSourceCommand(key: String, build: () -> String): String? {
+        return try {
+            build()
+        } catch (_: IllegalArgumentException) {
+            showNotice(key, UiText.Res(Res.string.tv_sources_add_refused))
+            null
+        }
     }
 
     /** Turns Auto-start helper on. */

@@ -173,7 +173,9 @@ private fun evaluate(
             sha256 = pick.asset.sha256,
             size = pick.asset.size,
             versionCode = release.versionCode,
-            pinnedSigners = source.pinnedSigners,
+            // An F-Droid index names the APK's signers: enforce them when the
+            // source has none pinned. Forges name none, so they stay unpinned.
+            pinnedSigners = source.pinnedSigners.ifEmpty { pick.asset.signers },
             requireChecksum = false,
         )
         is AssetPick.NeedsFilter -> null

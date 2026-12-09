@@ -138,6 +138,24 @@ class GithubResolverTest {
         assertEquals(listOf("good.apk"), out.releases.single().assets.map { it.name })
     }
 
+    @Test fun dropsAssetsWithUserinfo() = runTest {
+        val body = """[{"tag_name":"v1.0","draft":false,"prerelease":false,"html_url":"https://github.com/acme/widget/releases/tag/v1.0","assets":[{"name":"evil.apk","browser_download_url":"https://user:pass@evil.example/evil.apk","size":10},{"name":"user.apk","browser_download_url":"https://u@h/user.apk","size":10},{"name":"good.apk","browser_download_url":"https://example.com/good.apk","size":10}]}]"""
+        val http = ForgeFakeHttp { _, _ -> resp(200, body) }
+        val out = GithubResolver(http).resolve(githubSource(), null) as ResolveOutcome.Releases
+        assertEquals(listOf("good.apk"), out.releases.single().assets.map { it.name })
+    }
+
+    @Test fun downloadUrlValidation() {
+        assertNull(httpsUrlOrNull("https://user:pass@evil.example/x.apk"))
+        assertNull(httpsUrlOrNull("https://u@h/x.apk"))
+        assertNull(httpsUrlOrNull("http://example.com/x.apk"))
+        assertNull(httpsUrlOrNull("https://"))
+        assertNull(httpsUrlOrNull(null))
+        assertNull(httpsUrlOrNull(42))
+        assertNull(httpsUrlOrNull("https://example.com/x y.apk"))
+        assertEquals("https://example.com/x.apk", httpsUrlOrNull("https://example.com/x.apk"))
+    }
+
     @Test fun badUrlFailsWithoutRequest() = runTest {
         val http = ForgeFakeHttp { _, _ -> resp(200, "[]") }
         assertEquals(

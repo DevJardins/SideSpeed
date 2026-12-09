@@ -9,8 +9,13 @@ internal class InMemoryHttpConnection(
     private val headers: Map<String, String> = emptyMap(),
     private val body: () -> java.io.InputStream = { ByteArray(0).inputStream() },
 ) : HttpURLConnection(url) {
+    var disconnected = false
+        private set
+
     override fun connect() = Unit
-    override fun disconnect() = Unit
+    override fun disconnect() {
+        disconnected = true
+    }
     override fun usingProxy(): Boolean = false
     override fun getResponseCode(): Int = code
     override fun getHeaderField(name: String): String? = headers[name]
