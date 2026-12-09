@@ -714,4 +714,105 @@ class RemoteModelsTest {
         )
         assertNull(parseAbout(emptyList()))
     }
+
+    private fun sourceItem(vararg pairs: Pair<String, String>): Map<String, String> {
+        val map = mutableMapOf(
+            "v" to "1",
+            "kind" to "item",
+            "id" to "abcdef012345",
+            "source_kind" to "github",
+            "url" to "https://github.com/owner/repo",
+            "pkg" to "com.example.app",
+            "state" to "ok",
+            "latest" to "",
+            "prerelease" to "0",
+            "filter" to "",
+            "last_check" to "",
+            "error" to "",
+        )
+        for ((key, value) in pairs) map[key] = value
+        return map
+    }
+
+    @Test fun parseSourcesDecodesUrlAndLatest() {
+        val parsed = parseSources(
+            listOf(
+                sourceItem(
+                    "url" to "https://example.com/app%2Cver.apk",
+                    "source_kind" to "direct_url",
+                    "latest" to "v1.0%3Bfix",
+                    "prerelease" to "1",
+                    "filter" to "*.apk",
+                    "last_check" to "1731000000000",
+                ),
+            ),
+        )
+        assertEquals(
+            listOf(
+                RemoteSource(
+                    id = "abcdef012345",
+                    sourceKind = "direct_url",
+                    url = "https://example.com/app,ver.apk",
+                    pkg = "com.example.app",
+                    state = "ok",
+                    latest = "v1.0;fix",
+                    prerelease = true,
+                    filter = "*.apk",
+                    lastCheckMs = 1731000000000L,
+                    error = null,
+                ),
+            ),
+            parsed,
+        )
+    }
+
+    @Test fun parseSourcesDropsBadRows() {
+        val rows = listOf(
+            sourceItem("id" to "bogus"),
+            sourceItem("id" to "ABCDEF012345"),
+            sourceItem("state" to "stale"),
+            sourceItem("prerelease" to "2"),
+            sourceItem("prerelease" to ""),
+            sourceItem("last_check" to "yesterday"),
+            sourceItem("source_kind" to "gitea"),
+            sourceItem("source_kind" to ""),
+            head("state" to "ok"),
+            sourceItem(),
+        )
+        val parsed = parseSources(rows)
+        assertEquals(1, parsed.size)
+        assertEquals("abcdef012345", parsed[0].id)
+    }
+
+    @Test fun parseSourcesEmptyIsEmptyList() {
+        assertEquals(emptyList(), parseSources(emptyList()))
+        assertEquals(
+            listOf(
+                RemoteSource(
+                    id = "abcdef012345",
+                    sourceKind = "github",
+                    url = "https://github.com/owner/repo",
+                    pkg = null,
+                    state = "error",
+                    latest = null,
+                    prerelease = false,
+                    filter = null,
+                    lastCheckMs = null,
+                    error = "network",
+                ),
+            ),
+            parseSources(
+                listOf(
+                    sourceItem(
+                        "pkg" to "",
+                        "state" to "error",
+                        "latest" to "",
+                        "filter" to "",
+                        "last_check" to "",
+                        "error" to "network",
+                    ),
+                ),
+            ),
+        )
+    }
 }

@@ -130,7 +130,7 @@ class TvAppsPageTest {
         initialTab: TvTab = TvTab.OVERVIEW,
     ): ImageComposeScene {
         val scene = ImageComposeScene(width = 480, height = 1600, density = Density(1f)) {
-            TvPage("tv-1", "Living Room", ctrl, onBack = {}, onOpenExtras = {}, onOpenApp = onOpenApp, initialTab = initialTab)
+            TvPage("tv-1", "Living Room", ctrl, onBack = {}, onOpenExtras = {}, onOpenSources = {}, onOpenApp = onOpenApp, initialTab = initialTab)
         }
         scene.render()
         scene.render()

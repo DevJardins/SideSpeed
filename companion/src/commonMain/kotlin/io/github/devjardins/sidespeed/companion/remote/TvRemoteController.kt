@@ -39,6 +39,10 @@ import io.github.devjardins.sidespeed.companion.resources.tv_reboot_pair_first
 import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_done
 import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_share_failed
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_refused
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_added
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_none
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_checked
 import io.github.devjardins.sidespeed.companion.tv.ContentCallResult
 import io.github.devjardins.sidespeed.companion.tv.InstallStream
 import io.github.devjardins.sidespeed.companion.tv.TvCommands
@@ -269,6 +273,47 @@ class TvRemoteController(
         active += scope.launch { readExtrasIntoState(variant, gen, tvId, clearInvalidated = variant != null) }
     }
 
+    /**
+     * Reads the Update sources rows. Never runs on a TV below api 4, which has no sources
+     * topic. A blank answer is an empty list (there is no head row); a failed read keeps
+     * the previous rows.
+     */
+    fun showSources() {
+        val tvId = shown?.first ?: return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        val gen = generation
+        active += scope.launch {
+            val parsed = readSources()
+            if (!isCurrent(gen, tvId)) return@launch
+            updateFor(tvId) { it.copy(sources = parsed ?: it.sources) }
+        }
+    }
+
+    /** Re-reads Update sources only, without running Check-up refresh. */
+    fun refreshSources() {
+        val tvId = shown?.first ?: return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        val gen = generation
+        active += scope.launch {
+            val parsed = readSources()
+            if (!isCurrent(gen, tvId)) return@launch
+            updateFor(tvId) { it.copy(sources = parsed ?: it.sources) }
+        }
+    }
+
+    /** Reads the Update sources rows: blank output is an empty list (no head row), like jobs. */
+    private suspend fun readSources(): List<RemoteSource>? {
+        val peer = session ?: return null
+        return try {
+            val output = withContext(io) { peer.run(TvCommands.QUERY_SOURCES) }
+            sourceRows(output)?.let(::parseSources)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /** Re-reads Turn off extras only, without running Check-up refresh. */
     fun refreshExtras() {
         val tvId = shown?.first ?: return
@@ -341,6 +386,63 @@ class TvRemoteController(
             TvCommands.callExtrasSuggestion(accept, folder),
             RemoteWire.METHOD_EXTRAS_SUGGESTION,
         )
+    }
+
+    /**
+     * Adds one update source for a package; the TV refuses duplicates and a full list.
+     * Never sent to a TV below api 4, which has no sources topic.
+     */
+    fun addSource(pkg: String, url: String) {
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        // The page sends SourceUrl's normal form, but normalising is not always stable
+        // (".git.git"), and callSourceAdd refuses anything that changes on a second parse.
+        val command = try {
+            TvCommands.callSourceAdd(pkg, url)
+        } catch (_: IllegalArgumentException) {
+            showNotice(
+                remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD),
+                UiText.Res(Res.string.tv_sources_add_refused),
+            )
+            return
+        }
+        runJob(RemoteWire.TOPIC_SOURCES, command, RemoteWire.METHOD_SOURCE_ADD)
+    }
+
+    /** Stops following one update source; the app stays installed. */
+    fun removeSource(id: String) {
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        runJob(RemoteWire.TOPIC_SOURCES, TvCommands.callSourceRemove(id), RemoteWire.METHOD_SOURCE_REMOVE)
+    }
+
+    /** Turns one source's pre-release switch on or off. */
+    fun setSourcePrerelease(id: String, on: Boolean) {
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        runJob(
+            RemoteWire.TOPIC_SOURCES,
+            TvCommands.callSourceSet(id, prerelease = on, filter = null),
+            RemoteWire.METHOD_SOURCE_SET,
+        )
+    }
+
+    /** Sets one source's file filter; an empty filter clears it. */
+    fun setSourceFilter(id: String, filter: String) {
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        runJob(
+            RemoteWire.TOPIC_SOURCES,
+            TvCommands.callSourceSet(id, prerelease = null, filter = filter),
+            RemoteWire.METHOD_SOURCE_SET,
+        )
+    }
+
+    /** Checks one update source now, or every due source when [id] is null. */
+    fun checkSource(id: String?) {
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        runJob(RemoteWire.TOPIC_SOURCES, TvCommands.callSourceCheck(id), RemoteWire.ACTION_SOURCES_CHECK)
     }
 
     /** Turns Auto-start helper on. */
@@ -969,9 +1071,21 @@ class TvRemoteController(
                         RemoteWire.ERR_BUSY -> showNotice(key, UiText.Res(Res.string.tv_page_busy), gen, tvId)
                         RemoteWire.ERR_NOT_SHOWING -> onNotShowing(topic, action, gen, tvId)
                         RemoteWire.CODE_NO_LEARNED -> showNotice(key, UiText.Res(Res.string.tv_learned_none), gen, tvId)
-                        else -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+                        else -> {
+                            // The TV refuses a duplicate or a full list the same way, without saying why.
+                            if (topic == RemoteWire.TOPIC_SOURCES && action == RemoteWire.METHOD_SOURCE_ADD &&
+                                result.error == RemoteWire.ERR_INVALID_ARG
+                            ) {
+                                showNotice(key, UiText.Res(Res.string.tv_sources_add_refused), gen, tvId)
+                            } else {
+                                showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+                            }
+                        }
                     }
                     is ContentCallResult.Ok -> {
+                        if (topic == RemoteWire.TOPIC_SOURCES && action == RemoteWire.METHOD_SOURCE_ADD) {
+                            showNotice(key, UiText.Res(Res.string.tv_sources_added), gen, tvId)
+                        }
                         if (result.job == null) {
                             rereadFor(topic, action, gen, tvId)
                         } else {
@@ -1101,6 +1215,16 @@ class TvRemoteController(
                 RemoteWire.CODE_REFUSED -> return UiText.Res(Res.string.tv_home_refused)
             }
         }
+        if (topic == RemoteWire.TOPIC_SOURCES && action == RemoteWire.ACTION_SOURCES_CHECK &&
+            code == RemoteWire.CODE_OK
+        ) {
+            val done = count ?: 0
+            return if (done > 0) {
+                UiText.Plural(Res.plurals.tv_sources_checked, done, listOf(done))
+            } else {
+                UiText.Res(Res.string.tv_sources_check_none)
+            }
+        }
         if (topic == RemoteWire.TOPIC_ANIMATIONS && code == RemoteWire.CODE_REFUSED) {
             return UiText.Res(Res.string.tv_animations_refused)
         }
@@ -1180,6 +1304,7 @@ class TvRemoteController(
         RemoteWire.TOPIC_APPS -> setOf(RemoteWire.TOPIC_APPS, RemoteWire.TOPIC_HISTORY, RemoteWire.TOPIC_APP)
         RemoteWire.TOPIC_ABOUT -> setOf(RemoteWire.TOPIC_ABOUT, RemoteWire.TOPIC_APP)
         RemoteWire.TOPIC_APP -> setOf(RemoteWire.TOPIC_APP, RemoteWire.TOPIC_APPS)
+        RemoteWire.TOPIC_SOURCES -> setOf(RemoteWire.TOPIC_SOURCES)
         else -> setOf(RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH)
     }
 
@@ -1194,6 +1319,7 @@ class TvRemoteController(
         RemoteWire.TOPIC_HISTORY -> TvCommands.QUERY_HISTORY
         RemoteWire.TOPIC_ABOUT -> TvCommands.QUERY_ABOUT
         RemoteWire.TOPIC_APP -> TvCommands.queryApp(_state.value?.openApp ?: throw IllegalArgumentException())
+        RemoteWire.TOPIC_SOURCES -> TvCommands.QUERY_SOURCES
         else -> TvCommands.queryExtras(_state.value?.selectedExtrasVariant)
     }
 
@@ -1220,6 +1346,7 @@ class TvRemoteController(
             if (RemoteWire.TOPIC_HISTORY in names) readTool(peer, TvCommands.QUERY_HISTORY, ::parseHistory) else null
         val about = if (RemoteWire.TOPIC_ABOUT in names) readTool(peer, TvCommands.QUERY_ABOUT, ::parseAbout) else null
         val app = if (RemoteWire.TOPIC_APP in names) readAppDetail(peer) else null
+        val sources = if (RemoteWire.TOPIC_SOURCES in names) readSources() else null
         if (!isCurrent(gen, tvId)) return
         updateFor(tvId) {
             it.copy(
@@ -1233,6 +1360,7 @@ class TvRemoteController(
                 history = history ?: it.history,
                 about = about ?: it.about,
                 appDetail = app ?: it.appDetail,
+                sources = sources ?: it.sources,
             )
         }
         if (RemoteWire.TOPIC_EXTRAS in names) {
@@ -1284,6 +1412,8 @@ class TvRemoteController(
                     ?: it.about,
                 appDetail = outputs[RemoteWire.TOPIC_APP]?.let { parseRemoteRows(it) }?.let(::parseAppDetail)
                     ?: it.appDetail,
+                sources = outputs[RemoteWire.TOPIC_SOURCES]?.let { sourceRows(it)?.let(::parseSources) }
+                    ?: it.sources,
             )
         }
     }
@@ -1301,5 +1431,14 @@ class TvRemoteController(
     private fun updateError(error: UiText, gen: Long = generation, tvId: String? = shown?.first) {
         if (tvId == null || !isCurrent(gen, tvId)) return
         updateFor(tvId) { it.copy(loading = false, error = error) }
+    }
+
+    /**
+     * Rows of a sources read. An empty answer or "No result found." means no sources; a provider
+     * error or any other unreadable output is null, so the previous rows stay.
+     */
+    private fun sourceRows(output: String): List<Map<String, String>>? {
+        if (output.isBlank() || TvCommands.isNoResult(output)) return emptyList()
+        return parseRemoteRows(output)
     }
 }

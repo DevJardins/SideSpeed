@@ -418,4 +418,96 @@ class TvCommandsTest {
             TvCommands.callAppMode("not a package!", "speed")
         }
     }
+
+    @Test fun sourcesQueryIsFixedCommand() {
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/sources",
+            TvCommands.QUERY_SOURCES,
+        )
+    }
+
+    @Test fun sourceAddQuotesTheUrlExtra() {
+        val fingerprint = "ab12".repeat(16)
+        val url = "https://f-droid.org/repo?fingerprint=$fingerprint&pkg=com.example.app"
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_add --arg com.example.app --extra 'url:s:$url'",
+            TvCommands.callSourceAdd("com.example.app", url),
+        )
+    }
+
+    @Test fun sourceAddRefusesUnnormalisedUrl() {
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo/")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callSourceAdd("com.example.app", "http://github.com/owner/repo")
+        }
+    }
+
+    @Test fun sourceAddRefusesSingleQuote() {
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callSourceAdd("com.example.app", "https://example.com/my'app.apk")
+        }
+    }
+
+    @Test fun sourceAddRefusesBadPackage() {
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callSourceAdd("not a package!", "https://github.com/owner/repo")
+        }
+    }
+
+    @Test fun sourceRemoveRefusesBadId() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_remove --arg abcdef012345",
+            TvCommands.callSourceRemove("abcdef012345"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceRemove("bogus") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceRemove("ABCDEF012345") }
+    }
+
+    @Test fun sourceSetNeedsAChange() {
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceSet("abcdef012345", null, null) }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceSet("bogus", true, null) }
+    }
+
+    @Test fun sourceSetQuotesFilter() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_set --arg abcdef012345 --extra prerelease:b:false --extra 'filter:s:*.apk'",
+            TvCommands.callSourceSet("abcdef012345", false, "*.apk"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_set --arg abcdef012345 --extra prerelease:b:true",
+            TvCommands.callSourceSet("abcdef012345", true, null),
+        )
+    }
+
+    @Test fun sourceSetEmptyFilterClears() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_set --arg abcdef012345 --extra 'filter:s:'",
+            TvCommands.callSourceSet("abcdef012345", null, ""),
+        )
+    }
+
+    @Test fun sourceSetRefusesBadGlob() {
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceSet("abcdef012345", null, "a b") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceSet("abcdef012345", null, "a/b.apk") }
+    }
+
+    @Test fun sourceCheckAllAndOne() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method source_check",
+            TvCommands.callSourceCheck(),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_check --arg abcdef012345",
+            TvCommands.callSourceCheck("abcdef012345"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceCheck("bogus") }
+    }
 }
