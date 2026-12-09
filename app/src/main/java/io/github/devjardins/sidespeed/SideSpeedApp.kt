@@ -25,5 +25,7 @@ class SideSpeedApp : Application() {
         container.launchPoller
         // Sends launch-time summaries at most once a day, when sharing is on.
         container.startLaunchUploads()
+        // Schedules the daily source check while at least one source exists.
+        container.startSourceJobScheduling()
     }
 }

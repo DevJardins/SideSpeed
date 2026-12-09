@@ -1118,4 +1118,12 @@
     <string name="install_verify_own_app">SideSpeed can\'t install itself from a source.</string>
     <!-- A new install from an F-Droid source: the file's signing key isn't the one the repo lists. -->
     <string name="install_verify_signer_mismatch">The file isn\'t signed with the key the source lists.</string>
+
+    <!-- Notifications -->
+    <!-- Android notification channel name for app update notifications. -->
+    <string name="notify_channel_updates">App updates</string>
+    <!-- Notification title when a followed source offers a new version. %1$s is an app's name. -->
+    <string name="notify_update_title">Update for %1$s</string>
+    <!-- Notification text when a followed source offers a new version. %1$s is a version name. Keep: SideSpeed -->
+    <string name="notify_update_text">Version %1$s is ready. Open SideSpeed to install it.</string>
 </resources>

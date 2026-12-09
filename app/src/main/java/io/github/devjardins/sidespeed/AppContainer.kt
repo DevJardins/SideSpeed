@@ -455,6 +455,42 @@ class AppContainer(context: Context) {
         )
     }
 
+    /** Last notified update version per package, so each version notifies once. */
+    val sourceNotices by lazy {
+        io.github.devjardins.sidespeed.sources.SourceNotices(
+            appContext.getSharedPreferences("source_notices", Context.MODE_PRIVATE),
+        )
+    }
+
+    /** Daily background run: rechecks due sources, then notifies once per new version. */
+    val sourceUpdatesRunner by lazy {
+        io.github.devjardins.sidespeed.sources.SourceUpdatesRunner(
+            check = { sourceCheck.checkDue() },
+            apps = { withContext(Dispatchers.IO) { installedApps.list() } },
+            sources = { sourceStore.sources.first() },
+            states = { sourceStore.states.first() },
+            supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            notices = sourceNotices,
+            canNotify = { io.github.devjardins.sidespeed.sources.UpdateNotifier.canNotify(appContext) },
+            post = { update, label ->
+                io.github.devjardins.sidespeed.sources.UpdateNotifier(appContext).post(update, label)
+            },
+        )
+    }
+
+    /** Keeps the daily source check scheduled while at least one source exists. */
+    fun startSourceJobScheduling() {
+        appScope.launch {
+            sourceStore.sources.map { it.isNotEmpty() }.distinctUntilChanged().collect { hasSources ->
+                if (hasSources) {
+                    io.github.devjardins.sidespeed.maintenance.SourceCheckJob.ensureScheduled(appContext)
+                } else {
+                    io.github.devjardins.sidespeed.maintenance.SourceCheckJob.cancel(appContext)
+                }
+            }
+        }
+    }
+
     /**
      * Ticks on start and when any package is added, replaced or removed, so
      * the update maps below re-read the installed list after an install. A
