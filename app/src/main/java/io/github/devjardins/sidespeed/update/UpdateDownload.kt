@@ -55,12 +55,18 @@ private fun isAllowedDownloadUrl(url: String, allowDebugHttp: Boolean): Boolean 
 internal const val DOWNLOAD_DEADLINE_MS = 10 * 60 * 1000L
 
 /** Downloads release files over HTTPS with redirect, cap and cleanup handling. */
-class UpdateDownload(
+class UpdateDownload private constructor(
     private val open: (url: String) -> Opened,
-    private val allowDebugHttp: Boolean = false,
-    private val nowMs: () -> Long = System::currentTimeMillis,
-    private val deadlineMs: Long = DOWNLOAD_DEADLINE_MS,
+    private val allowDebugHttp: Boolean,
+    private val nowMs: () -> Long,
+    private val deadlineMs: Long,
 ) {
+    /** HTTPS only; the debug HTTP allowance stays private to [forSelfUpdate]. */
+    constructor(
+        open: (url: String) -> Opened,
+        nowMs: () -> Long = System::currentTimeMillis,
+        deadlineMs: Long = DOWNLOAD_DEADLINE_MS,
+    ) : this(open, false, nowMs, deadlineMs)
 
     data class Opened(val finalUrl: String, val contentLength: Long, val body: InputStream)
 
@@ -179,7 +185,12 @@ class UpdateDownload(
         fun httpOpen(url: String): Opened = httpOpen(url, connect = ::openConnection)
 
         internal fun forSelfUpdate(): UpdateDownload =
-            UpdateDownload({ httpOpen(it, allowDebugHttp = true, connect = ::openConnection) }, allowDebugHttp = true)
+            UpdateDownload(
+                { httpOpen(it, allowDebugHttp = true, connect = ::openConnection) },
+                allowDebugHttp = true,
+                nowMs = System::currentTimeMillis,
+                deadlineMs = DOWNLOAD_DEADLINE_MS,
+            )
 
         private fun openConnection(url: URL): HttpURLConnection = url.openConnection() as HttpURLConnection
 
