@@ -10,6 +10,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
@@ -114,6 +115,31 @@ class SelfUpdaterTest {
         u.start("v0.5.0")
         u.awaitState { it is UpdateUiState.Installing }
         Unit
+    }
+
+    @Test fun busy_ending_while_start_reads_it_does_not_leave_busy_stuck() = runBlocking {
+        // start() reads busy as true, but the job ends and the collector flips the banner
+        // back to Available before start() writes Busy. That late write must not stick.
+        val backing = MutableStateFlow(true)
+        val subscriptions = java.util.concurrent.atomic.AtomicInteger()
+        lateinit var u: SelfUpdater
+        val busyFlow = kotlinx.coroutines.flow.flow {
+            if (subscriptions.incrementAndGet() == 2) {
+                u.awaitState { it == UpdateUiState.Busy }
+                backing.value = false
+                u.awaitState { it == UpdateUiState.Available }
+                emit(true)
+            } else {
+                emitAll(backing)
+            }
+        }
+        u = updater(busyFlow = busyFlow)
+        u.awaitState { it == UpdateUiState.Busy }
+        u.start("v0.5.0")
+        withTimeout(5_000) { while (subscriptions.get() < 2) delay(5) }
+        u.awaitState { it == UpdateUiState.Available }
+        delay(200)
+        assertEquals(UpdateUiState.Available, u.state.value)
     }
 
     @Test fun busy_true_shows_busy_and_start_is_noop() = runBlocking {
