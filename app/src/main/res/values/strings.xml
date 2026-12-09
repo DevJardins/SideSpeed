@@ -1126,4 +1126,14 @@
     <string name="notify_update_title">Update for %1$s</string>
     <!-- Notification text when a followed source offers a new version. %1$s is a version name. Keep: SideSpeed -->
     <string name="notify_update_text">Version %1$s is ready. Open SideSpeed to install it.</string>
+    <!-- Notification title when an auto-update installs. %1$s is an app's name. -->
+    <string name="notify_auto_updated_title">Updated %1$s</string>
+    <!-- Notification text when an auto-update installs. %1$s is a version name. -->
+    <string name="notify_auto_updated_text">Now on version %1$s.</string>
+    <!-- Notification title when an auto-update fails. %1$s is an app's name. -->
+    <string name="notify_auto_failed_title">Couldn\'t update %1$s</string>
+    <!-- Notification text when an auto-update fails. Keep: SideSpeed -->
+    <string name="notify_auto_failed_text">Open SideSpeed for details.</string>
+    <!-- Failure reason when an unattended update cannot run because the helper is down. -->
+    <string name="auto_update_needs_person">The helper isn\'t running, so this update needs you. Open the app\'s page to install it.</string>
 </resources>

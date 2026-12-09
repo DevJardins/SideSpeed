@@ -48,6 +48,7 @@ apps_pill_update	Update: %1$s
 apps_pill_waiting	Waiting
 apps_row_compiled	compiled %1$s
 apps_title	My Apps
+auto_update_needs_person	The helper isn\\'t running, so this update needs you. Open the app\\'s page to install it.
 checkup_all_good	Nothing needs attention.
 checkup_apps_more	%1$s and %2$s more
 checkup_autostart_helper_title	Auto-start helper isn\\'t working
@@ -358,6 +359,10 @@ maint_notif_watching	Watching for apps to optimize
 maint_smart_mode_title	Smart Mode
 nav_overview	Overview
 nav_settings	Settings
+notify_auto_failed_text	Open SideSpeed for details.
+notify_auto_failed_title	Couldn\\'t update %1$s
+notify_auto_updated_text	Now on version %1$s.
+notify_auto_updated_title	Updated %1$s
 notify_channel_updates	App updates
 notify_update_text	Version %1$s is ready. Open SideSpeed to install it.
 notify_update_title	Update for %1$s
