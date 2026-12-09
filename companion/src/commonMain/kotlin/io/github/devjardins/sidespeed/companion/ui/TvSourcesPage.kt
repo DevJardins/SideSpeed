@@ -341,9 +341,12 @@ private fun sourcePillTone(source: RemoteSource): SsSignalTone = when {
 }
 
 /** One source's app label: its TV label, else its package, else its address host and path. */
-/** The installed app's label for this source, or null when the app isn't installed. */
+/**
+ * The installed sideloaded app's label for this source, or null when the app isn't installed or
+ * came from a store: the TV refuses auto-update for those, so the switch never shows.
+ */
 private fun installedLabel(source: RemoteSource, s: TvPageState): String? =
-    source.pkg?.let { pkg -> s.apps?.rows?.firstOrNull { it.pkg == pkg }?.label }
+    source.pkg?.let { pkg -> s.apps?.rows?.firstOrNull { it.pkg == pkg && it.sideloaded }?.label }
         ?.takeIf { it.isNotEmpty() }
 
 private fun sourceAppLabel(source: RemoteSource, apps: RemoteApps?): UiText {
