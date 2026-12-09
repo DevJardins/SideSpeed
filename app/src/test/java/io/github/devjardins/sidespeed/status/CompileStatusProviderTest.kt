@@ -905,6 +905,62 @@ class CompileStatusProviderTest {
         remoteReads = { fixture.reads }
     }
 
+    @Test fun sourceOfferQueryRejectsBadParams() {
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteReads = { error("target read before validation") }
+        }
+        val id = RemoteWire.QUERY_PARAM_ID to "abcdef123456"
+        for (params in listOf(
+            listOf(id, id),
+            listOf("other" to "abcdef123456"),
+            listOf(RemoteWire.QUERY_PARAM_PKG to "com.example.app"),
+            listOf(RemoteWire.QUERY_PARAM_ID to "../bad"),
+            listOf(RemoteWire.QUERY_PARAM_ID to ""),
+        )) {
+            assertNull(params.toString(), provider.dispatchQuery(RemoteWire.TOPIC_SOURCE_OFFER, params))
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun sourceOfferQueryServesEmptyForUnknownId() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val provider = toolsProvider(fixture)
+        assertNull(provider.dispatchQuery(RemoteWire.TOPIC_SOURCE_OFFER))
+        val table = provider.dispatchQuery(
+            RemoteWire.TOPIC_SOURCE_OFFER,
+            listOf(RemoteWire.QUERY_PARAM_ID to "abcdef123456"),
+        )
+        assertNotNull(table)
+        assertEquals(RemoteWire.offerColumns, table!!.columns)
+        assertTrue(table.rows.isEmpty())
+    }
+
+    @Test fun sourceLinkDispatchRefusesUnexpectedExtraKeys() {
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteCalls = { error("remote target read before validation") }
+        }
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(
+                RemoteWire.METHOD_SOURCE_LINK, "abcdef123456",
+                extras = mapOf(
+                    RemoteWire.EXTRA_PKG to "com.example.one",
+                    RemoteWire.EXTRA_VERSION_CODE to 7L,
+                    "extra" to "bad",
+                ),
+            ).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                extras = mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget", "extra" to "bad"),
+            ).error,
+        )
+    }
+
     @Test fun checkupFixRefusesBadArg() = runTest {
         val checkup = testCheckupSource()
         checkup.refresh()

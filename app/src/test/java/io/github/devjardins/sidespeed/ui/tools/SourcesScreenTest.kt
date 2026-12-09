@@ -36,6 +36,10 @@ class SourcesScreenTest {
         assertEquals(SourcesBack.ToPicker, sourcesBack(null, AddStep.EnterUrl("com.example.app")))
     }
 
+    @Test fun backFromNewAppAddressStepReturnsToPicker() {
+        assertEquals(SourcesBack.ToPicker, sourcesBack(null, AddStep.EnterUrl(null)))
+    }
+
     @Test fun backFromPickerReturnsToAdd() {
         assertEquals(SourcesBack.ToList(null), sourcesBack(null, AddStep.PickApp))
     }

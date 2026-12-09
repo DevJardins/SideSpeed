@@ -5,7 +5,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/** What linking a Companion-installed app to its source did. Refusals change nothing. */
+sealed interface SourceLinkOutcome {
+    data object Linked : SourceLinkOutcome
+    data object Refused : SourceLinkOutcome
+}
 
 /** What adding a source did. The TV screen and the Companion calls map these to copy or codes. */
 sealed interface SourceAddOutcome {
@@ -50,6 +57,12 @@ class SourceActions(
     private val installed: (pkg: String) -> Boolean = { false },
     private val ownPackage: String,
     private val clock: () -> Long,
+    /** Installed version code of [pkg], null when it is not installed. */
+    private val installedVersionCode: (pkg: String) -> Long? = { null },
+    /** Installed signing-certificate SHA-256 set of [pkg], empty when it cannot be read. */
+    private val installedSigners: (pkg: String) -> Set<String> = { emptySet() },
+    /** Device ABIs for the install offer's asset pick. */
+    private val supportedAbis: List<String> = emptyList(),
 ) {
     private val runCheck = checkNow
     private val pendingLock = Any()
@@ -95,6 +108,36 @@ class SourceActions(
             AddResult.Duplicate -> SourceAddOutcome.Duplicate
             AddResult.Full -> SourceAddOutcome.Full
         }
+    }
+
+    /**
+     * Links a Companion-installed app to its source: the source takes the
+     * installed package and pins its signer set, so later updates must match.
+     * The signer set is read on the TV, never sent by the Companion. A
+     * refusal changes nothing.
+     */
+    suspend fun link(id: String, pkg: String, versionCode: Long): SourceLinkOutcome {
+        val sources = store.sources.first()
+        val source = sources.find { it.id == id } ?: return SourceLinkOutcome.Refused
+        if (source.pinnedSigners.isNotEmpty()) return SourceLinkOutcome.Refused
+        if (source.packageName != null && source.packageName != pkg) return SourceLinkOutcome.Refused
+        if (pkg == ownPackage || pkg in SideSpeedPackages.ALL || !eligible(pkg)) {
+            return SourceLinkOutcome.Refused
+        }
+        if (installedVersionCode(pkg) != versionCode) return SourceLinkOutcome.Refused
+        val signers = installedSigners(pkg)
+        if (signers.isEmpty()) return SourceLinkOutcome.Refused
+        val states = store.states.first()
+        val offerSigners = installOfferFor(source, states[id], supportedAbis)?.candidate?.pinnedSigners.orEmpty()
+        if (offerSigners.isNotEmpty() && offerSigners != signers) return SourceLinkOutcome.Refused
+        var linked = false
+        val updated = store.update(id) {
+            if (it.pinnedSigners.isNotEmpty()) return@update it
+            if (it.packageName != null && it.packageName != pkg) return@update it
+            linked = true
+            it.copy(packageName = pkg, pinnedSigners = signers)
+        } ?: return SourceLinkOutcome.Refused
+        return if (linked && updated.packageName == pkg) SourceLinkOutcome.Linked else SourceLinkOutcome.Refused
     }
 
     /**

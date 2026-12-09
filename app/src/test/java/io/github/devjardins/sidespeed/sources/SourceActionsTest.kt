@@ -393,4 +393,131 @@ class SourceActionsTest {
         actions.addNew("https://github.com/owner/app")
         assertEquals(SourceAddOutcome.Duplicate, actions.addNew("https://github.com/owner/app"))
     }
+
+    private fun linkActions(
+        store: MemStore,
+        versions: Map<String, Long> = mapOf("org.example.app" to 7L),
+        signers: Map<String, Set<String>> = mapOf("org.example.app" to setOf("ab".repeat(32))),
+        abis: List<String> = listOf("arm64-v8a"),
+    ) = SourceActions(
+        store,
+        checkNow = { _, _ -> SourceCheckResult.CHECKED },
+        scope = bg,
+        eligible = { it == "org.example.app" },
+        ownPackage = "io.github.devjardins.sidespeed",
+        clock = { 7L },
+        installedVersionCode = { versions[it] },
+        installedSigners = { signers[it] ?: emptySet() },
+        supportedAbis = abis,
+    )
+
+    private suspend fun addLinkable(store: MemStore, url: String = "https://github.com/owner/app"): String {
+        val out = linkActions(store).addNew(url)
+        val source = (out as SourceAddOutcome.Added).source
+        bg.advanceUntilIdle()
+        return source.id
+    }
+
+    @Test fun linkUnknownIdRefuses() = runTest {
+        val store = MemStore()
+        assertEquals(SourceLinkOutcome.Refused, linkActions(store).link("ffffffffffff", "org.example.app", 7L))
+        assertTrue(store.list.value.isEmpty())
+    }
+
+    @Test fun linkPinnedSourceRefuses() = runTest {
+        val store = MemStore()
+        val id = addLinkable(store)
+        store.list.value = store.list.value.map { it.copy(id = id, pinnedSigners = setOf("ab".repeat(32))) }
+        assertEquals(SourceLinkOutcome.Refused, linkActions(store).link(id, "org.example.app", 7L))
+        assertEquals(null, store.list.value.single().packageName)
+    }
+
+    @Test fun linkPackageMismatchRefuses() = runTest {
+        val store = MemStore()
+        store.add(SourceKind.GITHUB, "https://github.com/owner/app", "com.other", 7L)
+        val id = store.list.value.single().id
+        assertEquals(SourceLinkOutcome.Refused, linkActions(store).link(id, "org.example.app", 7L))
+        assertEquals("com.other", store.list.value.single().packageName)
+    }
+
+    @Test fun linkIneligiblePackageRefuses() = runTest {
+        val store = MemStore()
+        val id = addLinkable(store)
+        val local = linkActions(store)
+        assertEquals(SourceLinkOutcome.Refused, local.link(id, "io.github.devjardins.sidespeed", 7L))
+        assertEquals(SourceLinkOutcome.Refused, local.link(id, "io.github.devjardins.sidespeed.debug", 7L))
+        assertEquals(SourceLinkOutcome.Refused, local.link(id, "com.other", 7L))
+        assertEquals(null, store.list.value.single().packageName)
+    }
+
+    @Test fun linkVersionMismatchRefuses() = runTest {
+        val store = MemStore()
+        val id = addLinkable(store)
+        assertEquals(SourceLinkOutcome.Refused, linkActions(store).link(id, "org.example.app", 8L))
+        assertEquals(SourceLinkOutcome.Refused, linkActions(store).link(id, "com.unknown", 7L))
+        assertEquals(null, store.list.value.single().packageName)
+    }
+
+    @Test fun linkEmptySignersRefuses() = runTest {
+        val store = MemStore()
+        val id = addLinkable(store)
+        val local = linkActions(store, signers = emptyMap())
+        assertEquals(SourceLinkOutcome.Refused, local.link(id, "org.example.app", 7L))
+        assertEquals(null, store.list.value.single().packageName)
+    }
+
+    @Test fun linkOfferSignerMismatchRefuses() = runTest {
+        val store = MemStore()
+        val id = addLinkable(store)
+        store.states.value += id to SourceState(
+            id = id,
+            lastCheckMs = 7L,
+            releases = listOf(
+                ResolvedRelease(
+                    versionName = "2.0",
+                    versionCode = 20L,
+                    assets = listOf(
+                        ResolvedAsset("app.apk", "https://example.com/a.apk", 10L, signers = setOf("cc".repeat(32))),
+                    ),
+                    page = "https://github.com/owner/app/releases/tag/v2.0",
+                ),
+            ),
+        )
+        assertEquals(SourceLinkOutcome.Refused, linkActions(store).link(id, "org.example.app", 7L))
+        assertEquals(null, store.list.value.single().packageName)
+    }
+
+    @Test fun linkSetsPackageAndPinsSigners() = runTest {
+        val store = MemStore()
+        val id = addLinkable(store)
+        assertEquals(SourceLinkOutcome.Linked, linkActions(store).link(id, "org.example.app", 7L))
+        val source = store.list.value.single()
+        assertEquals("org.example.app", source.packageName)
+        assertEquals(setOf("ab".repeat(32)), source.pinnedSigners)
+    }
+
+    @Test fun linkMatchesOfferSigners() = runTest {
+        val store = MemStore()
+        val id = addLinkable(store)
+        val offered = setOf("cc".repeat(32))
+        store.states.value += id to SourceState(
+            id = id,
+            lastCheckMs = 7L,
+            releases = listOf(
+                ResolvedRelease(
+                    versionName = "2.0",
+                    versionCode = 20L,
+                    assets = listOf(
+                        ResolvedAsset("app.apk", "https://example.com/a.apk", 10L, signers = offered),
+                    ),
+                    page = "https://github.com/owner/app/releases/tag/v2.0",
+                ),
+            ),
+        )
+        val local = linkActions(store, signers = mapOf("org.example.app" to offered))
+        assertEquals(SourceLinkOutcome.Linked, local.link(id, "org.example.app", 7L))
+        val source = store.list.value.single()
+        assertEquals("org.example.app", source.packageName)
+        assertEquals(offered, source.pinnedSigners)
+    }
 }

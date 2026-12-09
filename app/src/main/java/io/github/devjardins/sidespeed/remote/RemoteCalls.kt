@@ -13,7 +13,9 @@ import io.github.devjardins.sidespeed.sources.AssetGlob
 import io.github.devjardins.sidespeed.sources.SourceActions
 import io.github.devjardins.sidespeed.sources.SourceCheckResult
 import io.github.devjardins.sidespeed.sources.SourceAddOutcome
+import io.github.devjardins.sidespeed.sources.SourceLinkOutcome
 import io.github.devjardins.sidespeed.sources.SourceCheck
+import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceStore
 import io.github.devjardins.sidespeed.sources.SourceUrl
 import io.github.devjardins.sidespeed.sources.SourceUrlResult
@@ -129,6 +131,12 @@ class RemoteCalls(
                 extras[RemoteWire.EXTRA_FILTER] as? String,
             )
             RemoteWire.METHOD_SOURCE_CHECK -> checkSources(arg)
+            RemoteWire.METHOD_SOURCE_ADD_NEW -> addSourceNew(extras[RemoteWire.EXTRA_URL] as String)
+            RemoteWire.METHOD_SOURCE_LINK -> linkSource(
+                arg!!,
+                extras[RemoteWire.EXTRA_PKG] as String,
+                extras[RemoteWire.EXTRA_VERSION_CODE] as Long,
+            )
             else -> refuse(RemoteWire.ERR_UNKNOWN_METHOD)
         }
     }
@@ -518,6 +526,28 @@ class RemoteCalls(
         return RemoteCallResult(ok = true)
     }
 
+    /** Adds an update source for an app that isn't installed yet. Quick. */
+    private suspend fun addSourceNew(url: String): RemoteCallResult {
+        val actions = sourceActions ?: return refuse(RemoteWire.ERR_NOT_READY)
+        // Every non-added outcome (bad URL, named app known, duplicate,
+        // full) reads as invalid_arg: the wire carries no reason beyond the code.
+        val added = actions.addNew(url) is SourceAddOutcome.Added
+        if (!added) return refuse(RemoteWire.ERR_INVALID_ARG)
+        sampleAfterAction { reads?.refreshSources() }
+        return RemoteCallResult(ok = true)
+    }
+
+    /** Links a Companion-installed app to its source and pins its signers. Quick. */
+    private suspend fun linkSource(id: String, pkg: String, versionCode: Long): RemoteCallResult {
+        val actions = sourceActions ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (sourceStore == null) return refuse(RemoteWire.ERR_NOT_READY)
+        if (actions.link(id, pkg, versionCode) != SourceLinkOutcome.Linked) {
+            return refuse(RemoteWire.ERR_INVALID_ARG)
+        }
+        sampleAfterAction { reads?.refreshSources() }
+        return RemoteCallResult(ok = true)
+    }
+
     /** Removes one update source by id. Quick. */
     private suspend fun removeSource(id: String): RemoteCallResult {
         val actions = sourceActions ?: return refuse(RemoteWire.ERR_NOT_READY)
@@ -652,7 +682,8 @@ class RemoteCalls(
             val typedExtras = method == RemoteWire.METHOD_EXTRAS_OFF || method == RemoteWire.METHOD_EXTRAS_ON ||
                 method == RemoteWire.METHOD_KEEP_SET || method == RemoteWire.METHOD_LAUNCH_COMPILE_TIMED ||
                 method == RemoteWire.METHOD_APP_MODE || method == RemoteWire.METHOD_SOURCE_ADD ||
-                method == RemoteWire.METHOD_SOURCE_SET
+                method == RemoteWire.METHOD_SOURCE_SET || method == RemoteWire.METHOD_SOURCE_ADD_NEW ||
+                method == RemoteWire.METHOD_SOURCE_LINK
             if (!typedExtras && extras.isNotEmpty()) return RemoteWire.ERR_INVALID_ARG
             val valid = when (method) {
                 RemoteWire.METHOD_CHECKUP_REFRESH, RemoteWire.METHOD_CHECKUP_FIX_ALL,
@@ -711,6 +742,34 @@ class RemoteCalls(
                         is SourceUrlResult.Ok -> parsed.packageName == null || parsed.packageName == arg
                         is SourceUrlResult.Invalid -> false
                     }
+                }
+                RemoteWire.METHOD_SOURCE_ADD_NEW -> {
+                    val url = extras[RemoteWire.EXTRA_URL] as? String
+                    if (extras.size != 1 || url == null || !(arg == null || arg.isEmpty())) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
+                    // The raw extra travels as-is: no trimming leniency, so a
+                    // whitespace-padded URL never reaches the parser.
+                    if (url.length > SourceUrl.MAX_LENGTH || url.any { it < '!' || it > '~' }) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
+                    when (val parsed = SourceUrl.parse(url)) {
+                        is SourceUrlResult.Ok -> {
+                            val named = parsed.packageName
+                            (parsed.kind != SourceKind.FDROID_REPO || named != null) &&
+                                (named == null || PackageNames.isValid(named))
+                        }
+                        is SourceUrlResult.Invalid -> false
+                    }
+                }
+                RemoteWire.METHOD_SOURCE_LINK -> {
+                    val pkg = extras[RemoteWire.EXTRA_PKG] as? String
+                    val versionCode = extras[RemoteWire.EXTRA_VERSION_CODE] as? Long
+                    if (extras.size != 2 || pkg == null || versionCode == null) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
+                    arg != null && RemoteWire.isValidSourceId(arg) &&
+                        PackageNames.isValid(pkg) && versionCode > 0L
                 }
                 RemoteWire.METHOD_SOURCE_REMOVE ->
                     arg != null && RemoteWire.isValidSourceId(arg)
