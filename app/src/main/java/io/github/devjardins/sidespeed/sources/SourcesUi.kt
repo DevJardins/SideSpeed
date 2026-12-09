@@ -45,6 +45,8 @@ fun addOutcomeMessage(outcome: SourceAddOutcome): UiText? = when (outcome) {
     }
     SourceAddOutcome.WrongPackage -> UiText.Res(R.string.sources_error_wrong_package)
     SourceAddOutcome.NotEligible -> UiText.Res(R.string.sources_error_not_eligible)
+    SourceAddOutcome.NeedsPackage -> UiText.Res(R.string.sources_error_needs_package)
+    SourceAddOutcome.AlreadyInstalled -> UiText.Res(R.string.sources_error_already_installed)
     SourceAddOutcome.Duplicate -> UiText.Res(R.string.sources_error_duplicate)
     SourceAddOutcome.Full -> UiText.Plural(
         R.plurals.sources_error_full,

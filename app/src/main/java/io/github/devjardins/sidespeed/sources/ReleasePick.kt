@@ -39,7 +39,7 @@ fun pickRelease(releases: List<ResolvedRelease>, includePrereleases: Boolean): R
 }
 
 /** The same eligibility rule as [pickRelease]: an APK asset and no un-opted-in pre-release. */
-private fun isEligibleRelease(r: ResolvedRelease, includePrereleases: Boolean): Boolean =
+internal fun isEligibleRelease(r: ResolvedRelease, includePrereleases: Boolean): Boolean =
     r.assets.any { it.name.endsWith(".apk", ignoreCase = true) } &&
         (includePrereleases || (!r.prerelease && !isPrereleaseName(r.versionName)))
 
@@ -86,7 +86,7 @@ fun pickBestRelease(
     )?.first
 }
 
-private fun compareReleases(a: ResolvedRelease, b: ResolvedRelease): Int {
+internal fun compareReleases(a: ResolvedRelease, b: ResolvedRelease): Int {
     val ac = a.versionCode
     val bc = b.versionCode
     val version = if (ac != null && bc != null) {

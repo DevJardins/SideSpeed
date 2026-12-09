@@ -421,6 +421,7 @@ sources_checking	Checking…
 sources_choose_app	Choose an app to follow.
 sources_detail_prereleases	Include pre-releases
 sources_empty	No sources yet.
+sources_error_already_installed	This app is already on your TV. Choose it from the list instead.
 sources_error_bad_fingerprint	The F-Droid fingerprint must be 64 letters and numbers.
 sources_error_bad_package	The app name in this address isn\\'t valid.
 sources_error_credentials	Remove the user name and password from the address.
@@ -428,6 +429,7 @@ sources_error_duplicate	You already follow this address.
 sources_error_empty	Type an address.
 sources_error_full#one	You can follow up to %1$d sources.
 sources_error_full#other	You can follow up to %1$d sources.
+sources_error_needs_package	For an app you don\\'t have yet, add &pkg= and the app\\'s name to this F-Droid address.
 sources_error_not_ascii	Use only plain letters, numbers and symbols.
 sources_error_not_eligible	SideSpeed can only follow apps you installed yourself.
 sources_error_not_https	The address must start with https://.
