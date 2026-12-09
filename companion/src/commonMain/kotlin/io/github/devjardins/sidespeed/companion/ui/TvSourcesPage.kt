@@ -71,12 +71,16 @@ internal const val SOURCES_URL_EXAMPLE = "https://github.com/owner/app"
  */
 @Composable
 fun TvSourcesPage(tvId: String, tvName: String, controller: TvRemoteController, onBack: () -> Unit) {
-    LaunchedEffect(tvId) {
+    val state by controller.state.collectAsState()
+    val s = state
+    // Keyed on api too: a resume or restore resets the page state, and sources can only be read
+    // once the status read has set api again.
+    val api = s?.api
+    LaunchedEffect(tvId, api) {
+        if (api == null) return@LaunchedEffect
         controller.showSources()
         if (controller.state.value?.apps == null) controller.refreshApps()
     }
-    val state by controller.state.collectAsState()
-    val s = state
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Header(stringResource(Res.string.tv_sources_title), onBack = onBack) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -99,7 +103,10 @@ fun TvSourcesPage(tvId: String, tvName: String, controller: TvRemoteController, 
             SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
             return@Column
         }
-        val sources = s.sources ?: return@Column
+        val sources = s.sources ?: run {
+            SsCard { SsText(stringResource(Res.string.tv_checkup_loading), Ss.body) }
+            return@Column
+        }
         s.notices[remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.ACTION_SOURCES_CHECK)]?.let {
             SsText(it.resolve(), Ss.body.copy(color = noticeColor(it)))
         }

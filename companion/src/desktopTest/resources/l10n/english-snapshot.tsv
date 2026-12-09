@@ -460,7 +460,7 @@ tv_sources_error_too_long	That address is too long.
 tv_sources_error_unsupported	SideSpeed can't follow this address.
 tv_sources_error_wrong_package	This F-Droid address is for a different app.
 tv_sources_filter	File filter
-tv_sources_filter_error	Use only letters, numbers, dots, dashes, * and ? only.
+tv_sources_filter_error	Use letters, numbers, dots, dashes, * and ? only.
 tv_sources_filter_none	None
 tv_sources_filter_save	Save filter
 tv_sources_no_own_apps	There are no apps you installed yourself to follow yet.

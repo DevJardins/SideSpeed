@@ -306,7 +306,7 @@ class TvRemoteController(
         val peer = session ?: return null
         return try {
             val output = withContext(io) { peer.run(TvCommands.QUERY_SOURCES) }
-            parseSources(parseRemoteRows(output) ?: emptyList())
+            sourceRows(output)?.let(::parseSources)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -395,7 +395,18 @@ class TvRemoteController(
     fun addSource(pkg: String, url: String) {
         if (session == null) return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
-        runJob(RemoteWire.TOPIC_SOURCES, TvCommands.callSourceAdd(pkg, url), RemoteWire.METHOD_SOURCE_ADD)
+        // The page sends SourceUrl's normal form, but normalising is not always stable
+        // (".git.git"), and callSourceAdd refuses anything that changes on a second parse.
+        val command = try {
+            TvCommands.callSourceAdd(pkg, url)
+        } catch (_: IllegalArgumentException) {
+            showNotice(
+                remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD),
+                UiText.Res(Res.string.tv_sources_add_refused),
+            )
+            return
+        }
+        runJob(RemoteWire.TOPIC_SOURCES, command, RemoteWire.METHOD_SOURCE_ADD)
     }
 
     /** Stops following one update source; the app stays installed. */
@@ -1401,7 +1412,7 @@ class TvRemoteController(
                     ?: it.about,
                 appDetail = outputs[RemoteWire.TOPIC_APP]?.let { parseRemoteRows(it) }?.let(::parseAppDetail)
                     ?: it.appDetail,
-                sources = outputs[RemoteWire.TOPIC_SOURCES]?.let { parseSources(parseRemoteRows(it) ?: emptyList()) }
+                sources = outputs[RemoteWire.TOPIC_SOURCES]?.let { sourceRows(it)?.let(::parseSources) }
                     ?: it.sources,
             )
         }
@@ -1420,5 +1431,15 @@ class TvRemoteController(
     private fun updateError(error: UiText, gen: Long = generation, tvId: String? = shown?.first) {
         if (tvId == null || !isCurrent(gen, tvId)) return
         updateFor(tvId) { it.copy(loading = false, error = error) }
+    }
+
+    /**
+     * Rows of a sources read. An empty answer or "No result found." means no sources; a provider
+     * error or any other unreadable output is null, so the previous rows stay.
+     */
+    private fun sourceRows(output: String): List<Map<String, String>>? {
+        val trimmed = output.trim()
+        if (trimmed.isEmpty() || trimmed == "No result found.") return emptyList()
+        return parseRemoteRows(output)
     }
 }

@@ -788,7 +788,7 @@
     <!-- Shown in the empty file filter field. -->
     <string name="tv_sources_filter_none">None</string>
     <!-- File filter error. Keep: * and ? -->
-    <string name="tv_sources_filter_error">Use only letters, numbers, dots, dashes, * and ? only.</string>
+    <string name="tv_sources_filter_error">Use letters, numbers, dots, dashes, * and ? only.</string>
     <!-- Button saving the typed file filter. -->
     <string name="tv_sources_filter_save">Save filter</string>
     <!-- Button that checks this one source now. -->

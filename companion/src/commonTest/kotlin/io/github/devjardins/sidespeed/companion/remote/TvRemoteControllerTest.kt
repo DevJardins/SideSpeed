@@ -1179,6 +1179,46 @@ class TvRemoteControllerTest {
         assertFalse(TvCommands.QUERY_SOURCES in fake.sent)
     }
 
+    @Test fun addSourceUnstableUrlShowsRefusedWithoutSending() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        // Normalises to ".../app", so callSourceAdd refuses it; the controller must not throw.
+        ctrl.addSource("com.example.app", "https://github.com/owner/app.git")
+        runCurrent()
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD)
+        assertEquals(UiText.Res(Res.string.tv_sources_add_refused), ctrl.state.value!!.notices[key])
+        assertFalse(fake.sent.any { RemoteWire.METHOD_SOURCE_ADD in it })
+    }
+
+    @Test fun refreshSourcesKeepsRowsOnProviderError() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        fake.nextAnswers[TvCommands.QUERY_SOURCES] =
+            ArrayDeque(listOf("Error while accessing provider:io.github.devjardins.sidespeed.status"))
+        ctrl.refreshSources()
+        runCurrent()
+        assertEquals(1, ctrl.state.value!!.sources!!.size)
+    }
+
+    @Test fun refreshSourcesEmptiesOnNoResult() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        fake.nextAnswers[TvCommands.QUERY_SOURCES] = ArrayDeque(listOf("No result found."))
+        ctrl.refreshSources()
+        runCurrent()
+        assertEquals(emptyList(), ctrl.state.value!!.sources)
+    }
+
     @Test fun addSourceOkRereadsSources() = runTest(UnconfinedTestDispatcher()) {
         val add = TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo")
         val fake = fullFakeApi4(mapOf(add to "Bundle[{ok=true, req_seq=0}]"))
