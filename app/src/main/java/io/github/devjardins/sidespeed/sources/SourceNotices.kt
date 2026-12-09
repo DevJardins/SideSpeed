@@ -1,0 +1,58 @@
+package io.github.devjardins.sidespeed.sources
+
+import android.content.SharedPreferences
+import io.github.devjardins.sidespeed.helper.SideSpeedPackages
+import org.json.JSONObject
+
+private const val NOTICES_KEY = "notified"
+
+/**
+ * Which update version was last notified per package, so each version notifies once.
+ * Stored as one JSON object string under [NOTICES_KEY] in the `source_notices` file.
+ * A corrupt body reads as an empty map, and the next record rewrites it cleanly.
+ */
+class SourceNotices(private val prefs: SharedPreferences) {
+    /** The last notified version per package; empty when nothing was recorded yet. */
+    fun notified(): Map<String, String> = decode(prefs.getString(NOTICES_KEY, null))
+
+    fun record(pkg: String, versionName: String) {
+        val next = notified() + (pkg to versionName)
+        prefs.edit().putString(NOTICES_KEY, JSONObject(next).toString()).apply()
+    }
+
+    /** Drops packages no longer followed, keeping the store bounded. */
+    fun prune(keep: Set<String>) {
+        val pruned = notified().filterKeys { it in keep }
+            .toList().sortedBy { it.first }.take(MAX_SOURCES).toMap()
+        prefs.edit().putString(NOTICES_KEY, JSONObject(pruned).toString()).apply()
+    }
+
+    private fun decode(raw: String?): Map<String, String> {
+        if (raw.isNullOrEmpty()) return emptyMap()
+        val obj = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            return emptyMap()
+        }
+        val out = linkedMapOf<String, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = if (obj.isNull(key)) null else obj.opt(key)
+            if (value is String) out[key] = value
+        }
+        return out
+    }
+}
+
+/**
+ * Badge-worthy updates whose version differs from the last one notified for that package,
+ * oldest package first. SideSpeed's own packages never appear.
+ */
+fun updatesToNotify(updates: Map<String, SourceUpdate>, notified: Map<String, String>): List<SourceUpdate> =
+    updates.values
+        .filter {
+            it.badgeWorthy && it.packageName !in SideSpeedPackages.ALL &&
+                notified[it.packageName] != it.versionName
+        }
+        .sortedBy { it.packageName }

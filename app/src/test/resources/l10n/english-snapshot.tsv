@@ -358,6 +358,9 @@ maint_notif_watching	Watching for apps to optimize
 maint_smart_mode_title	Smart Mode
 nav_overview	Overview
 nav_settings	Settings
+notify_channel_updates	App updates
+notify_update_text	Version %1$s is ready. Open SideSpeed to install it.
+notify_update_title	Update for %1$s
 setup_adb_warning	ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access. SideSpeed uses ADB to start its helper. The helper compiles apps, installs updates, and applies changes in Tools. It stops when the TV restarts.
 setup_checking	Checking…
 setup_fire_os_companion_hint	Open SideSpeed Companion on your phone or computer. It starts the helper for you. Get it from %1$s
