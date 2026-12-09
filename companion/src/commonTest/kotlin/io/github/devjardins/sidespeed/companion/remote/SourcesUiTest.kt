@@ -16,6 +16,7 @@ import io.github.devjardins.sidespeed.sources.SourceUrl
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SourcesUiTest {
     private val fingerprint = "ab12".repeat(16)
@@ -101,6 +102,25 @@ class SourcesUiTest {
             Res.string.tv_sources_error_unsupported,
             sourceUrlProblemText(SourceUrl.parse("https://example.com/my'app.apk"), null),
         )
+    }
+
+    @Test fun titleStripsSchemeQueryFragmentAndSlash() {
+        assertEquals(
+            "example.com/app.apk",
+            sourceTitle("https://example.com/app.apk?x=1#frag"),
+        )
+        assertEquals(
+            "github.com/owner/repo",
+            sourceTitle("https://github.com/owner/repo/"),
+        )
+        assertEquals("example.com", sourceTitle("https://example.com"))
+    }
+
+    @Test fun titleTruncatesLongAddresses() {
+        val long = "example.com/" + "a".repeat(100)
+        val titled = sourceTitle("https://$long")
+        assertEquals(48, titled.length)
+        assertTrue(titled.endsWith("…"))
     }
 
     @Test fun pillCoversStates() {

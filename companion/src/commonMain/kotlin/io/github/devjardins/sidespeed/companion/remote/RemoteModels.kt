@@ -619,6 +619,9 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
     )
 }
 
+/** Whether a not-installed source offers an install: none, one file, or needs a file filter first. */
+enum class SourceInstall { NONE, READY, PICK_FILE }
+
 /** One Update sources row from the TV: which release address it checks for one app. */
 data class RemoteSource(
     val id: String,
@@ -634,6 +637,23 @@ data class RemoteSource(
     val lastCheckMs: Long?,
     /** A `ResolveError` code, or null when the last check did not fail. */
     val error: String?,
+    /** What `/sources` says about installing this source's app; `NONE` on older TVs. */
+    val install: SourceInstall = SourceInstall.NONE,
+)
+
+/**
+ * One not-installed source's install offer from `/source_offer`: the file the companion
+ * downloads, checks and installs, then asks the TV to link. Null fields are empty columns.
+ */
+data class SourceOffer(
+    val id: String,
+    val versionName: String,
+    val versionCode: Long?,
+    val downloadUrl: String,
+    val sha256: String?,
+    val size: Long?,
+    val signers: Set<String>,
+    val pkg: String?,
 )
 
 /** Lowercase `SourceKind` names, the only values a `source_kind` column carries. */
@@ -675,7 +695,70 @@ private fun parseSource(row: Map<String, String>): RemoteSource? {
         filter = row[RemoteWire.COL_FILTER]?.ifEmpty { null },
         lastCheckMs = lastCheckMs,
         error = row[RemoteWire.COL_ERROR]?.ifEmpty { null },
+        install = when (row[RemoteWire.COL_INSTALL]) {
+            RemoteWire.INSTALL_READY -> SourceInstall.READY
+            RemoteWire.INSTALL_PICK_FILE -> SourceInstall.PICK_FILE
+            else -> SourceInstall.NONE
+        },
     )
+}
+
+/**
+ * Parses one `/source_offer` row (items only): the file a not-installed source offers, or null
+ * when there is none. Every column is checked strictly: a bad id, version, download address,
+ * checksum, size, signer or package fails the whole offer, so the companion never installs
+ * what the TV did not describe exactly.
+ */
+fun parseSourceOffer(rows: List<Map<String, String>>): SourceOffer? {
+    val row = rows.firstOrNull { it[RemoteWire.COL_KIND] == RemoteWire.KIND_ITEM } ?: return null
+    val id = row[RemoteWire.COL_ID]?.takeIf { RemoteWire.isValidSourceId(it) } ?: return null
+    val versionName = row[RemoteWire.COL_VERSION_NAME]?.let(RemoteWire::decodeText)?.takeIf { it.isNotEmpty() }
+        ?: return null
+    val versionCode = when (val raw = row[RemoteWire.COL_VERSION_CODE] ?: "") {
+        "" -> null
+        else -> raw.toLongOrNull()?.takeIf { it > 0 } ?: return null
+    }
+    val downloadUrl = row[RemoteWire.COL_DOWNLOAD_URL]?.let(RemoteWire::decodeText)?.takeIf(::isOfferUrl)
+        ?: return null
+    val sha256 = when (val raw = row[RemoteWire.COL_SHA256] ?: "") {
+        "" -> null
+        else -> raw.takeIf { SHA256_HEX.matches(it) } ?: return null
+    }
+    val size = when (val raw = row[RemoteWire.COL_SIZE] ?: "") {
+        "" -> null
+        else -> raw.toLongOrNull()?.takeIf { it > 0 } ?: return null
+    }
+    val signers = when (val raw = row[RemoteWire.COL_SIGNERS] ?: "") {
+        "" -> emptySet()
+        else -> raw.split(";").map { it.takeIf { SHA256_HEX.matches(it) } ?: return null }.toSet()
+    }
+    val pkg = when (val raw = row[RemoteWire.COL_PKG] ?: "") {
+        "" -> null
+        else -> raw.takeIf { PackageNames.isValid(it) } ?: return null
+    }
+    return SourceOffer(
+        id = id,
+        versionName = versionName,
+        versionCode = versionCode,
+        downloadUrl = downloadUrl,
+        sha256 = sha256,
+        size = size,
+        signers = signers,
+        pkg = pkg,
+    )
+}
+
+private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
+
+/** True when [url] is a plain printable ASCII `https` address without user info. */
+private fun isOfferUrl(url: String): Boolean {
+    if (url.length > 2048 || url.any { it !in ' '..'~' }) return false
+    return try {
+        val parsed = java.net.URI(url)
+        parsed.scheme == "https" && parsed.userInfo == null && parsed.host != null
+    } catch (_: Exception) {
+        false
+    }
 }
 
 /** Parses `about` rows (head only): the launch reading and sharing switches. */

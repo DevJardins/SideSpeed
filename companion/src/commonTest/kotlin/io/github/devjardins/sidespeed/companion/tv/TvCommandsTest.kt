@@ -513,6 +513,65 @@ class TvCommandsTest {
         assertFailsWith<IllegalArgumentException> { TvCommands.callSourceSet("abcdef012345", null, "a/b.apk") }
     }
 
+    @Test fun sourceAddNewQuotesTheUrlExtra() {
+        val url = "https://github.com/owner/repo"
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_add_new --extra 'url:s:$url'",
+            TvCommands.callSourceAddNew(url, tvSdk = 28),
+        )
+    }
+
+    @Test fun sourceAddNewEscapesColonsFromAndroid11() {
+        val url = "https://example.com:8443/app.apk"
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_add_new --extra 'url:s:https\\://example.com\\:8443/app.apk'",
+            TvCommands.callSourceAddNew(url, 30),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_add_new --extra 'url:s:$url'",
+            TvCommands.callSourceAddNew(url, 29),
+        )
+    }
+
+    @Test fun sourceAddNewRefusesUnusableUrl() {
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callSourceAddNew("https://github.com/owner/repo/", 34)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callSourceAddNew("http://github.com/owner/repo", 34)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callSourceAddNew("https://example.com/my'app.apk", 34)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callSourceAddNew("https://example.com/app\\file.apk", 34)
+        }
+    }
+
+    @Test fun sourceOfferQueryQuotesTheId() {
+        assertEquals(
+            "content query --uri 'content://io.github.devjardins.sidespeed.status/source_offer?id=abcdef012345'",
+            TvCommands.querySourceOffer("abcdef012345"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.querySourceOffer("bogus") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.querySourceOffer("ABCDEF012345") }
+    }
+
+    @Test fun sourceLinkCarriesIdPackageAndVersionCode() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_link --arg abcdef012345 --extra pkg:s:com.example.app --extra version_code:l:42",
+            TvCommands.callSourceLink("abcdef012345", "com.example.app", 42),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceLink("bogus", "com.example.app", 42) }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceLink("abcdef012345", "not a package!", 42) }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceLink("abcdef012345", "com.example.app", 0) }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callSourceLink("abcdef012345", "com.example.app", -1) }
+    }
+
     @Test fun sourceCheckAllAndOne() {
         assertEquals(
             "content call --uri content://io.github.devjardins.sidespeed.status/now --method source_check",

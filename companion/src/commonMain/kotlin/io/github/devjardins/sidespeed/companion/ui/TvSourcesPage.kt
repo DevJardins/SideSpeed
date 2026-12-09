@@ -23,17 +23,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.devjardins.sidespeed.companion.remote.RemoteApps
 import io.github.devjardins.sidespeed.companion.remote.RemoteSource
+import io.github.devjardins.sidespeed.companion.remote.SourceInstall
 import io.github.devjardins.sidespeed.companion.remote.TvPageState
 import io.github.devjardins.sidespeed.companion.remote.TvRemoteController
 import io.github.devjardins.sidespeed.companion.remote.remoteJobKey
 import io.github.devjardins.sidespeed.companion.remote.sourceJobKey
 import io.github.devjardins.sidespeed.companion.remote.sourcePill
+import io.github.devjardins.sidespeed.companion.remote.sourceTitle
 import io.github.devjardins.sidespeed.companion.remote.sourceUrlProblemText
 import io.github.devjardins.sidespeed.companion.resources.Res
 import io.github.devjardins.sidespeed.companion.resources.common_cancel
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_loading
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_add
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_new
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_address
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_caveat
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_all
@@ -44,6 +47,9 @@ import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_error
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_none
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_save
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_install
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_caveat
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_pick_file
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_no_own_apps
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_prereleases
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_prereleases_caveat
@@ -71,7 +77,13 @@ internal const val SOURCES_URL_EXAMPLE = "https://github.com/owner/app"
  * Reads through [TvRemoteController.showSources] on the same verified session as the TV page.
  */
 @Composable
-fun TvSourcesPage(tvId: String, tvName: String, controller: TvRemoteController, onBack: () -> Unit) {
+fun TvSourcesPage(
+    tvId: String,
+    tvName: String,
+    controller: TvRemoteController,
+    onBack: () -> Unit,
+    onInstallFromSource: (tvId: String, sourceId: String) -> Unit,
+) {
     val state by controller.state.collectAsState()
     val s = state
     // Keyed on api too: a resume or restore resets the page state, and sources can only be read
@@ -117,7 +129,7 @@ fun TvSourcesPage(tvId: String, tvName: String, controller: TvRemoteController, 
             SsCard { SsText(stringResource(Res.string.tv_sources_empty), Ss.body) }
         } else {
             for (source in sources) {
-                SourceCard(source, s, controller)
+                SourceCard(source, s, controller, onInstallFromSource)
             }
         }
     }
@@ -135,29 +147,50 @@ private fun sourcesBusy(s: TvPageState?): Boolean {
 private fun ColumnScope.SourcesAddCard(s: TvPageState, controller: TvRemoteController) {
     val ownApps = s.apps?.rows?.filter { it.sideloaded } ?: emptyList()
     var pickedPkg by remember(s.sourcesAdded) { mutableStateOf<String?>(null) }
+    var forNewApp by remember(s.sourcesAdded) { mutableStateOf(false) }
     var address by remember(s.sourcesAdded) { mutableStateOf("") }
+    val canAddNew = (s.api ?: 0) >= RemoteWire.API_LEVEL_INSTALLS
     val picked = ownApps.firstOrNull { it.pkg == pickedPkg }
     val problem = if (address.isEmpty()) {
         null
     } else {
-        sourceUrlProblemText(SourceUrl.parse(address), picked?.pkg)?.let { stringResource(it) }
+        sourceUrlProblemText(SourceUrl.parse(address), if (forNewApp) null else picked?.pkg)
+            ?.let { stringResource(it) }
     }
     val addKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD)
-    val busy = addKey in s.running
-    val canAdd = picked != null && address.isNotEmpty() && problem == null
+    val addNewKey = sourceJobKey(RemoteWire.METHOD_SOURCE_ADD_NEW, "new")
+    val busy = addKey in s.running || addNewKey in s.running
+    val canAdd = address.isNotEmpty() && problem == null && (forNewApp || picked != null)
     SsCard {
         SsText(stringResource(Res.string.tv_sources_choose_app), Ss.heading)
-        if (ownApps.isEmpty()) {
+        if (ownApps.isEmpty() && !canAddNew) {
             SsText(stringResource(Res.string.tv_sources_no_own_apps), Ss.body)
         } else {
             SsEqualTiles(
                 tiles = ownApps.map { app ->
                     SsEqualTile(
                         label = app.label.ifEmpty { app.pkg },
-                        onClick = { pickedPkg = app.pkg },
+                        onClick = {
+                            pickedPkg = app.pkg
+                            forNewApp = false
+                        },
                         enabled = !busy,
-                        selected = app.pkg == picked?.pkg,
+                        selected = !forNewApp && app.pkg == picked?.pkg,
                     )
+                } + if (canAddNew) {
+                    listOf(
+                        SsEqualTile(
+                            label = stringResource(Res.string.tv_sources_add_new),
+                            onClick = {
+                                forNewApp = true
+                                pickedPkg = null
+                            },
+                            enabled = !busy,
+                            selected = forNewApp,
+                        ),
+                    )
+                } else {
+                    emptyList()
                 },
             )
         }
@@ -169,25 +202,36 @@ private fun ColumnScope.SourcesAddCard(s: TvPageState, controller: TvRemoteContr
             stringResource(Res.string.tv_sources_add),
             onClick = {
                 val ok = SourceUrl.parse(address) as? SourceUrlResult.Ok ?: return@SsButton
-                picked?.let { controller.addSource(it.pkg, ok.url) }
+                if (forNewApp) {
+                    controller.addSourceNew(ok.url)
+                } else {
+                    picked?.let { controller.addSource(it.pkg, ok.url) }
+                }
             },
             primary = true,
             enabled = canAdd && !busy,
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         )
         s.notices[addKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+        s.notices[addNewKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
     }
 }
 
 /** One followed source: its app, address, state pill, pre-releases, filter, check and remove. */
 @Composable
-private fun ColumnScope.SourceCard(source: RemoteSource, s: TvPageState, controller: TvRemoteController) {
+private fun ColumnScope.SourceCard(
+    source: RemoteSource,
+    s: TvPageState,
+    controller: TvRemoteController,
+    onInstallFromSource: (tvId: String, sourceId: String) -> Unit,
+) {
     val currentFilter = source.filter ?: ""
     var filterDraft by remember(source.id, currentFilter) { mutableStateOf(currentFilter) }
     var confirmRemove by remember(source.id) { mutableStateOf(false) }
     val filterValid = filterDraft.isEmpty() || AssetGlob.isValid(filterDraft)
     val setKey = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, source.id)
     val removeKey = sourceJobKey(RemoteWire.METHOD_SOURCE_REMOVE, source.id)
+    val linkKey = sourceJobKey(RemoteWire.METHOD_SOURCE_LINK, source.id)
     val checkKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.ACTION_SOURCES_CHECK)
     val setting = setKey in s.running
     val removing = removeKey in s.running
@@ -201,6 +245,21 @@ private fun ColumnScope.SourceCard(source: RemoteSource, s: TvPageState, control
             SsSignalBadge(sourcePill(source).resolve(), tone = sourcePillTone(source))
         }
         SsText(UiText.Ltr(sourceHostPath(source.url)).resolve(), Ss.caption)
+        when (source.install) {
+            SourceInstall.READY -> {
+                SsButton(
+                    stringResource(Res.string.tv_sources_install),
+                    onClick = { onInstallFromSource(s.tvId, source.id) },
+                    enabled = !setting && !removing,
+                )
+                SsText(stringResource(Res.string.tv_sources_install_caveat), Ss.caption)
+            }
+            SourceInstall.PICK_FILE -> {
+                SsText(stringResource(Res.string.tv_sources_install_pick_file), Ss.caption)
+            }
+            SourceInstall.NONE -> {}
+        }
+        s.notices[linkKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
         SsSwitchRow(
             stringResource(Res.string.tv_sources_prereleases),
             checked = source.prerelease,
@@ -269,20 +328,16 @@ private fun sourcePillTone(source: RemoteSource): SsSignalTone = when {
     else -> SsSignalTone.NEUTRAL
 }
 
-/** One source's app label: its TV label, else its package, else its release host. */
+/** One source's app label: its TV label, else its package, else its address host and path. */
 private fun sourceAppLabel(source: RemoteSource, apps: RemoteApps?): UiText {
     val label = source.pkg?.let { pkg -> apps?.rows?.firstOrNull { it.pkg == pkg }?.label }
         ?.takeIf { it.isNotEmpty() }
     return when {
         label != null -> UiText.Fsi(label)
         source.pkg != null -> UiText.Ltr(source.pkg)
-        else -> UiText.Ltr(sourceHost(source.url))
+        else -> UiText.Ltr(sourceTitle(source.url))
     }
 }
-
-/** The host of [url] without any path or query, or [url] when it has no host. */
-private fun sourceHost(url: String): String =
-    url.substringAfter("://", url).substringBefore('/').substringBefore('?').ifEmpty { url }
 
 /** The host and path of [url] without its query, or [url] when it has no host. */
 private fun sourceHostPath(url: String): String {

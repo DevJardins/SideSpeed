@@ -217,7 +217,8 @@ class CompileStatusProvider : ContentProvider() {
             RemoteWire.TOPIC_ABOUT ->
                 QueryTable(RemoteWire.aboutColumns, remoteReadsTarget()?.aboutRows() ?: return null)
             RemoteWire.TOPIC_SOURCES ->
-                QueryTable(RemoteWire.sourcesColumns, remoteReadsTarget()?.sourcesRows() ?: return null)
+                // A TV app still starting has no reads yet: say loading, never "no sources".
+                QueryTable(RemoteWire.sourcesColumns, remoteReadsTarget()?.sourcesRows() ?: listOf(RemoteReads.loadingSourcesRow()))
             RemoteWire.TOPIC_SOURCE_OFFER ->
                 QueryTable(RemoteWire.offerColumns, remoteReadsTarget()?.sourceOfferRows(offerId ?: return null) ?: return null)
             else -> null
