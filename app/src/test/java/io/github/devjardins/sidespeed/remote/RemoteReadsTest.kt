@@ -13,6 +13,7 @@ import io.github.devjardins.sidespeed.maintenance.RecoveryReason
 import io.github.devjardins.sidespeed.sources.ResolvedAsset
 import io.github.devjardins.sidespeed.sources.ResolvedRelease
 import io.github.devjardins.sidespeed.sources.ResolveError
+import io.github.devjardins.sidespeed.sources.AddResult
 import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceState
 import io.github.devjardins.sidespeed.status.StatusBadge
@@ -777,5 +778,119 @@ class RemoteReadsTest {
 
         fixture.compileTargets.setManualOverride("com.example.one", null)
         assertEquals(RemoteWire.APP_MODE_AUTO, readRow()[RemoteWire.COL_MODE_OVERRIDE])
+    }
+
+    @Test fun sourceOfferServesInstallCandidateRow() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        fixture.reads.refreshSources()
+        val id = fixture.sourceList.value.single().id
+        val row = rowToMap(RemoteWire.offerColumns, fixture.reads.sourceOfferRows(id).single())
+        assertEquals(RemoteWire.WIRE_VERSION, row[RemoteWire.COL_V])
+        assertEquals(RemoteWire.KIND_ITEM, row[RemoteWire.COL_KIND])
+        assertEquals(id, row[RemoteWire.COL_ID])
+        assertEquals("2.0", RemoteWire.decodeText(row[RemoteWire.COL_VERSION_NAME]!!))
+        assertEquals("20", row[RemoteWire.COL_VERSION_CODE])
+        assertEquals("https://example.com/w.apk", RemoteWire.decodeText(row[RemoteWire.COL_DOWNLOAD_URL]!!))
+        assertEquals("", row[RemoteWire.COL_SHA256])
+        assertEquals("10", row[RemoteWire.COL_SIZE])
+        assertEquals("", row[RemoteWire.COL_SIGNERS])
+        assertEquals("", row[RemoteWire.COL_PKG])
+    }
+
+    @Test fun sourceOfferEmptyWithoutSourceCandidateOrInstalledApp() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(fixture.reads.sourceOfferRows("abcdef123456").isEmpty())
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        val id = fixture.sourceList.value.single().id
+        fixture.reads.refreshSources()
+        // No check result yet: the source was added but its check has not landed.
+        assertTrue(fixture.reads.sourceOfferRows(id).isEmpty())
+        runCurrent()
+        fixture.reads.refreshSources()
+        assertEquals(1, fixture.reads.sourceOfferRows(id).size)
+        // Linked sources still installed get no offer row.
+        fixture.installedVersions["com.example.one"] = 7L
+        fixture.installedSignerSets["com.example.one"] = setOf("ab".repeat(32))
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_LINK, id,
+                mapOf(RemoteWire.EXTRA_PKG to "com.example.one", RemoteWire.EXTRA_VERSION_CODE to 7L),
+            ).ok,
+        )
+        fixture.reads.refreshSources()
+        assertTrue(fixture.reads.sourceOfferRows(id).isEmpty())
+    }
+
+    @Test fun sourcesInstallColumnTracksOfferShape() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        val id = fixture.sourceList.value.single().id
+        suspend fun installOf(): String {
+            fixture.reads.refreshSources()
+            val cols = RemoteWire.sourcesColumns
+            return fixture.reads.sourcesRows().single()[cols.indexOf(RemoteWire.COL_INSTALL)]
+        }
+        assertEquals(RemoteWire.INSTALL_READY, installOf())
+        // More than one file fits: the row asks for a file filter, with no offer row.
+        fixture.sourceStates.value += id to SourceState(
+            id = id,
+            lastCheckMs = 200_000L,
+            releases = listOf(
+                ResolvedRelease(
+                    versionName = "2.0",
+                    versionCode = 20L,
+                    assets = listOf(
+                        ResolvedAsset("a.apk", "https://example.com/a.apk", 10L, null),
+                        ResolvedAsset("b.apk", "https://example.com/b.apk", 11L, null),
+                    ),
+                    page = "https://github.com/acme/widget/releases/tag/v2.0",
+                ),
+            ),
+        )
+        assertEquals(RemoteWire.INSTALL_PICK_FILE, installOf())
+        assertTrue(fixture.reads.sourceOfferRows(id).isEmpty())
+        // A source for an installed app carries no install marker.
+        fixture.memSourceStore.add(SourceKind.GITHUB, "https://github.com/acme/other", "com.example.one", 1L)
+        // A source that names an app not installed (F-Droid pkg=) is marked like /source_offer serves it.
+        val named = (fixture.memSourceStore.add(
+            SourceKind.GITHUB, "https://github.com/acme/named", "com.example.absent", 2L,
+        ) as AddResult.Added).source.id
+        fixture.sourceStates.value += named to SourceState(
+            id = named,
+            lastCheckMs = 200_000L,
+            releases = listOf(
+                ResolvedRelease(
+                    versionName = "3.0",
+                    versionCode = 30L,
+                    assets = listOf(ResolvedAsset("c.apk", "https://example.com/c.apk", 12L, null)),
+                    page = "https://github.com/acme/named/releases/tag/v3.0",
+                ),
+            ),
+        )
+        fixture.reads.refreshSources()
+        val cols = RemoteWire.sourcesColumns
+        val rows = fixture.reads.sourcesRows()
+        assertEquals(3, rows.size)
+        assertEquals("", rows[1][cols.indexOf(RemoteWire.COL_INSTALL)])
+        assertEquals(RemoteWire.INSTALL_READY, rows[2][cols.indexOf(RemoteWire.COL_INSTALL)])
+        assertEquals(1, fixture.reads.sourceOfferRows(named).size)
     }
 }

@@ -112,18 +112,18 @@ class RemoteWireTest {
     @Test fun phaseThreeTopicsUseFixedColumns() {
         assertEquals(3, RemoteWire.API_LEVEL_APPS)
         assertEquals(4, RemoteWire.API_LEVEL_SOURCES)
-        assertEquals(4, RemoteWire.API_LEVEL)
+        assertEquals(5, RemoteWire.API_LEVEL)
         assertEquals(
             setOf(
                 RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_JOBS,
                 RemoteWire.TOPIC_SPACE, RemoteWire.TOPIC_ANIMATIONS, RemoteWire.TOPIC_HOME,
                 RemoteWire.TOPIC_EXTRAS, RemoteWire.TOPIC_RECOVERY,
                 RemoteWire.TOPIC_APPS, RemoteWire.TOPIC_HISTORY, RemoteWire.TOPIC_APP, RemoteWire.TOPIC_ABOUT,
-                RemoteWire.TOPIC_SOURCES,
+                RemoteWire.TOPIC_SOURCES, RemoteWire.TOPIC_SOURCE_OFFER,
             ),
             RemoteWire.TOPICS,
         )
-        assertEquals(13, RemoteWire.TOPICS.size)
+        assertEquals(14, RemoteWire.TOPICS.size)
         for (cols in listOf(
             RemoteWire.checkupColumns, RemoteWire.healthColumns, RemoteWire.jobsColumns,
             RemoteWire.spaceColumns, RemoteWire.animationsColumns, RemoteWire.homeColumns,
@@ -154,10 +154,11 @@ class RemoteWireTest {
                 RemoteWire.METHOD_REMOVE_SHARED,
                 RemoteWire.METHOD_SOURCE_ADD, RemoteWire.METHOD_SOURCE_REMOVE,
                 RemoteWire.METHOD_SOURCE_SET, RemoteWire.METHOD_SOURCE_CHECK,
+                RemoteWire.METHOD_SOURCE_ADD_NEW, RemoteWire.METHOD_SOURCE_LINK,
             ),
             RemoteWire.METHODS,
         )
-        assertEquals(30, RemoteWire.METHODS.size)
+        assertEquals(32, RemoteWire.METHODS.size)
         assertEquals("pkg", RemoteWire.QUERY_PARAM_PKG)
         assertTrue(RemoteWire.APPS_MODES.containsAll(listOf("selected", "sideloaded", "all")))
         assertTrue(RemoteWire.AUTO_LEARNED_ARGS.containsAll(listOf("on", "off")))
@@ -174,6 +175,49 @@ class RemoteWireTest {
             RemoteWire.appColumns.takeLast(4),
         )
         assertTrue(RemoteWire.SHARE_STATES.containsAll(listOf("none", "ready", "sent", "off")))
+    }
+
+    @Test fun installLevelTopicsUseFixedColumns() {
+        assertEquals(5, RemoteWire.API_LEVEL_INSTALLS)
+        assertEquals(5, RemoteWire.API_LEVEL)
+        assertEquals(14, RemoteWire.TOPICS.size)
+        assertTrue(RemoteWire.TOPIC_SOURCE_OFFER in RemoteWire.TOPICS)
+        assertEquals("id", RemoteWire.QUERY_PARAM_ID)
+        assertEquals("pkg", RemoteWire.EXTRA_PKG)
+        assertEquals("version_code", RemoteWire.EXTRA_VERSION_CODE)
+        assertEquals(
+            setOf(
+                RemoteWire.METHOD_CHECKUP_REFRESH, RemoteWire.METHOD_CHECKUP_FIX, RemoteWire.METHOD_CHECKUP_FIX_ALL,
+                RemoteWire.METHOD_CLEANUP_NOW, RemoteWire.METHOD_CLEANUP_THRESHOLD,
+                RemoteWire.METHOD_ANIMATIONS_SET, RemoteWire.METHOD_ANIMATIONS_RESTORE,
+                RemoteWire.METHOD_HOME_MAKE, RemoteWire.METHOD_HOME_BACK,
+                RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON,
+                RemoteWire.METHOD_EXTRAS_RESTORE_ALL, RemoteWire.METHOD_EXTRAS_SUGGESTION,
+                RemoteWire.METHOD_RECOVERY_ON, RemoteWire.METHOD_RECOVERY_OFF,
+                RemoteWire.METHOD_KEEP_SET, RemoteWire.METHOD_AUTO_MODE, RemoteWire.METHOD_AUTO_LEARNED,
+                RemoteWire.METHOD_APP_MODE,
+                RemoteWire.METHOD_LAUNCH_MEASURE, RemoteWire.METHOD_LAUNCH_COMPILE_TIMED,
+                RemoteWire.METHOD_TRY_SPEED, RemoteWire.METHOD_SHARE_LAUNCH,
+                RemoteWire.METHOD_LAUNCH_READING, RemoteWire.METHOD_SHARE_LAUNCHES,
+                RemoteWire.METHOD_REMOVE_SHARED,
+                RemoteWire.METHOD_SOURCE_ADD, RemoteWire.METHOD_SOURCE_REMOVE,
+                RemoteWire.METHOD_SOURCE_SET, RemoteWire.METHOD_SOURCE_CHECK,
+                RemoteWire.METHOD_SOURCE_ADD_NEW, RemoteWire.METHOD_SOURCE_LINK,
+            ),
+            RemoteWire.METHODS,
+        )
+        assertEquals(32, RemoteWire.METHODS.size)
+        assertEquals(RemoteWire.COL_INSTALL, RemoteWire.sourcesColumns.last())
+        assertEquals("ready", RemoteWire.INSTALL_READY)
+        assertEquals("pick_file", RemoteWire.INSTALL_PICK_FILE)
+        assertEquals(
+            listOf(
+                RemoteWire.COL_V, RemoteWire.COL_KIND, RemoteWire.COL_ID,
+                RemoteWire.COL_VERSION_NAME, RemoteWire.COL_VERSION_CODE, RemoteWire.COL_DOWNLOAD_URL,
+                RemoteWire.COL_SHA256, RemoteWire.COL_SIZE, RemoteWire.COL_SIGNERS, RemoteWire.COL_PKG,
+            ),
+            RemoteWire.offerColumns,
+        )
     }
 
     @Test fun historyCodesNeverCarryFreeText() {
