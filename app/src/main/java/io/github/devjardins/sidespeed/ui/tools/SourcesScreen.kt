@@ -714,6 +714,13 @@ private fun PhonePanel(
         runCatching { cancelFocus.requestFocus() }
     }
 
+    // An expired or failed code hides the QR, so focus moves to New code.
+    LaunchedEffect(status) {
+        if (status == PhoneStatus.Expired || status == PhoneStatus.Error) {
+            runCatching { newCodeFocus.requestFocus() }
+        }
+    }
+
     // Polls every 3 s while waiting; stops on a read address, an expired code, or leaving.
     LaunchedEffect(slot) {
         val s = slot ?: return@LaunchedEffect
@@ -749,7 +756,8 @@ private fun PhonePanel(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.sources_phone_title), style = SsType.Title, color = SsColors.TextPrimary)
-        slot?.let { s ->
+        // An expired code is never shown, so nobody scans one that can no longer work.
+        slot?.takeIf { status == PhoneStatus.Waiting }?.let { s ->
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier

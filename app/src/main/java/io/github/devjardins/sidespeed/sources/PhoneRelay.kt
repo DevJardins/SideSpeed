@@ -108,6 +108,12 @@ internal suspend fun relayHttp(method: String, url: String, bearer: String?): Re
             conn.requestMethod = method
             if (bearer != null) conn.setRequestProperty("Authorization", "Bearer $bearer")
             conn.setRequestProperty("Cache-Control", "no-store")
+            if (method == "POST") {
+                // An explicit empty body, so proxies that need a length never answer 411.
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(0)
+                conn.outputStream.close()
+            }
             val code = conn.responseCode
             var body: String? = null
             if (code in 200..299 && code != HttpURLConnection.HTTP_NO_CONTENT) {
