@@ -160,6 +160,7 @@ fun CompileScreen(
     updateCandidate: UpdateCandidate? = null,
     appUpdate: AppUpdateProgress? = null,
     onUpdateNow: (AppUpdateRequest) -> Unit = {},
+    onCancelUpdate: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
     val launch by vm.launch.collectAsState()
@@ -293,6 +294,7 @@ fun CompileScreen(
                         currentUpdate = currentUpdate,
                         otherUpdateState = appUpdate?.state?.takeIf { currentUpdate == null },
                         onUpdateNow = onUpdateNow,
+                        onCancelUpdate = onCancelUpdate,
                     )
                 }
                 if (!state.running) {
@@ -505,6 +507,32 @@ fun updateCardHeading(fileLink: Boolean): UiText =
     if (fileLink) UiText.Res(R.string.update_heading_file)
     else UiText.Res(R.string.compile_update_available)
 
+internal enum class UpdateFocus { BUTTON, PROGRESS, RETRY, DONE }
+
+/** True while an update owns the attempt: downloading, checking, installing or awaiting the prompt. */
+internal fun updateRunning(state: AppUpdateUiState): Boolean = when (state) {
+    is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
+    AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation -> true
+    else -> false
+}
+
+/** Cancel is offered only while downloading or waiting for the TV's install prompt. */
+internal fun updateCancellable(state: AppUpdateUiState): Boolean = when (state) {
+    is AppUpdateUiState.Downloading, AppUpdateUiState.AwaitingConfirmation -> true
+    else -> false
+}
+
+/**
+ * Where focus goes for [state]. Idle focuses the Update now button only when an update was
+ * running just before ([wasRunning]), so opening the screen still focuses Start compile first.
+ */
+internal fun updateFocusTarget(wasRunning: Boolean, state: AppUpdateUiState): UpdateFocus? = when (state) {
+    AppUpdateUiState.Idle -> if (wasRunning) UpdateFocus.BUTTON else null
+    is AppUpdateUiState.Failed -> UpdateFocus.RETRY
+    is AppUpdateUiState.Done -> UpdateFocus.DONE
+    else -> UpdateFocus.PROGRESS
+}
+
 /**
  * Update notice above the launch-time card: what is out, what is installed,
  * where to get it (phone QR plus a link to type on this TV). When a variant
@@ -523,6 +551,7 @@ private fun UpdateAvailableCard(
     currentUpdate: AppUpdateProgress?,
     otherUpdateState: AppUpdateUiState?,
     onUpdateNow: (AppUpdateRequest) -> Unit,
+    onCancelUpdate: () -> Unit,
 ) {
     val installedVersion = app.versionName ?: stringResource(R.string.compile_update_version_unknown)
     val currentRequest = currentUpdate?.request
@@ -594,6 +623,7 @@ private fun UpdateAvailableCard(
                     currentUpdate?.state ?: AppUpdateUiState.Idle,
                     { onUpdateNow(request) },
                     label,
+                    onCancelUpdate,
                 )
             }
             if (!link.isNullOrBlank()) {
@@ -615,10 +645,12 @@ private fun UpdateAvailableCard(
 
 /**
  * The one-press update: a caveat plus the update button above the QR, then progress
- * while it runs. The button carries no focus requester, so opening the screen
- * still focuses Start compile first; it stays reachable by D-pad like the rest.
- * Pressing it removes the focused button, so the progress line is focusable and
- * takes focus instead; Try again takes focus on failure, the done line on success.
+ * while it runs. Cancel shows while downloading or waiting for the TV's install prompt,
+ * and Update now takes focus again when an update returns to Idle; opening the screen
+ * still focuses Start compile first, since no update has run yet on this visit. Every
+ * control stays reachable by D-pad like the rest. Pressing it removes the focused button,
+ * so the progress line is focusable and takes focus instead; Try again takes focus on
+ * failure, the done line on success.
  */
 @Composable
 private fun UpdateNowSection(
@@ -626,19 +658,27 @@ private fun UpdateNowSection(
     updateState: AppUpdateUiState,
     onUpdateNow: () -> Unit,
     buttonLabel: String,
+    onCancelUpdate: () -> Unit,
 ) {
     val progressFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
     val doneFocus = remember { FocusRequester() }
-    val updateFocus = when (updateState) {
-        AppUpdateUiState.Idle -> null
-        is AppUpdateUiState.Failed -> retryFocus
-        is AppUpdateUiState.Done -> doneFocus
-        else -> progressFocus
+    val buttonFocus = remember { FocusRequester() }
+    var wasRunning by remember { mutableStateOf(false) }
+    val running = updateRunning(updateState)
+    val cancellable = updateCancellable(updateState)
+    val target = updateFocusTarget(wasRunning, updateState)
+    LaunchedEffect(target, cancellable) {
+        val requester = when (target) {
+            UpdateFocus.BUTTON -> buttonFocus
+            UpdateFocus.PROGRESS -> progressFocus
+            UpdateFocus.RETRY -> retryFocus
+            UpdateFocus.DONE -> doneFocus
+            null -> null
+        }
+        if (requester != null) runCatching { requester.requestFocus() }
     }
-    LaunchedEffect(updateFocus) {
-        if (updateFocus != null) runCatching { updateFocus.requestFocus() }
-    }
+    LaunchedEffect(running) { wasRunning = running }
     when (updateState) {
         is AppUpdateUiState.Idle -> {
             candidate.size?.let {
@@ -648,7 +688,7 @@ private fun UpdateNowSection(
                     color = SsColors.TextBody,
                 )
             }
-            SsButton(buttonLabel, onClick = onUpdateNow)
+            SsButton(buttonLabel, onClick = onUpdateNow, modifier = Modifier.focusRequester(buttonFocus))
         }
         is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
         AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation -> {
@@ -681,6 +721,16 @@ private fun UpdateNowSection(
                         color = SsColors.TextBody,
                     )
                 }
+            }
+            if (cancellable) {
+                if (updateState is AppUpdateUiState.AwaitingConfirmation) {
+                    Text(
+                        stringResource(R.string.compile_update_cancel_note),
+                        style = SsType.Caption,
+                        color = SsColors.TextSecondary,
+                    )
+                }
+                SsButton(stringResource(R.string.compile_update_cancel), onClick = onCancelUpdate)
             }
         }
         is AppUpdateUiState.Done -> {

@@ -799,6 +799,7 @@ class MainActivity : ComponentActivity() {
                             updateCandidate = if (sourceUpdate != null) sourceUpdate.candidate else pickedVariant?.toCandidate(),
                             appUpdate = appUpdate,
                             onUpdateNow = container.appUpdater::start,
+                            onCancelUpdate = container.appUpdater::reset,
                         )
                     }
                 }

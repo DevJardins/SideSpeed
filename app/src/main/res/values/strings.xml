@@ -180,6 +180,9 @@
     <string name="compile_update_checking">Checking the download…</string>
     <string name="compile_update_installing">Installing…</string>
     <string name="compile_update_confirm">Your TV will ask you to confirm the install.</string>
+    <string name="compile_update_cancel">Cancel</string>
+    <!-- Shown under Cancel while the TV's install prompt may still be open. -->
+    <string name="compile_update_cancel_note">If you still confirm on the TV, the update installs anyway.</string>
     <!-- Confirmation after an in-app update finishes. %1$s is the version name. -->
     <string name="compile_update_done">Updated to %1$s.</string>
     <!-- Confirmation after a direct file-link update finishes. There is no version name to show. -->
