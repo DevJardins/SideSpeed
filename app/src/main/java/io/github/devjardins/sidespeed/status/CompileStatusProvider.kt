@@ -166,10 +166,16 @@ class CompileStatusProvider : ContentProvider() {
                 if (key != RemoteWire.QUERY_PARAM_PKG || !PackageNames.isValid(value)) return null
                 value
             }
+            RemoteWire.TOPIC_SOURCE_OFFER -> {
+                val (key, value) = queryParams.singleOrNull() ?: return null
+                if (key != RemoteWire.QUERY_PARAM_ID || !RemoteWire.isValidSourceId(value)) return null
+                value
+            }
             else -> return null
         }
         val variant = appPkg.takeIf { segment == RemoteWire.TOPIC_EXTRAS }
         val pkg = appPkg.takeIf { segment == RemoteWire.TOPIC_APP }
+        val offerId = appPkg.takeIf { segment == RemoteWire.TOPIC_SOURCE_OFFER }
         return when (segment) {
             "", RemoteWire.PATH_NOW -> {
                 // Served from memory: no runBlocking, no disk, so a binder thread never waits here.
@@ -212,6 +218,8 @@ class CompileStatusProvider : ContentProvider() {
                 QueryTable(RemoteWire.aboutColumns, remoteReadsTarget()?.aboutRows() ?: return null)
             RemoteWire.TOPIC_SOURCES ->
                 QueryTable(RemoteWire.sourcesColumns, remoteReadsTarget()?.sourcesRows() ?: return null)
+            RemoteWire.TOPIC_SOURCE_OFFER ->
+                QueryTable(RemoteWire.offerColumns, remoteReadsTarget()?.sourceOfferRows(offerId ?: return null) ?: return null)
             else -> null
         }
     }
@@ -225,6 +233,8 @@ class CompileStatusProvider : ContentProvider() {
                 RemoteWire.METHOD_KEEP_SET -> setOf(RemoteWire.EXTRA_KEEP)
                 RemoteWire.METHOD_LAUNCH_COMPILE_TIMED, RemoteWire.METHOD_APP_MODE -> setOf(RemoteWire.EXTRA_MODE)
                 RemoteWire.METHOD_SOURCE_ADD -> setOf(RemoteWire.EXTRA_URL)
+                RemoteWire.METHOD_SOURCE_ADD_NEW -> setOf(RemoteWire.EXTRA_URL)
+                RemoteWire.METHOD_SOURCE_LINK -> setOf(RemoteWire.EXTRA_PKG, RemoteWire.EXTRA_VERSION_CODE)
                 RemoteWire.METHOD_SOURCE_SET -> setOf(RemoteWire.EXTRA_PRERELEASE, RemoteWire.EXTRA_FILTER)
                 else -> emptySet()
             }

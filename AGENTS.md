@@ -281,22 +281,25 @@ Keep it true when you change anything below.
   empty path) relies on the DUMP read permission instead of that uid check.
   `insert`, `delete`, and `update` throw. Root (uid 0) is refused
   on all shell-only paths.
-- `RemoteReads` serves thirteen shell-only topics from in-memory snapshots:
+- `RemoteReads` serves fourteen shell-only topics from in-memory snapshots:
   `/checkup`, `/health`, `/jobs`, `/space`, `/animations`, `/home`, `/extras`,
-  `/recovery`, `/apps`, `/history`, `/app`, `/about`, and `/sources`. Only `/extras` permits
+  `/recovery`, `/apps`, `/history`, `/app`, `/about`, `/sources`, and `/source_offer`.
+  Only `/extras` permits
   a single optional `?variant=<id>`, with exact ID syntax and membership in the
-  TV's effective list, and only `/app` permits a single required `?pkg=<pkg>`
-  naming an installed app in the TV's list. Unknown paths and malformed
+  TV's effective list, only `/app` permits a single required `?pkg=<pkg>`
+  naming an installed app in the TV's list, and only `/source_offer` permits a single
+  required `?id=<id>` naming an existing source. Unknown paths and malformed
   parameters return no cursor. Read failures and job outcomes use codes.
-  The TV reports API level 4.
-- `RemoteCalls` accepts thirty methods: `checkup_refresh`, `checkup_fix`,
+  The TV reports API level 5.
+- `RemoteCalls` accepts thirty-two methods: `checkup_refresh`, `checkup_fix`,
   `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
   `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
   `extras_restore_all`, `extras_suggestion`, `recovery_on`, `recovery_off`,
   `keep_set`, `auto_mode`, `auto_learned`, `app_mode`, `launch_measure`,
   `launch_compile_timed`, `try_speed`,
   `share_launch`, `launch_reading`, `share_launches`, `remove_shared`,
-  `source_add`, `source_remove`, `source_set`, and `source_check`.
+  `source_add`, `source_remove`, `source_set`, `source_check`,
+  `source_add_new`, and `source_link`.
   `checkup_fix` accepts only a runnable fix currently shown on the TV. Home
   changes require an eligible installed component or the recorded original, and
   Fire OS refuses Home, Try speed and recovery changes. Extras changes check the
@@ -317,11 +320,12 @@ Keep it true when you change anything below.
   only) and `share` follows the TV's own share check, with `not_showing` when
   nothing is ready. The `/sources` rows carry one source each in store order with
   the standard `v` and `kind` columns plus the source columns `id`, `source_kind`, `url`, `pkg`, `state`, `latest` (the picked release's
-  version name), `prerelease`, `filter`, `last_check`, `error`; `direct_url` rows omit
+  version name), `prerelease`, `filter`, `last_check`, `error`, `install`; `direct_url` rows omit
   the URL's query string and fragment. Only `extras_off` and `extras_on` accept the typed `variant`
   string extra,
   `keep_set` the typed `keep` boolean extra, `launch_compile_timed` and `app_mode` the
-  typed `mode` string extra, `source_add` the typed `url` string extra, and `source_set`
+  typed `mode` string extra, `source_add` and `source_add_new` the typed `url` string extra,
+  `source_link` the typed `pkg` string and `version_code` long extras, and `source_set`
   the typed `prerelease` boolean and `filter` string extras; a present extra with the
   wrong type, including an explicit null for `filter` or `prerelease`, is refused.
   Jobs share effect locks,

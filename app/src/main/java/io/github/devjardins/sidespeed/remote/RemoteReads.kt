@@ -20,7 +20,9 @@ import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
 import io.github.devjardins.sidespeed.sources.AppSource
 import io.github.devjardins.sidespeed.sources.SourceKind
+import io.github.devjardins.sidespeed.sources.SourceState
 import io.github.devjardins.sidespeed.sources.SourceStore
+import io.github.devjardins.sidespeed.sources.installOfferFor
 import io.github.devjardins.sidespeed.sources.pickRelease
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
 import io.github.devjardins.sidespeed.status.BadgeSource
@@ -157,6 +159,10 @@ class RemoteReads(
     private val compileTargets: CompileTargets? = null,
     // Update sources: the same store the TV's Sources screen reads.
     private val sourceStore: SourceStore? = null,
+    /** True when the package is installed at all (store and system apps included). */
+    private val isInstalled: ((String) -> Boolean)? = null,
+    /** Device ABIs for the install offer's asset pick. */
+    private val supportedAbis: List<String> = emptyList(),
 ) {
     private data class SpaceSnapshot(val threshold: CleanupThreshold, val last: CleanupRecord?)
     private class Sample(val rows: List<List<String>>) {
@@ -210,6 +216,9 @@ class RemoteReads(
 
     @Volatile private var sourceRows: Sample? = null
     private val sourcesLock = Mutex()
+
+    /** Last sources sample, so `/source_offer` serves the same data without blocking. */
+    @Volatile private var sourceSnapshot: Pair<List<AppSource>, Map<String, SourceState>>? = null
 
     @Volatile private var appsData: AppsData? = null
     @Volatile private var appsTakenAt: TimeSource.Monotonic.ValueTimeMark? = null
@@ -689,6 +698,7 @@ class RemoteReads(
         val store = sourceStore ?: return@withLock
         val sources = store.sources.first()
         val states = store.states.first()
+        sourceSnapshot = sources to states
         sourceRows = Sample(sources.map { source ->
             val state = states[source.id]
             val picked = pickRelease(state?.releases.orEmpty(), source.includePrereleases)
@@ -710,9 +720,56 @@ class RemoteReads(
                 RemoteWire.COL_FILTER to source.assetFilter.orEmpty(),
                 RemoteWire.COL_LAST_CHECK to state?.lastCheckMs?.toString().orEmpty(),
                 RemoteWire.COL_ERROR to state?.lastError?.code.orEmpty(),
+                RemoteWire.COL_INSTALL to installMarker(source, states[source.id]),
                 kind = RemoteWire.KIND_ITEM,
             )
         })
+    }
+
+    /**
+     * One `source_offer` row for [id], or none: the source must exist, its app
+     * must not be installed, and its install offer must name one file. Served
+     * from the last sources sample, never blocking on a binder thread.
+     */
+    fun sourceOfferRows(id: String): List<List<String>> {
+        startRefresher(scope)
+        val (sources, states) = sourceSnapshot
+            ?: run {
+                launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
+                return emptyList()
+            }
+        val source = sources.find { it.id == id } ?: return emptyList()
+        val pkg = source.packageName
+        if (pkg != null && isInstalled?.invoke(pkg) != false) return emptyList()
+        val offer = installOfferFor(source, states[id], supportedAbis) ?: return emptyList()
+        val candidate = offer.candidate ?: return emptyList()
+        return listOf(
+            wireRow(
+                RemoteWire.offerColumns,
+                RemoteWire.COL_ID to source.id,
+                RemoteWire.COL_VERSION_NAME to RemoteWire.encodeText(offer.versionName),
+                RemoteWire.COL_VERSION_CODE to offer.versionCode?.toString().orEmpty(),
+                RemoteWire.COL_DOWNLOAD_URL to RemoteWire.encodeText(candidate.url),
+                RemoteWire.COL_SHA256 to candidate.sha256.orEmpty(),
+                RemoteWire.COL_SIZE to candidate.size?.toString().orEmpty(),
+                RemoteWire.COL_SIGNERS to candidate.pinnedSigners.sorted().joinToString(";"),
+                RemoteWire.COL_PKG to pkg.orEmpty(),
+                kind = RemoteWire.KIND_ITEM,
+            ),
+        )
+    }
+
+    /**
+     * The `/sources` install marker: empty for sources with a package, else
+     * `ready` for an offer naming one file, `pick_file` when the offer needs a
+     * file filter first, empty when there is no offer yet.
+     */
+    private fun installMarker(source: AppSource, state: SourceState?): String {
+        if (source.packageName != null) return ""
+        return when (val offer = installOfferFor(source, state, supportedAbis)) {
+            null -> ""
+            else -> if (offer.needsFilter) RemoteWire.INSTALL_PICK_FILE else RemoteWire.INSTALL_READY
+        }
     }
 
     /** One `about` head row with the launch reading and sharing switches, once wired. */

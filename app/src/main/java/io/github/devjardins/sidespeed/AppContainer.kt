@@ -452,6 +452,28 @@ class AppContainer(context: Context) {
             },
             ownPackage = ownPackage,
             clock = System::currentTimeMillis,
+            installedVersionCode = { pkg ->
+                runCatching {
+                    val pm = appContext.packageManager
+                    val info = if (Build.VERSION.SDK_INT >= 33) {
+                        pm.getPackageInfo(
+                            pkg,
+                            PackageManager.PackageInfoFlags.of(0),
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageInfo(pkg, 0)
+                    }
+                    if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else {
+                        @Suppress("DEPRECATION")
+                        info.versionCode.toLong()
+                    }
+                }.getOrNull()
+            },
+            installedSigners = { pkg ->
+                runCatching { installedSignerSha256(appContext.packageManager, pkg) }.getOrDefault(emptySet())
+            },
+            supportedAbis = Build.SUPPORTED_ABIS.toList(),
         )
     }
 
@@ -656,6 +678,8 @@ class AppContainer(context: Context) {
             ramGb = ramGb,
             compileTargets = compileTargets,
             sourceStore = sourceStore,
+            isInstalled = { pkg -> installedApps.find(pkg) != null },
+            supportedAbis = Build.SUPPORTED_ABIS.toList(),
         )
     }
 

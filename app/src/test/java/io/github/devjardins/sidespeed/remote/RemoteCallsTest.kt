@@ -383,13 +383,19 @@ internal class RemoteToolsFixture(
         }
     }
     val sourceCheck = SourceCheck(mapOf(SourceKind.GITHUB to fakeResolver), memSourceStore) { sourceNow }
+    val installedVersions = mutableMapOf<String, Long>()
+    val installedSignerSets = mutableMapOf<String, Set<String>>()
     val sourceActions = SourceActions(
         memSourceStore,
         checkNow = { id, minAgeMs -> sourceCheck.checkOneNow(id, minAgeMs) },
         scope = scope,
         eligible = { pkg -> appEntries.any { it.packageName == pkg && it.isSideloaded } },
+        installed = { pkg -> appEntries.any { it.packageName == pkg } },
         ownPackage = ownPackage,
         clock = { sourceActionsNow },
+        installedVersionCode = { installedVersions[it] },
+        installedSigners = { installedSignerSets[it] ?: emptySet() },
+        supportedAbis = listOf("arm64-v8a"),
     )
     val scriptCommands = mutableListOf<String>()
     val hangingLaunches = mutableSetOf<String>()
@@ -505,6 +511,8 @@ internal class RemoteToolsFixture(
         appVersion = "1.0",
         compileTargets = compileTargets,
         sourceStore = memSourceStore,
+        isInstalled = { pkg -> appEntries.any { it.packageName == pkg } },
+        supportedAbis = listOf("arm64-v8a"),
     )
     val calls = RemoteCalls(
         checkup, jobs, reads, cleanup, animations, home, { homeCompileBusy || homeCompileRunner.isBusy() }, { extras },
@@ -1249,6 +1257,175 @@ class RemoteCallsTest {
                 mapOf(RemoteWire.EXTRA_URL to "github.com/acme/other"),
             ).error,
         )
+    }
+
+    @Test fun sourceAddNewAcceptsHttpsGithubUrlWithNoArg() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val good = mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget")
+        assertTrue(fixture.calls.call(RemoteWire.METHOD_SOURCE_ADD_NEW, null, good).ok)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, "",
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/other"),
+            ).ok,
+        )
+        assertEquals(2, fixture.sourceList.value.size)
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+    }
+
+    @Test fun sourceAddNewRefusesArgKeysTypesShapesAndLength() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val good = mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget")
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_SOURCE_ADD_NEW, "com.example.one", good).error,
+        )
+        assertEquals(RemoteWire.ERR_INVALID_ARG, fixture.calls.call(RemoteWire.METHOD_SOURCE_ADD_NEW, null).error)
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_SOURCE_ADD_NEW, null, good + ("extra" to 1)).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_SOURCE_ADD_NEW, null, mapOf(RemoteWire.EXTRA_URL to 42)).error,
+        )
+        for (raw in listOf(
+            " github.com/acme/widget",
+            "github.com/acme/widget ",
+            "https://github.com/acmé/widget",
+            "https://github.com/acme/widget\n",
+            "https://github.com/acme/" + "w".repeat(2048),
+        )) {
+            assertEquals(
+                raw,
+                RemoteWire.ERR_INVALID_ARG,
+                fixture.calls.call(
+                    RemoteWire.METHOD_SOURCE_ADD_NEW, null, mapOf(RemoteWire.EXTRA_URL to raw),
+                ).error,
+            )
+        }
+        assertTrue(fixture.sourceList.value.isEmpty())
+    }
+
+    @Test fun sourceAddNewRefusesFdroidUrlWithoutPkg() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val fp = "aa".repeat(32)
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "https://fdroid.example.com/repo?fingerprint=$fp"),
+            ).error,
+        )
+        assertTrue(fixture.sourceList.value.isEmpty())
+    }
+
+    @Test fun sourceAddNewAddsNotInstalledSourceAndRefreshesSources() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val result = fixture.calls.call(
+            RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+            mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+        )
+        assertTrue(result.ok)
+        assertNull(result.job)
+        runCurrent()
+        fixture.reads.refreshSources()
+        val cols = RemoteWire.sourcesColumns
+        val row = fixture.reads.sourcesRows().single()
+        assertEquals("", row[cols.indexOf(RemoteWire.COL_PKG)])
+        assertEquals(RemoteWire.SOURCE_OK, row[cols.indexOf(RemoteWire.COL_STATE)])
+        assertEquals(RemoteWire.INSTALL_READY, row[cols.indexOf(RemoteWire.COL_INSTALL)])
+    }
+
+    @Test fun sourceAddNewMapsAlreadyInstalledAndNeedsPackageToInvalidArg() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val fp = "aa".repeat(32)
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "https://fdroid.example.com/repo?fingerprint=$fp&pkg=com.example.one"),
+            ).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "https://fdroid.example.com/repo?fingerprint=$fp"),
+            ).error,
+        )
+        assertTrue(fixture.sourceList.value.isEmpty())
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+    }
+
+    @Test fun sourceLinkValidatesExtrasTypesAndValues() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        val id = fixture.sourceList.value.single().id
+        suspend fun link(arg: String?, extras: Map<String, Any?>) =
+            fixture.calls.call(RemoteWire.METHOD_SOURCE_LINK, arg, extras).error
+        val good = mapOf(RemoteWire.EXTRA_PKG to "com.example.one", RemoteWire.EXTRA_VERSION_CODE to 7L)
+        assertEquals(RemoteWire.ERR_INVALID_ARG, link(id, emptyMap()))
+        assertEquals(RemoteWire.ERR_INVALID_ARG, link(id, mapOf(RemoteWire.EXTRA_VERSION_CODE to 7L)))
+        assertEquals(RemoteWire.ERR_INVALID_ARG, link(id, mapOf(RemoteWire.EXTRA_PKG to "com.example.one")))
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            link(id, mapOf(RemoteWire.EXTRA_PKG to "com.example.one", RemoteWire.EXTRA_VERSION_CODE to 7)),
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            link(id, mapOf(RemoteWire.EXTRA_PKG to "com.example.one", RemoteWire.EXTRA_VERSION_CODE to null)),
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            link(id, mapOf(RemoteWire.EXTRA_PKG to "com.example.one", RemoteWire.EXTRA_VERSION_CODE to 0L)),
+        )
+        assertEquals(RemoteWire.ERR_INVALID_ARG, link("../bad", good))
+        assertEquals(RemoteWire.ERR_INVALID_ARG, link(null, good))
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            link(id, mapOf(RemoteWire.EXTRA_PKG to "not a pkg", RemoteWire.EXTRA_VERSION_CODE to 7L)),
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            link(id, good + ("extra" to 1)),
+        )
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+        assertEquals(null, fixture.sourceList.value.single().packageName)
+    }
+
+    @Test fun sourceLinkLinksAndPinsInstalledSigners() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        val id = fixture.sourceList.value.single().id
+        fixture.installedVersions["com.example.one"] = 7L
+        fixture.installedSignerSets["com.example.one"] = setOf("ab".repeat(32))
+        val result = fixture.calls.call(
+            RemoteWire.METHOD_SOURCE_LINK, id,
+            mapOf(RemoteWire.EXTRA_PKG to "com.example.one", RemoteWire.EXTRA_VERSION_CODE to 7L),
+        )
+        assertTrue(result.ok)
+        assertNull(result.job)
+        fixture.reads.refreshSources()
+        val source = fixture.sourceList.value.single()
+        assertEquals("com.example.one", source.packageName)
+        assertEquals(setOf("ab".repeat(32)), source.pinnedSigners)
+        val cols = RemoteWire.sourcesColumns
+        val row = fixture.reads.sourcesRows().single()
+        assertEquals("com.example.one", row[cols.indexOf(RemoteWire.COL_PKG)])
+        assertEquals("", row[cols.indexOf(RemoteWire.COL_INSTALL)])
     }
 
     @Test fun sourceSetRefusesNullWrongTypeAndLostRow() = runTest {
