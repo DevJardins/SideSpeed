@@ -311,6 +311,47 @@ object TvCommands {
         )
     }
 
+    /**
+     * Adds one update source for an app the TV doesn't have yet. The URL rules and quoting
+     * match [callSourceAdd]; only the method and the missing package argument differ.
+     */
+    fun callSourceAddNew(url: String, tvSdk: Int): String {
+        val parsed = SourceUrl.parse(url)
+        require(parsed is SourceUrlResult.Ok && parsed.url == url) { "source URL is not usable here: $url" }
+        require(url.length <= SourceUrl.MAX_LENGTH) { "source URL is too long" }
+        require(url.all { it in '!'..'~' }) { "source URL holds an unusable character" }
+        require('\'' !in url) { "source URL holds a single quote" }
+        require('\\' !in url) { "source URL holds a backslash" }
+        val value = if (tvSdk >= SDK_ESCAPED_BINDINGS) url.replace(":", "\\:") else url
+        return capped(
+            "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_ADD_NEW} " +
+                "--extra '${RemoteWire.EXTRA_URL}:s:$value'",
+        )
+    }
+
+    /**
+     * Reads one not-installed source's install offer. The id is single-quoted with the URI:
+     * `?` is a shell glob metacharacter, like the Extras variant read.
+     */
+    fun querySourceOffer(id: String): String {
+        require(RemoteWire.isValidSourceId(id)) { "invalid source id" }
+        return "content query --uri '$STATUS_BASE/${RemoteWire.TOPIC_SOURCE_OFFER}?${RemoteWire.QUERY_PARAM_ID}=$id'"
+    }
+
+    /**
+     * Links one not-installed source to its newly installed app: the TV pins the installed
+     * app's signer set. The package and version code name what the companion just installed.
+     */
+    fun callSourceLink(id: String, pkg: String, versionCode: Long): String {
+        require(RemoteWire.isValidSourceId(id)) { "invalid source id" }
+        requirePackage(pkg)
+        require(versionCode > 0) { "version code must be positive" }
+        return capped(
+            "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_LINK} " +
+                "--arg $id --extra ${RemoteWire.EXTRA_PKG}:s:$pkg --extra ${RemoteWire.EXTRA_VERSION_CODE}:l:$versionCode",
+        )
+    }
+
     /** Stops following one update source; the app stays installed. */
     fun callSourceRemove(id: String): String {
         require(RemoteWire.isValidSourceId(id)) { "invalid source id" }

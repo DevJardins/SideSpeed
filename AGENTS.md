@@ -321,7 +321,8 @@ Keep it true when you change anything below.
   nothing is ready. The `/sources` rows carry one source each in store order with
   the standard `v` and `kind` columns plus the source columns `id`, `source_kind`, `url`, `pkg`, `state`, `latest` (the picked release's
   version name), `prerelease`, `filter`, `last_check`, `error`, `install`; `direct_url` rows omit
-  the URL's query string and fragment. Only `extras_off` and `extras_on` accept the typed `variant`
+  the URL's query string and fragment. Before the TV has read its sources once, `/sources` returns a single `head` row
+  with `state` `loading`; the Companion keeps its previous rows and reads again. Only `extras_off` and `extras_on` accept the typed `variant`
   string extra,
   `keep_set` the typed `keep` boolean extra, `launch_compile_timed` and `app_mode` the
   typed `mode` string extra, `source_add` and `source_add_new` the typed `url` string extra,

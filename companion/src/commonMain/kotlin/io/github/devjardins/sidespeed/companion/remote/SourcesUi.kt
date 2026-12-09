@@ -45,6 +45,28 @@ fun sourceUrlProblemText(result: SourceUrlResult, pkg: String?): StringResource?
     }
 }
 
+/**
+ * A source's title when the TV names no app: its address's host and path, without scheme,
+ * query, fragment or trailing slash, at most 48 characters with an ellipsis. The address
+ * itself reads as-is when it has no host.
+ */
+fun sourceTitle(url: String): String {
+    val hostAndPath = hostPathOf(url) ?: return url.take(MAX_SOURCE_TITLE_CHARS)
+    if (hostAndPath.length <= MAX_SOURCE_TITLE_CHARS) return hostAndPath
+    return hostAndPath.take(MAX_SOURCE_TITLE_CHARS - 1) + "…"
+}
+
+private const val MAX_SOURCE_TITLE_CHARS = 48
+
+private fun hostPathOf(url: String): String? {
+    val afterScheme = url.substringAfter("://", "")
+    if (afterScheme.isEmpty()) return null
+    val host = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+    if (host.isEmpty() || '.' !in host) return null
+    val path = afterScheme.substringAfter('/', "").substringBefore('?').substringBefore('#').trimEnd('/')
+    return if (path.isEmpty()) host else "$host/$path"
+}
+
 /** The state pill of one source row: not checked, failed, rate-limited, latest release, or file link. */
 fun sourcePill(source: RemoteSource): UiText = when {
     source.state == RemoteWire.SOURCE_UNCHECKED -> UiText.Res(Res.string.tv_sources_pill_not_checked)

@@ -436,6 +436,7 @@ tv_share_state_after	State after: %1$s
 tv_share_state_before	State before: %1$s
 tv_smart_mode_title	Smart Mode
 tv_sources_add	Add source
+tv_sources_add_new	An app the TV doesn't have yet
 tv_sources_add_refused	Your TV couldn't add this source. It may already be in the list, or the list is full.
 tv_sources_added	Source added. Your TV will check it soon.
 tv_sources_address	Release address
@@ -463,6 +464,15 @@ tv_sources_filter	File filter
 tv_sources_filter_error	Use letters, numbers, dots, dashes, * and ? only.
 tv_sources_filter_none	None
 tv_sources_filter_save	Save filter
+tv_sources_install	Install on TV
+tv_sources_install_already_installed	This app is already on the TV.
+tv_sources_install_caveat	SideSpeed checks the file matches the address you added. It can't check who made the app.
+tv_sources_install_no_offer	Nothing to install yet. Check now to look again.
+tv_sources_install_pick_file	More than one file fits. Set a file filter to choose one.
+tv_sources_install_signer_mismatch	The file isn't signed with the key the source lists.
+tv_sources_install_single_apk_only	This source's file is a bundle. Only single APK files can be installed from a source.
+tv_sources_install_wrong_app	The file is a different app than this source names.
+tv_sources_link_refused	Installed, but the TV couldn't link it to this source.
 tv_sources_no_own_apps	There are no apps you installed yourself to follow yet.
 tv_sources_pill_check_failed	Couldn't check
 tv_sources_pill_file_link	File link

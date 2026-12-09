@@ -386,7 +386,15 @@ fun CompanionApp(
             Screen.TV_SOURCES -> {
                 val id = tvId
                 val card = tvCard
-                if (id != null && card != null) TvSourcesPage(id, card.name, vm.tvRemote, onBack = goUp)
+                if (id != null && card != null) {
+                    TvSourcesPage(
+                        id,
+                        card.name,
+                        vm.tvRemote,
+                        onBack = goUp,
+                        onInstallFromSource = vm::installFromSource,
+                    )
+                }
             }
                 Screen.ABOUT -> AboutScreen(
                         aboutText = aboutText,
