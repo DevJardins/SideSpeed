@@ -715,6 +715,20 @@ class RemoteReadsTest {
         assertEquals("1", row()[RemoteWire.COL_AUTO])
     }
 
+    @Test fun sourcesRowsColdReadIsOneLoadingHead() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        // Cold read: no sample yet, so one head row with state=loading.
+        val rows = fixture.reads.sourcesRows()
+        assertEquals(1, rows.size)
+        val row = rowToMap(RemoteWire.sourcesColumns, rows.single())
+        assertEquals(RemoteWire.KIND_HEAD, row[RemoteWire.COL_KIND])
+        assertEquals(RemoteWire.STATE_LOADING, row[RemoteWire.COL_STATE])
+        // After refreshSources(), the loading head is gone and only item rows remain.
+        fixture.reads.refreshSources()
+        val after = fixture.reads.sourcesRows().map { rowToMap(RemoteWire.sourcesColumns, it) }
+        assertTrue(after.all { it[RemoteWire.COL_KIND] == RemoteWire.KIND_ITEM })
+    }
+
     @Test fun aboutRowsReflectSettings() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         val reads = fixture.reads
