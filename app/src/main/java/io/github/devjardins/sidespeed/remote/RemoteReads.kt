@@ -760,12 +760,14 @@ class RemoteReads(
     }
 
     /**
-     * The `/sources` install marker: empty for sources with a package, else
-     * `ready` for an offer naming one file, `pick_file` when the offer needs a
-     * file filter first, empty when there is no offer yet.
+     * The `/sources` install marker, under the same rule as `/source_offer`:
+     * empty when the source's app is installed, else `ready` for an offer
+     * naming one file, `pick_file` when the offer needs a file filter first,
+     * empty when there is no offer yet.
      */
     private fun installMarker(source: AppSource, state: SourceState?): String {
-        if (source.packageName != null) return ""
+        val pkg = source.packageName
+        if (pkg != null && isInstalled?.invoke(pkg) != false) return ""
         return when (val offer = installOfferFor(source, state, supportedAbis)) {
             null -> ""
             else -> if (offer.needsFilter) RemoteWire.INSTALL_PICK_FILE else RemoteWire.INSTALL_READY

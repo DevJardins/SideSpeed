@@ -13,6 +13,7 @@ import io.github.devjardins.sidespeed.maintenance.RecoveryReason
 import io.github.devjardins.sidespeed.sources.ResolvedAsset
 import io.github.devjardins.sidespeed.sources.ResolvedRelease
 import io.github.devjardins.sidespeed.sources.ResolveError
+import io.github.devjardins.sidespeed.sources.AddResult
 import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceState
 import io.github.devjardins.sidespeed.status.StatusBadge
@@ -866,12 +867,30 @@ class RemoteReadsTest {
         )
         assertEquals(RemoteWire.INSTALL_PICK_FILE, installOf())
         assertTrue(fixture.reads.sourceOfferRows(id).isEmpty())
-        // A source with a package never carries an install marker.
+        // A source for an installed app carries no install marker.
         fixture.memSourceStore.add(SourceKind.GITHUB, "https://github.com/acme/other", "com.example.one", 1L)
+        // A source that names an app not installed (F-Droid pkg=) is marked like /source_offer serves it.
+        val named = (fixture.memSourceStore.add(
+            SourceKind.GITHUB, "https://github.com/acme/named", "com.example.absent", 2L,
+        ) as AddResult.Added).source.id
+        fixture.sourceStates.value += named to SourceState(
+            id = named,
+            lastCheckMs = 200_000L,
+            releases = listOf(
+                ResolvedRelease(
+                    versionName = "3.0",
+                    versionCode = 30L,
+                    assets = listOf(ResolvedAsset("c.apk", "https://example.com/c.apk", 12L, null)),
+                    page = "https://github.com/acme/named/releases/tag/v3.0",
+                ),
+            ),
+        )
         fixture.reads.refreshSources()
         val cols = RemoteWire.sourcesColumns
         val rows = fixture.reads.sourcesRows()
-        assertEquals(2, rows.size)
+        assertEquals(3, rows.size)
         assertEquals("", rows[1][cols.indexOf(RemoteWire.COL_INSTALL)])
+        assertEquals(RemoteWire.INSTALL_READY, rows[2][cols.indexOf(RemoteWire.COL_INSTALL)])
+        assertEquals(1, fixture.reads.sourceOfferRows(named).size)
     }
 }
