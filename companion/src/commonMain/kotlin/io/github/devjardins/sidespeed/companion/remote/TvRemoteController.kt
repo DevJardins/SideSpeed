@@ -509,6 +509,21 @@ class TvRemoteController(
         )
     }
 
+    /**
+     * Turns one source's auto-update switch on or off. Never sent to a TV
+     * below api 6, which has no auto-update switch.
+     */
+    fun setSourceAuto(id: String, on: Boolean) {
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_AUTO) return
+        runJob(
+            RemoteWire.TOPIC_SOURCES,
+            TvCommands.callSourceSet(id, prerelease = null, filter = null, auto = on),
+            RemoteWire.METHOD_SOURCE_SET,
+            key = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, id),
+        )
+    }
+
     /** Checks one update source now, or every due source when [id] is null. */
     fun checkSource(id: String?) {
         if (session == null) return

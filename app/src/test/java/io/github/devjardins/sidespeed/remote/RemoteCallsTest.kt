@@ -1477,6 +1477,67 @@ class RemoteCallsTest {
         )
     }
 
+    @Test fun sourceSetAutoOkAndRefused() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD,
+                "com.example.one",
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        val id = fixture.sourceList.value.single().id
+        runCurrent()
+        fixture.reads.refreshSources()
+        val cols = RemoteWire.sourcesColumns
+        fun auto() = fixture.reads.sourcesRows().single()[cols.indexOf(RemoteWire.COL_AUTO)]
+        // Auto-update starts off on the wire.
+        assertEquals("0", auto())
+        // A wrongly typed or explicitly null auto extra is refused, like prerelease and filter.
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to "yes")).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to null)).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, id,
+                mapOf(RemoteWire.EXTRA_AUTO to true, "extra" to 1),
+            ).error,
+        )
+        // Switching on works for the installed sideloaded app.
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to true),
+            ).ok,
+        )
+        fixture.reads.refreshSources()
+        assertEquals("1", auto())
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to false),
+            ).ok,
+        )
+        fixture.reads.refreshSources()
+        assertEquals("0", auto())
+        // A store app can never switch on: the refusal reads as invalid_arg, like a missing row.
+        // (The TV screen refuses the add too, so the row is seeded straight into the store.)
+        fixture.memSourceStore.add(SourceKind.GITHUB, "https://github.com/acme/store", "com.example.two", 1L)
+        runCurrent()
+        val storeId = fixture.sourceList.value.single { it.packageName == "com.example.two" }.id
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, storeId, mapOf(RemoteWire.EXTRA_AUTO to true),
+            ).error,
+        )
+    }
+
     @Test fun sourceCheckRefusesUnexpectedExtra() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         assertEquals(
