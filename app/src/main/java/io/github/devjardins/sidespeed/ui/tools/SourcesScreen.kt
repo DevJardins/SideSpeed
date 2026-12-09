@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -194,6 +195,12 @@ fun SourcesScreen(
     // field never takes first focus); the app picker focuses its first row; a
     // detail view focuses its first control, the pre-release switch.
     LaunchedEffect(addStep, detailId) {
+        // Coming back to the list onto a row is the effect below's job.
+        if (detailId == null && addStep == null && pendingFocusId != null) return@LaunchedEffect
+        // The screen just left releases D-pad focus a frame after it goes;
+        // wait that out so this request wins, as in ToolsScreen.
+        withFrameNanos { }
+        withFrameNanos { }
         when {
             detailId != null -> runCatching { detailPreFocus.requestFocus() }
             addStep !is AddStep.PickApp -> runCatching { addFocus.requestFocus() }
@@ -500,7 +507,7 @@ private fun SourceList(
             val pill = if (checkingId == source.id) {
                 UiText.Res(R.string.sources_checking)
             } else {
-                sourceRowPill(state)
+                sourceRowPill(source, state)
             }
             SsRow(onClick = { onOpen(source.id) }, modifier = Modifier.fillMaxWidth().focusRequester(rowFocuser(source.id))) {
                 Row(
@@ -803,7 +810,7 @@ private fun SourceDetail(
     checkNotice?.let {
         Text(it.resolve(), style = SsType.Body, color = SsColors.TextSecondary)
     }
-    state?.let { SsSignalBadge(sourceRowPill(it).resolve(), tone = pillTone(it, checking)) }
+    state?.let { SsSignalBadge(sourceRowPill(source, it).resolve(), tone = pillTone(it, checking)) }
     if (confirmRemove) {
         Text(stringResource(R.string.sources_remove_confirm), style = SsType.Title, color = SsColors.TextPrimary)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

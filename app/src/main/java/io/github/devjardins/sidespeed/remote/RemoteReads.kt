@@ -684,14 +684,15 @@ class RemoteReads(
     /**
      * `sources` rows: one item per source in store order.
      * Cold or stale snapshots trigger a background sample and serve what the
-     * last one held; empty until the first one lands (also when no source exists).
+     * last one held; cold reads (no sample yet) return one loading head row so
+     * the companion can show its loading state instead of an empty list.
      */
     fun sourcesRows(): List<List<String>> {
         startRefresher(scope)
         val sample = sourceRows
         if (sample?.isFresh(refreshIntervalMs) == true) return sample.rows
         launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
-        return sample?.rows ?: emptyList()
+        return sample?.rows ?: listOf(loadingSourcesRow())
     }
 
     suspend fun refreshSources() = sourcesLock.withLock {
@@ -1001,6 +1002,16 @@ class RemoteReads(
 
     companion object {
         const val HEALTH_REFRESH_MS = 10_000L
+
+        /** The `sources` answer before the TV has read its sources once. */
+        fun loadingSourcesRow(): List<String> = RemoteWire.row(
+            RemoteWire.sourcesColumns,
+            mapOf(
+                RemoteWire.COL_V to RemoteWire.WIRE_VERSION,
+                RemoteWire.COL_KIND to RemoteWire.KIND_HEAD,
+                RemoteWire.COL_STATE to RemoteWire.STATE_LOADING,
+            ),
+        )
 
         fun loadingCheckupRow(): List<String> = RemoteWire.row(
             RemoteWire.checkupColumns,

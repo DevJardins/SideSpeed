@@ -10,8 +10,8 @@ fun eligibleApps(apps: List<AppEntry>, ownPkg: String): List<AppEntry> =
     apps.filter { it.isSideloaded && it.packageName != ownPkg }
         .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
 
-/** The state pill of one source row: "Not checked yet" before the first check. */
-fun sourceRowPill(state: SourceState?): UiText {
+/** The state pill of one source row, using the same release pick as the Companion's row. */
+fun sourceRowPill(source: AppSource, state: SourceState?): UiText {
     if (state == null || (state.lastCheckMs == 0L && state.lastError == null && state.releases.isEmpty())) {
         return UiText.Res(R.string.sources_pill_not_checked)
     }
@@ -22,10 +22,12 @@ fun sourceRowPill(state: SourceState?): UiText {
             UiText.Res(R.string.sources_pill_check_failed)
         }
     }
-    val latest = state.releases.firstOrNull()
-    if (latest == null) return UiText.Res(R.string.sources_pill_not_checked)
-    if (latest.versionName.isBlank()) return UiText.Res(R.string.sources_pill_file_link)
-    return uiText(R.string.sources_pill_latest, UiText.Ltr(latest.versionName))
+    val picked = pickRelease(state.releases, source.includePrereleases)
+    if (picked != null && picked.versionName.isNotBlank()) {
+        return uiText(R.string.sources_pill_latest, UiText.Ltr(picked.versionName))
+    }
+    if (source.kind == SourceKind.DIRECT_URL) return UiText.Res(R.string.sources_pill_file_link)
+    return UiText.Res(R.string.sources_pill_not_checked)
 }
 
 /** What the Add flow shows for [outcome]: null when the source was added. */
