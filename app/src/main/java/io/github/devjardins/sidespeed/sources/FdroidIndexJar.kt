@@ -7,7 +7,9 @@ import java.security.cert.Certificate
 import java.util.jar.JarInputStream
 import java.util.zip.ZipInputStream
 
-internal const val MAX_INDEX_JSON_BYTES = 64L * 1024 * 1024
+// f-droid.org's own index-v1.json was 79 MB on 2026-12-08; the parse streams it,
+// so this bounds work, not memory.
+internal const val MAX_INDEX_JSON_BYTES = 128L * 1024 * 1024
 internal const val MAX_META_ENTRY_BYTES = 1L * 1024 * 1024
 
 private const val MAX_ENTRIES = 64
