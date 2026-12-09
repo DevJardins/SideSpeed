@@ -1,18 +1,28 @@
 package io.github.devjardins.sidespeed.updates
 
+import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.helper.CommandAllowlist
 import io.github.devjardins.sidespeed.helper.InstallOutcome
 import io.github.devjardins.sidespeed.testing.english
+import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.update.ApkFacts
+import io.github.devjardins.sidespeed.update.FallbackInstallOutcome
+import io.github.devjardins.sidespeed.update.FallbackInstallStatus
+import io.github.devjardins.sidespeed.update.FallbackResult
 import io.github.devjardins.sidespeed.update.UpdateDownload
 import io.github.devjardins.sidespeed.update.sha256Hex
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +40,7 @@ class AppUpdaterTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private val pkg = "com.nuvio.tv"
+    private val sessionId = 42
     private val signer = setOf("e".repeat(64))
 
     private fun testVariant(
@@ -59,7 +70,8 @@ class AppUpdaterTest {
         freeBytes: Long = Long.MAX_VALUE,
         helperUp: Boolean = true,
         helperResult: InstallOutcome = InstallOutcome.Started,
-        fallbackResult: InstallOutcome = InstallOutcome.Started,
+        fallbackResult: FallbackInstallOutcome = FallbackInstallOutcome.Committed(sessionId),
+        onFallback: () -> Unit = {},
         installed: (String) -> Pair<Long, Set<String>> = { 2L to signer },
         confirmTimeoutMs: Long = 200,
         confirmPollMs: Long = 5,
@@ -71,6 +83,7 @@ class AppUpdaterTest {
         helperCalls: MutableList<String> = Collections.synchronizedList(mutableListOf()),
         fallbackCalls: MutableList<File> = Collections.synchronizedList(mutableListOf()),
         scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
+        statusResults: StateFlow<Map<Int, FallbackResult>> = MutableStateFlow(emptyMap()),
     ): AppUpdater {
         val bytes = apkBytes
         val c = candidate ?: (variant ?: testVariant(bytes)).toCandidate()
@@ -92,19 +105,27 @@ class AppUpdaterTest {
             },
             fallbackInstall = { apk ->
                 fallbackCalls += apk
+                onFallback()
                 fallbackResult
             },
             cacheDir = tmp.root,
             freeSpace = { freeBytes },
             scope = scope,
+            statusResults = statusResults,
             confirmTimeoutMs = confirmTimeoutMs,
             confirmPollMs = confirmPollMs,
             disconnectTimeoutMs = disconnectTimeoutMs,
         )
     }
 
+    private fun AppUpdater.start(pkg: String, candidate: UpdateCandidate, version: String) =
+        start(AppUpdateRequest(pkg, candidate, version))
+
+    private val AppUpdater.uiState get() = progress.value?.state ?: AppUpdateUiState.Idle
+    private val AppUpdater.currentPkg get() = progress.value?.request?.pkg
+
     private suspend fun AppUpdater.awaitState(predicate: (AppUpdateUiState) -> Boolean): AppUpdateUiState =
-        withTimeout(5_000) { state.first(predicate) }
+        withTimeout(5_000) { progress.map { it?.state ?: AppUpdateUiState.Idle }.first(predicate) }
 
     private suspend fun awaitCalls(calls: List<*>, count: Int = 1) {
         withTimeout(5_000) {
@@ -112,17 +133,17 @@ class AppUpdaterTest {
         }
     }
 
-    private fun updateFile() = File(tmp.root, "app-updates/$pkg.apk")
+    private fun updateFiles() = File(tmp.root, "app-updates").list().orEmpty().toList()
 
     @Test fun happy_path_is_done_and_deletes_file() = runBlocking {
         val bytes = "apk-bytes".toByteArray()
         val v = testVariant(bytes)
         val reads = AtomicInteger()
-        val u = updater(apkBytes = bytes, variant = v, installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer })
+        val u = updater(apkBytes = bytes, variant = v, installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer })
         u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("2"), end)
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun checksum_fail_is_failed_and_deletes_file() = runBlocking {
@@ -134,7 +155,7 @@ class AppUpdaterTest {
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals("Checksum mismatch.", (end as AppUpdateUiState.Failed).reason.english())
         assertTrue(helperCalls.isEmpty())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun signer_fail_is_failed() = runBlocking {
@@ -146,7 +167,7 @@ class AppUpdaterTest {
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         val reason = (end as AppUpdateUiState.Failed).reason.english()
         assertTrue(reason, reason.contains("Signer"))
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun helper_down_goes_to_fallback() = runBlocking {
@@ -160,7 +181,7 @@ class AppUpdaterTest {
         awaitCalls(fallbackCalls)
         assertTrue(helperCalls.isEmpty())
         assertEquals(1, fallbackCalls.size)
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun helper_result_down_goes_to_fallback() = runBlocking {
@@ -183,13 +204,13 @@ class AppUpdaterTest {
             variant = v,
             helperResult = InstallOutcome.Disconnected,
             fallbackCalls = fallbackCalls,
-            installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer },
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
         )
         u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("2"), end)
         assertTrue(fallbackCalls.isEmpty())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun disconnected_without_rise_is_failed_not_fallback() = runBlocking {
@@ -209,7 +230,7 @@ class AppUpdaterTest {
             (end as AppUpdateUiState.Failed).reason.english(),
         )
         assertTrue(fallbackCalls.isEmpty())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun start_tracks_package() {
@@ -219,7 +240,7 @@ class AppUpdaterTest {
             val u = updater(apkBytes = bytes, variant = v, throttleMs = 10)
             u.start(pkg, v.toCandidate(), "2")
             u.awaitState { it is AppUpdateUiState.Downloading }
-            assertEquals(pkg, u.pkg.value)
+            assertEquals(pkg, u.currentPkg)
             u.cancel()
             u.awaitState { it is AppUpdateUiState.Idle }
         }
@@ -229,13 +250,13 @@ class AppUpdaterTest {
         val bytes = "apk-bytes".toByteArray()
         val v = testVariant(bytes)
         val reads = AtomicInteger()
-        val u = updater(apkBytes = bytes, variant = v, installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer })
+        val u = updater(apkBytes = bytes, variant = v, installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer })
         u.start(pkg, v.toCandidate(), "2")
         u.awaitState { it is AppUpdateUiState.Done }
-        assertEquals(pkg, u.pkg.value)
+        assertEquals(pkg, u.currentPkg)
         u.reset()
-        assertEquals(AppUpdateUiState.Idle, u.state.value)
-        assertEquals(null, u.pkg.value)
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
+        assertEquals(null, u.currentPkg)
     }
 
     @Test fun reset_cancels_running_update() = runBlocking {
@@ -245,9 +266,11 @@ class AppUpdaterTest {
         u.start(pkg, v.toCandidate(), "2")
         u.awaitState { it is AppUpdateUiState.Downloading }
         u.reset()
-        assertEquals(AppUpdateUiState.Idle, u.state.value)
-        assertEquals(null, u.pkg.value)
-        assertFalse(updateFile().exists())
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
+        assertEquals(null, u.currentPkg)
+        withTimeout(5_000) {
+            while (updateFiles().isNotEmpty()) delay(5)
+        }
     }
 
     @Test fun start_other_package_while_running_is_noop() = runBlocking {
@@ -269,7 +292,7 @@ class AppUpdaterTest {
                 installed.set(3)
                 InstallOutcome.Started
             },
-            fallbackInstall = { InstallOutcome.Started },
+            fallbackInstall = { FallbackInstallOutcome.Committed(sessionId) },
             cacheDir = tmp.root,
             freeSpace = { Long.MAX_VALUE },
             confirmTimeoutMs = 2_000,
@@ -281,7 +304,7 @@ class AppUpdaterTest {
         release.complete(Unit)
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("2"), end)
-        assertEquals(pkg, u.pkg.value)
+        assertEquals(pkg, u.currentPkg)
         assertEquals(1, helperCalls.size)
     }
 
@@ -294,7 +317,7 @@ class AppUpdaterTest {
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals("The update didn't install.", (end as AppUpdateUiState.Failed).reason.english())
         assertTrue(fallbackCalls.isEmpty())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun helper_failed_goes_failed_with_last_line() = runBlocking {
@@ -304,7 +327,7 @@ class AppUpdaterTest {
         u.start(pkg, v.toCandidate(), "2")
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals("boom", (end as AppUpdateUiState.Failed).reason.english())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun free_space_fail_needs_double_size() = runBlocking {
@@ -316,7 +339,7 @@ class AppUpdaterTest {
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals("Not enough free space on the TV.", (end as AppUpdateUiState.Failed).reason.english())
         assertTrue(helperCalls.isEmpty())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun cancel_during_download_returns_idle_and_deletes() = runBlocking {
@@ -327,8 +350,7 @@ class AppUpdaterTest {
         u.awaitState { it is AppUpdateUiState.Downloading }
         u.cancel()
         u.awaitState { it is AppUpdateUiState.Idle }
-        assertFalse(updateFile().exists())
-        assertFalse(File(tmp.root, "app-updates/$pkg.apk.tmp").exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun second_start_while_running_is_noop() = runBlocking {
@@ -350,7 +372,7 @@ class AppUpdaterTest {
                 installed.set(3)
                 InstallOutcome.Started
             },
-            fallbackInstall = { InstallOutcome.Started },
+            fallbackInstall = { FallbackInstallOutcome.Committed(sessionId) },
             cacheDir = tmp.root,
             freeSpace = { Long.MAX_VALUE },
             confirmTimeoutMs = 2_000,
@@ -392,14 +414,14 @@ class AppUpdaterTest {
         val u = updater(
             candidate = c,
             apkFacts = ApkFacts(pkg, 3, signer),
-            installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer },
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
             fakeBody = ZeroStream(size),
             fakeLength = size,
         )
         u.start(pkg, c, "9")
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("9"), end)
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun sourceCandidateWrongPackageRejected() = runBlocking {
@@ -421,7 +443,7 @@ class AppUpdaterTest {
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals("Wrong package: com.evil.app.", (end as AppUpdateUiState.Failed).reason.english())
         assertTrue(helperCalls.isEmpty())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun sourceCandidateNotNewerRejected() = runBlocking {
@@ -446,7 +468,7 @@ class AppUpdaterTest {
             (end as AppUpdateUiState.Failed).reason.english(),
         )
         assertTrue(helperCalls.isEmpty())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun sourceCandidateSignerMismatchRejected() = runBlocking {
@@ -469,7 +491,7 @@ class AppUpdaterTest {
         val reason = (end as AppUpdateUiState.Failed).reason.english()
         assertTrue(reason, reason.contains("Signer"))
         assertTrue(helperCalls.isEmpty())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun unknownSizeUsesUpdateCap() = runBlocking {
@@ -495,7 +517,7 @@ class AppUpdaterTest {
         val end = u.awaitState { it is AppUpdateUiState.Failed }
         assertEquals("Download failed.", (end as AppUpdateUiState.Failed).reason.english())
         assertTrue(helperCalls.isEmpty())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun unknownSizeSkipsSpaceCheck() = runBlocking {
@@ -513,12 +535,12 @@ class AppUpdaterTest {
             candidate = c,
             apkFacts = ApkFacts(pkg, 3, signer),
             freeBytes = 0,
-            installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer },
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
         )
         u.start(pkg, c, "9")
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("9"), end)
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun waitsForApkVersionWhenCandidateHasNone() = runBlocking {
@@ -534,12 +556,12 @@ class AppUpdaterTest {
         val u = updater(
             candidate = c,
             apkFacts = ApkFacts(pkg, 3, signer),
-            installed = { (if (reads.incrementAndGet() <= 2) 2L else 3L) to signer },
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
         )
         u.start(pkg, c, "9")
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("9"), end)
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     @Test fun httpUrlRefusedWithoutDownload() = runBlocking {
@@ -559,7 +581,7 @@ class AppUpdaterTest {
         assertEquals("Download failed.", (end as AppUpdateUiState.Failed).reason.english())
         assertTrue(requested.isEmpty())
         assertTrue(helperCalls.isEmpty())
-        assertFalse(updateFile().exists())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 
     /** Endless zeros up to [remaining] bytes, without materialising them. */
@@ -573,6 +595,321 @@ class AppUpdaterTest {
             remaining -= n
             return n
         }
+    }
+
+    @Test fun fallback_success_with_rise_is_done() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        val reads = AtomicInteger()
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            helperUp = false,
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
+            statusResults = statuses,
+        )
+        u.start(pkg, v.toCandidate(), "2")
+        u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
+        statuses.value = mapOf(sessionId to FallbackResult.Success)
+        val end = u.awaitState { it is AppUpdateUiState.Done }
+        assertEquals(AppUpdateUiState.Done("2"), end)
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun fallback_failure_is_failed() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        val u = updater(apkBytes = bytes, variant = v, helperUp = false, statusResults = statuses)
+        u.start(pkg, v.toCandidate(), "2")
+        u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
+        statuses.value = mapOf(sessionId to FallbackResult.Failure)
+        val end = u.awaitState { it is AppUpdateUiState.Failed }
+        assertEquals("Install failed.", (end as AppUpdateUiState.Failed).reason.english())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun fallback_success_without_rise_is_failed() = runBlocking {
+        // The system said success but the version never rose: not Done.
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        val u = updater(apkBytes = bytes, variant = v, helperUp = false, statusResults = statuses)
+        u.start(pkg, v.toCandidate(), "2")
+        u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
+        statuses.value = mapOf(sessionId to FallbackResult.Success)
+        val end = u.awaitState { it is AppUpdateUiState.Failed }
+        assertEquals("The update didn't install.", (end as AppUpdateUiState.Failed).reason.english())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun fallbackIgnoresOtherSessions() {
+        val dispatcher = StandardTestDispatcher()
+        val v = testVariant("apk-bytes".toByteArray())
+        val statuses = MutableStateFlow(mapOf(sessionId + 1 to FallbackResult.Success))
+        var installedVersion = 2L
+        val u = updater(
+            variant = v, helperUp = false, installed = { installedVersion to signer },
+            scope = CoroutineScope(dispatcher + SupervisorJob()), statusResults = statuses,
+        )
+        u.start(pkg, v.toCandidate(), "3")
+        dispatcher.scheduler.runCurrent()
+        installedVersion = 3
+        statuses.value = mapOf(sessionId + 2 to FallbackResult.Failure)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(AppUpdateUiState.AwaitingConfirmation, u.uiState)
+        statuses.value = statuses.value + (sessionId to FallbackResult.Success)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(AppUpdateUiState.Done("3"), u.uiState)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun fallbackKeepsCallbackDeliveredBeforeCommitReturns() {
+        val dispatcher = StandardTestDispatcher()
+        val committedSessionId = 40_001
+        val v = testVariant("apk-bytes".toByteArray())
+        var installedVersion = 2L
+        val u = updater(
+            variant = v, helperUp = false, installed = { installedVersion to signer },
+            scope = CoroutineScope(dispatcher + SupervisorJob()),
+            fallbackResult = FallbackInstallOutcome.Committed(committedSessionId),
+            statusResults = FallbackInstallStatus.results,
+            onFallback = {
+                installedVersion = 3
+                FallbackInstallStatus.emit(committedSessionId, FallbackResult.Success)
+            },
+        )
+        u.start(pkg, v.toCandidate().copy(versionCode = null), "3")
+        dispatcher.scheduler.runCurrent()
+        assertEquals(AppUpdateUiState.Done("3"), u.uiState)
+    }
+
+    @Test fun reset_while_awaiting_drops_late_status() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        val reads = AtomicInteger()
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            helperUp = false,
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
+            statusResults = statuses,
+        )
+        u.start(pkg, v.toCandidate(), "2")
+        u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
+        u.reset()
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
+        assertEquals(null, u.currentPkg)
+        statuses.value = mapOf(sessionId to FallbackResult.Success)
+        delay(100)
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
+    }
+
+    @Test fun resetIfIdle_resets_terminal() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val reads = AtomicInteger()
+        val u = updater(apkBytes = bytes, variant = v, installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer })
+        u.start(pkg, v.toCandidate(), "2")
+        u.awaitState { it is AppUpdateUiState.Done }
+        u.resetIfIdle(pkg)
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
+        assertEquals(null, u.currentPkg)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun resetIfIdleKeepsAwaitingConfirmationAcrossReopen() {
+        val dispatcher = StandardTestDispatcher()
+        val v = testVariant("apk-bytes".toByteArray())
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        var installedVersion = 2L
+        val u = updater(
+            variant = v, helperUp = false, installed = { installedVersion to signer },
+            scope = CoroutineScope(dispatcher + SupervisorJob()), statusResults = statuses,
+        )
+        u.start(pkg, v.toCandidate(), "3")
+        dispatcher.scheduler.runCurrent()
+        u.resetIfIdle(pkg)
+        u.resetIfIdle("com.other.app")
+        assertEquals(AppUpdateUiState.AwaitingConfirmation, u.uiState)
+        assertEquals(pkg, u.currentPkg)
+        installedVersion = 3
+        statuses.value = mapOf(sessionId to FallbackResult.Success)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(AppUpdateUiState.Done("3"), u.uiState)
+    }
+
+    @Test fun resetIfIdle_never_cancels_running() {
+        runBlocking {
+            val bytes = ByteArray(4 * 1024 * 1024) { it.toByte() }
+            val v = testVariant(bytes)
+            val u = updater(apkBytes = bytes, variant = v, throttleMs = 10)
+            u.start(pkg, v.toCandidate(), "2")
+            u.awaitState { it is AppUpdateUiState.Downloading }
+            u.resetIfIdle("com.other.app")
+            u.resetIfIdle(pkg)
+            assertTrue(u.uiState is AppUpdateUiState.Downloading)
+            assertEquals(pkg, u.currentPkg)
+            u.cancel()
+            u.awaitState { it is AppUpdateUiState.Idle }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun resetIfIdle_doesNotCancelQueuedStart() {
+        // A queued start (job launched but not yet run) counts as running.
+        val dispatcher = StandardTestDispatcher()
+        val queued = CoroutineScope(dispatcher + SupervisorJob())
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val reads = AtomicInteger()
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
+            scope = queued,
+        )
+        u.start(pkg, v.toCandidate(), "2")
+        u.resetIfIdle("com.other.app")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(AppUpdateUiState.Done("2"), u.uiState)
+        assertEquals(pkg, u.currentPkg)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun retryPublishesImmediatelyAndSurvivesReopen() {
+        val dispatcher = StandardTestDispatcher()
+        val v = testVariant("apk-bytes".toByteArray())
+        var installedVersion = 2L
+        val u = updater(
+            variant = v,
+            installed = { installedVersion to signer },
+            scope = CoroutineScope(dispatcher + SupervisorJob()),
+        )
+        u.start(pkg, v.toCandidate().copy(url = "http://example.com/app.apk"), "3")
+        dispatcher.scheduler.runCurrent()
+        assertTrue(u.uiState is AppUpdateUiState.Failed)
+        u.start(pkg, v.toCandidate(), "3")
+        val queued = u.uiState
+        u.resetIfIdle(pkg)
+        dispatcher.scheduler.runCurrent()
+        installedVersion = 3
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(AppUpdateUiState.Downloading(0), queued)
+        assertEquals(AppUpdateUiState.Done("3"), u.uiState)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun fallbackSuccessForDifferentInstalledVersionIsUnconfirmed() {
+        val dispatcher = StandardTestDispatcher()
+        val v = testVariant("apk-bytes".toByteArray())
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        var installedVersion = 2L
+        val u = updater(
+            variant = v, helperUp = false, installed = { installedVersion to signer },
+            scope = CoroutineScope(dispatcher + SupervisorJob()), statusResults = statuses,
+        )
+        u.start(pkg, v.toCandidate(), "3")
+        dispatcher.scheduler.runCurrent()
+        installedVersion = 4
+        statuses.value = mapOf(sessionId to FallbackResult.Success)
+        dispatcher.scheduler.runCurrent()
+        assertTrue(u.uiState is AppUpdateUiState.Failed)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun fallbackSuccessWithUnreadableInstalledVersionIsUnconfirmed() {
+        val dispatcher = StandardTestDispatcher()
+        val v = testVariant("apk-bytes".toByteArray())
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        var confirming = false
+        val u = updater(
+            variant = v, helperUp = false,
+            installed = {
+                check(!confirming)
+                2L to signer
+            },
+            scope = CoroutineScope(dispatcher + SupervisorJob()), statusResults = statuses,
+        )
+        u.start(pkg, v.toCandidate(), "3")
+        dispatcher.scheduler.runCurrent()
+        confirming = true
+        statuses.value = mapOf(sessionId to FallbackResult.Success)
+        dispatcher.scheduler.runCurrent()
+        assertEquals("The update didn't install.", (u.uiState as AppUpdateUiState.Failed).reason.english())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun fallbackTimesOutAndChecksInstalledVersion() {
+        for (installedAfterCommit in listOf(2L, 3L)) {
+            val dispatcher = StandardTestDispatcher()
+            val v = testVariant("apk-bytes".toByteArray())
+            var installedVersion = 2L
+            val u = updater(
+                variant = v, helperUp = false, installed = { installedVersion to signer },
+                scope = CoroutineScope(dispatcher + SupervisorJob()),
+            )
+            u.start(pkg, v.toCandidate(), "3")
+            dispatcher.scheduler.runCurrent()
+            installedVersion = installedAfterCommit
+            dispatcher.scheduler.advanceTimeBy(15 * 60_000L)
+            assertEquals(AppUpdateUiState.AwaitingConfirmation, u.uiState)
+            dispatcher.scheduler.runCurrent()
+            val expected = if (installedAfterCommit == 3L) AppUpdateUiState.Done("3") else AppUpdateUiState.Idle
+            assertEquals(expected, u.uiState)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun resetDuringFallbackVersionReadKeepsIdle() {
+        val dispatcher = StandardTestDispatcher()
+        val v = testVariant("apk-bytes".toByteArray())
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        var confirming = false
+        lateinit var u: AppUpdater
+        u = updater(
+            variant = v, helperUp = false,
+            installed = {
+                if (confirming) {
+                    u.reset()
+                    3L to signer
+                } else {
+                    2L to signer
+                }
+            },
+            scope = CoroutineScope(dispatcher + SupervisorJob()), statusResults = statuses,
+        )
+        u.start(pkg, v.toCandidate(), "3")
+        dispatcher.scheduler.runCurrent()
+        confirming = true
+        statuses.value = mapOf(sessionId to FallbackResult.Success)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun compileReopenKeepsInFlightRequestDetails() {
+        val dispatcher = StandardTestDispatcher()
+        val v = testVariant("apk-bytes".toByteArray())
+        val candidate = v.toCandidate()
+        val sourceLabel = UiText.Ltr("example.com")
+        val original = AppUpdateRequest(pkg, candidate, "3", sourceLabel)
+        val u = updater(
+            variant = v, helperUp = false,
+            scope = CoroutineScope(dispatcher + SupervisorJob()),
+        )
+
+        u.start(original)
+        dispatcher.scheduler.runCurrent()
+        u.resetIfIdle(pkg)
+        val reopened = u.progress.value?.forPackage(pkg)
+        assertEquals(AppUpdateProgress(original, AppUpdateUiState.AwaitingConfirmation), reopened)
+        assertEquals(null, u.progress.value?.forPackage("com.example.other"))
+        u.reset()
+        assertEquals(null, u.progress.value)
     }
 
     /** Finite body with a per-chunk delay, so cancel lands mid-download. */

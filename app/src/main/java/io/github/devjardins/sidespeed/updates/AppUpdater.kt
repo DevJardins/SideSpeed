@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.updates
 
+import androidx.annotation.StringRes
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.helper.CommandAllowlist
 import io.github.devjardins.sidespeed.helper.HelperMain
@@ -8,20 +9,28 @@ import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.update.ApkFacts
 import io.github.devjardins.sidespeed.update.CONFIRM_POLL_MS
 import io.github.devjardins.sidespeed.update.CONFIRM_TIMEOUT_MS
+import io.github.devjardins.sidespeed.update.FallbackInstallOutcome
+import io.github.devjardins.sidespeed.update.FallbackInstallStatus
+import io.github.devjardins.sidespeed.update.FallbackResult
 import io.github.devjardins.sidespeed.update.UpdateDownload
 import io.github.devjardins.sidespeed.update.VerifyResult
 import io.github.devjardins.sidespeed.update.sha256Hex
 import io.github.devjardins.sidespeed.update.verifyUpdate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /** The per-app update flow's states. */
@@ -30,23 +39,32 @@ sealed interface AppUpdateUiState {
     data class Downloading(val percent: Int) : AppUpdateUiState
     data object Checking : AppUpdateUiState
     data object Installing : AppUpdateUiState
-    /**
-     * The helper is down, so the verified APK went to the system installer instead.
-     * The TV asks the user to confirm there; nothing more happens in the app.
-     */
+    /** Android owns the confirmation prompt until the committed session reports its result. */
     data object AwaitingConfirmation : AppUpdateUiState
     data class Done(val versionName: String) : AppUpdateUiState
     data class Failed(val reason: UiText) : AppUpdateUiState
 }
 
+/** The chosen candidate and its Compile card details, held through progress and retry. */
+data class AppUpdateRequest(
+    val pkg: String,
+    val candidate: UpdateCandidate,
+    val versionName: String,
+    val sourceLabel: UiText? = null,
+    val fileLink: Boolean = false,
+    val pageLink: String? = null,
+)
+
+data class AppUpdateProgress(val request: AppUpdateRequest, val state: AppUpdateUiState) {
+    fun forPackage(pkg: String): AppUpdateProgress? = takeIf { request.pkg == pkg }
+}
+
 private const val APP_UPDATES_DIR = "app-updates"
+private const val FALLBACK_TIMEOUT_MS = 15 * 60_000L
 
 /**
- * "Update now" flow for one sideloaded app: downloads the picked candidate, verifies it is a
- * genuine update of the installed app (same package, newer version, same signers), and installs
- * it through the helper (or the system installer when the helper is down). Files live in
- * `cacheDir/app-updates/` and are deleted after every outcome. One update at a time across
- * the app: [start] is a no-op while one runs.
+ * Downloads, verifies and installs one sideloaded app update at a time. APKs live in
+ * `cacheDir/app-updates/` only until the installer no longer needs them.
  */
 class AppUpdater(
     private val download: UpdateDownload,
@@ -54,162 +72,187 @@ class AppUpdater(
     private val installed: (pkg: String) -> Pair<Long, Set<String>>,
     private val helperUp: suspend () -> Boolean,
     private val helperInstall: suspend (pkg: String, apk: File) -> InstallOutcome,
-    private val fallbackInstall: suspend (apk: File) -> InstallOutcome,
+    private val fallbackInstall: suspend (apk: File) -> FallbackInstallOutcome,
     private val cacheDir: File,
     private val freeSpace: () -> Long = { cacheDir.usableSpace },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val statusResults: StateFlow<Map<Int, FallbackResult>> = FallbackInstallStatus.results,
     private val confirmTimeoutMs: Long = CONFIRM_TIMEOUT_MS,
     private val confirmPollMs: Long = CONFIRM_POLL_MS,
-    // How long a cut connection still gets to land: big APKs can install for minutes
-    // after the stream ends, so this shares the helper's own install deadline.
+    // A cut connection shares the helper's install deadline, since its install may still land.
     private val disconnectTimeoutMs: Long = HelperMain.INSTALL_WAIT_MS,
 ) {
-    private val _state = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
-    val state: StateFlow<AppUpdateUiState> = _state.asStateFlow()
+    private val _progress = MutableStateFlow<AppUpdateProgress?>(null)
+    val progress: StateFlow<AppUpdateProgress?> = _progress.asStateFlow()
 
-    /**
-     * The package the state belongs to, or null when no update has started.
-     * Reopening the same app keeps its live state; the Compile screen resets
-     * only when a different package's update is idle or finished.
-     */
-    private val _pkg = MutableStateFlow<String?>(null)
-    val pkg: StateFlow<String?> = _pkg.asStateFlow()
-
+    private var attempt = 0L
     private var job: Job? = null
 
-    /** Starts the update, unless one is already running. */
-    @Synchronized
-    fun start(pkg: String, candidate: UpdateCandidate, versionName: String) {
-        if (job?.isActive == true) return
-        _pkg.value = pkg
-        job = scope.launch {
-            try {
-                execute(pkg, candidate, versionName)
-            } catch (e: CancellationException) {
-                deleteUpdateFiles()
-                _state.value = AppUpdateUiState.Idle
-                throw e
-            } catch (e: Exception) {
-                deleteUpdateFiles()
-                _state.value = AppUpdateUiState.Failed(UiText.Res(R.string.update_error_failed))
-            }
+    private val updateDir by lazy {
+        File(cacheDir, APP_UPDATES_DIR).apply {
+            // The first attempt also clears files left by a previous process.
+            listFiles()?.forEach { runCatching { it.deleteRecursively() } }
+            mkdirs()
         }
     }
 
-    /** Cancels a running update; the install itself cannot be cancelled once started. */
+    /** Starts the update unless the current job still owns the attempt. */
+    @Synchronized
+    fun start(request: AppUpdateRequest) {
+        if (job?.isCompleted == false) return
+        val token = ++attempt
+        val next = scope.launch(start = CoroutineStart.LAZY) {
+            val result = try {
+                execute(token, request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed(R.string.update_error_failed)
+            }
+            currentCoroutineContext().ensureActive()
+            finish(token, result)
+        }
+        job = next
+        _progress.value = AppUpdateProgress(request, AppUpdateUiState.Downloading(0))
+        next.invokeOnCompletion { cause ->
+            if (cause is CancellationException) finish(token, AppUpdateUiState.Idle)
+        }
+        next.start()
+    }
+
+    /** Cancels the waiter or download. An installer that already owns the APK can finish. */
+    @Synchronized
     fun cancel() {
         job?.cancel()
     }
 
-    /** Back to idle, e.g. when the Compile screen opens for another app. Cancels a running update. */
+    /** Invalidates ownership before cancelling, so late work cannot republish progress. */
+    @Synchronized
     fun reset() {
-        job?.cancel()
-        _pkg.value = null
-        _state.value = AppUpdateUiState.Idle
+        ++attempt
+        val previous = job
+        job = null
+        _progress.value = null
+        previous?.cancel()
     }
 
-    /** Deletes the update dir's contents; called on app start and after every outcome. */
-    fun clearStaleFiles() {
-        deleteUpdateFiles()
+    /** Reopening Compile clears a settled attempt. Android may still own a confirmation prompt. */
+    @Synchronized
+    fun resetIfIdle(pkg: String) {
+        if (job?.isCompleted == false) return
+        val current = _progress.value ?: return
+        when (current.state) {
+            AppUpdateUiState.AwaitingConfirmation -> Unit
+            is AppUpdateUiState.Done, is AppUpdateUiState.Failed -> reset()
+            else -> if (current.request.pkg != pkg) reset()
+        }
     }
 
-    private suspend fun execute(pkg: String, candidate: UpdateCandidate, versionName: String) {
+    @Synchronized
+    private fun publish(token: Long, state: AppUpdateUiState) {
+        if (token != attempt) return
+        _progress.value = _progress.value?.copy(state = state)
+    }
+
+    @Synchronized
+    private fun finish(token: Long, state: AppUpdateUiState) {
+        if (token != attempt) return
+        job = null
+        if (state == AppUpdateUiState.Idle) _progress.value = null else publish(token, state)
+    }
+
+    private suspend fun execute(token: Long, request: AppUpdateRequest): AppUpdateUiState {
+        val (pkg, candidate, versionName) = request
         if (!candidate.url.startsWith("https://")) {
-            return fail(UiText.Res(R.string.update_error_download_failed))
+            return failed(R.string.update_error_download_failed)
         }
         val size = candidate.size
         if (size != null && size !in 1..CommandAllowlist.MAX_UPDATE_BYTES) {
-            return fail(UiText.Res(R.string.update_error_download_failed))
+            return failed(R.string.update_error_download_failed)
         }
-        if (size != null && size > freeSpace() / 2) return fail(UiText.Res(R.string.update_error_no_space))
-        _state.value = AppUpdateUiState.Downloading(0)
-        val dir = File(cacheDir, APP_UPDATES_DIR).apply { mkdirs() }
-        val apk = File(dir, "$pkg.apk")
-        download.downloadTo(
-            candidate.url, apk,
-            maxBytes = size ?: CommandAllowlist.MAX_UPDATE_BYTES,
-            onProgress = { _state.value = AppUpdateUiState.Downloading(it) },
-        ).getOrElse { return fail(UiText.Res(R.string.update_error_download_failed)) }
-        _state.value = AppUpdateUiState.Checking
-        val (installedVersion, installedSigners) = try {
-            installed(pkg)
-        } catch (_: Exception) {
-            return fail(UiText.Res(R.string.update_error_read_installed))
-        }
-        val facts = readApkFacts(apk)
-        when (
-            val verdict = verifyUpdate(
-                sha256Hex(apk), candidate.sha256, facts,
-                installedVersion, installedSigners, pkg, candidate.versionCode,
-                checksumRequired = candidate.requireChecksum,
-                pinnedSigners = candidate.pinnedSigners,
-            )
-        ) {
-            is VerifyResult.Ok -> Unit
-            is VerifyResult.Rejected -> return fail(verdict.reason)
-        }
-        // verifyUpdate rejects a null apk, so facts is non-null past the check above.
-        val targetVersion = candidate.versionCode ?: facts?.versionCode
-            ?: return fail(UiText.Res(R.string.update_error_failed))
-        _state.value = AppUpdateUiState.Installing
-        // A down helper reports HelperDown without touching the APK, so the fallback below
-        // runs exactly once whether the helper was never up or died on this attempt.
-        val outcome = if (helperUp()) helperInstall(pkg, apk) else InstallOutcome.HelperDown
-        when (outcome) {
-            // The helper died before any body byte: the APK is untouched, so hand it to the
-            // system installer instead. This fallback is only for HelperDown, never for a cut
-            // connection, where the helper's install may still be running.
-            is InstallOutcome.HelperDown -> return finishFallback(apk)
-            is InstallOutcome.Disconnected -> {
-                // The install may still land minutes later (big APKs install slowly), so wait
-                // it out: only a risen versionCode makes Done, otherwise Failed, never the
-                // system installer on top of a running helper install.
-                if (awaitVersionRise(pkg, targetVersion, disconnectTimeoutMs)) {
-                    deleteUpdateFiles()
-                    _state.value = AppUpdateUiState.Done(versionName)
-                } else {
-                    return fail(UiText.Res(R.string.update_error_confirm_timeout))
-                }
+        if (size != null && size > freeSpace() / 2) return failed(R.string.update_error_no_space)
+
+        // A reset can let a new attempt start while cancellation unwinds the previous one.
+        val apk = File.createTempFile("update-", ".apk", updateDir)
+        try {
+            download.downloadTo(
+                candidate.url, apk,
+                maxBytes = size ?: CommandAllowlist.MAX_UPDATE_BYTES,
+                onProgress = { publish(token, AppUpdateUiState.Downloading(it)) },
+            ).getOrElse { return failed(R.string.update_error_download_failed) }
+
+            publish(token, AppUpdateUiState.Checking)
+            val (installedVersion, installedSigners) = try {
+                installed(pkg)
+            } catch (_: Exception) {
+                return failed(R.string.update_error_read_installed)
             }
-            is InstallOutcome.Started -> {
-                // END:0 is the helper's word, not proof: only a risen versionCode means the
-                // update landed; anything else is a failure.
-                if (awaitVersionRise(pkg, targetVersion, confirmTimeoutMs)) {
-                    deleteUpdateFiles()
-                    _state.value = AppUpdateUiState.Done(versionName)
-                } else {
-                    return fail(UiText.Res(R.string.update_error_didnt_install))
-                }
+            val facts = readApkFacts(apk)
+            when (
+                val verdict = verifyUpdate(
+                    sha256Hex(apk), candidate.sha256, facts,
+                    installedVersion, installedSigners, pkg, candidate.versionCode,
+                    checksumRequired = candidate.requireChecksum,
+                    pinnedSigners = candidate.pinnedSigners,
+                )
+            ) {
+                is VerifyResult.Ok -> Unit
+                is VerifyResult.Rejected -> return AppUpdateUiState.Failed(verdict.reason)
             }
-            is InstallOutcome.Failed -> return fail(
-                outcome.lastLine?.let(UiText::Raw) ?: UiText.Res(R.string.update_error_install_failed),
-            )
+            val targetVersion = checkNotNull(facts).versionCode
+            publish(token, AppUpdateUiState.Installing)
+            val useHelper = helperUp()
+            currentCoroutineContext().ensureActive()
+            val outcome = if (useHelper) helperInstall(pkg, apk) else InstallOutcome.HelperDown
+            return when (outcome) {
+                // HelperDown guarantees no APK body was sent. A disconnected install may still land.
+                InstallOutcome.HelperDown -> finishFallback(token, apk, request, targetVersion)
+                InstallOutcome.Disconnected -> {
+                    if (awaitVersionRise(pkg, targetVersion, disconnectTimeoutMs)) AppUpdateUiState.Done(versionName)
+                    else failed(R.string.update_error_confirm_timeout)
+                }
+                InstallOutcome.Started -> {
+                    if (awaitVersionRise(pkg, targetVersion, confirmTimeoutMs)) AppUpdateUiState.Done(versionName)
+                    else failed(R.string.update_error_didnt_install)
+                }
+                is InstallOutcome.Failed -> AppUpdateUiState.Failed(
+                    outcome.lastLine?.let(UiText::Raw) ?: UiText.Res(R.string.update_error_install_failed),
+                )
+            }
+        } finally {
+            apk.delete()
         }
     }
 
-    /**
-     * Hands [apk] to the system installer. The APK must still be present: this runs only when
-     * the helper was down before any body byte ([InstallOutcome.HelperDown]), and nothing
-     * above deletes files first.
-     */
-    private suspend fun finishFallback(apk: File) {
-        when (val fb = fallbackInstall(apk)) {
-            is InstallOutcome.Started -> {
-                deleteUpdateFiles() // session committed; the system takes over
-                _state.value = AppUpdateUiState.AwaitingConfirmation
-            }
-            is InstallOutcome.Disconnected -> return fail(UiText.Res(R.string.update_error_helper_down))
-            is InstallOutcome.Failed -> return fail(
-                fb.lastLine?.let(UiText::Raw) ?: UiText.Res(R.string.update_error_install_failed),
+    private suspend fun finishFallback(
+        token: Long,
+        apk: File,
+        request: AppUpdateRequest,
+        targetVersion: Long,
+    ): AppUpdateUiState {
+        currentCoroutineContext().ensureActive()
+        val sessionId = when (val outcome = fallbackInstall(apk)) {
+            is FallbackInstallOutcome.Committed -> outcome.sessionId
+            is FallbackInstallOutcome.Failed -> return AppUpdateUiState.Failed(
+                outcome.message?.let(UiText::Raw) ?: UiText.Res(R.string.update_error_install_failed),
             )
-            is InstallOutcome.HelperDown -> return fail(UiText.Res(R.string.update_error_helper_down))
+        }
+        apk.delete()
+        publish(token, AppUpdateUiState.AwaitingConfirmation)
+        val result = withTimeoutOrNull(FALLBACK_TIMEOUT_MS) {
+            statusResults.first { sessionId in it }.getValue(sessionId)
+        }
+        if (result == FallbackResult.Failure) return failed(R.string.update_error_install_failed)
+
+        val confirmed = runCatching { installed(request.pkg).first }.getOrNull() == targetVersion
+        return when {
+            confirmed -> AppUpdateUiState.Done(request.versionName)
+            result == null -> AppUpdateUiState.Idle
+            else -> failed(R.string.update_error_didnt_install)
         }
     }
 
-    /**
-     * True when the installed versionCode reaches [target] within [timeoutMs].
-     * Only a rise counts, never the helper's word alone.
-     */
+    /** True when the installed versionCode reaches [target] within [timeoutMs]. */
     private suspend fun awaitVersionRise(pkg: String, target: Long, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (true) {
@@ -224,14 +267,5 @@ class AppUpdater(
         }
     }
 
-    private suspend fun fail(reason: UiText) {
-        deleteUpdateFiles()
-        _state.value = AppUpdateUiState.Failed(reason)
-    }
-
-    private fun deleteUpdateFiles() {
-        // Best effort: deleteRecursively throws AssertionError if a file vanishes mid-walk, which must not
-        // crash the update coroutine.
-        File(cacheDir, APP_UPDATES_DIR).listFiles()?.forEach { runCatching { it.deleteRecursively() } }
-    }
+    private fun failed(@StringRes reason: Int) = AppUpdateUiState.Failed(UiText.Res(reason))
 }
