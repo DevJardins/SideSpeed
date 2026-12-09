@@ -26,6 +26,7 @@ import io.github.devjardins.sidespeed.companion.remote.RemoteSource
 import io.github.devjardins.sidespeed.companion.remote.TvPageState
 import io.github.devjardins.sidespeed.companion.remote.TvRemoteController
 import io.github.devjardins.sidespeed.companion.remote.remoteJobKey
+import io.github.devjardins.sidespeed.companion.remote.sourceJobKey
 import io.github.devjardins.sidespeed.companion.remote.sourcePill
 import io.github.devjardins.sidespeed.companion.remote.sourceUrlProblemText
 import io.github.devjardins.sidespeed.companion.resources.Res
@@ -185,8 +186,12 @@ private fun ColumnScope.SourceCard(source: RemoteSource, s: TvPageState, control
     var filterDraft by remember(source.id, currentFilter) { mutableStateOf(currentFilter) }
     var confirmRemove by remember(source.id) { mutableStateOf(false) }
     val filterValid = filterDraft.isEmpty() || AssetGlob.isValid(filterDraft)
-    val setKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_SET)
-    val removeKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_REMOVE)
+    val setKey = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, source.id)
+    val removeKey = sourceJobKey(RemoteWire.METHOD_SOURCE_REMOVE, source.id)
+    val checkKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.ACTION_SOURCES_CHECK)
+    val setting = setKey in s.running
+    val removing = removeKey in s.running
+    val checking = checkKey in s.running
     SsCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SsText(
@@ -199,6 +204,7 @@ private fun ColumnScope.SourceCard(source: RemoteSource, s: TvPageState, control
         SsSwitchRow(
             stringResource(Res.string.tv_sources_prereleases),
             checked = source.prerelease,
+            enabled = !setting && !removing,
             onChange = { controller.setSourcePrerelease(source.id, it) },
         )
         SsText(stringResource(Res.string.tv_sources_prereleases_caveat), Ss.caption)
@@ -215,16 +221,18 @@ private fun ColumnScope.SourceCard(source: RemoteSource, s: TvPageState, control
                 SsEqualTile(
                     label = stringResource(Res.string.tv_sources_filter_save),
                     onClick = { controller.setSourceFilter(source.id, filterDraft) },
-                    enabled = filterDraft != currentFilter && filterValid,
+                    enabled = filterDraft != currentFilter && filterValid && !setting && !removing,
                 ),
                 SsEqualTile(
                     label = stringResource(Res.string.tv_sources_check_now),
                     onClick = { controller.checkSource(source.id) },
+                    enabled = !checking && !removing,
                 ),
                 SsEqualTile(
                     label = stringResource(Res.string.tv_sources_remove),
                     onClick = { confirmRemove = true },
                     style = SsButtonStyle.DANGER,
+                    enabled = !removing,
                 ),
             ),
             columns = 3,

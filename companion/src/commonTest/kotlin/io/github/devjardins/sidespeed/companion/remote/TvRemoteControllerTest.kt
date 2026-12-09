@@ -1100,6 +1100,12 @@ class TvRemoteControllerTest {
         "Row: 0 v=1, kind=item, id=abcdef012345, source_kind=github, url=https://github.com/owner/repo, " +
             "pkg=com.example.app, state=ok, latest=, prerelease=0, filter=, last_check=, error="
 
+    private fun sourcesRows2() =
+        "Row: 0 v=1, kind=item, id=abcdef012345, source_kind=github, url=https://github.com/owner/repo, " +
+            "pkg=com.example.app, state=ok, latest=, prerelease=0, filter=, last_check=, error=\n" +
+        "Row: 1 v=1, kind=item, id=0123456789ab, source_kind=github, url=https://gitlab.com/owner/repo, " +
+            "pkg=com.example.two, state=ok, latest=, prerelease=0, filter=, last_check=, error="
+
     private fun fullFakeApi4(extra: Map<String, String> = emptyMap()) = FakeTvSession(
         mapOf(
             TvCommands.STATUS_QUERY to statusRow("4"),
@@ -1302,6 +1308,122 @@ class TvRemoteControllerTest {
         val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.ACTION_SOURCES_CHECK)
         assertTrue(key !in state.running)
         assertEquals(UiText.Res(Res.string.tv_sources_check_none), state.notices[key])
+    }
+
+    @Test fun setOnOneSourceDoesNotBlockAnother() = runTest(UnconfinedTestDispatcher()) {
+        val a = "abcdef012345"
+        val b = "0123456789ab"
+        val setA = TvCommands.callSourceSet(a, prerelease = true, filter = null)
+        val setB = TvCommands.callSourceSet(b, prerelease = true, filter = null)
+        val fake = fullFakeApi4(
+            mapOf(
+                TvCommands.QUERY_SOURCES to sourcesRows2(),
+                setA to "Bundle[{ok=true, req_seq=0}]",
+                setB to "Bundle[{ok=true, req_seq=0}]",
+            ),
+        )
+        val holdA = CompletableDeferred<Unit>()
+        val holdB = CompletableDeferred<Unit>()
+        fake.holds[setA] = holdA
+        fake.holds[setB] = holdB
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        ctrl.setSourcePrerelease(a, true)
+        runCurrent()
+        // A's call is held in flight; B's must still go out under its own key.
+        ctrl.setSourcePrerelease(b, true)
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertTrue(setB in fake.sent)
+        assertTrue(sourceJobKey(RemoteWire.METHOD_SOURCE_SET, a) in state.running)
+        assertTrue(sourceJobKey(RemoteWire.METHOD_SOURCE_SET, b) in state.running)
+        holdA.complete(Unit)
+        holdB.complete(Unit)
+        runCurrent()
+    }
+
+    @Test fun failedSetNoticeIsKeyedBySource() = runTest(UnconfinedTestDispatcher()) {
+        val a = "abcdef012345"
+        val b = "0123456789ab"
+        val setB = TvCommands.callSourceSet(b, prerelease = true, filter = null)
+        val fake = fullFakeApi4(
+            mapOf(
+                TvCommands.QUERY_SOURCES to sourcesRows2(),
+                setB to "Bundle[{ok=false, error=invalid_arg}]",
+            ),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        ctrl.setSourcePrerelease(b, true)
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertEquals(
+            UiText.Res(Res.string.tv_page_failed),
+            state.notices[sourceJobKey(RemoteWire.METHOD_SOURCE_SET, b)],
+        )
+        assertNull(state.notices[sourceJobKey(RemoteWire.METHOD_SOURCE_SET, a)])
+        assertNull(state.notices[remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_SET)])
+    }
+
+    @Test fun removeUsesSourceKey() = runTest(UnconfinedTestDispatcher()) {
+        val a = "abcdef012345"
+        val b = "0123456789ab"
+        val removeA = TvCommands.callSourceRemove(a)
+        val fake = fullFakeApi4(
+            mapOf(
+                TvCommands.QUERY_SOURCES to sourcesRows2(),
+                removeA to "Bundle[{ok=false, error=invalid_arg}]",
+            ),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        ctrl.removeSource(a)
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertEquals(
+            UiText.Res(Res.string.tv_page_failed),
+            state.notices[sourceJobKey(RemoteWire.METHOD_SOURCE_REMOVE, a)],
+        )
+        assertNull(state.notices[sourceJobKey(RemoteWire.METHOD_SOURCE_REMOVE, b)])
+        assertNull(state.notices[remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_REMOVE)])
+    }
+
+    @Test fun sameSourceSetWhileRunningIsIgnored() = runTest(UnconfinedTestDispatcher()) {
+        val a = "abcdef012345"
+        val setAOn = TvCommands.callSourceSet(a, prerelease = true, filter = null)
+        val setAOff = TvCommands.callSourceSet(a, prerelease = false, filter = null)
+        val fake = fullFakeApi4(
+            mapOf(
+                TvCommands.QUERY_SOURCES to sourcesRows2(),
+                setAOn to "Bundle[{ok=true, req_seq=0}]",
+                setAOff to "Bundle[{ok=true, req_seq=0}]",
+            ),
+        )
+        val hold = CompletableDeferred<Unit>()
+        fake.holds[setAOn] = hold
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        ctrl.setSourcePrerelease(a, true)
+        runCurrent()
+        // The same source's second set is ignored while the first is in flight.
+        ctrl.setSourcePrerelease(a, false)
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == setAOn })
+        assertFalse(setAOff in fake.sent)
+        hold.complete(Unit)
+        runCurrent()
     }
 
     @Test fun setAutoLearnedWorksEvenWhenLearnedAvailableIsNo() = runTest(UnconfinedTestDispatcher()) {

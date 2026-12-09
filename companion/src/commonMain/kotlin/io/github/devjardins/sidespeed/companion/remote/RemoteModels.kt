@@ -11,6 +11,10 @@ import io.github.devjardins.sidespeed.sources.SourceKind
 /** Keys an in-flight action or its notice, so actions on different topics never collide. */
 fun remoteJobKey(topic: String, action: String): String = "$topic:$action"
 
+/** The job key of one source's quick call ([method] is source_set or source_remove), so cards don't share it. */
+fun sourceJobKey(method: String, id: String): String =
+    remoteJobKey(RemoteWire.TOPIC_SOURCES, "$method:$id")
+
 /** One Check-up finding from the TV: numbers and app labels for its evidence lines. */
 data class RemoteFinding(
     val id: String,
