@@ -1,0 +1,297 @@
+package io.github.devjardins.sidespeed.companion.ui
+
+import io.github.devjardins.sidespeed.companion.discovery.Discovery
+import io.github.devjardins.sidespeed.companion.discovery.FakeLan
+import io.github.devjardins.sidespeed.companion.discovery.SweepSource
+import io.github.devjardins.sidespeed.companion.install.InstallTestFixtures
+import io.github.devjardins.sidespeed.companion.install.SourceDownload
+import io.github.devjardins.sidespeed.companion.net.FingerprintSource
+import io.github.devjardins.sidespeed.companion.net.NetworkFingerprint
+import io.github.devjardins.sidespeed.companion.net.TrustedNetwork
+import io.github.devjardins.sidespeed.companion.remote.SourceOffer
+import io.github.devjardins.sidespeed.companion.store.InMemoryCompanionStore
+import io.github.devjardins.sidespeed.companion.store.SavedTv
+import io.github.devjardins.sidespeed.companion.store.TvLink
+import io.github.devjardins.sidespeed.companion.store.TvStatus
+import io.github.devjardins.sidespeed.companion.testing.english
+import io.github.devjardins.sidespeed.companion.tv.FakeTvSession
+import io.github.devjardins.sidespeed.companion.tv.HelperKeeper
+import io.github.devjardins.sidespeed.companion.tv.InstallStream
+import io.github.devjardins.sidespeed.companion.tv.TvCommands
+import io.github.devjardins.sidespeed.companion.tv.TvConnector
+import io.github.devjardins.sidespeed.companion.upkeep.TcpScanner
+import io.github.devjardins.sidespeed.companion.upkeep.Upkeep
+import io.github.devjardins.sidespeed.remote.RemoteWire
+import java.io.ByteArrayInputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+
+class CompanionViewModelSourceInstallTest {
+    private val home = NetworkFingerprint("192.168.5.1", "192.168.5.0/24", setOf("192.168.5.1"))
+    private val apk = "/data/app/x/base.apk"
+    private val pkgName = "com.example.app"
+    private val sourceId = "abcdef012345"
+
+    private fun statusRow(api: String) = "Row: 0 v=1, state=idle, pkg=, label=, mode=, started_ms=0, queue=0, " +
+        "last_pkg=, last_label=, last_result=, last_ms=0, self=pending, version=1.0, api=$api"
+
+    private fun checkup() =
+        "Row: 0 v=1, kind=head, state=all_good, checked_ms=1731000000000, incomplete=0, " +
+            "id=, severity=, fix=, safe_for_all=, free_bytes=, total_bytes=, count=, labels=, more="
+
+    private fun health() =
+        "Row: 0 v=1, kind=head, free_bytes=1200000000, total_bytes=8000000000, " +
+            "avail_mem=900000000, total_mem=4000000000, name=Living%20Room, manufacturer=Vendor, " +
+            "model=Box, android=14, sdk=34, helper=up, " +
+            "recovery_on=0, recovery_last=, recovery_refresh_failed=0, " +
+            "state=, checked_ms=, incomplete=, id=, severity=, fix=, safe_for_all=, count=, labels=, more="
+
+    private fun sourcesRow() =
+        "Row: 0 v=1, kind=item, id=$sourceId, source_kind=github, url=https://github.com/owner/repo, " +
+            "pkg=$pkgName, state=ok, latest=, prerelease=0, filter=, last_check=, error="
+
+    private fun offerRow(pkg: String = pkgName, signers: String = "", sha: String = "", size: Long = payloadBytes.size.toLong()): String {
+        val payloadMarker = "download_url=https://example.com/app.apk"
+        return "Row: 0 v=1, kind=item, id=$sourceId, version_name=1.5, version_code=5, " +
+            "$payloadMarker, sha256=$sha, size=$size, signers=$signers, pkg=$pkg"
+    }
+
+    private val payloadBytes: ByteArray by lazy {
+        val manifest = InstallTestFixtures.buildAxml(
+            InstallTestFixtures.AxmlSpec(packageName = pkgName, versionCode = 5, versionName = "1.5", appLabelLiteral = "Example"),
+        )
+        InstallTestFixtures.buildZipBytes(listOf("AndroidManifest.xml" to manifest))
+    }
+
+    private inner class Rig(
+        val testScope: TestScope,
+        extraOutputs: Map<String, String> = emptyMap(),
+        downloadBytes: ByteArray = payloadBytes,
+    ) {
+        var fp: NetworkFingerprint = home
+        val args = mutableListOf<List<String>>()
+        val sessions = mutableListOf<FakeTvSession>()
+        val tmpDir = java.nio.file.Files.createTempDirectory("sidespeed-source-install-test-").toFile()
+        val connector = TvConnector { _, _ ->
+            FakeTvSession(
+                buildMap {
+                    put(TvCommands.SERIAL, "SER-1")
+                    put(TvCommands.STATUS_QUERY, statusRow("5"))
+                    put(TvCommands.QUERY_CHECKUP, checkup())
+                    put(TvCommands.QUERY_HEALTH, health())
+                    put(TvCommands.QUERY_SPACE, "Row: 0 v=1, kind=head, threshold=gb_1, last_at_ms=1731000000000, last_freed=500000000, last_skipped=")
+                    put(TvCommands.QUERY_ANIMATIONS, "Row: 0 v=1, kind=head, level=faster, has_originals=1, fire_os=0")
+                    put(
+                        TvCommands.QUERY_HOME,
+                        "Row: 0 v=1, kind=head, state=ready, current=com.example.home/com.example.home.MainActivity, original=, drifted=0, component=, label=\n" +
+                            "Row: 1 v=1, kind=item, state=, current=, original=, drifted=, component=com.example.home/com.example.home.MainActivity, label=My%20Home",
+                    )
+                    put(TvCommands.QUERY_RECOVERY, "Row: 0 v=1, kind=head, can_enable=1, enabled=0, pending_revoke=0, fire_os=0, notice=")
+                    put(
+                        TvCommands.QUERY_APPS,
+                        "Row: 0 v=1, kind=head, mode=selected, pkg=, label=, sideloaded=, box=, phase=, last_ms=, last_mode=, badge=\n" +
+                            "Row: 1 v=1, kind=item, mode=, pkg=com.example.one, label=One, sideloaded=1, box=1, phase=waiting, last_ms=7000, last_mode=speed, badge=speed_ok",
+                    )
+                    put(TvCommands.QUERY_HISTORY, "Row: 0 v=1, kind=item, pkg=com.example.one, label=One, ms=8000, ok=1, code=success")
+                    put(TvCommands.QUERY_ABOUT, "Row: 0 v=1, kind=head, reading_off=0, share_launches=0")
+                    put(TvCommands.QUERY_SOURCES, sourcesRow())
+                    put(TvCommands.PROP_ABILIST, "arm64-v8a,armeabi-v7a")
+                    put(TvCommands.PROP_DENSITY, "320")
+                    put(TvCommands.PROP_LOCALE, "en-US")
+                    put(TvCommands.packagePath(pkgName), "")
+                    put(TvCommands.PKG_PATH, "package:$apk")
+                    put(TvCommands.PIDOF, "123")
+                    put(TvCommands.cmdline(123), "app_process\u0000--apk=$apk")
+                    put(TvCommands.callCompilePackage(pkgName, keepOptimized = true), "Result: Bundle[{ok=true, queued=1, req_seq=7}]")
+                    put(TvCommands.callCompilePackage(pkgName, keepOptimized = false), "Result: Bundle[{ok=true, queued=1, req_seq=7}]")
+                    putAll(extraOutputs)
+                },
+                packageCmdHandler = { a ->
+                    val list = a.toList()
+                    args += list
+                    val reply = when (list[0]) {
+                        "install-create" -> "Success: created install session [41]"
+                        "install-write" -> "Success: streamed"
+                        "install-commit" -> "Success"
+                        else -> "Success"
+                    }
+                    object : InstallStream {
+                        override fun write(bytes: ByteArray, offset: Int, length: Int) = Unit
+                        override fun flush() = Unit
+                        override fun readAllText() = reply
+                        override fun close() = Unit
+                    }
+                },
+            ).also { sessions += it }
+        }
+        val store = InMemoryCompanionStore(
+            tvs = listOf(
+                SavedTv(
+                    id = "tv-1", name = "Cube", address = "192.168.5.20", serial = "SER-1", trustedNetworkId = "home",
+                    link = TvLink.Classic(ackAtEpochMs = 1L), status = TvStatus.RUNNING,
+                ),
+            ),
+            networks = listOf(TrustedNetwork("home", "Living room", home)),
+        )
+        val source = FingerprintSource { fp }
+        val io = UnconfinedTestDispatcher(testScope.testScheduler)
+        val download = SourceDownload(open = {
+            SourceDownload.Opened("https://example.com/app.apk", downloadBytes.size.toLong(), ByteArrayInputStream(downloadBytes))
+        })
+        val vm = CompanionViewModel(
+            store, source, Upkeep(store, source, connector, HelperKeeper(), TcpScanner()) { 1_000_000L }, connector,
+            Discovery(listOf(SweepSource), FakeLan()), testScope, { 1_000_000L }, { "tv-1" },
+            installConnector = connector, ioDispatcher = io,
+            sourceDownload = download, sourceTempDir = tmpDir,
+        )
+
+        fun showSources() {
+            vm.tvRemote.show("tv-1", "Cube")
+            testScope.runCurrent()
+        }
+
+        fun tmpFiles(): List<String> = tmpDir.listFiles()?.map { it.name } ?: emptyList()
+    }
+
+    @Test fun noOfferFailsAndDeletesTempFile() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(this, mapOf(TvCommands.querySourceOffer(sourceId) to "No result found."))
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        assertEquals("Nothing to install yet. Check now to look again.", phase.message.english())
+        assertTrue(phase.canRetry)
+        assertTrue(r.args.none { it[0] == "install-create" })
+        assertEquals(emptyList(), r.tmpFiles())
+        r.vm.cancelInstall()
+        runCurrent()
+    }
+
+    @Test fun signerMismatchRefusesBeforeAnyInstallCall() = runTest(UnconfinedTestDispatcher()) {
+        val signers = "ab12".repeat(16)
+        val r = Rig(this, mapOf(TvCommands.querySourceOffer(sourceId) to offerRow(signers = signers)))
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        assertEquals("The file isn't signed with the key the source lists.", phase.message.english())
+        assertTrue(r.args.none { it[0] == "install-create" })
+        assertEquals(emptyList(), r.tmpFiles())
+        r.vm.cancelInstall()
+        runCurrent()
+    }
+
+    @Test fun wrongAppRefuses() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(this, mapOf(TvCommands.querySourceOffer(sourceId) to offerRow(pkg = "com.other.app")))
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        assertEquals("The file is a different app than this source names.", phase.message.english())
+        assertTrue(r.args.none { it[0] == "install-create" })
+        assertEquals(emptyList(), r.tmpFiles())
+        r.vm.cancelInstall()
+        runCurrent()
+    }
+
+    @Test fun bundleRefusesSingleApkOnly() = runTest(UnconfinedTestDispatcher()) {
+        val base = InstallTestFixtures.buildApkBytes(
+            InstallTestFixtures.AxmlSpec(packageName = pkgName, versionCode = 5, versionName = "1.5"),
+        )
+        val split = InstallTestFixtures.buildApkBytes(
+            InstallTestFixtures.AxmlSpec(packageName = pkgName, versionCode = 5, splitName = "config.en"),
+        )
+        val bundle = InstallTestFixtures.buildZipBytes(listOf("base.apk" to base, "split.apk" to split))
+        val r = Rig(
+            this,
+            mapOf(TvCommands.querySourceOffer(sourceId) to offerRow(size = bundle.size.toLong())),
+            downloadBytes = bundle,
+        )
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        assertEquals(
+            "This source's file is a bundle. Only single APK files can be installed from a source.",
+            phase.message.english(),
+        )
+        assertTrue(r.args.none { it[0] == "install-create" })
+        assertEquals(emptyList(), r.tmpFiles())
+        r.vm.cancelInstall()
+        runCurrent()
+    }
+
+    @Test fun alreadyInstalledRefuses() = runTest(UnconfinedTestDispatcher()) {
+        val dump = "Packages:\n  Package [$pkgName] (1):\n    versionCode=5 minSdk=21 targetSdk=34\n    versionName=1.5\n"
+        val r = Rig(
+            this,
+            mapOf(
+                TvCommands.querySourceOffer(sourceId) to offerRow(),
+                TvCommands.packagePath(pkgName) to "package:/data/app/$pkgName/base.apk",
+                TvCommands.packageDump(pkgName) to dump,
+            ),
+        )
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        assertEquals("This app is already on the TV.", phase.message.english())
+        assertTrue(r.args.none { it[0] == "install-create" })
+        assertEquals(emptyList(), r.tmpFiles())
+        r.vm.cancelInstall()
+        runCurrent()
+    }
+
+    @Test fun successLinksSourceWithInspectedPackage() = runTest(UnconfinedTestDispatcher()) {
+        val link = TvCommands.callSourceLink(sourceId, pkgName, 5L)
+        val r = Rig(
+            this,
+            mapOf(
+                TvCommands.querySourceOffer(sourceId) to offerRow(),
+                link to "Bundle[{ok=true, req_seq=0}]",
+            ),
+        )
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        assertTrue(r.vm.state.value.install?.phase is InstallPhase.Review)
+        r.vm.confirmInstall()
+        runCurrent()
+        assertEquals(1, r.args.count { it[0] == "install-commit" })
+        val notice = r.vm.state.value.installNotice["tv-1"]
+        assertTrue(notice != null)
+        assertEquals(1, r.sessions.flatMap { it.sent }.count { it == link })
+        val linkKey = io.github.devjardins.sidespeed.companion.remote.sourceJobKey(RemoteWire.METHOD_SOURCE_LINK, sourceId)
+        assertNull(r.vm.tvRemote.state.value!!.notices[linkKey])
+        assertEquals(emptyList(), r.tmpFiles())
+    }
+
+    @Test fun refusedLinkNoticesButInstallStillSucceeds() = runTest(UnconfinedTestDispatcher()) {
+        val link = TvCommands.callSourceLink(sourceId, pkgName, 5L)
+        val r = Rig(
+            this,
+            mapOf(
+                TvCommands.querySourceOffer(sourceId) to offerRow(),
+                link to "Bundle[{ok=false, error=invalid_arg}]",
+            ),
+        )
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        r.vm.confirmInstall()
+        runCurrent()
+        assertTrue(r.vm.state.value.installNotice["tv-1"] != null)
+        val linkKey = io.github.devjardins.sidespeed.companion.remote.sourceJobKey(RemoteWire.METHOD_SOURCE_LINK, sourceId)
+        val notice = r.vm.tvRemote.state.value!!.notices[linkKey]
+        assertTrue(notice != null)
+        assertEquals("Installed, but the TV couldn't link it to this source.", notice.english())
+        assertEquals(emptyList(), r.tmpFiles())
+    }
+}

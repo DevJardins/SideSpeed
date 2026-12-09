@@ -131,6 +131,7 @@ It is kept small on purpose.
   Companion re-checks the current Trusted Network before opening a new session to abandon an interrupted install.
   There is no `-d` downgrade flag, no `-t`, `-g` or `--user`. The TV package manager still refuses incompatible signatures or version downgrades.
 - If the app on the TV came from Google Play or Amazon Appstore, that store can still replace the version Companion installed later. Companion shows that before you confirm.
+- Source installs download over HTTPS, check the checksum and F-Droid signers on the Companion before anything is sent, then use the same install session; the TV links and pins.
 - The helper caps installs at 64 MiB for SideSpeed itself and 200 MiB for other apps.
   It updates only installed sideloaded apps, never store or system apps.
 
