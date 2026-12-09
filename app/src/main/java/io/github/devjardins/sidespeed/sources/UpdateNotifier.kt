@@ -57,6 +57,52 @@ class UpdateNotifier(private val context: Context) {
         )
     }
 
+    /** Reports what an unattended install did, replacing that app's update notification. */
+    fun postResult(kind: AutoResult, pkg: String, label: String, versionName: String) {
+        val appContext = context.applicationContext
+        val manager = appContext.getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    appContext.getString(R.string.notify_channel_updates),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ),
+            )
+        }
+        val id = notificationId(pkg)
+        val intent = Intent(appContext, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_OPEN_APP, pkg)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pending = PendingIntent.getActivity(
+            appContext,
+            id,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val (title, text) = when (kind) {
+            AutoResult.UPDATED -> appContext.getString(R.string.notify_auto_updated_title, label) to
+                appContext.getString(R.string.notify_auto_updated_text, versionName)
+            AutoResult.FAILED -> appContext.getString(R.string.notify_auto_failed_title, label) to
+                appContext.getString(R.string.notify_auto_failed_text)
+        }
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(appContext, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION") Notification.Builder(appContext)
+        }
+        manager.notify(
+            id,
+            builder
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     companion object {
         const val CHANNEL_ID = "app_updates"
 

@@ -1,13 +1,23 @@
 package io.github.devjardins.sidespeed.sources
 
 import io.github.devjardins.sidespeed.apps.AppEntry
+import io.github.devjardins.sidespeed.helper.SideSpeedPackages
+import io.github.devjardins.sidespeed.updates.AppUpdateRequest
+import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 
+/** What an unattended install reported: installed, or failed to install. */
+enum class AutoResult { UPDATED, FAILED }
+
 /**
- * One daily background pass: rechecks due sources, then posts one notification per
- * new update version. A failed check still notifies about stored results. Cancellation
+ * One daily background pass: rechecks due sources, installs verified updates for
+ * sources the person set to auto-update, then posts one notification per new
+ * update version. A failed check still notifies about stored results. Cancellation
  * propagates; every other failure is contained so the job always finishes its report.
+ *
+ * The auto step runs even when notifications are off (installs are not gated on
+ * them) but then posts nothing. A failed version is not retried; a newer one is.
  */
 class SourceUpdatesRunner(
     private val check: suspend () -> Int,
@@ -18,6 +28,11 @@ class SourceUpdatesRunner(
     private val notices: SourceNotices,
     private val canNotify: () -> Boolean,
     private val post: (SourceUpdate, label: String) -> Unit,
+    private val helperUp: suspend () -> Boolean = { true },
+    private val runUnattended: suspend (AppUpdateRequest) -> AppUpdateUiState? = { null },
+    private val postResult: (kind: AutoResult, pkg: String, label: String, versionName: String) -> Unit =
+        { _, _, _, _ -> },
+    private val maxAutoPerRun: Int = 3,
 ) {
     private val running = AtomicBoolean(false)
 
@@ -32,14 +47,22 @@ class SourceUpdatesRunner(
             } catch (_: Exception) {
                 // A failed check still notifies about stored results below.
             }
-            val apps = apps()
             val sources = sources()
-            val updates = buildSourceUpdates(apps, sources, states(), supportedAbis)
+            val states = states()
+            val listed = apps()
+            var updates = buildSourceUpdates(listed, sources, states, supportedAbis)
             notices.prune(sourcedPackages(sources))
+            val canPost = canNotify()
+            val autoLabels = listed.associate { it.packageName to it.label }
+            runAutoStep(updates, sources, autoLabels, canPost)
+            // Rebuild from a fresh app list: installs above changed what is installed,
+            // and versions recorded above must not notify.
+            val freshApps = apps()
+            updates = buildSourceUpdates(freshApps, sources, states, supportedAbis)
             // Without permission nothing posts and nothing records, so the version
             // still notifies once permission is given.
-            if (!canNotify()) return true
-            val labels = apps.associate { it.packageName to it.label }
+            if (!canPost) return true
+            val labels = freshApps.associate { it.packageName to it.label }
             for (update in updatesToNotify(updates, notices.notified())) {
                 post(update, labels[update.packageName] ?: update.packageName)
                 notices.record(update.packageName, update.versionName)
@@ -47,6 +70,68 @@ class SourceUpdatesRunner(
             return true
         } finally {
             running.set(false)
+        }
+    }
+
+    /**
+     * Installs verified updates for auto-update sources, oldest source first, at most
+     * [maxAutoPerRun] per run. A busy updater ends the step; the rest still notify.
+     * Without the helper the whole step is skipped. Posts only when [canPost].
+     */
+    private suspend fun runAutoStep(
+        updates: Map<String, SourceUpdate>,
+        sources: List<AppSource>,
+        labels: Map<String, String>,
+        canPost: Boolean,
+    ) {
+        val byId = sources.associateBy { it.id }
+        val failed = notices.autoFailed()
+        val candidates = updates.values
+            .filter { update ->
+                val source = byId[update.sourceId]
+                source != null && source.autoUpdate && update.badgeWorthy &&
+                    update.candidate != null &&
+                    update.packageName !in SideSpeedPackages.ALL &&
+                    failed[update.packageName] != update.versionName
+            }
+            .sortedBy { byId.getValue(it.sourceId).addedAtMs }
+            .take(maxAutoPerRun)
+        if (candidates.isEmpty() || !helperUp()) return
+        for (update in candidates) {
+            val candidate = update.candidate ?: continue
+            val end = runUnattended(
+                AppUpdateRequest(
+                    update.packageName,
+                    candidate,
+                    update.versionName,
+                    unattended = true,
+                ),
+            ) ?: break
+            when (end) {
+                is AppUpdateUiState.Done -> {
+                    if (canPost) {
+                        postResult(
+                            AutoResult.UPDATED,
+                            update.packageName,
+                            labels[update.packageName] ?: update.packageName,
+                            update.versionName,
+                        )
+                    }
+                    notices.record(update.packageName, update.versionName)
+                }
+                is AppUpdateUiState.Failed -> {
+                    if (canPost) {
+                        postResult(
+                            AutoResult.FAILED,
+                            update.packageName,
+                            labels[update.packageName] ?: update.packageName,
+                            update.versionName,
+                        )
+                    }
+                    notices.recordAutoFailed(update.packageName, update.versionName)
+                }
+                else -> Unit
+            }
         }
     }
 }

@@ -462,7 +462,7 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** Daily background run: rechecks due sources, then notifies once per new version. */
+    /** Daily background run: rechecks, auto-installs auto-update sources, then notifies. */
     val sourceUpdatesRunner by lazy {
         io.github.devjardins.sidespeed.sources.SourceUpdatesRunner(
             check = { sourceCheck.checkDue() },
@@ -474,6 +474,12 @@ class AppContainer(context: Context) {
             canNotify = { io.github.devjardins.sidespeed.sources.UpdateNotifier.canNotify(appContext) },
             post = { update, label ->
                 io.github.devjardins.sidespeed.sources.UpdateNotifier(appContext).post(update, label)
+            },
+            helperUp = { helper.ping() != null },
+            runUnattended = appUpdater::runUnattended,
+            postResult = { kind, pkg, label, versionName ->
+                io.github.devjardins.sidespeed.sources.UpdateNotifier(appContext)
+                    .postResult(kind, pkg, label, versionName)
             },
         )
     }

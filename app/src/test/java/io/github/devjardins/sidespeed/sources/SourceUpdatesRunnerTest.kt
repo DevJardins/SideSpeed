@@ -1,6 +1,10 @@
 package io.github.devjardins.sidespeed.sources
 
 import io.github.devjardins.sidespeed.apps.AppEntry
+import io.github.devjardins.sidespeed.helper.SideSpeedPackages
+import io.github.devjardins.sidespeed.ui.text.UiText
+import io.github.devjardins.sidespeed.updates.AppUpdateRequest
+import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -39,16 +43,24 @@ private fun release(versionName: String) = ResolvedRelease(
 private fun state(id: String, vararg versions: String) =
     SourceState(id, releases = versions.map(::release))
 
+private data class AutoPost(val kind: AutoResult, val pkg: String, val label: String, val versionName: String)
+
 private class RunnerHarness(
     var apps: List<AppEntry> = listOf(app()),
     var sources: List<AppSource> = listOf(source()),
     var states: Map<String, SourceState> = mapOf("a1b2c3d4e5f6" to state("a1b2c3d4e5f6", "1.1")),
     var canNotify: Boolean = true,
+    var helperUp: Boolean = true,
+    var maxAutoPerRun: Int = 3,
 ) {
     var checkBehavior: suspend () -> Int = { 0 }
     var checks = 0
     val posts = mutableListOf<Pair<SourceUpdate, String>>()
     val notices = SourceNotices(FakeNoticePrefs())
+    val runCalls = mutableListOf<AppUpdateRequest>()
+    var runBehavior: suspend (AppUpdateRequest) -> AppUpdateUiState? =
+        { AppUpdateUiState.Done(it.versionName) }
+    val results = mutableListOf<AutoPost>()
     val runner = SourceUpdatesRunner(
         check = { checks++.let { checkBehavior() } },
         apps = { apps },
@@ -58,8 +70,23 @@ private class RunnerHarness(
         notices = notices,
         canNotify = { canNotify },
         post = { update, label -> posts += update to label },
+        helperUp = { helperUp },
+        runUnattended = { request -> runCalls += request; runBehavior(request) },
+        postResult = { kind, pkg, label, versionName -> results += AutoPost(kind, pkg, label, versionName) },
+        maxAutoPerRun = maxAutoPerRun,
     )
 }
+
+private fun autoApp(pkg: String, label: String = pkg) = app(pkg = pkg, label = label)
+
+private fun autoSource(id: String, pkg: String, addedAtMs: Long) = AppSource(
+    id = id,
+    kind = SourceKind.GITHUB,
+    url = "https://github.com/example/$pkg",
+    packageName = pkg,
+    autoUpdate = true,
+    addedAtMs = addedAtMs,
+)
 
 class SourceUpdatesRunnerTest {
     @Test fun postsOncePerNewVersionAndRecordsIt() = runTest {
@@ -135,5 +162,171 @@ class SourceUpdatesRunnerTest {
         harness.notices.record("com.example.gone", "5.0")
         assertTrue(harness.runner.runDaily())
         assertEquals(mapOf("com.example.app" to "1.1"), harness.notices.notified())
+    }
+
+    @Test fun onlyAutoUpdateSourcesRunTheRestOnlyNotify() = runTest {
+        val harness = RunnerHarness(
+            apps = listOf(autoApp("com.example.auto", "Auto"), autoApp("com.example.manual", "Manual")),
+            sources = listOf(
+                autoSource("a1b2c3d4e5f1", "com.example.auto", 1L),
+                source(id = "a1b2c3d4e5f2", pkg = "com.example.manual"),
+            ),
+            states = mapOf(
+                "a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1"),
+                "a1b2c3d4e5f2" to state("a1b2c3d4e5f2", "1.1"),
+            ),
+        )
+        assertTrue(harness.runner.runDaily())
+        val call = harness.runCalls.single()
+        assertEquals("com.example.auto", call.pkg)
+        assertTrue(call.unattended)
+        assertEquals(listOf(AutoPost(AutoResult.UPDATED, "com.example.auto", "Auto", "1.1")), harness.results)
+        assertEquals(listOf("com.example.manual" to "1.1"), harness.posts.map { it.first.packageName to it.first.versionName })
+    }
+
+    @Test fun autoStepTakesAtMostThreeOldestFirst() = runTest {
+        val ids = listOf("a1b2c3d4e5f1", "a1b2c3d4e5f2", "a1b2c3d4e5f3", "a1b2c3d4e5f4", "a1b2c3d4e5f5")
+        val pkgs = ids.map { "com.example.app$it" }
+        val harness = RunnerHarness(
+            apps = pkgs.map { autoApp(it) },
+            sources = ids.mapIndexed { i, id -> autoSource(id, pkgs[i], addedAtMs = (5 - i).toLong()) },
+            states = ids.associateWith { state(it, "1.1") },
+        )
+        assertTrue(harness.runner.runDaily())
+        assertEquals(
+            listOf(pkgs[4], pkgs[3], pkgs[2]),
+            harness.runCalls.map { it.pkg },
+        )
+        assertEquals(3, harness.results.size)
+        assertTrue(harness.results.all { it.kind == AutoResult.UPDATED })
+    }
+
+    @Test fun helperDownSkipsAutoButStillNotifies() = runTest {
+        val harness = RunnerHarness(
+            apps = listOf(autoApp("com.example.auto", "Auto")),
+            sources = listOf(autoSource("a1b2c3d4e5f1", "com.example.auto", 1L)),
+            states = mapOf("a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1")),
+            helperUp = false,
+        )
+        assertTrue(harness.runner.runDaily())
+        assertTrue(harness.runCalls.isEmpty())
+        assertTrue(harness.results.isEmpty())
+        assertEquals(1, harness.posts.size)
+        assertEquals(mapOf("com.example.auto" to "1.1"), harness.notices.notified())
+    }
+
+    @Test fun busyNullStopsAutoButRemainingStillNotify() = runTest {
+        val harness = RunnerHarness(
+            apps = listOf(autoApp("com.example.one", "One"), autoApp("com.example.two", "Two")),
+            sources = listOf(
+                autoSource("a1b2c3d4e5f1", "com.example.one", 1L),
+                autoSource("a1b2c3d4e5f2", "com.example.two", 2L),
+            ),
+            states = mapOf(
+                "a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1"),
+                "a1b2c3d4e5f2" to state("a1b2c3d4e5f2", "1.1"),
+            ),
+        )
+        harness.runBehavior = { null }
+        assertTrue(harness.runner.runDaily())
+        assertEquals(1, harness.runCalls.size)
+        assertTrue(harness.results.isEmpty())
+        assertEquals(
+            setOf("com.example.one", "com.example.two"),
+            harness.posts.map { it.first.packageName }.toSet(),
+        )
+    }
+
+    @Test fun donePostsUpdatedAndSkipsLaterNotice() = runTest {
+        val harness = RunnerHarness(
+            apps = listOf(autoApp("com.example.auto", "Auto")),
+            sources = listOf(autoSource("a1b2c3d4e5f1", "com.example.auto", 1L)),
+            states = mapOf("a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1")),
+        )
+        assertTrue(harness.runner.runDaily())
+        assertEquals(
+            listOf(AutoPost(AutoResult.UPDATED, "com.example.auto", "Auto", "1.1")),
+            harness.results,
+        )
+        assertTrue(harness.posts.isEmpty())
+        assertEquals(mapOf("com.example.auto" to "1.1"), harness.notices.notified())
+    }
+
+    @Test fun failedPostsFailedSkipsSameVersionButRetriesNewer() = runTest {
+        val harness = RunnerHarness(
+            apps = listOf(autoApp("com.example.auto", "Auto")),
+            sources = listOf(autoSource("a1b2c3d4e5f1", "com.example.auto", 1L)),
+            states = mapOf("a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1")),
+        )
+        harness.runBehavior = { AppUpdateUiState.Failed(UiText.Raw("nope")) }
+        assertTrue(harness.runner.runDaily())
+        assertEquals(
+            listOf(AutoPost(AutoResult.FAILED, "com.example.auto", "Auto", "1.1")),
+            harness.results,
+        )
+        assertEquals(mapOf("com.example.auto" to "1.1"), harness.notices.autoFailed())
+        // The same version still notifies as available, but is not retried.
+        assertEquals(1, harness.posts.size)
+        assertTrue(harness.runner.runDaily())
+        assertEquals(1, harness.runCalls.size)
+        // A newer version runs again.
+        harness.states = mapOf("a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "2.0"))
+        assertTrue(harness.runner.runDaily())
+        assertEquals(2, harness.runCalls.size)
+        assertEquals("2.0", harness.runCalls.last().versionName)
+        assertEquals(2, harness.results.size)
+    }
+
+    @Test fun idlePostsAndRecordsNothing() = runTest {
+        val harness = RunnerHarness(
+            apps = listOf(autoApp("com.example.auto", "Auto")),
+            sources = listOf(autoSource("a1b2c3d4e5f1", "com.example.auto", 1L)),
+            states = mapOf("a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1")),
+        )
+        harness.runBehavior = { AppUpdateUiState.Idle }
+        assertTrue(harness.runner.runDaily())
+        assertEquals(1, harness.runCalls.size)
+        assertTrue(harness.results.isEmpty())
+        assertEquals(1, harness.posts.size)
+        assertTrue(harness.notices.autoFailed().isEmpty())
+    }
+
+    @Test fun ownPackageAndDirectLinkNeverRun() = runTest {
+        val own = SideSpeedPackages.RELEASE
+        val harness = RunnerHarness(
+            apps = listOf(autoApp(own, "SideSpeed"), autoApp("com.example.file", "File")),
+            sources = listOf(
+                autoSource("a1b2c3d4e5f1", own, 1L),
+                AppSource(
+                    id = "a1b2c3d4e5f2",
+                    kind = SourceKind.DIRECT_URL,
+                    url = "https://example.com/app.apk",
+                    packageName = "com.example.file",
+                    autoUpdate = true,
+                    addedAtMs = 2L,
+                ),
+            ),
+            states = mapOf(
+                "a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "9.9"),
+                "a1b2c3d4e5f2" to state("a1b2c3d4e5f2", "9.9"),
+            ),
+        )
+        assertTrue(harness.runner.runDaily())
+        assertTrue(harness.runCalls.isEmpty())
+        assertTrue(harness.results.isEmpty())
+        assertTrue(harness.posts.isEmpty())
+    }
+
+    @Test fun canNotifyFalseStillRunsAutoButPostsNothing() = runTest {
+        val harness = RunnerHarness(
+            apps = listOf(autoApp("com.example.auto", "Auto")),
+            sources = listOf(autoSource("a1b2c3d4e5f1", "com.example.auto", 1L)),
+            states = mapOf("a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1")),
+            canNotify = false,
+        )
+        assertTrue(harness.runner.runDaily())
+        assertEquals(1, harness.runCalls.size)
+        assertTrue(harness.results.isEmpty())
+        assertTrue(harness.posts.isEmpty())
     }
 }

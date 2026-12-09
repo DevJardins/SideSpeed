@@ -67,6 +67,8 @@ data class AppUpdateRequest(
     val pageLink: String? = null,
     val install: Boolean = false,
     val sourceId: String? = null,
+    /** True for the daily job's silent installs: no prompt, no fallback, no new apps. */
+    val unattended: Boolean = false,
 )
 
 data class AppUpdateProgress(val request: AppUpdateRequest, val state: AppUpdateUiState) {
@@ -122,7 +124,31 @@ class AppUpdater(
     /** Starts the update unless the current job still owns the attempt. */
     @Synchronized
     fun start(request: AppUpdateRequest) {
-        if (job?.isCompleted == false) return
+        launchAttempt(request)
+    }
+
+    /**
+     * Runs [request] (unattended) to its end, or returns null without starting when the slot is busy.
+     * The Compile screen shows the published progress like any update.
+     */
+    suspend fun runUnattended(request: AppUpdateRequest): AppUpdateUiState? {
+        require(request.unattended)
+        val (launched, token) = launchAttempt(request) ?: return null
+        launched.join()
+        return synchronized(this) {
+            if (token != attempt) AppUpdateUiState.Idle
+            else _progress.value?.state ?: AppUpdateUiState.Idle
+        }
+    }
+
+    /**
+     * Starts [request] unless the current job still owns the attempt. One code path for
+     * [start] and [runUnattended]: the returned job and token let the caller wait for the
+     * terminal state the token published.
+     */
+    @Synchronized
+    private fun launchAttempt(request: AppUpdateRequest): Pair<Job, Long>? {
+        if (job?.isCompleted == false) return null
         val token = ++attempt
         val next = scope.launch(start = CoroutineStart.LAZY) {
             val result = try {
@@ -141,6 +167,7 @@ class AppUpdater(
             if (cause is CancellationException) finish(token, AppUpdateUiState.Idle)
         }
         next.start()
+        return next to token
     }
 
     /** Cancels the waiter or download. An installer that already owns the APK can finish. */
@@ -196,6 +223,8 @@ class AppUpdater(
         val pkg = request.pkg
         val candidate = request.candidate
         val versionName = request.versionName
+        // Unattended never installs a new app: fail before downloading anything.
+        if (request.unattended && request.install) return failed(R.string.update_error_failed)
         if (!candidate.url.startsWith("https://")) {
             return failed(R.string.update_error_download_failed)
         }
@@ -240,7 +269,10 @@ class AppUpdater(
             val outcome = if (useHelper) helperInstall(pkg, apk) else InstallOutcome.HelperDown
             return when (outcome) {
                 // HelperDown guarantees no APK body was sent. A disconnected install may still land.
-                InstallOutcome.HelperDown -> finishFallback(token, apk, request, targetVersion)
+                // Unattended never falls back and never waits for a person: it just reports.
+                InstallOutcome.HelperDown ->
+                    if (request.unattended) failed(R.string.auto_update_needs_person)
+                    else finishFallback(token, apk, request, targetVersion)
                 InstallOutcome.Disconnected -> {
                     if (awaitVersionRise(pkg, targetVersion, disconnectTimeoutMs)) AppUpdateUiState.Done(versionName)
                     else failed(R.string.update_error_confirm_timeout)

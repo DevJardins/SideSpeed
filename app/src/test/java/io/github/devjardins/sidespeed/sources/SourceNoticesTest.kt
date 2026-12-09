@@ -138,4 +138,42 @@ class SourceNoticesTest {
             )
         }
     }
+
+    @Test fun autoFailedRecordThenRead() {
+        val notices = SourceNotices(FakeNoticePrefs())
+        assertEquals(emptyMap<String, String>(), notices.autoFailed())
+        notices.recordAutoFailed("com.example.app", "1.1")
+        assertEquals(mapOf("com.example.app" to "1.1"), notices.autoFailed())
+        notices.recordAutoFailed("com.example.app", "2.0")
+        assertEquals(mapOf("com.example.app" to "2.0"), notices.autoFailed())
+    }
+
+    @Test fun autoFailedPruneDropsUnfollowedPackages() {
+        val prefs = FakeNoticePrefs()
+        val notices = SourceNotices(prefs)
+        notices.record("com.example.app", "1.1")
+        notices.recordAutoFailed("com.example.app", "1.1")
+        notices.recordAutoFailed("com.example.gone", "3.0")
+        notices.prune(setOf("com.example.app"))
+        assertEquals(mapOf("com.example.app" to "1.1"), notices.autoFailed())
+        assertEquals(mapOf("com.example.app" to "1.1"), notices.notified())
+    }
+
+    @Test fun autoFailedCorruptJsonReadsEmptyAndNextRecordRewritesCleanly() {
+        val prefs = FakeNoticePrefs()
+        prefs.data["auto_failed"] = "{oops"
+        val notices = SourceNotices(prefs)
+        assertEquals(emptyMap<String, String>(), notices.autoFailed())
+        notices.recordAutoFailed("com.example.app", "1.1")
+        assertEquals(mapOf("com.example.app" to "1.1"), notices.autoFailed())
+        assertEquals("1.1", JSONObject(prefs.data.getValue("auto_failed")).getString("com.example.app"))
+    }
+
+    @Test fun autoFailedDoesNotAffectNotified() {
+        val notices = SourceNotices(FakeNoticePrefs())
+        notices.recordAutoFailed("com.example.app", "1.1")
+        assertEquals(emptyMap<String, String>(), notices.notified())
+        notices.record("com.example.app", "1.1")
+        assertEquals(mapOf("com.example.app" to "1.1"), notices.autoFailed())
+    }
 }
