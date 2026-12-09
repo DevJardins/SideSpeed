@@ -676,7 +676,9 @@ class TvRemoteController(
     ) {
         if (sources == null) return
         for (row in sources) {
-            val match = urls.any { isFollowedUrl(row.url, SourceKind.valueOf(row.sourceKind.uppercase()), setOf(it)) }
+            // A kind this Companion doesn't know yet (a newer TV) is left alone, never a crash.
+            val kind = SourceKind.entries.firstOrNull { it.name.equals(row.sourceKind, ignoreCase = true) } ?: continue
+            val match = urls.any { isFollowedUrl(row.url, kind, setOf(it)) }
             if (!match) continue
             val command = try {
                 TvCommands.callSourceSet(row.id, prerelease = true, filter = null)
