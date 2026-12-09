@@ -715,6 +715,14 @@ class RemoteReadsTest {
         assertEquals("1", row()[RemoteWire.COL_AUTO])
     }
 
+    @Test fun loadingSourcesRowIsAHeadWithStateLoading() {
+        // The provider serves this before the TV app has started, so it must read as loading.
+        val row = rowToMap(RemoteWire.sourcesColumns, RemoteReads.loadingSourcesRow())
+        assertEquals(RemoteWire.KIND_HEAD, row[RemoteWire.COL_KIND])
+        assertEquals(RemoteWire.STATE_LOADING, row[RemoteWire.COL_STATE])
+        assertEquals(RemoteWire.WIRE_VERSION, row[RemoteWire.COL_V])
+    }
+
     @Test fun sourcesRowsColdReadIsOneLoadingHead() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         // Cold read: no sample yet, so one head row with state=loading.
