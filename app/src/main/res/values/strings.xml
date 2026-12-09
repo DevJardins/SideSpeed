@@ -663,9 +663,13 @@
     <string name="sources_choose_app">Choose an app to follow.</string>
     <!-- Shown in the Add flow when no app the person installed themselves is on the TV. -->
     <string name="sources_no_own_apps">There are no apps you installed yourself to follow yet.</string>
+    <!-- First row of the app picker: a source for an app that isn\'t installed yet. -->
+    <string name="sources_pick_new">An app you don\'t have yet</string>
     <string name="sources_type_address">Type the address of the app\'s releases.</string>
     <!-- Kinds of release addresses SideSpeed can follow. Keep: GitHub, GitLab, Codeberg, F-Droid, .apk -->
     <string name="sources_supported_kinds">GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.</string>
+    <!-- Shown on the address step when adding a source for an app that isn\'t installed yet. Keep "&pkg=" as is. -->
+    <string name="sources_new_hint">For an F-Droid address, add &amp;pkg= and the app\'s package name.</string>
     <!-- Pill on a source row before the first check ran. -->
     <string name="sources_pill_not_checked">Not checked yet</string>
     <!-- Pill on a source row whose last check failed. -->
@@ -676,6 +680,8 @@
     <string name="sources_pill_latest">Latest: %1$s</string>
     <!-- Pill on a direct file-link source with no release name. -->
     <string name="sources_pill_file_link">File link</string>
+    <!-- Pill on a source row whose app isn\'t installed yet. -->
+    <string name="sources_pill_not_installed">Not installed</string>
     <!-- Switch letting pre-releases count for this source. -->
     <string name="sources_detail_prereleases">Include pre-releases</string>
     <string name="sources_prereleases_caveat">Pre-releases can be unstable.</string>
@@ -685,6 +691,25 @@
     <string name="sources_filter_none">None</string>
     <!-- Shown when the file filter has other characters. Keep: * and ? -->
     <string name="sources_filter_error">Use letters, numbers, dots, dashes, * and ? only.</string>
+    <!-- Install section in a source detail view, shown when the app isn\'t installed yet. -->
+    <!-- Before its first check found anything to install. -->
+    <string name="sources_install_none">Nothing to install yet. Check now to look again.</string>
+    <!-- The release has more than one usable file; a file filter picks one. -->
+    <string name="sources_install_pick_file">More than one file fits. Set a file filter to choose one.</string>
+    <!-- %1$s is the version name, shown left-to-right. -->
+    <string name="sources_install_ready">Version %1$s is ready to install.</string>
+    <string name="sources_install">Install</string>
+    <!-- Caveat next to the install button: SideSpeed checks the file, not who made it. Keep: SideSpeed -->
+    <string name="sources_install_caveat">SideSpeed checks the file matches the address you added. It can\'t check who made the app.</string>
+    <string name="sources_install_confirm_title">Install this app?</string>
+    <!-- %1$s is a package name like com.example.app, shown left-to-right. -->
+    <string name="sources_install_package">App: %1$s</string>
+    <!-- %1$s is the version name, %2$s the version code. -->
+    <string name="sources_install_version">Version: %1$s (%2$s)</string>
+    <!-- %1$s are short key fingerprints of the signing certificates. -->
+    <string name="sources_install_signer">Signed by: %1$s</string>
+    <!-- After the install finished. %1$s is the version name, shown left-to-right. -->
+    <string name="sources_install_done">Installed %1$s.</string>
     <!-- Button that checks this one source for a new release right away. -->
     <string name="sources_check_now">Check now</string>
     <!-- Shown under Check now when the last check is under a minute old, so nothing ran. -->
