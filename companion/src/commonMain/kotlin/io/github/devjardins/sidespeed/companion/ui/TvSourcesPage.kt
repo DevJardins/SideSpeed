@@ -1,0 +1,280 @@
+package io.github.devjardins.sidespeed.companion.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.devjardins.sidespeed.companion.remote.RemoteApps
+import io.github.devjardins.sidespeed.companion.remote.RemoteSource
+import io.github.devjardins.sidespeed.companion.remote.TvPageState
+import io.github.devjardins.sidespeed.companion.remote.TvRemoteController
+import io.github.devjardins.sidespeed.companion.remote.remoteJobKey
+import io.github.devjardins.sidespeed.companion.remote.sourcePill
+import io.github.devjardins.sidespeed.companion.remote.sourceUrlProblemText
+import io.github.devjardins.sidespeed.companion.resources.Res
+import io.github.devjardins.sidespeed.companion.resources.common_cancel
+import io.github.devjardins.sidespeed.companion.resources.tv_checkup_loading
+import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_add
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_address
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_caveat
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_all
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_now
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_choose_app
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_empty
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_error
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_none
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_save
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_no_own_apps
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_prereleases
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_prereleases_caveat
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_remove
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_remove_confirm
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_supported_kinds
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_title
+import io.github.devjardins.sidespeed.companion.ui.text.UiText
+import io.github.devjardins.sidespeed.companion.ui.text.resolve
+import io.github.devjardins.sidespeed.remote.RemoteWire
+import io.github.devjardins.sidespeed.sources.AssetGlob
+import io.github.devjardins.sidespeed.sources.ResolveError
+import io.github.devjardins.sidespeed.sources.SourceUrl
+import io.github.devjardins.sidespeed.sources.SourceUrlResult
+import io.github.devjardins.sidespeed.theme.SsButtonStyle
+import io.github.devjardins.sidespeed.theme.SsSignalTone
+import org.jetbrains.compose.resources.stringResource
+
+/** Example release address shown inside the empty address field: an address, so left-to-right and untranslated. */
+internal const val SOURCES_URL_EXAMPLE = "https://github.com/owner/app"
+
+/**
+ * Update sources: the TV's release addresses, an add section with an app picker and an address
+ * field, and one card per source with its pre-release switch, file filter, check and remove.
+ * Reads through [TvRemoteController.showSources] on the same verified session as the TV page.
+ */
+@Composable
+fun TvSourcesPage(tvId: String, tvName: String, controller: TvRemoteController, onBack: () -> Unit) {
+    LaunchedEffect(tvId) {
+        controller.showSources()
+        if (controller.state.value?.apps == null) controller.refreshApps()
+    }
+    val state by controller.state.collectAsState()
+    val s = state
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Header(stringResource(Res.string.tv_sources_title), onBack = onBack) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (sourcesBusy(s)) SsSpinner()
+                SsButton(
+                    stringResource(Res.string.tv_sources_check_all),
+                    { controller.checkSource(null) },
+                    enabled = !sourcesBusy(s),
+                )
+            }
+        }
+        if (s == null) {
+            SsCard { SsText(stringResource(Res.string.tv_checkup_loading), Ss.body) }
+            return@Column
+        }
+        s.error?.let {
+            SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText))
+        }
+        if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) {
+            SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
+            return@Column
+        }
+        val sources = s.sources ?: return@Column
+        s.notices[remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.ACTION_SOURCES_CHECK)]?.let {
+            SsText(it.resolve(), Ss.body.copy(color = noticeColor(it)))
+        }
+        SsText(stringResource(Res.string.tv_sources_caveat), Ss.body)
+        SourcesAddCard(s, controller)
+        if (sources.isEmpty()) {
+            SsCard { SsText(stringResource(Res.string.tv_sources_empty), Ss.body) }
+        } else {
+            for (source in sources) {
+                SourceCard(source, s, controller)
+            }
+        }
+    }
+}
+
+/** True while a sources action or check is running. */
+private fun sourcesBusy(s: TvPageState?): Boolean {
+    if (s == null) return false
+    val prefix = remoteJobKey(RemoteWire.TOPIC_SOURCES, "")
+    return s.running.any { it.startsWith(prefix) }
+}
+
+/** The add section: which installed app an address belongs to, the address, and the Add button. */
+@Composable
+private fun ColumnScope.SourcesAddCard(s: TvPageState, controller: TvRemoteController) {
+    val ownApps = s.apps?.rows?.filter { it.sideloaded } ?: emptyList()
+    var pickedPkg by remember { mutableStateOf<String?>(null) }
+    var address by remember { mutableStateOf("") }
+    val picked = ownApps.firstOrNull { it.pkg == pickedPkg }
+    val problem = if (address.isEmpty()) {
+        null
+    } else {
+        sourceUrlProblemText(SourceUrl.parse(address), picked?.pkg)?.let { stringResource(it) }
+    }
+    val addKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD)
+    val busy = addKey in s.running
+    val canAdd = picked != null && address.isNotEmpty() && problem == null
+    SsCard {
+        SsText(stringResource(Res.string.tv_sources_choose_app), Ss.heading)
+        if (ownApps.isEmpty()) {
+            SsText(stringResource(Res.string.tv_sources_no_own_apps), Ss.body)
+        } else {
+            SsEqualTiles(
+                tiles = ownApps.map { app ->
+                    SsEqualTile(
+                        label = app.label.ifEmpty { app.pkg },
+                        onClick = { pickedPkg = app.pkg },
+                        enabled = !busy,
+                        selected = app.pkg == picked?.pkg,
+                    )
+                },
+            )
+        }
+        SsText(stringResource(Res.string.tv_sources_address), Ss.caption)
+        SsTextField(address, { address = it }, SOURCES_URL_EXAMPLE, ltr = true)
+        SsText(stringResource(Res.string.tv_sources_supported_kinds), Ss.caption)
+        problem?.let { SsText(it, Ss.body.copy(color = Ss.dangerText)) }
+        SsButton(
+            stringResource(Res.string.tv_sources_add),
+            onClick = {
+                val ok = SourceUrl.parse(address) as? SourceUrlResult.Ok ?: return@SsButton
+                picked?.let { controller.addSource(it.pkg, ok.url) }
+            },
+            primary = true,
+            enabled = canAdd && !busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        )
+        s.notices[addKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+    }
+}
+
+/** One followed source: its app, address, state pill, pre-releases, filter, check and remove. */
+@Composable
+private fun ColumnScope.SourceCard(source: RemoteSource, s: TvPageState, controller: TvRemoteController) {
+    val currentFilter = source.filter ?: ""
+    var filterDraft by remember(source.id, currentFilter) { mutableStateOf(currentFilter) }
+    var confirmRemove by remember(source.id) { mutableStateOf(false) }
+    val filterValid = filterDraft.isEmpty() || AssetGlob.isValid(filterDraft)
+    val setKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_SET)
+    val removeKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_REMOVE)
+    SsCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SsText(
+                sourceAppLabel(source, s.apps).resolve(), Ss.heading, Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            SsSignalBadge(sourcePill(source).resolve(), tone = sourcePillTone(source))
+        }
+        SsText(UiText.Ltr(sourceHostPath(source.url)).resolve(), Ss.caption)
+        SsSwitchRow(
+            stringResource(Res.string.tv_sources_prereleases),
+            checked = source.prerelease,
+            onChange = { controller.setSourcePrerelease(source.id, it) },
+        )
+        SsText(stringResource(Res.string.tv_sources_prereleases_caveat), Ss.caption)
+        SsText(stringResource(Res.string.tv_sources_filter), Ss.caption)
+        SsTextField(filterDraft, { filterDraft = it }, stringResource(Res.string.tv_sources_filter_none), ltr = true)
+        if (!filterValid) {
+            SsText(
+                stringResource(Res.string.tv_sources_filter_error),
+                Ss.body.copy(color = Ss.dangerText),
+            )
+        }
+        SsEqualTiles(
+            tiles = listOf(
+                SsEqualTile(
+                    label = stringResource(Res.string.tv_sources_filter_save),
+                    onClick = { controller.setSourceFilter(source.id, filterDraft) },
+                    enabled = filterDraft != currentFilter && filterValid,
+                ),
+                SsEqualTile(
+                    label = stringResource(Res.string.tv_sources_check_now),
+                    onClick = { controller.checkSource(source.id) },
+                ),
+                SsEqualTile(
+                    label = stringResource(Res.string.tv_sources_remove),
+                    onClick = { confirmRemove = true },
+                    style = SsButtonStyle.DANGER,
+                ),
+            ),
+            columns = 3,
+        )
+        s.notices[setKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+        s.notices[removeKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+    }
+    SsModalSheet(
+        visible = confirmRemove,
+        onDismiss = { confirmRemove = false },
+        title = stringResource(Res.string.tv_sources_remove_confirm),
+        closeLabel = stringResource(Res.string.common_cancel),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SsButton(
+                stringResource(Res.string.tv_sources_remove),
+                {
+                    confirmRemove = false
+                    controller.removeSource(source.id)
+                },
+                style = SsButtonStyle.DANGER,
+            )
+            SsButton(stringResource(Res.string.common_cancel), { confirmRemove = false })
+        }
+    }
+}
+
+/** The pill tone of one source row: green for a found release, red for a failed check. */
+private fun sourcePillTone(source: RemoteSource): SsSignalTone = when {
+    source.state == RemoteWire.SOURCE_ERROR && source.error == ResolveError.RATE_LIMITED.code ->
+        SsSignalTone.AMBER
+    source.state == RemoteWire.SOURCE_ERROR -> SsSignalTone.RED
+    source.latest != null -> SsSignalTone.GREEN
+    else -> SsSignalTone.NEUTRAL
+}
+
+/** One source's app label: its TV label, else its package, else its release host. */
+private fun sourceAppLabel(source: RemoteSource, apps: RemoteApps?): UiText {
+    val label = source.pkg?.let { pkg -> apps?.rows?.firstOrNull { it.pkg == pkg }?.label }
+        ?.takeIf { it.isNotEmpty() }
+    return when {
+        label != null -> UiText.Fsi(label)
+        source.pkg != null -> UiText.Ltr(source.pkg)
+        else -> UiText.Ltr(sourceHost(source.url))
+    }
+}
+
+/** The host of [url] without any path or query, or [url] when it has no host. */
+private fun sourceHost(url: String): String =
+    url.substringAfter("://", url).substringBefore('/').substringBefore('?').ifEmpty { url }
+
+/** The host and path of [url] without its query, or [url] when it has no host. */
+private fun sourceHostPath(url: String): String {
+    val afterScheme = url.substringAfter("://", "")
+    if (afterScheme.isEmpty()) return url
+    val host = afterScheme.substringBefore('/').substringBefore('?')
+    if (host.isEmpty() || '.' !in host) return url
+    val path = afterScheme.substringAfter('/', "").substringBefore('?').trimEnd('/')
+    return if (path.isEmpty()) host else "$host/$path"
+}

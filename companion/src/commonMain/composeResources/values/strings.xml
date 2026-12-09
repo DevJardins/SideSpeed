@@ -743,6 +743,87 @@
     </plurals>
     <!-- Turn off extras combined outcome. %1$s is what changed, %2$s is what failed. -->
     <string name="tv_extras_outcome_with_failed">%1$s %2$s</string>
+    <!-- TV page, Update sources. A "source" is a release address the TV checks for one app. "Follow" means checking that address for updates. -->
+    <string name="tv_sources_title">Update sources</string>
+    <!-- Text on the Update sources card. "Update badges" are the marks on apps that have a newer version. -->
+    <string name="tv_sources_card_body">Follow an app's own releases to get update badges for it.</string>
+    <!-- Button on the Update sources card opening the page. -->
+    <string name="tv_sources_card_open">Open</string>
+    <!-- Privacy note. The sites are the release pages the person added. -->
+    <string name="tv_sources_caveat">Your TV checks each address. Those sites can see which apps you follow.</string>
+    <!-- Update sources page when the TV follows no source yet. -->
+    <string name="tv_sources_empty">No sources yet.</string>
+    <!-- Button that checks every source that is due. -->
+    <string name="tv_sources_check_all">Check all</string>
+    <!-- Update sources prompt to pick which installed app an address belongs to. -->
+    <string name="tv_sources_choose_app">Choose an app to follow.</string>
+    <!-- Shown when the TV has no app the person installed themselves. -->
+    <string name="tv_sources_no_own_apps">There are no apps you installed yourself to follow yet.</string>
+    <!-- Label of the address field. -->
+    <string name="tv_sources_address">Release address</string>
+    <!-- Supported address kinds. Keep: GitHub, GitLab, Codeberg, F-Droid, .apk -->
+    <string name="tv_sources_supported_kinds">GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.</string>
+    <!-- Button adding the typed address as a source for the picked app. -->
+    <string name="tv_sources_add">Add source</string>
+    <!-- Shown after the TV took a new source. -->
+    <string name="tv_sources_added">Source added. Your TV will check it soon.</string>
+    <!-- Shown when the TV refused a new source; the TV doesn't say why. -->
+    <string name="tv_sources_add_refused">Your TV couldn't add this source. It may already be in the list, or the list is full.</string>
+    <!-- Source pill before its first check. -->
+    <string name="tv_sources_pill_not_checked">Not checked yet</string>
+    <!-- Source pill when the last check failed. -->
+    <string name="tv_sources_pill_check_failed">Couldn't check</string>
+    <!-- The TV was refused for checking too often and retries later. -->
+    <string name="tv_sources_pill_rate_limited">Checked too often. Trying later.</string>
+    <!-- Newest release a source found. %1$s is the newest release name, shown left-to-right. -->
+    <string name="tv_sources_pill_latest">Latest: %1$s</string>
+    <!-- A direct file link with no release name. -->
+    <string name="tv_sources_pill_file_link">File link</string>
+    <!-- Switch including a source's pre-releases in update badges. -->
+    <string name="tv_sources_prereleases">Include pre-releases</string>
+    <!-- Pre-releases switch note. -->
+    <string name="tv_sources_prereleases_caveat">Pre-releases can be unstable.</string>
+    <!-- A pattern over release file names, like *.apk. -->
+    <string name="tv_sources_filter">File filter</string>
+    <!-- Shown in the empty file filter field. -->
+    <string name="tv_sources_filter_none">None</string>
+    <!-- File filter error. Keep: * and ? -->
+    <string name="tv_sources_filter_error">Use only letters, numbers, dots, dashes, * and ? only.</string>
+    <!-- Button saving the typed file filter. -->
+    <string name="tv_sources_filter_save">Save filter</string>
+    <!-- Button that checks this one source now. -->
+    <string name="tv_sources_check_now">Check now</string>
+    <!-- Update sources notice counting checked sources. %1$d is how many sources were checked. -->
+    <plurals name="tv_sources_checked">
+        <item quantity="one">Checked %1$d source.</item>
+        <item quantity="other">Checked %1$d sources.</item>
+    </plurals>
+    <!-- Shown when a check stored nothing: too recent, or the TV must wait before checking again. -->
+    <string name="tv_sources_check_none">Nothing was checked. The last check was too recent, or your TV must wait before checking again.</string>
+    <!-- Button that stops following this source. The app stays installed. -->
+    <string name="tv_sources_remove">Remove</string>
+    <!-- Confirm title before stopping a source. -->
+    <string name="tv_sources_remove_confirm">Stop following this source?</string>
+    <!-- Address error when the field is empty. -->
+    <string name="tv_sources_error_empty">Type an address.</string>
+    <!-- Address error when it is too long. -->
+    <string name="tv_sources_error_too_long">That address is too long.</string>
+    <!-- Address error when it holds characters outside plain ASCII. -->
+    <string name="tv_sources_error_not_ascii">Use only plain letters, numbers and symbols.</string>
+    <!-- Address error when it does not start with https. Keep: https:// -->
+    <string name="tv_sources_error_not_https">The address must start with https://.</string>
+    <!-- Address error when it holds a user name or password. -->
+    <string name="tv_sources_error_credentials">Remove the user name and password from the address.</string>
+    <!-- Address error when its site name is not valid. -->
+    <string name="tv_sources_error_bad_host">That address doesn't name a valid site.</string>
+    <!-- Address error when SideSpeed has no resolver for it. Keep: SideSpeed -->
+    <string name="tv_sources_error_unsupported">SideSpeed can't follow this address.</string>
+    <!-- Address error when its F-Droid fingerprint is not 64 hex chars. Keep: F-Droid -->
+    <string name="tv_sources_error_bad_fingerprint">The F-Droid fingerprint must be 64 letters and numbers.</string>
+    <!-- Address error when its app name is not a valid package name. -->
+    <string name="tv_sources_error_bad_package">The app name in this address isn't valid.</string>
+    <!-- Address error when its F-Droid repo names another app. Keep: F-Droid -->
+    <string name="tv_sources_error_wrong_package">This F-Droid address is for a different app.</string>
     <!-- Turn off extras banner when the helper is not running. -->
     <string name="tv_tools_helper_down">Helper not running. Start the helper, then try again.</string>
 

@@ -5,6 +5,9 @@ import io.github.devjardins.sidespeed.companion.resources.Res
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_done_freed
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_protection_check_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_busy
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_refused
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_added
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_none
 import io.github.devjardins.sidespeed.companion.resources.tv_page_cant_reach
 import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
@@ -25,6 +28,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -1090,6 +1094,148 @@ class TvRemoteControllerTest {
         runCurrent()
         assertEquals(1, fake.sent.count { it == compileNoKeep })
         assertEquals(0, fake.sent.count { it == compileKeep })
+    }
+
+    private fun sourcesRow() =
+        "Row: 0 v=1, kind=item, id=abcdef012345, source_kind=github, url=https://github.com/owner/repo, " +
+            "pkg=com.example.app, state=ok, latest=, prerelease=0, filter=, last_check=, error="
+
+    private fun fullFakeApi4(extra: Map<String, String> = emptyMap()) = FakeTvSession(
+        mapOf(
+            TvCommands.STATUS_QUERY to statusRow("4"),
+            TvCommands.QUERY_CHECKUP to "${checkupHead("findings")}\n${checkupStorageItem()}",
+            TvCommands.QUERY_HEALTH to healthRow(),
+            TvCommands.QUERY_SPACE to spaceRows(),
+            TvCommands.QUERY_ANIMATIONS to animationsRows(),
+            TvCommands.QUERY_HOME to homeOutput(),
+            TvCommands.QUERY_RECOVERY to recoveryRows(),
+            TvCommands.QUERY_APPS to appsRows(),
+            TvCommands.QUERY_HISTORY to historyRows(),
+            TvCommands.QUERY_ABOUT to aboutRows(),
+            TvCommands.QUERY_SOURCES to sourcesRow(),
+        ) + extra,
+    )
+
+    private fun TestScope.sourcesController(
+        fake: FakeTvSession,
+    ): TvRemoteController = TvRemoteController(
+        this,
+        stillAllowed = { true },
+        open = { fake },
+        io = UnconfinedTestDispatcher(testScheduler),
+        clock = { 0L },
+    )
+
+    @Test fun showSourcesSkipsOldTv() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi3()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertEquals(3, ctrl.state.value!!.api)
+        ctrl.showSources()
+        runCurrent()
+        ctrl.refreshSources()
+        runCurrent()
+        ctrl.addSource("com.example.app", "https://github.com/owner/repo")
+        runCurrent()
+        ctrl.checkSource(null)
+        runCurrent()
+        assertFalse(TvCommands.QUERY_SOURCES in fake.sent)
+        assertNull(ctrl.state.value!!.sources)
+    }
+
+    @Test fun showSourcesReadsRows() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertNull(ctrl.state.value!!.sources)
+        ctrl.showSources()
+        runCurrent()
+        val sources = ctrl.state.value!!.sources!!
+        assertEquals(1, sources.size)
+        assertEquals("abcdef012345", sources[0].id)
+        assertEquals("https://github.com/owner/repo", sources[0].url)
+        assertEquals("com.example.app", sources[0].pkg)
+    }
+
+    @Test fun addSourceRefusedShowsReason() = runTest(UnconfinedTestDispatcher()) {
+        val add = TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo")
+        val fake = fullFakeApi4(mapOf(add to "Bundle[{ok=false, error=invalid_arg}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.addSource("com.example.app", "https://github.com/owner/repo")
+        runCurrent()
+        val state = ctrl.state.value!!
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD)
+        assertTrue(key !in state.running)
+        assertEquals(UiText.Res(Res.string.tv_sources_add_refused), state.notices[key])
+        assertEquals(
+            "Your TV couldn't add this source. It may already be in the list, or the list is full.",
+            state.notices[key]!!.english(),
+        )
+        assertEquals(1, fake.sent.count { it == add })
+        assertFalse(TvCommands.QUERY_SOURCES in fake.sent)
+    }
+
+    @Test fun addSourceOkRereadsSources() = runTest(UnconfinedTestDispatcher()) {
+        val add = TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo")
+        val fake = fullFakeApi4(mapOf(add to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        ctrl.addSource("com.example.app", "https://github.com/owner/repo")
+        runCurrent()
+        val state = ctrl.state.value!!
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD)
+        assertTrue(key !in state.running)
+        assertEquals(UiText.Res(Res.string.tv_sources_added), state.notices[key])
+        assertEquals(1, fake.sent.count { it == add })
+        assertTrue(fake.sent.count { it == TvCommands.QUERY_SOURCES } >= 2)
+        assertEquals(1, state.sources!!.size)
+    }
+
+    @Test fun checkAllPollsAndShowsCount() = runTest(UnconfinedTestDispatcher()) {
+        val check = TvCommands.callSourceCheck()
+        val fake = fullFakeApi4(mapOf(check to "Bundle[{ok=true, job=sources, req_seq=0}]"))
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(jobsRow("check", running = false, code = "ok", topic = "sources", count = "2")),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.checkSource(null)
+        runCurrent()
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.ACTION_SOURCES_CHECK)
+        assertEquals(setOf(key), ctrl.state.value!!.running)
+        advanceTimeBy(3_000L)
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertTrue(key !in state.running)
+        assertEquals("Checked 2 sources.", state.notices[key]!!.english())
+        assertTrue(fake.sent.count { it == TvCommands.QUERY_SOURCES } >= 1)
+    }
+
+    @Test fun checkZeroSaysNothingChecked() = runTest(UnconfinedTestDispatcher()) {
+        val check = TvCommands.callSourceCheck("abcdef012345")
+        val fake = fullFakeApi4(mapOf(check to "Bundle[{ok=true, job=sources, req_seq=0}]"))
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(jobsRow("check", running = false, code = "ok", topic = "sources")),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.checkSource("abcdef012345")
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        val state = ctrl.state.value!!
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.ACTION_SOURCES_CHECK)
+        assertTrue(key !in state.running)
+        assertEquals(UiText.Res(Res.string.tv_sources_check_none), state.notices[key])
     }
 
     @Test fun setAutoLearnedWorksEvenWhenLearnedAvailableIsNo() = runTest(UnconfinedTestDispatcher()) {

@@ -96,7 +96,7 @@ class TvToolsPageTest {
 
     private fun renderPage(ctrl: TvRemoteController, initialTab: TvTab = TvTab.TOOLS): ImageComposeScene {
         val scene = ImageComposeScene(width = 480, height = 1600, density = Density(1f)) {
-            TvPage("tv-1", "Living Room", ctrl, onBack = {}, onOpenExtras = {}, onOpenApp = {}, initialTab = initialTab)
+            TvPage("tv-1", "Living Room", ctrl, onBack = {}, onOpenExtras = {}, onOpenSources = {}, onOpenApp = {}, initialTab = initialTab)
         }
         scene.render()
         scene.render()

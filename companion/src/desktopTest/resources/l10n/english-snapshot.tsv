@@ -435,6 +435,46 @@ tv_share_sent	Shared
 tv_share_state_after	State after: %1$s
 tv_share_state_before	State before: %1$s
 tv_smart_mode_title	Smart Mode
+tv_sources_add	Add source
+tv_sources_add_refused	Your TV couldn't add this source. It may already be in the list, or the list is full.
+tv_sources_added	Source added. Your TV will check it soon.
+tv_sources_address	Release address
+tv_sources_card_body	Follow an app's own releases to get update badges for it.
+tv_sources_card_open	Open
+tv_sources_caveat	Your TV checks each address. Those sites can see which apps you follow.
+tv_sources_check_all	Check all
+tv_sources_check_none	Nothing was checked. The last check was too recent, or your TV must wait before checking again.
+tv_sources_check_now	Check now
+tv_sources_checked#one	Checked %1$d source.
+tv_sources_checked#other	Checked %1$d sources.
+tv_sources_choose_app	Choose an app to follow.
+tv_sources_empty	No sources yet.
+tv_sources_error_bad_fingerprint	The F-Droid fingerprint must be 64 letters and numbers.
+tv_sources_error_bad_host	That address doesn't name a valid site.
+tv_sources_error_bad_package	The app name in this address isn't valid.
+tv_sources_error_credentials	Remove the user name and password from the address.
+tv_sources_error_empty	Type an address.
+tv_sources_error_not_ascii	Use only plain letters, numbers and symbols.
+tv_sources_error_not_https	The address must start with https://.
+tv_sources_error_too_long	That address is too long.
+tv_sources_error_unsupported	SideSpeed can't follow this address.
+tv_sources_error_wrong_package	This F-Droid address is for a different app.
+tv_sources_filter	File filter
+tv_sources_filter_error	Use only letters, numbers, dots, dashes, * and ? only.
+tv_sources_filter_none	None
+tv_sources_filter_save	Save filter
+tv_sources_no_own_apps	There are no apps you installed yourself to follow yet.
+tv_sources_pill_check_failed	Couldn't check
+tv_sources_pill_file_link	File link
+tv_sources_pill_latest	Latest: %1$s
+tv_sources_pill_not_checked	Not checked yet
+tv_sources_pill_rate_limited	Checked too often. Trying later.
+tv_sources_prereleases	Include pre-releases
+tv_sources_prereleases_caveat	Pre-releases can be unstable.
+tv_sources_remove	Remove
+tv_sources_remove_confirm	Stop following this source?
+tv_sources_supported_kinds	GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.
+tv_sources_title	Update sources
 tv_space_auto_caption	Clears app caches only when free space drops below this. Checked every few hours while the helper is running.
 tv_space_auto_title	Automatic cleanup
 tv_space_cleaning	Cleaning…

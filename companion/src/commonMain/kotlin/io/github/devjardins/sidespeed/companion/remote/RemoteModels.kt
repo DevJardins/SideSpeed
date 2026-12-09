@@ -6,6 +6,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_bytes_mb
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.remote.RemoteWire
+import io.github.devjardins.sidespeed.sources.SourceKind
 
 /** Keys an in-flight action or its notice, so actions on different topics never collide. */
 fun remoteJobKey(topic: String, action: String): String = "$topic:$action"
@@ -78,6 +79,8 @@ data class TvPageState(
     val extrasLoading: Boolean = false,
     val recovery: RemoteRecovery? = null,
     val apps: RemoteApps? = null,
+    /** The TV's Update sources rows; null until the sources page reads them. */
+    val sources: List<RemoteSource>? = null,
     val history: List<RemoteHistoryItem> = emptyList(),
     /** The open app page's package, or null on the per-TV page. */
     val openApp: String? = null,
@@ -607,6 +610,65 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
         autoMode = autoMode,
         autoReason = autoReason,
         autoTvs = autoTvs.value,
+    )
+}
+
+/** One Update sources row from the TV: which release address it checks for one app. */
+data class RemoteSource(
+    val id: String,
+    /** Lowercase `SourceKind` name (`github`, `gitlab`, `forgejo`, `fdroid_repo`, `direct_url`). */
+    val sourceKind: String,
+    val url: String,
+    val pkg: String?,
+    /** A `RemoteWire.SOURCE_*` state (`unchecked`, `ok`, `error`). */
+    val state: String,
+    val latest: String?,
+    val prerelease: Boolean,
+    val filter: String?,
+    val lastCheckMs: Long?,
+    /** A `ResolveError` code, or null when the last check did not fail. */
+    val error: String?,
+)
+
+/** Lowercase `SourceKind` names, the only values a `source_kind` column carries. */
+private val SOURCE_KINDS: Set<String> = SourceKind.entries.map { it.name.lowercase() }.toSet()
+
+/**
+ * Parses `sources` rows (items only): one entry per source in store order. Null for a blank
+ * answer is handled by the caller (blank is an empty list: there is no head row); a row with
+ * a bad id, state, pre-release flag, check time or kind is dropped, like a bad Check-up finding.
+ */
+fun parseSources(rows: List<Map<String, String>>): List<RemoteSource> =
+    rows.filter { it[RemoteWire.COL_KIND] == RemoteWire.KIND_ITEM }.mapNotNull(::parseSource)
+
+private fun parseSource(row: Map<String, String>): RemoteSource? {
+    val id = row[RemoteWire.COL_ID]?.takeIf { RemoteWire.isValidSourceId(it) } ?: return null
+    val sourceKind = row[RemoteWire.COL_SOURCE_KIND]?.takeIf { it in SOURCE_KINDS } ?: return null
+    val state = row[RemoteWire.COL_STATE]
+        ?.takeIf {
+            it == RemoteWire.SOURCE_UNCHECKED || it == RemoteWire.SOURCE_OK || it == RemoteWire.SOURCE_ERROR
+        } ?: return null
+    val prerelease = when (row[RemoteWire.COL_PRERELEASE]) {
+        "1" -> true
+        "0" -> false
+        else -> return null
+    }
+    val lastCheckRaw = row[RemoteWire.COL_LAST_CHECK] ?: ""
+    val lastCheckMs = when {
+        lastCheckRaw.isEmpty() -> null
+        else -> lastCheckRaw.toLongOrNull()?.takeIf { it >= 0 } ?: return null
+    }
+    return RemoteSource(
+        id = id,
+        sourceKind = sourceKind,
+        url = RemoteWire.decodeText(row[RemoteWire.COL_URL] ?: ""),
+        pkg = row[RemoteWire.COL_PKG]?.ifEmpty { null },
+        state = state,
+        latest = row[RemoteWire.COL_LATEST]?.ifEmpty { null }?.let(RemoteWire::decodeText),
+        prerelease = prerelease,
+        filter = row[RemoteWire.COL_FILTER]?.ifEmpty { null },
+        lastCheckMs = lastCheckMs,
+        error = row[RemoteWire.COL_ERROR]?.ifEmpty { null },
     )
 }
 
