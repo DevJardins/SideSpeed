@@ -289,7 +289,8 @@ class TvRemoteController(
             while (attempt <= MAX_LOADING_RETRIES) {
                 parsed = readSources()
                 if (parsed != null || !isCurrent(gen, tvId)) break
-                // Loading head or failed read: wait and retry.
+                // Rows already shown stay; only a page still loading waits and reads again.
+                if (_state.value?.sources != null) break
                 delay(LOADING_RETRY_MS)
                 if (!isCurrent(gen, tvId)) break
                 attempt++
