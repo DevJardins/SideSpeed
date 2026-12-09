@@ -454,7 +454,7 @@ private fun SourceList(
             val pill = if (checkingId == source.id) {
                 UiText.Res(R.string.sources_checking)
             } else {
-                sourceRowPill(state)
+                sourceRowPill(source, state)
             }
             SsRow(onClick = { onOpen(source.id) }, modifier = Modifier.fillMaxWidth().focusRequester(rowFocuser(source.id))) {
                 Row(
@@ -736,7 +736,7 @@ private fun SourceDetail(
     checkNotice?.let {
         Text(it.resolve(), style = SsType.Body, color = SsColors.TextSecondary)
     }
-    state?.let { SsSignalBadge(sourceRowPill(it).resolve(), tone = pillTone(it, checking)) }
+    state?.let { SsSignalBadge(sourceRowPill(source, it).resolve(), tone = pillTone(it, checking)) }
     if (confirmRemove) {
         Text(stringResource(R.string.sources_remove_confirm), style = SsType.Title, color = SsColors.TextPrimary)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
