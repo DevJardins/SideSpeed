@@ -716,6 +716,9 @@
     <!-- Shown when the picked app isn\'t sideloaded. Keep: SideSpeed -->
     <string name="sources_error_not_eligible">SideSpeed can only follow apps you installed yourself.</string>
     <string name="sources_error_duplicate">You already follow this address.</string>
+    <!-- Adding a source for an app that isn't installed: an F-Droid address must name the app. Keep "&pkg=" as is. -->
+    <string name="sources_error_needs_package">For an app you don\'t have yet, add &amp;pkg= and the app\'s name to this F-Droid address.</string>
+    <string name="sources_error_already_installed">This app is already on your TV. Choose it from the list instead.</string>
     <!-- Shown when the source list is full. %1$d is the most sources one TV keeps. -->
     <plurals name="sources_error_full">
         <item quantity="one">You can follow up to %1$d sources.</item>

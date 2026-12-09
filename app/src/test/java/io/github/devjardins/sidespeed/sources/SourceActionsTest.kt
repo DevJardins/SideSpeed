@@ -60,6 +60,7 @@ private fun testActions(
     scope: CoroutineScope = CoroutineScope(StandardTestDispatcher()),
     result: SourceCheckResult = SourceCheckResult.CHECKED,
     gate: CompletableDeferred<Unit>? = null,
+    installed: (pkg: String) -> Boolean = { false },
 ) = SourceActions(
     store,
     checkNow = { id, minAgeMs ->
@@ -75,6 +76,7 @@ private fun testActions(
     },
     scope = scope,
     eligible = { it == "org.example.app" },
+    installed = installed,
     ownPackage = "io.github.devjardins.sidespeed",
     clock = now,
 )
@@ -348,5 +350,47 @@ class SourceActionsTest {
         assertEquals(setOf(id), local.pendingIds())
         bg.advanceUntilIdle()
         assertEquals(listOf(id), awaited)
+    }
+
+    @Test fun addNewForgeKeepsNoPackage() = runTest {
+        val out = actions.addNew("https://github.com/owner/app")
+        val source = (out as SourceAddOutcome.Added).source
+        assertEquals(null, source.packageName)
+        assertEquals(setOf(source.id), actions.pendingIds())
+        bg.advanceUntilIdle()
+        assertEquals(listOf(source.id), awaited)
+    }
+
+    @Test fun addNewFdroidWithoutPkgNeedsPackage() = runTest {
+        val out = actions.addNew("https://repo.example.com/fdroid/repo?fingerprint=$fp")
+        assertEquals(SourceAddOutcome.NeedsPackage, out)
+        assertTrue(store.list.value.isEmpty())
+    }
+
+    @Test fun addNewFdroidWithPkgKeepsPackage() = runTest {
+        val out = actions.addNew("https://repo.example.com/fdroid/repo?fingerprint=$fp&pkg=com.example.app")
+        val source = (out as SourceAddOutcome.Added).source
+        assertEquals("com.example.app", source.packageName)
+    }
+
+    @Test fun addNewInstalledPackageRefused() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg, installed = { it == "com.example.app" })
+        val out = local.addNew("https://repo.example.com/fdroid/repo?fingerprint=$fp&pkg=com.example.app")
+        assertEquals(SourceAddOutcome.AlreadyInstalled, out)
+        assertTrue(store.list.value.isEmpty())
+    }
+
+    @Test fun addNewOwnPackageRefused() = runTest {
+        val out = actions.addNew("https://repo.example.com/fdroid/repo?fingerprint=$fp&pkg=io.github.devjardins.sidespeed")
+        assertEquals(SourceAddOutcome.NotEligible, out)
+    }
+
+    @Test fun addNewInvalidUrl() = runTest {
+        assertEquals(SourceAddOutcome.Invalid(SourceUrlProblem.NOT_HTTPS), actions.addNew("http://github.com/owner/app"))
+    }
+
+    @Test fun addNewDuplicate() = runTest {
+        actions.addNew("https://github.com/owner/app")
+        assertEquals(SourceAddOutcome.Duplicate, actions.addNew("https://github.com/owner/app"))
     }
 }

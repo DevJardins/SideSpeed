@@ -425,6 +425,9 @@ class AppContainer(context: Context) {
                 runCatching { installedApps.list().any { it.packageName == pkg && it.isSideloaded } }
                     .getOrDefault(false)
             },
+            installed = { pkg ->
+                runCatching { appContext.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+            },
             ownPackage = ownPackage,
             clock = System::currentTimeMillis,
         )

@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.sources
 
+import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -14,6 +15,10 @@ sealed interface SourceAddOutcome {
     data object WrongPackage : SourceAddOutcome
     /** The app is not installed, is a system app, or came from a store. */
     data object NotEligible : SourceAddOutcome
+    /** An F-Droid address for an app that isn't installed must name the app (`pkg=`). */
+    data object NeedsPackage : SourceAddOutcome
+    /** The address names an app that is already installed: add it from that app instead. */
+    data object AlreadyInstalled : SourceAddOutcome
     data object Duplicate : SourceAddOutcome
     data object Full : SourceAddOutcome
 }
@@ -28,7 +33,8 @@ const val FORCED_CHECK_COOLDOWN_MS = 60_000L
 /**
  * The one place sources are changed from, so the TV screen and the Companion
  * apply the same rules. In phase 1 every source belongs to an installed,
- * sideloaded app picked when it is added ([pkg]); SideSpeed itself is refused.
+ * sideloaded app picked when it is added ([pkg]); [addNew] follows an app that
+ * isn't installed yet; SideSpeed itself is refused either way.
  *
  * @param checkNow runs one check of an id unless its last completed check is
  * younger than the given age (production: [SourceCheck.checkOneNow], which
@@ -40,6 +46,8 @@ class SourceActions(
     checkNow: suspend (id: String, minAgeMs: Long) -> SourceCheckResult,
     private val scope: CoroutineScope,
     private val eligible: (pkg: String) -> Boolean,
+    /** True when the package is installed at all (store and system apps included). */
+    private val installed: (pkg: String) -> Boolean = { false },
     private val ownPackage: String,
     private val clock: () -> Long,
 ) {
@@ -56,6 +64,29 @@ class SourceActions(
             is SourceUrlResult.Ok -> r
         }
         if (parsed.packageName != null && parsed.packageName != pkg) return SourceAddOutcome.WrongPackage
+        return when (val added = store.add(parsed.kind, parsed.url, pkg, clock())) {
+            is AddResult.Added -> {
+                this.checkSoon(added.source.id)
+                SourceAddOutcome.Added(added.source)
+            }
+            AddResult.Duplicate -> SourceAddOutcome.Duplicate
+            AddResult.Full -> SourceAddOutcome.Full
+        }
+    }
+
+    /**
+     * Adds a source for an app that isn't installed yet (phase 2). The source keeps no package
+     * unless its address names one (F-Droid `pkg=`), and it is linked when the app is installed.
+     */
+    suspend fun addNew(rawUrl: String): SourceAddOutcome {
+        val parsed = when (val r = SourceUrl.parse(rawUrl)) {
+            is SourceUrlResult.Invalid -> return SourceAddOutcome.Invalid(r.problem)
+            is SourceUrlResult.Ok -> r
+        }
+        if (parsed.kind == SourceKind.FDROID_REPO && parsed.packageName == null) return SourceAddOutcome.NeedsPackage
+        val pkg = parsed.packageName
+        if (pkg != null && (pkg == ownPackage || pkg in SideSpeedPackages.ALL)) return SourceAddOutcome.NotEligible
+        if (pkg != null && installed(pkg)) return SourceAddOutcome.AlreadyInstalled
         return when (val added = store.add(parsed.kind, parsed.url, pkg, clock())) {
             is AddResult.Added -> {
                 this.checkSoon(added.source.id)
