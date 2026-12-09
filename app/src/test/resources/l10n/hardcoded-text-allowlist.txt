@@ -22,3 +22,6 @@ ui/tools/HealthCard.kt|"Android $androidVersion"
 
 # never user-visible: Binder SecurityException message for non-shell callers
 status/CompileStatusProvider.kt|"Shell only"
+
+# never user-visible: HTTP Authorization header value for the relay API
+sources/PhoneRelay.kt|"Bearer $bearer"
