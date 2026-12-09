@@ -17,7 +17,7 @@ Route work across three execution tiers in T3 Code based on task scope:
 
 | Tier | Executor | Assign to | Rules |
 | --- | --- | --- | --- |
-| Tier 1 — Local Fast Worker | `OpenCode` → RTX 5090 `Qwen4 35B A3B` (`lmstudio/qwen4-35b-a3b`, local Tailscale endpoint, `131K` context) | Single-file edits, unit tests, boilerplate, type fixes, docstrings, and isolated utility functions | Keep prompts strictly scoped to exact file paths and acceptance criteria. |
+| Tier 1 — Local Fast Worker | `OpenCode` → RTX 5090 `Qwen4 35B A3B` (`lmstudio/qwen4-35b-a3b`, local Tailscale endpoint, `131K` context, `temperature: 0.1`) | Single-file edits, unit tests, boilerplate, type fixes, docstrings, and isolated utility functions | Keep prompts strictly scoped to exact file paths and acceptance criteria. |
 | Tier 2 — Multi-File Implementation & Diff Review (primary) | `Cursor` → Grok / Composer models | Multi-file feature execution from an approved plan and PR/diff audits | Uses included X Subscription weekly pool — do not select third-party Claude/GPT models in Cursor. Execute against the orchestrator's written plan in `docs/notes/plans/` (the private notes repo, §7); escalate architectural changes to Tier 3. |
 | Tier 2 — Multi-File Implementation & Diff Review (secondary) | `Muse Code` → `muse-spark-1.3` Standard, `reasoning_effort: high` | 1M-context sweeps, multimodal UI/screenshot fixes, or overflow when Cursor's weekly pool is low | Same plan and escalation rules as the Tier 2 primary. |
 | Tier 3 — Lead Orchestrator | `Claude Opus`, `Antigravity`, or `Muse Wonder` (`reasoning_effort: high`, escalate to `max` only for deep debugging) | System architecture, cross-module refactors, ambiguous debugging, and breaking features into Tier 1 / Tier 2 tasks. Wonder also takes long-running multi-step agent runs, 1M-context whole-repo sweeps, and computer-use/UI verification. | See the Tier 3 rules below. |
@@ -60,7 +60,7 @@ Delegate with T3's `delegate_task`, each in its own worktree
 
 | Worker | Provider and model | Notes |
 | --- | --- | --- |
-| Qwen (Tier 1) | `opencode`, RTX 5090 `Qwen4 35B A3B` (`lmstudio/qwen4-35b-a3b`, local Tailscale endpoint, `131K` context) | Default builder for app and site. Runs locally, so it has no quota. Give it the emulator path (§7). |
+| Qwen (Tier 1) | `opencode`, RTX 5090 `Qwen4 35B A3B` (`lmstudio/qwen4-35b-a3b`, local Tailscale endpoint, `131K` context, `temperature: 0.1`) | Default builder for app and site. Runs locally, so it has no quota. Give it the emulator path (§7). |
 | Muse (Tier 2 secondary) | `muse`, `muse-spark-1.3` Standard, `reasoningEffort` high | Fallback builder. Not Wonder: it drains the quota. Give it the emulator path (§7). |
 | Cursor (Tier 2 primary) | `cursor`, Grok / Composer models | Multi-file features from an approved plan and PR/diff audits. Included X Subscription weekly pool; do not select third-party Claude/GPT models in Cursor. |
 | Codex | `codex`, `gpt-6.2-sol` | Hard work and second reviews. `high` for most tasks; `xhigh` only when needed. |
