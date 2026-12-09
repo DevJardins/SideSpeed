@@ -134,8 +134,8 @@ private fun sourcesBusy(s: TvPageState?): Boolean {
 @Composable
 private fun ColumnScope.SourcesAddCard(s: TvPageState, controller: TvRemoteController) {
     val ownApps = s.apps?.rows?.filter { it.sideloaded } ?: emptyList()
-    var pickedPkg by remember { mutableStateOf<String?>(null) }
-    var address by remember { mutableStateOf("") }
+    var pickedPkg by remember(s.sourcesAdded) { mutableStateOf<String?>(null) }
+    var address by remember(s.sourcesAdded) { mutableStateOf("") }
     val picked = ownApps.firstOrNull { it.pkg == pickedPkg }
     val problem = if (address.isEmpty()) {
         null

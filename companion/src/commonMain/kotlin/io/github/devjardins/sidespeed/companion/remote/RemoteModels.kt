@@ -85,6 +85,8 @@ data class TvPageState(
     val apps: RemoteApps? = null,
     /** The TV's Update sources rows; null until the sources page reads them. */
     val sources: List<RemoteSource>? = null,
+    /** Counts sources the TV accepted from this page, so the add form clears after each one. */
+    val sourcesAdded: Int = 0,
     val history: List<RemoteHistoryItem> = emptyList(),
     /** The open app page's package, or null on the per-TV page. */
     val openApp: String? = null,
