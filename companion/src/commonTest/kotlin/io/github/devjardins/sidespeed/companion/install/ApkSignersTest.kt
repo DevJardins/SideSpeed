@@ -20,13 +20,19 @@ class ApkSignersTest {
     private fun shaOf(bytes: ByteArray): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
 
-    /** One signer: framed signed data holding an empty digest sequence and [certs]. */
+    /**
+     * One length-prefixed signer as the v2/v3 formats lay it out: framed signed data (an empty
+     * digest sequence and [certs]), then framed signatures and a framed public key.
+     */
     private fun signer(vararg certs: ByteArray): ByteArray {
         val digestsField = framed(ByteArray(0))
         val certsField = framed(certs.fold(ByteArray(0)) { acc, cert -> acc + framed(cert) })
         val signedData = digestsField + certsField
-        return framed(framed(signedData))
+        return framed(framed(signedData) + framed(ByteArray(0)) + framed(byteArrayOf(1, 2, 3)))
     }
+
+    /** A scheme block value: a length-prefixed sequence of signers. */
+    private fun signers(vararg each: ByteArray): ByteArray = framed(each.fold(ByteArray(0)) { acc, s -> acc + s })
 
     private fun block(vararg pairs: Pair<Long, ByteArray>): ByteArray {
         val body = pairs.fold(ByteArray(0)) { acc, (id, value) ->
@@ -56,7 +62,7 @@ class ApkSignersTest {
 
     @Test fun v2SingleSignerReadsFirstCert() {
         val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x05)
-        val file = fakeApk(block(0x7109871aL to signer(cert)))
+        val file = fakeApk(block(0x7109871aL to signers(signer(cert))))
         try {
             assertEquals(setOf(shaOf(cert)), apkSignerSha256(file))
         } finally {
@@ -67,7 +73,7 @@ class ApkSignersTest {
     @Test fun v3PreferredOverV2() {
         val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
         val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
-        val file = fakeApk(block(0x7109871aL to signer(v2cert), 0xf05368c0L to signer(v3cert)))
+        val file = fakeApk(block(0x7109871aL to signers(signer(v2cert)), 0xf05368c0L to signers(signer(v3cert))))
         try {
             assertEquals(setOf(shaOf(v3cert)), apkSignerSha256(file))
         } finally {
@@ -79,7 +85,7 @@ class ApkSignersTest {
         val first = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x0A)
         val second = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x0B)
         val extra = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x0C)
-        val two = signer(first, extra) + signer(second)
+        val two = signers(signer(first, extra), signer(second))
         val file = fakeApk(block(0x7109871aL to two))
         try {
             assertEquals(setOf(shaOf(first), shaOf(second)), apkSignerSha256(file))
@@ -91,9 +97,20 @@ class ApkSignersTest {
     @Test fun truncatedLengthsReadAsNull() {
         val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x05)
         val good = signer(cert)
-        // Corrupt the outer signer length so it runs past the value.
-        val bad = u32(10_000_000) + good.drop(4)
+        // Corrupt the signer length so it runs past the sequence.
+        val bad = framed(u32(10_000_000) + good.drop(4))
         val file = fakeApk(block(0x7109871aL to bad))
+        try {
+            assertNull(apkSignerSha256(file))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun missingSequenceLengthReadsAsNull() {
+        // A signer laid out without the outer sequence length is not a valid block.
+        val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x05)
+        val file = fakeApk(block(0x7109871aL to framed(u32(10_000_000))))
         try {
             assertNull(apkSignerSha256(file))
         } finally {
@@ -116,7 +133,7 @@ class ApkSignersTest {
 
     @Test fun badMagicReadsAsNull() {
         val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x05)
-        val good = fakeApk(block(0x7109871aL to signer(cert)))
+        val good = fakeApk(block(0x7109871aL to signers(signer(cert))))
         try {
             val bytes = good.readBytes()
             // Flip a byte in the footer's magic (16 bytes before the central directory).

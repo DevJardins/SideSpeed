@@ -89,7 +89,12 @@ private fun parsePairs(pairs: ByteArray): Map<Long, ByteArray>? {
 
 /** The v3 signers when present, else the v2 signers; null when neither parses. */
 private fun signersOf(pairs: Map<Long, ByteArray>): Set<String>? {
-    val value = pairs[ID_V3] ?: pairs[ID_V2] ?: return null
+    val block = pairs[ID_V3] ?: pairs[ID_V2] ?: return null
+    // The scheme block is a length-prefixed sequence of length-prefixed signers.
+    if (block.size < 4) return null
+    val sequenceLength = u32(block, 0)
+    if (sequenceLength < 4 || 4 + sequenceLength > block.size) return null
+    val value = block.sliceArray(4 until 4 + sequenceLength.toInt())
     val signers = LinkedHashSet<String>()
     var pos = 0
     while (pos < value.size) {
