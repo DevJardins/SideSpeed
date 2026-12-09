@@ -432,28 +432,43 @@ class TvCommandsTest {
         assertEquals(
             "content call --uri content://io.github.devjardins.sidespeed.status/now " +
                 "--method source_add --arg com.example.app --extra 'url:s:$url'",
-            TvCommands.callSourceAdd("com.example.app", url),
+            TvCommands.callSourceAdd("com.example.app", url, tvSdk = 28),
+        )
+    }
+
+    @Test fun sourceAddEscapesColonsFromAndroid11() {
+        // Android 11's content tool splits a binding on every colon and reads \ as an escape.
+        val url = "https://example.com:8443/app.apk"
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_add --arg com.example.app --extra 'url:s:https\\://example.com\\:8443/app.apk'",
+            TvCommands.callSourceAdd("com.example.app", url, tvSdk = 30),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_add --arg com.example.app --extra 'url:s:$url'",
+            TvCommands.callSourceAdd("com.example.app", url, tvSdk = 29),
         )
     }
 
     @Test fun sourceAddRefusesUnnormalisedUrl() {
         assertFailsWith<IllegalArgumentException> {
-            TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo/")
+            TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo/", 34)
         }
         assertFailsWith<IllegalArgumentException> {
-            TvCommands.callSourceAdd("com.example.app", "http://github.com/owner/repo")
+            TvCommands.callSourceAdd("com.example.app", "http://github.com/owner/repo", 34)
         }
     }
 
     @Test fun sourceAddRefusesSingleQuote() {
         assertFailsWith<IllegalArgumentException> {
-            TvCommands.callSourceAdd("com.example.app", "https://example.com/my'app.apk")
+            TvCommands.callSourceAdd("com.example.app", "https://example.com/my'app.apk", 34)
         }
     }
 
     @Test fun sourceAddRefusesBadPackage() {
         assertFailsWith<IllegalArgumentException> {
-            TvCommands.callSourceAdd("not a package!", "https://github.com/owner/repo")
+            TvCommands.callSourceAdd("not a package!", "https://github.com/owner/repo", 34)
         }
     }
 

@@ -1160,8 +1160,8 @@ class TvRemoteControllerTest {
     }
 
     @Test fun addSourceRefusedShowsReason() = runTest(UnconfinedTestDispatcher()) {
-        val add = TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo")
-        val fake = fullFakeApi4(mapOf(add to "Bundle[{ok=false, error=invalid_arg}]"))
+        val add = TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo", 34)
+        val fake = fullFakeApi4(mapOf(TvCommands.PROP_SDK to "34", add to "Bundle[{ok=false, error=invalid_arg}]"))
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
@@ -1189,6 +1189,32 @@ class TvRemoteControllerTest {
         runCurrent()
         val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD)
         assertEquals(UiText.Res(Res.string.tv_sources_add_refused), ctrl.state.value!!.notices[key])
+        assertFalse(fake.sent.any { RemoteWire.METHOD_SOURCE_ADD in it })
+    }
+
+    @Test fun addSourceSendsTheFormForTheTvsAndroid() = runTest(UnconfinedTestDispatcher()) {
+        val url = "https://github.com/owner/repo"
+        val old = TvCommands.callSourceAdd("com.example.app", url, 28)
+        val fake = fullFakeApi4(mapOf(TvCommands.PROP_SDK to "28", old to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.addSource("com.example.app", url)
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == old })
+        assertTrue("url:s:https://github.com" in old)
+    }
+
+    @Test fun addSourceWithoutSdkFailsWithoutSending() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4(mapOf(TvCommands.PROP_SDK to ""))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.addSource("com.example.app", "https://github.com/owner/repo")
+        runCurrent()
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD)
+        assertEquals(UiText.Res(Res.string.tv_page_failed), ctrl.state.value!!.notices[key])
+        assertTrue(key !in ctrl.state.value!!.running)
         assertFalse(fake.sent.any { RemoteWire.METHOD_SOURCE_ADD in it })
     }
 
@@ -1220,8 +1246,8 @@ class TvRemoteControllerTest {
     }
 
     @Test fun addSourceOkRereadsSources() = runTest(UnconfinedTestDispatcher()) {
-        val add = TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo")
-        val fake = fullFakeApi4(mapOf(add to "Bundle[{ok=true, req_seq=0}]"))
+        val add = TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo", 34)
+        val fake = fullFakeApi4(mapOf(TvCommands.PROP_SDK to "34", add to "Bundle[{ok=true, req_seq=0}]"))
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()

@@ -284,20 +284,30 @@ object TvCommands {
     const val QUERY_SOURCES = "content query --uri $STATUS_BASE/sources"
 
     /**
+     * The first Android (11) whose `content` tool splits a `--extra` binding on every `:` and
+     * reads `\` as an escape. Older ones split on the first two colons only and keep the rest as is.
+     */
+    const val SDK_ESCAPED_BINDINGS = 30
+
+    /**
      * Adds one update source for a package. The URL must already be normalised ([SourceUrl.parse]
      * round-trips it) with no single quote: the whole `key:type:value` token is single-quoted,
      * because `?`, `&`, `*`, `;` and `$` are shell metacharacters on the TV's `sh`.
+     * From [SDK_ESCAPED_BINDINGS] ([tvSdk] from [PROP_SDK]) each `:` in the URL is sent as `\:`,
+     * so the TV receives the URL unchanged on every Android version.
      */
-    fun callSourceAdd(pkg: String, url: String): String {
+    fun callSourceAdd(pkg: String, url: String, tvSdk: Int): String {
         requirePackage(pkg)
         val parsed = SourceUrl.parse(url)
         require(parsed is SourceUrlResult.Ok && parsed.url == url) { "source URL is not usable here: $url" }
         require(url.length <= SourceUrl.MAX_LENGTH) { "source URL is too long" }
         require(url.all { it in '!'..'~' }) { "source URL holds an unusable character" }
         require('\'' !in url) { "source URL holds a single quote" }
+        require('\\' !in url) { "source URL holds a backslash" }
+        val value = if (tvSdk >= SDK_ESCAPED_BINDINGS) url.replace(":", "\\:") else url
         return capped(
             "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_ADD} " +
-                "--arg $pkg --extra '${RemoteWire.EXTRA_URL}:s:$url'",
+                "--arg $pkg --extra '${RemoteWire.EXTRA_URL}:s:$value'",
         )
     }
 
