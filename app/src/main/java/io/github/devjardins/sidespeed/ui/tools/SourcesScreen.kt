@@ -752,13 +752,16 @@ private fun PhonePanel(
 
     Column(
         Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(stringResource(R.string.sources_phone_title), style = SsType.Title, color = SsColors.TextPrimary)
-        // An expired code is never shown, so nobody scans one that can no longer work.
-        slot?.takeIf { status == PhoneStatus.Waiting }?.let { s ->
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // An expired code is never shown, so nobody scans one that can no longer work.
+            slot?.takeIf { status == PhoneStatus.Waiting }?.let { s ->
                 Box(
                     Modifier
                         .focusable(interactionSource = qrInteraction)
@@ -787,43 +790,51 @@ private fun PhonePanel(
                     }
                 }
             }
-            Text(
-                UiText.Ltr("${s.code.take(4)} ${s.code.takeLast(4)}").resolve(),
-                style = SsType.Display.tabular(),
-                color = SsColors.TextPrimary,
-            )
-        }
-        Text(
-            uiText(R.string.sources_phone_body, UiText.Ltr("sidespeed.app/add")).resolve(),
-            style = SsType.Body,
-            color = SsColors.TextBody,
-        )
-        Text(stringResource(R.string.sources_phone_caveat), style = SsType.Caption, color = SsColors.TextSecondary)
-        val statusText = when (status) {
-            PhoneStatus.Expired -> stringResource(R.string.sources_phone_expired)
-            PhoneStatus.Error -> stringResource(R.string.sources_phone_error)
-            else -> stringResource(R.string.sources_phone_waiting)
-        }
-        Text(
-            statusText,
-            style = SsType.Body,
-            color = if (status == PhoneStatus.Error) SsColors.DangerCardText else SsColors.TextSecondary,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SsButton(
-                stringResource(R.string.tools_cancel),
-                onClick = { leave() },
-                modifier = Modifier.focusRequester(cancelFocus),
-            )
-            if (status == PhoneStatus.Expired || status == PhoneStatus.Error) {
-                SsButton(
-                    stringResource(R.string.sources_phone_new_code),
-                    onClick = {
-                        slot?.let { old -> appScope.launch { relay.close(old) } }
-                        attempt++
-                    },
-                    modifier = Modifier.focusRequester(newCodeFocus),
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                slot?.takeIf { status == PhoneStatus.Waiting }?.let { s ->
+                    Text(
+                        UiText.Ltr("${s.code.take(4)} ${s.code.takeLast(4)}").resolve(),
+                        style = SsType.Display.tabular(),
+                        color = SsColors.TextPrimary,
+                    )
+                }
+                Text(
+                    uiText(R.string.sources_phone_body, UiText.Ltr("sidespeed.app/add")).resolve(),
+                    style = SsType.Body,
+                    color = SsColors.TextBody,
                 )
+                Text(stringResource(R.string.sources_phone_caveat), style = SsType.Caption, color = SsColors.TextSecondary)
+                val statusText = when (status) {
+                    PhoneStatus.Expired -> stringResource(R.string.sources_phone_expired)
+                    PhoneStatus.Error -> stringResource(R.string.sources_phone_error)
+                    else -> stringResource(R.string.sources_phone_waiting)
+                }
+                Text(
+                    statusText,
+                    style = SsType.Body,
+                    color = if (status == PhoneStatus.Error) SsColors.DangerCardText else SsColors.TextSecondary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SsButton(
+                        stringResource(R.string.tools_cancel),
+                        onClick = { leave() },
+                        modifier = Modifier.focusRequester(cancelFocus),
+                    )
+                    if (status == PhoneStatus.Expired || status == PhoneStatus.Error) {
+                        SsButton(
+                            stringResource(R.string.sources_phone_new_code),
+                            onClick = {
+                                slot?.let { old -> appScope.launch { relay.close(old) } }
+                                attempt++
+                            },
+                            modifier = Modifier.focusRequester(newCodeFocus),
+                        )
+                    }
+                }
             }
         }
     }
