@@ -1185,6 +1185,17 @@ class TvRemoteControllerTest {
         assertFalse(TvCommands.QUERY_SOURCES in fake.sent)
     }
 
+    @Test fun addSourceRefusedDoesNotCount() = runTest(UnconfinedTestDispatcher()) {
+        val add = TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo", 34)
+        val fake = fullFakeApi4(mapOf(TvCommands.PROP_SDK to "34", add to "Bundle[{ok=false, error=invalid_arg}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.addSource("com.example.app", "https://github.com/owner/repo")
+        runCurrent()
+        assertEquals(0, ctrl.state.value!!.sourcesAdded)
+    }
+
     @Test fun addSourceUnstableUrlShowsRefusedWithoutSending() = runTest(UnconfinedTestDispatcher()) {
         val fake = fullFakeApi4()
         val ctrl = sourcesController(fake)
@@ -1196,6 +1207,17 @@ class TvRemoteControllerTest {
         val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD)
         assertEquals(UiText.Res(Res.string.tv_sources_add_refused), ctrl.state.value!!.notices[key])
         assertFalse(fake.sent.any { RemoteWire.METHOD_SOURCE_ADD in it })
+    }
+
+    @Test fun addSourceUnstableUrlDoesNotCount() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        // Normalises to ".../app", so callSourceAdd refuses it; the controller must not throw.
+        ctrl.addSource("com.example.app", "https://github.com/owner/app.git")
+        runCurrent()
+        assertEquals(0, ctrl.state.value!!.sourcesAdded)
     }
 
     @Test fun addSourceSendsTheFormForTheTvsAndroid() = runTest(UnconfinedTestDispatcher()) {
@@ -1268,6 +1290,19 @@ class TvRemoteControllerTest {
         assertEquals(1, fake.sent.count { it == add })
         assertTrue(fake.sent.count { it == TvCommands.QUERY_SOURCES } >= 2)
         assertEquals(1, state.sources!!.size)
+    }
+
+    @Test fun addSourceOkCountsAdded() = runTest(UnconfinedTestDispatcher()) {
+        val add = TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo", 34)
+        val fake = fullFakeApi4(mapOf(TvCommands.PROP_SDK to "34", add to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        ctrl.addSource("com.example.app", "https://github.com/owner/repo")
+        runCurrent()
+        assertEquals(1, ctrl.state.value!!.sourcesAdded)
     }
 
     @Test fun checkAllPollsAndShowsCount() = runTest(UnconfinedTestDispatcher()) {

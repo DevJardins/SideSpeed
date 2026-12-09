@@ -1107,6 +1107,7 @@ class TvRemoteController(
                     is ContentCallResult.Ok -> {
                         if (topic == RemoteWire.TOPIC_SOURCES && action == RemoteWire.METHOD_SOURCE_ADD) {
                             showNotice(key, UiText.Res(Res.string.tv_sources_added), gen, tvId)
+                            if (isCurrent(gen, tvId)) updateFor(tvId) { it.copy(sourcesAdded = it.sourcesAdded + 1) }
                         }
                         if (result.job == null) {
                             rereadFor(topic, action, gen, tvId)
