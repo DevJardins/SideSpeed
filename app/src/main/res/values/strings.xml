@@ -1110,4 +1110,9 @@
     <string name="update_verify_signer_unknown">Signer unknown: refusing the update.</string>
     <!-- Update verification failure when the APK signing certificates do not match the installed app. -->
     <string name="update_verify_signer_mismatch">Signer does not match the installed app.</string>
+    <!-- A new install from a source: the app turned out to be on the TV already. -->
+    <string name="install_verify_already_installed">This app is already on your TV.</string>
+    <string name="install_verify_own_app">SideSpeed can\'t install itself from a source.</string>
+    <!-- A new install from an F-Droid source: the file's signing key isn't the one the repo lists. -->
+    <string name="install_verify_signer_mismatch">The file isn\'t signed with the key the source lists.</string>
 </resources>

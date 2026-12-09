@@ -15,8 +15,10 @@ import io.github.devjardins.sidespeed.update.FallbackResult
 import io.github.devjardins.sidespeed.update.UpdateDownload
 import io.github.devjardins.sidespeed.update.VerifyResult
 import io.github.devjardins.sidespeed.update.sha256Hex
+import io.github.devjardins.sidespeed.update.verifyNewInstall
 import io.github.devjardins.sidespeed.update.verifyUpdate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -38,12 +40,22 @@ sealed interface AppUpdateUiState {
     data object Idle : AppUpdateUiState
     data class Downloading(val percent: Int) : AppUpdateUiState
     data object Checking : AppUpdateUiState
+    /** A new install verified and waiting for the person to confirm. */
+    data class ReadyToConfirm(val facts: InstallFacts) : AppUpdateUiState
     data object Installing : AppUpdateUiState
     /** Android owns the confirmation prompt until the committed session reports its result. */
     data object AwaitingConfirmation : AppUpdateUiState
     data class Done(val versionName: String) : AppUpdateUiState
     data class Failed(val reason: UiText) : AppUpdateUiState
 }
+
+/** What a new install will put on the TV, shown before the person confirms. */
+data class InstallFacts(
+    val packageName: String,
+    val versionName: String,
+    val versionCode: Long,
+    val signerSha256: Set<String>,
+)
 
 /** The chosen candidate and its Compile card details, held through progress and retry. */
 data class AppUpdateRequest(
@@ -53,6 +65,8 @@ data class AppUpdateRequest(
     val sourceLabel: UiText? = null,
     val fileLink: Boolean = false,
     val pageLink: String? = null,
+    val install: Boolean = false,
+    val sourceId: String? = null,
 )
 
 data class AppUpdateProgress(val request: AppUpdateRequest, val state: AppUpdateUiState) {
@@ -65,6 +79,11 @@ private const val FALLBACK_TIMEOUT_MS = 15 * 60_000L
 /**
  * Downloads, verifies and installs one sideloaded app update at a time. APKs live in
  * `cacheDir/app-updates/` only until the installer no longer needs them.
+ *
+ * One attempt slot covers both updates and source installs: [start] is a no-op while a job
+ * runs, including while an install waits in [AppUpdateUiState.ReadyToConfirm]. After the
+ * system installer is committed, [reset] only clears the card: late results are dropped and
+ * nothing is pinned on the source.
  */
 class AppUpdater(
     private val download: UpdateDownload,
@@ -81,12 +100,16 @@ class AppUpdater(
     private val confirmPollMs: Long = CONFIRM_POLL_MS,
     // A cut connection shares the helper's install deadline, since its install may still land.
     private val disconnectTimeoutMs: Long = HelperMain.INSTALL_WAIT_MS,
+    private val isInstalled: (pkg: String) -> Boolean = { false },
+    private val ownPackages: Set<String> = emptySet(),
+    private val onInstalled: suspend (sourceId: String, pkg: String, signers: Set<String>) -> Unit = { _, _, _ -> },
 ) {
     private val _progress = MutableStateFlow<AppUpdateProgress?>(null)
     val progress: StateFlow<AppUpdateProgress?> = _progress.asStateFlow()
 
     private var attempt = 0L
     private var job: Job? = null
+    private var confirmGate: CompletableDeferred<Unit>? = null
 
     private val updateDir by lazy {
         File(cacheDir, APP_UPDATES_DIR).apply {
@@ -126,6 +149,14 @@ class AppUpdater(
         job?.cancel()
     }
 
+    /** Confirms a verified new install waiting in [AppUpdateUiState.ReadyToConfirm]. Otherwise no-op. */
+    @Synchronized
+    fun confirmInstall() {
+        if (_progress.value?.state is AppUpdateUiState.ReadyToConfirm) {
+            confirmGate?.complete(Unit)
+        }
+    }
+
     /** Invalidates ownership before cancelling, so late work cannot republish progress. */
     @Synchronized
     fun reset() {
@@ -162,7 +193,9 @@ class AppUpdater(
     }
 
     private suspend fun execute(token: Long, request: AppUpdateRequest): AppUpdateUiState {
-        val (pkg, candidate, versionName) = request
+        val pkg = request.pkg
+        val candidate = request.candidate
+        val versionName = request.versionName
         if (!candidate.url.startsWith("https://")) {
             return failed(R.string.update_error_download_failed)
         }
@@ -182,6 +215,7 @@ class AppUpdater(
             ).getOrElse { return failed(R.string.update_error_download_failed) }
 
             publish(token, AppUpdateUiState.Checking)
+            if (request.install) return executeInstall(token, request, apk)
             val (installedVersion, installedSigners) = try {
                 installed(pkg)
             } catch (_: Exception) {
@@ -221,6 +255,80 @@ class AppUpdater(
             }
         } finally {
             apk.delete()
+        }
+    }
+
+    /**
+     * A first install from a followed source. Never uses the helper: after the person
+     * confirms, only Android's own installer ([fallbackInstall]) commits the verified APK,
+     * and the source pins the installed signer set on success.
+     */
+    private suspend fun executeInstall(
+        token: Long,
+        request: AppUpdateRequest,
+        apk: File,
+    ): AppUpdateUiState {
+        val candidate = request.candidate
+        val facts = readApkFacts(apk)
+        when (
+            val verdict = verifyNewInstall(
+                sha256Hex(apk),
+                candidate.sha256,
+                facts,
+                request.pkg.ifEmpty { null },
+                candidate.pinnedSigners,
+                isInstalled,
+                ownPackages,
+            )
+        ) {
+            is VerifyResult.Ok -> Unit
+            is VerifyResult.Rejected -> return AppUpdateUiState.Failed(verdict.reason)
+        }
+        val apkFacts = checkNotNull(facts)
+        val installFacts = InstallFacts(
+            packageName = apkFacts.packageName,
+            versionName = request.versionName,
+            versionCode = apkFacts.versionCode,
+            signerSha256 = apkFacts.signerSha256,
+        )
+        val gate = CompletableDeferred<Unit>()
+        synchronized(this) { confirmGate = gate }
+        try {
+            publish(token, AppUpdateUiState.ReadyToConfirm(installFacts))
+            gate.await()
+        } finally {
+            synchronized(this) { if (confirmGate === gate) confirmGate = null }
+        }
+        currentCoroutineContext().ensureActive()
+        if (isInstalled(apkFacts.packageName)) return failed(R.string.install_verify_already_installed)
+        currentCoroutineContext().ensureActive()
+        publish(token, AppUpdateUiState.Installing)
+        val sessionId = when (val outcome = fallbackInstall(apk)) {
+            is FallbackInstallOutcome.Committed -> outcome.sessionId
+            is FallbackInstallOutcome.Failed -> return AppUpdateUiState.Failed(
+                outcome.message?.let(UiText::Raw) ?: UiText.Res(R.string.update_error_install_failed),
+            )
+        }
+        apk.delete()
+        publish(token, AppUpdateUiState.AwaitingConfirmation)
+        val result = withTimeoutOrNull(FALLBACK_TIMEOUT_MS) {
+            statusResults.first { sessionId in it }.getValue(sessionId)
+        }
+        if (result == FallbackResult.Failure) return failed(R.string.update_error_install_failed)
+        val confirmed = runCatching { installed(apkFacts.packageName) }.getOrNull()
+        val matches = confirmed != null &&
+            confirmed.first == apkFacts.versionCode &&
+            confirmed.second == apkFacts.signerSha256
+        return when {
+            matches -> {
+                val sourceId = request.sourceId
+                if (sourceId != null) {
+                    runCatching { onInstalled(sourceId, apkFacts.packageName, apkFacts.signerSha256) }
+                }
+                AppUpdateUiState.Done(request.versionName)
+            }
+            result == null -> AppUpdateUiState.Idle
+            else -> failed(R.string.update_error_didnt_install)
         }
     }
 

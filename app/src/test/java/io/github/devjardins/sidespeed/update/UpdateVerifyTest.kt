@@ -285,6 +285,87 @@ class UpdateVerifyTest {
         )
     }
 
+    @Test fun newInstallOk() {
+        val hash = "d".repeat(64)
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(packageName = "com.nuvio.tv", versionCode = 5, signerSha256 = signer)
+        assertEquals(
+            VerifyResult.Ok,
+            verifyNewInstall(hash, hash, apk, "com.nuvio.tv", signer, { false }, emptySet()),
+        )
+    }
+
+    @Test fun newInstallChecksumMismatch() {
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(packageName = "com.nuvio.tv", versionCode = 5, signerSha256 = signer)
+        val result = verifyNewInstall("f".repeat(64), "d".repeat(64), apk, "com.nuvio.tv", signer, { false }, emptySet())
+        assertTrue(result is VerifyResult.Rejected)
+        assertEquals("Checksum mismatch.", (result as VerifyResult.Rejected).reason.english())
+    }
+
+    @Test fun newInstallWrongPackage() {
+        val hash = "d".repeat(64)
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(packageName = "com.evil.app", versionCode = 5, signerSha256 = signer)
+        val result = verifyNewInstall(hash, hash, apk, "com.nuvio.tv", emptySet(), { false }, emptySet())
+        assertTrue(result is VerifyResult.Rejected)
+        assertEquals("Wrong package: com.evil.app.", (result as VerifyResult.Rejected).reason.english())
+    }
+
+    @Test fun newInstallAlreadyInstalled() {
+        val hash = "d".repeat(64)
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(packageName = "com.nuvio.tv", versionCode = 5, signerSha256 = signer)
+        val result = verifyNewInstall(hash, hash, apk, "com.nuvio.tv", emptySet(), { true }, emptySet())
+        assertTrue(result is VerifyResult.Rejected)
+        assertEquals("This app is already on your TV.", (result as VerifyResult.Rejected).reason.english())
+    }
+
+    @Test fun newInstallOwnAppRefused() {
+        val hash = "d".repeat(64)
+        val signer = setOf("e".repeat(64))
+        for (own in SideSpeedPackages.ALL) {
+            val apk = ApkFacts(packageName = own, versionCode = 5, signerSha256 = signer)
+            val result = verifyNewInstall(hash, null, apk, null, emptySet(), { false }, SideSpeedPackages.ALL)
+            assertTrue(own, result is VerifyResult.Rejected)
+            assertEquals(
+                "SideSpeed can't install itself from a source.",
+                (result as VerifyResult.Rejected).reason.english(),
+            )
+        }
+    }
+
+    @Test fun newInstallSignerUnknown() {
+        val hash = "d".repeat(64)
+        val apk = ApkFacts(packageName = "com.nuvio.tv", versionCode = 5, signerSha256 = emptySet())
+        val result = verifyNewInstall(hash, null, apk, "com.nuvio.tv", emptySet(), { false }, emptySet())
+        assertTrue(result is VerifyResult.Rejected)
+        assertEquals("Signer unknown: refusing the update.", (result as VerifyResult.Rejected).reason.english())
+    }
+
+    @Test fun newInstallSignerMismatchWithExpected() {
+        val hash = "d".repeat(64)
+        val apk = ApkFacts(packageName = "com.nuvio.tv", versionCode = 5, signerSha256 = setOf("0".repeat(64)))
+        val result = verifyNewInstall(
+            hash, null, apk, "com.nuvio.tv", setOf("e".repeat(64)), { false }, emptySet(),
+        )
+        assertTrue(result is VerifyResult.Rejected)
+        assertEquals(
+            "The file isn't signed with the key the source lists.",
+            (result as VerifyResult.Rejected).reason.english(),
+        )
+    }
+
+    @Test fun newInstallNoExpectedSignersTrustsApk() {
+        val hash = "d".repeat(64)
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(packageName = "com.nuvio.tv", versionCode = 5, signerSha256 = signer)
+        assertEquals(
+            VerifyResult.Ok,
+            verifyNewInstall(hash, null, apk, "com.nuvio.tv", emptySet(), { false }, emptySet()),
+        )
+    }
+
     @Test fun sha256_hex_matches_file_bytes() {
         val f: File = tmp.newFile("a.bin")
         f.writeBytes("hello".toByteArray())
