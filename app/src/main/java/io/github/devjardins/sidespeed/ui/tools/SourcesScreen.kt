@@ -39,6 +39,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -622,12 +623,15 @@ private fun SourceDetail(
 
 /**
  * A TV text field: a focusable bordered box that opens the system IME on OK.
+ * It stays read-only until OK, so passing through it with the D-pad never pops
+ * the keyboard; closing the keyboard (Done or Back) makes it read-only again.
  * Like the setup port field, it never takes first focus: callers focus their
  * primary button instead. The field keeps D-pad up/down for itself and stays
  * out of focus search, so the hosting screen moves focus out of it from a
  * parent key step (watching [onFocusedChange]) and never puts key steps on
  * the field itself, which would hide it from search.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SsTextField(
     value: String,
@@ -639,16 +643,31 @@ private fun SsTextField(
     onDone: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val imeVisible = WindowInsets.isImeVisible
+    LaunchedEffect(imeVisible) { if (!imeVisible) editing = false }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
+            readOnly = !editing,
             modifier = modifier
                 .fillMaxWidth()
                 .focusRequester(focus)
                 .onFocusChanged {
                     focused = it.isFocused
+                    if (!it.isFocused) editing = false
                     onFocusedChange(it.isFocused)
+                }
+                .onPreviewKeyEvent {
+                    val ok = it.key == Key.DirectionCenter || it.key == Key.Enter || it.key == Key.NumPadEnter
+                    if (editing || !ok) return@onPreviewKeyEvent false
+                    if (it.type == KeyEventType.KeyUp) {
+                        editing = true
+                        keyboard?.show()
+                    }
+                    true
                 }
                 .border(
                     width = if (focused) SsDimens.FocusRing else 1.dp,
