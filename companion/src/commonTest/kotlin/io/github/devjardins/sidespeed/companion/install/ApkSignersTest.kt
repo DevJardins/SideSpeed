@@ -1,0 +1,149 @@
+package io.github.devjardins.sidespeed.companion.install
+
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class ApkSignersTest {
+    private fun u32(value: Int): ByteArray =
+        ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(value).array()
+
+    private fun u64(value: Long): ByteArray =
+        ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(value).array()
+
+    private fun framed(payload: ByteArray): ByteArray = u32(payload.size) + payload
+
+    private fun shaOf(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
+
+    /** One signer: framed signed data holding an empty digest sequence and [certs]. */
+    private fun signer(vararg certs: ByteArray): ByteArray {
+        val digestsField = framed(ByteArray(0))
+        val certsField = framed(certs.fold(ByteArray(0)) { acc, cert -> acc + framed(cert) })
+        val signedData = digestsField + certsField
+        return framed(framed(signedData))
+    }
+
+    private fun block(vararg pairs: Pair<Long, ByteArray>): ByteArray {
+        val body = pairs.fold(ByteArray(0)) { acc, (id, value) ->
+            val idBytes = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(id.toInt()).array()
+            acc + u64((idBytes.size + value.size).toLong()) + idBytes + value
+        }
+        val size = u64((body.size + 24).toLong())
+        return size + body + size + "APK Sig Block 42".toByteArray(Charsets.US_ASCII)
+    }
+
+    private fun fakeApk(signingBlock: ByteArray): File {
+        val centralDir = ByteArray(16)
+        val eocd = ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(0x06054b50)
+            .putShort(0)
+            .putShort(0)
+            .putShort(0)
+            .putShort(0)
+            .putInt(centralDir.size)
+            .putInt(signingBlock.size)
+            .putShort(0)
+            .array()
+        val file = Files.createTempFile("sidespeed-signers-test-", ".apk").toFile()
+        file.writeBytes(signingBlock + centralDir + eocd)
+        return file
+    }
+
+    @Test fun v2SingleSignerReadsFirstCert() {
+        val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x05)
+        val file = fakeApk(block(0x7109871aL to signer(cert)))
+        try {
+            assertEquals(setOf(shaOf(cert)), apkSignerSha256(file))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun v3PreferredOverV2() {
+        val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
+        val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
+        val file = fakeApk(block(0x7109871aL to signer(v2cert), 0xf05368c0L to signer(v3cert)))
+        try {
+            assertEquals(setOf(shaOf(v3cert)), apkSignerSha256(file))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun multipleSignersCollectFirstCertEach() {
+        val first = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x0A)
+        val second = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x0B)
+        val extra = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x0C)
+        val two = signer(first, extra) + signer(second)
+        val file = fakeApk(block(0x7109871aL to two))
+        try {
+            assertEquals(setOf(shaOf(first), shaOf(second)), apkSignerSha256(file))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun truncatedLengthsReadAsNull() {
+        val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x05)
+        val good = signer(cert)
+        // Corrupt the outer signer length so it runs past the value.
+        val bad = u32(10_000_000) + good.drop(4)
+        val file = fakeApk(block(0x7109871aL to bad))
+        try {
+            assertNull(apkSignerSha256(file))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun noBlockReadsAsNull() {
+        val zip = InstallTestFixtures.buildZipBytes(
+            listOf("AndroidManifest.xml" to byteArrayOf(1, 2, 3, 4)),
+        )
+        val file = Files.createTempFile("sidespeed-signers-test-", ".apk").toFile()
+        try {
+            file.writeBytes(zip)
+            assertNull(apkSignerSha256(file))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun badMagicReadsAsNull() {
+        val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x05)
+        val good = fakeApk(block(0x7109871aL to signer(cert)))
+        try {
+            val bytes = good.readBytes()
+            // Flip a byte in the footer's magic (16 bytes before the central directory).
+            bytes[bytes.size - 54 + 3] = 'X'.code.toByte()
+            good.writeBytes(bytes)
+            assertNull(apkSignerSha256(good))
+        } finally {
+            good.delete()
+        }
+    }
+
+    @Test fun oversizedBlockReadsAsNull() {
+        val file = Files.createTempFile("sidespeed-signers-test-", ".apk").toFile()
+        try {
+            val size = u64(17L * 1024 * 1024)
+            val centralDir = ByteArray(16)
+            val eocd = ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x06054b50)
+                .putShort(0).putShort(0).putShort(0).putShort(0)
+                .putInt(centralDir.size)
+                .putInt(124)
+                .putShort(0)
+                .array()
+            file.writeBytes(ByteArray(100) + size + "APK Sig Block 42".toByteArray(Charsets.US_ASCII) + centralDir + eocd)
+            assertNull(apkSignerSha256(file))
+        } finally {
+            file.delete()
+        }
+    }
+}
