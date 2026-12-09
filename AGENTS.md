@@ -119,7 +119,7 @@ tag, check the draft, publish, update the site.
 - Never tell people what to install.
   No recommendations, no browse lists of apps they do not have.
 - SideSpeed installs the apps the person picks. An update must be signed
-  with the same key as the installed app. The TV's helper path installs only updates (`install-update`), Companion installs send a single `.apk` or split bundle (`.apks`/`.xapk`/`.apkm`/`.zip`) over a dedicated verified ADB session with local inspection and synthetic split names, and `README.md` and `SECURITY.md` say so.
+  with the same key as the installed app. The TV's helper path installs only updates (`install-update`); a new install from a source on the TV goes through Android's installer, which asks the person to confirm. Companion installs send a single `.apk` or split bundle (`.apks`/`.xapk`/`.apkm`/`.zip`) over a dedicated verified ADB session with local inspection and synthetic split names, and `README.md` and `SECURITY.md` say so.
 - The feature is "Trusted Network", never "home network".
   In UI labels and titles it is "Trusted Network";
   in running prose "trusted network" is fine.
