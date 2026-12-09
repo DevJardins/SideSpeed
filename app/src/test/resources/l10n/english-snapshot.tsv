@@ -454,6 +454,14 @@ sources_install_signer	Signed by: %1$s
 sources_install_version	Version: %1$s (%2$s)
 sources_new_hint	For an F-Droid address, add &pkg= and the app\\'s package name.
 sources_no_own_apps	There are no apps you installed yourself to follow yet.
+sources_phone_body	Scan the code, or open %1$s and enter this code.
+sources_phone_button	Send from a phone
+sources_phone_caveat	The address passes through SideSpeed\\'s server. It is deleted when your TV reads it, or after 10 minutes.
+sources_phone_error	Could not reach SideSpeed\\'s server. Check the TV\\'s internet connection.
+sources_phone_expired	This code has expired.
+sources_phone_new_code	New code
+sources_phone_title	Send an address from your phone
+sources_phone_waiting	Waiting for your phone…
 sources_pick_new	An app you don\\'t have yet
 sources_pill_check_failed	Couldn\\'t check
 sources_pill_file_link	File link

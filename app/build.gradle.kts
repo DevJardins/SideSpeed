@@ -130,6 +130,8 @@ android {
         buildConfigField("String", "UPDATE_BASE_URL", "\"https://github.com/DevJardins/SideSpeed/releases/download\"")
         buildConfigField("String", "APP_UPDATES_URL", "\"https://sidespeed.app/updates-v2.json\"")
         buildConfigField("String", "BENCHMARKS_URL", "\"https://api.sidespeed.app/benchmarks\"")
+        buildConfigField("String", "RELAY_URL", "\"https://api.sidespeed.app/s\"")
+        buildConfigField("String", "PHONE_PAGE_URL", "\"https://sidespeed.app/add/\"")
         buildConfigField("String", "LAUNCHES_URL", "\"https://api.sidespeed.app/launches\"")
         buildConfigField("String", "LAUNCHES_SUMMARY_URL", "\"https://api.sidespeed.app/launches/summary\"")
         buildConfigField("String", "RECOMMENDATIONS_URL", "\"https://api.sidespeed.app/recommendations\"")
