@@ -311,7 +311,11 @@ fun SourcesScreen(
                     step = addStep!!,
                     apps = apps?.let { eligibleApps(it, ownPackage) },
                     urlText = urlText,
-                    onUrlText = { urlText = it },
+                    // A new address makes the last add's problem line stale.
+                    onUrlText = {
+                        urlText = it
+                        addError = null
+                    },
                     urlFieldFocus = urlFieldFocus,
                     onUrlFieldFocused = { urlFieldFocused = it },
                     error = addError,
