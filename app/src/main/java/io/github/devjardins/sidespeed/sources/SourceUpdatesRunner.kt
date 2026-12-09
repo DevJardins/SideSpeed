@@ -1,11 +1,19 @@
 package io.github.devjardins.sidespeed.sources
 
+import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
+import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import io.github.devjardins.sidespeed.updates.AppUpdateRequest
 import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+
+/** Failures that are tried again next run, not recorded against the version. */
+private val RETRYABLE = setOf(
+    UiText.Res(R.string.update_error_download_failed),
+    UiText.Res(R.string.auto_update_needs_person),
+)
 
 /** What an unattended install reported: installed, or failed to install. */
 enum class AutoResult { UPDATED, FAILED }
@@ -119,7 +127,9 @@ class SourceUpdatesRunner(
                     }
                     notices.record(update.packageName, update.versionName)
                 }
-                is AppUpdateUiState.Failed -> {
+                // A dropped download or a helper that went away says nothing about this
+                // version: try again next run instead of skipping it for good.
+                is AppUpdateUiState.Failed -> if (end.reason !in RETRYABLE) {
                     if (canPost) {
                         postResult(
                             AutoResult.FAILED,

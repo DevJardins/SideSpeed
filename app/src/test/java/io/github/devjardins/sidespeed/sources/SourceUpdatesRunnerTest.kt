@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.sources
 
+import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import io.github.devjardins.sidespeed.ui.text.UiText
@@ -275,6 +276,22 @@ class SourceUpdatesRunnerTest {
         assertEquals(2, harness.runCalls.size)
         assertEquals("2.0", harness.runCalls.last().versionName)
         assertEquals(2, harness.results.size)
+    }
+
+    @Test fun downloadFailureOrHelperDownIsRetriedNextRun() = runTest {
+        for (reason in listOf(R.string.update_error_download_failed, R.string.auto_update_needs_person)) {
+            val harness = RunnerHarness(
+                apps = listOf(autoApp("com.example.auto", "Auto")),
+                sources = listOf(autoSource("a1b2c3d4e5f1", "com.example.auto", 1L)),
+                states = mapOf("a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1")),
+            )
+            harness.runBehavior = { AppUpdateUiState.Failed(UiText.Res(reason)) }
+            assertTrue(harness.runner.runDaily())
+            assertTrue(harness.results.isEmpty())
+            assertTrue(harness.notices.autoFailed().isEmpty())
+            assertTrue(harness.runner.runDaily())
+            assertEquals(2, harness.runCalls.size)
+        }
     }
 
     @Test fun idlePostsAndRecordsNothing() = runTest {
