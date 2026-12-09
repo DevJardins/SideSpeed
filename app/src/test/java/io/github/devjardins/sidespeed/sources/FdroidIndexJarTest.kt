@@ -2,9 +2,16 @@ package io.github.devjardins.sidespeed.sources
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FdroidIndexJarTest {
+    @Test
+    fun index_cap_fits_the_main_fdroid_repo() {
+        // f-droid.org/repo's index-v1.json was 79,437,073 bytes on 2026-12-08.
+        assertTrue(MAX_INDEX_JSON_BYTES >= 79_437_073L * 3 / 2)
+    }
+
     @Test fun goodJarVerifies() {
         val index = verifyIndexJar(loadFixture("good.jar"), TEST_FINGERPRINT)
         val expected = loadFixture("index-v1.json")
