@@ -11,6 +11,7 @@ adb/LibAdbBackend.kt|"ADB connection refused"
 # never user-visible: internal download exception messages (callers map failures to translated UiText)
 update/UpdateDownload.kt|"Content length ${opened.contentLength} exceeds cap $maxBytes"
 update/UpdateDownload.kt|"Download exceeds cap $maxBytes"
+update/UpdateDownload.kt|"Download exceeded ${deadlineMs}ms"
 update/UpdateDownload.kt|"Short body: got $total of ${opened.contentLength}"
 update/UpdateDownload.kt|"Could not move download into place"
 update/UpdateDownload.kt|"Text length ${opened.contentLength} exceeds cap $maxBytes"

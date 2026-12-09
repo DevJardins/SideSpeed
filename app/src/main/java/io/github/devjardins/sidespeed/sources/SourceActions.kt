@@ -16,6 +16,8 @@ sealed interface SourceAddOutcome {
     data object NotEligible : SourceAddOutcome
     data object Duplicate : SourceAddOutcome
     data object Full : SourceAddOutcome
+    /** The stored list could not be read, so nothing was added. */
+    data object StoreError : SourceAddOutcome
 }
 
 /**
@@ -63,6 +65,7 @@ class SourceActions(
             }
             AddResult.Duplicate -> SourceAddOutcome.Duplicate
             AddResult.Full -> SourceAddOutcome.Full
+            AddResult.StoreError -> SourceAddOutcome.StoreError
         }
     }
 

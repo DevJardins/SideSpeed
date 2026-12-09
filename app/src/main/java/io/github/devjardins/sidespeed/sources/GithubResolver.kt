@@ -30,6 +30,15 @@ internal fun isRateLimited(code: Int, headers: Map<String, String>, codes: Set<I
 internal fun httpsUrlOrNull(raw: Any?): String? {
     val s = raw as? String ?: return null
     if (!s.startsWith("https://") || s.length <= "https://".length) return null
+    val uri = try {
+        java.net.URI(s)
+    } catch (_: Exception) {
+        return null
+    }
+    if (!uri.scheme.equals("https", ignoreCase = true)) return null
+    val host = uri.host ?: return null
+    if (host.isEmpty() || host.any { it.isWhitespace() }) return null
+    if (uri.userInfo != null) return null
     return s
 }
 

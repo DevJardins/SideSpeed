@@ -51,6 +51,7 @@ fun addOutcomeMessage(outcome: SourceAddOutcome): UiText? = when (outcome) {
         MAX_SOURCES,
         listOf(UiText.Integer(MAX_SOURCES.toLong())),
     )
+    SourceAddOutcome.StoreError -> UiText.Res(R.string.sources_save_failed)
 }
 
 /** The file-filter error line, or null when [filter] is empty (clears) or valid. */

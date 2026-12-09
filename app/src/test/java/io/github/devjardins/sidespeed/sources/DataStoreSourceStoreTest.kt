@@ -3,6 +3,8 @@ package io.github.devjardins.sidespeed.sources
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -120,6 +122,49 @@ class DataStoreSourceStoreTest {
         assertEquals("abcdef012345", first.source.id)
         val second = add(store, SourceKind.GITHUB, "https://github.com/example/two") as AddResult.Added
         assertEquals("abcdef012346", second.source.id)
+    }
+
+    @Test fun corruptSourcesBlockWritesButReadEmpty() = withDir { dir ->
+        val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+            produceFile = { File(dir, "sources.preferences_pb") },
+        )
+        dataStore.edit { it[stringPreferencesKey("sources_json")] = "garbage{{{ " }
+        val store = DataStoreSourceStore(dataStore)
+        assertTrue(store.sources.first().isEmpty())
+        assertEquals(
+            AddResult.StoreError,
+            store.add(SourceKind.GITHUB, "https://github.com/example/app", null, 1_000L),
+        )
+        assertFalse(store.remove("abcdef012345"))
+        assertNull(store.update("abcdef012345") { it })
+        assertFalse(store.putState(SourceState("abcdef012345", lastCheckMs = 5_000L)))
+        assertEquals("garbage{{{ ", dataStore.data.first()[stringPreferencesKey("sources_json")])
+        assertTrue(store.sources.first().isEmpty())
+    }
+
+    @Test fun corruptStatesBlockStateWrites() = withDir { dir ->
+        val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+            produceFile = { File(dir, "sources.preferences_pb") },
+        )
+        val store = DataStoreSourceStore(dataStore)
+        val added = add(store, SourceKind.GITHUB, "https://github.com/example/app") as AddResult.Added
+        dataStore.edit { it[stringPreferencesKey("states_json")] = "garbage{{{ " }
+        assertTrue(store.states.first().isEmpty())
+        assertFalse(store.putState(SourceState(added.source.id, lastCheckMs = 5_000L)))
+        assertFalse(store.remove(added.source.id))
+        assertEquals("garbage{{{ ", dataStore.data.first()[stringPreferencesKey("states_json")])
+        assertEquals(listOf(added.source), store.sources.first())
+    }
+
+    @Test fun emptiedListStillAcceptsWrites() = withDir { dir ->
+        val store = testStore(dir)
+        val added = add(store, SourceKind.GITHUB, "https://github.com/example/app") as AddResult.Added
+        assertTrue(store.remove(added.source.id))
+        val again = add(store, SourceKind.GITHUB, "https://github.com/example/app")
+        assertTrue(again is AddResult.Added)
+        assertEquals(1, store.sources.first().size)
     }
 
     @Test fun githubBudgetSurvivesReopeningTheDataStore() = withDir { dir ->

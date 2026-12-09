@@ -27,6 +27,7 @@ private fun source(
     includePrereleases: Boolean = false,
     filter: String? = null,
     addedAtMs: Long = 1L,
+    pinned: Set<String> = emptySet(),
 ) = AppSource(
     id = id,
     kind = kind,
@@ -35,7 +36,7 @@ private fun source(
     includePrereleases = includePrereleases,
     assetFilter = filter,
     autoUpdate = false,
-    pinnedSigners = emptySet(),
+    pinnedSigners = pinned,
     addedAtMs = addedAtMs,
 )
 
@@ -185,6 +186,59 @@ class SourceUpdatesTest {
                 abis,
             ),
         )
+    }
+
+    @Test fun fdroidIndexSignersBecomePinnedWhenSourceHasNone() {
+        val indexSigners = setOf("a".repeat(64))
+        val fdroid = release(
+            "1.1",
+            assets = listOf(ResolvedAsset("app.apk", "https://f-droid.org/repo/app.apk", signers = indexSigners)),
+        )
+        val u = sourceUpdateFor(
+            app(),
+            listOf(
+                source(
+                    kind = SourceKind.FDROID_REPO,
+                    url = "https://f-droid.org/repo?fingerprint=" + "b".repeat(64),
+                ),
+            ),
+            mapOf("a1b2c3d4e5f6" to state("a1b2c3d4e5f6", fdroid)),
+            abis,
+        )
+        assertEquals(indexSigners, u!!.candidate!!.pinnedSigners)
+    }
+
+    @Test fun sourcePinnedSignersWinOverIndexSigners() {
+        val pinned = setOf("b".repeat(64))
+        val fdroid = release(
+            "1.1",
+            assets = listOf(
+                ResolvedAsset("app.apk", "https://f-droid.org/repo/app.apk", signers = setOf("a".repeat(64))),
+            ),
+        )
+        val u = sourceUpdateFor(
+            app(),
+            listOf(
+                source(
+                    kind = SourceKind.FDROID_REPO,
+                    url = "https://f-droid.org/repo?fingerprint=" + "b".repeat(64),
+                    pinned = pinned,
+                ),
+            ),
+            mapOf("a1b2c3d4e5f6" to state("a1b2c3d4e5f6", fdroid)),
+            abis,
+        )
+        assertEquals(pinned, u!!.candidate!!.pinnedSigners)
+    }
+
+    @Test fun forgeAssetWithoutSignersKeepsNoPin() {
+        val u = sourceUpdateFor(
+            app(),
+            listOf(source()),
+            mapOf("a1b2c3d4e5f6" to state("a1b2c3d4e5f6", release("1.1"))),
+            abis,
+        )
+        assertTrue(u!!.candidate!!.pinnedSigners.isEmpty())
     }
 
     @Test fun directUrlAlwaysHasCandidate() {

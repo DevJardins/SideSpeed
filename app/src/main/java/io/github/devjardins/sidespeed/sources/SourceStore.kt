@@ -32,6 +32,8 @@ sealed interface AddResult {
     data class Added(val source: AppSource) : AddResult
     data object Duplicate : AddResult
     data object Full : AddResult
+    /** The stored list could not be read, so nothing was written. */
+    data object StoreError : AddResult
 }
 
 interface SourceStore {
@@ -77,6 +79,10 @@ class DataStoreSourceStore(
     override suspend fun add(kind: SourceKind, url: String, packageName: String?, nowMs: Long): AddResult {
         var result: AddResult = AddResult.Full
         store.edit { prefs ->
+            if (!sourcesReadable(prefs[sourcesKey])) {
+                result = AddResult.StoreError
+                return@edit
+            }
             val current = decodeSources(prefs[sourcesKey] ?: "[]")
             if (isDuplicate(current, kind, url, packageName)) {
                 result = AddResult.Duplicate
@@ -105,6 +111,7 @@ class DataStoreSourceStore(
     override suspend fun remove(id: String): Boolean {
         var removed = false
         store.edit { prefs ->
+            if (!sourcesReadable(prefs[sourcesKey]) || !statesReadable(prefs[statesKey])) return@edit
             val current = decodeSources(prefs[sourcesKey] ?: "[]")
             if (current.none { it.id == id }) return@edit
             prefs[sourcesKey] = encodeSources(current.filterNot { it.id == id })
@@ -117,6 +124,7 @@ class DataStoreSourceStore(
     override suspend fun update(id: String, change: (AppSource) -> AppSource): AppSource? {
         var result: AppSource? = null
         store.edit { prefs ->
+            if (!sourcesReadable(prefs[sourcesKey])) return@edit
             val current = decodeSources(prefs[sourcesKey] ?: "[]")
             val old = current.find { it.id == id } ?: return@edit
             val fixed = change(old).copy(id = old.id, kind = old.kind, url = old.url)
@@ -130,6 +138,7 @@ class DataStoreSourceStore(
         var stored = false
         store.edit { prefs ->
             stored = false
+            if (!sourcesReadable(prefs[sourcesKey]) || !statesReadable(prefs[statesKey])) return@edit
             if (decodeSources(prefs[sourcesKey] ?: "[]").none { it.id == state.id }) return@edit
             prefs[statesKey] = encodeStates(decodeStates(prefs[statesKey] ?: "{}") + (state.id to state))
             stored = true
@@ -150,6 +159,18 @@ class DataStoreSourceStore(
         }
     }
 }
+
+/**
+ * True when the stored sources JSON can still be read: never written, empty,
+ * or decoding to at least one source. Anything else is corrupt or foreign,
+ * and writes must not overwrite it.
+ */
+private fun sourcesReadable(raw: String?): Boolean =
+    raw.isNullOrBlank() || raw.trim() == "[]" || decodeSources(raw).isNotEmpty()
+
+/** True when the stored states JSON can still be read, like [sourcesReadable]. */
+private fun statesReadable(raw: String?): Boolean =
+    raw.isNullOrBlank() || raw.trim() == "{}" || decodeStates(raw).isNotEmpty()
 
 private fun isDuplicate(
     existing: List<AppSource>,

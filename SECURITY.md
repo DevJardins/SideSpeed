@@ -115,7 +115,7 @@ It is kept small on purpose.
   the checksum, the package name, the version,
   and that the signing keys are exactly the same as the installed app's.
   Any mismatch stops the update.
-  Updates from a source the person added require the installed package name, a higher version, and exact signer-set equality with the installed app and any pinned signers. SideSpeed also verifies the checksum when the source supplies one. These updates use the same `install-update` path.
+  Updates from a source the person added require the installed package name, a higher version, and exact signer-set equality with the installed app and any pinned signers. An F-Droid index's signers are enforced as pinned signers. SideSpeed also verifies the checksum when the source supplies one. These updates use the same `install-update` path.
 - App updates accept declared sizes from 1 byte through 200 MiB. Downloads are capped at 200 MiB even when the size is unknown. Each request and redirect uses HTTPS. SideSpeed's own updater can use the emulator host over HTTP in debug builds.
 - Source metadata requests use HTTPS and strip conditional request headers when a redirect changes origin. F-Droid indexes are limited to 64 archive entries, 1 MiB expanded per metadata entry, 128 MiB for the index itself, and 136 MiB expanded in total. SideSpeed checks the pinned signer before reading the tracked package's entries.
 - Companion installs inspect the file on the Companion device before anything is sent
