@@ -39,6 +39,15 @@ class CompileScreenTest {
         )
     }
 
+    @Test fun updateDoneText_blankIsVersionFree() {
+        assertEquals("Update installed.", updateDoneText("").english())
+    }
+
+    @Test fun updateCardHeading_fileLinkVsAvailable() {
+        assertEquals("File link", updateCardHeading(fileLink = true).english())
+        assertEquals("Update available", updateCardHeading(fileLink = false).english())
+    }
+
     @Test fun updateSummaryText_english_and_rtl() {
         val url = "https://f-droid.org/repo/com.example_3.apk"
         assertEquals(

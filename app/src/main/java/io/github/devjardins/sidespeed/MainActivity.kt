@@ -83,7 +83,6 @@ import io.github.devjardins.sidespeed.ui.tools.ToolsScreen
 import io.github.devjardins.sidespeed.ui.compile.CompileScreen
 import io.github.devjardins.sidespeed.ui.compile.CompileViewModel
 import io.github.devjardins.sidespeed.updates.ApkVariant
-import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import io.github.devjardins.sidespeed.ui.setup.PairingScreen
 import io.github.devjardins.sidespeed.ui.setup.SetupScreen
 import io.github.devjardins.sidespeed.ui.setup.SetupViewModel
@@ -566,6 +565,7 @@ class MainActivity : ComponentActivity() {
                                 autoOptimizeMode = (application as SideSpeedApp).container.maintenanceStore.mode,
                                 maintained = (application as SideSpeedApp).container.maintenanceStore.maintained,
                                 appUpdates = (application as SideSpeedApp).container.appUpdateCatalog,
+                                sourceUpdates = (application as SideSpeedApp).container.sourceUpdates,
                                 onToggleKeep = { pkg, on ->
                                     lifecycleScope.launch {
                                         val c = (application as SideSpeedApp).container
@@ -610,6 +610,7 @@ class MainActivity : ComponentActivity() {
                                     maintenance = c.maintenance.state,
                                     autoOptimizeMode = c.maintenanceStore.mode,
                                     appUpdates = c.appUpdateCatalog,
+                                    sourceUpdates = c.sourceUpdates,
                                     toolsStatus = toolsTileStatus(checkupResult),
                                     toolsTone = checkupTone(checkupResult),
                                     maintained = c.maintenanceStore.maintained,
@@ -707,23 +708,19 @@ class MainActivity : ComponentActivity() {
                         }
                         BackHandler { back() }
                         val container = (application as SideSpeedApp).container
+                        val appUpdate by container.appUpdater.progress.collectAsState()
                         val catalog by container.appUpdateCatalog.collectAsState(initial = emptyMap())
-                        val available = updateFor(app, app.versionName, catalog[app.packageName])
-                        // Reopening the same app keeps its live update: reset only when a
-                        // different package's update is idle or finished, never while it runs.
-                        // Leaving the screen (Back) cancels nothing and is never blocked.
+                        val sourcedUpdates by container.sourceUpdates.collectAsState(initial = emptyMap())
+                        val sourceUpdate = sourcedUpdates[app.packageName]
+                        // A package with any source never uses the curated feed.
+                        val available = if (sourceUpdate != null) {
+                            null
+                        } else {
+                            updateFor(app, app.versionName, catalog[app.packageName])
+                        }
+                        // Reopening permits another check after a settled attempt.
                         LaunchedEffect(app.packageName) {
-                            val updater = container.appUpdater
-                            val current = updater.pkg.value
-                            if (current != null && current != app.packageName) {
-                                when (updater.state.value) {
-                                    is AppUpdateUiState.Downloading,
-                                    is AppUpdateUiState.Checking,
-                                    is AppUpdateUiState.Installing,
-                                        -> Unit // Another app is updating: leave it running.
-                                    else -> updater.reset()
-                                }
-                            }
+                            container.appUpdater.resetIfIdle(app.packageName)
                         }
                         // Signer reads go through PackageManager: off the main thread.
                         val pickedVariant by produceState<ApkVariant?>(
@@ -744,8 +741,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        val appUpdateState by container.appUpdater.state.collectAsState()
-                        val updatePkg by container.appUpdater.pkg.collectAsState()
                         val manualModes by container.maintenanceStore.manualModes.collectAsState(initial = emptyMap())
                         val manualModesSeeded by container.maintenanceStore.manualModesSeeded.collectAsState(initial = false)
                         val learnedOn by container.maintenanceStore.learnedPicks.collectAsState(initial = true)
@@ -776,16 +771,10 @@ class MainActivity : ComponentActivity() {
                             onKeepOptimized = { MaintenanceService.start(applicationContext) },
                             onCheckHelper = { selected = null; selectedPkg = null; setupVm.checkAgain(); ready = false },
                             availableUpdate = available,
-                            pickedVariant = pickedVariant,
-                            appUpdateState = appUpdateState,
-                            updatePkg = updatePkg,
-                            onUpdateNow = {
-                                pickedVariant?.let { variant ->
-                                    available?.let { update ->
-                                        container.appUpdater.start(app.packageName, variant.toCandidate(), update.versionName)
-                                    }
-                                }
-                            },
+                            sourceUpdate = sourceUpdate,
+                            updateCandidate = if (sourceUpdate != null) sourceUpdate.candidate else pickedVariant?.toCandidate(),
+                            appUpdate = appUpdate,
+                            onUpdateNow = container.appUpdater::start,
                         )
                     }
                 }
