@@ -44,6 +44,7 @@ import io.github.devjardins.sidespeed.companion.tv.TvIdentity
 import io.github.devjardins.sidespeed.companion.tv.kadbPairer
 import io.github.devjardins.sidespeed.companion.net.OverlayTrustMatcher
 import io.github.devjardins.sidespeed.companion.discovery.TailscaleStatus
+import io.github.devjardins.sidespeed.companion.remote.ObtainiumFile
 import io.github.devjardins.sidespeed.companion.upkeep.OverlayAccess
 import io.github.devjardins.sidespeed.companion.upkeep.ProbeScanner
 import io.github.devjardins.sidespeed.companion.upkeep.JoinPoll
@@ -72,6 +73,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
@@ -303,6 +305,41 @@ fun main() {
                         language = languageController,
                         onPickInstallFile = { id ->
                             DesktopInstallPicker.pickFile(window)?.let { vm.beginInstall(id, FileInstallSource(it)) }
+                        },
+                        onPickObtainiumFile = { id ->
+                            val picked = DesktopObtainiumFiles.pickJson(window)
+                            if (picked != null) {
+                                scope.launch {
+                                    if (vm.tvRemote.state.value?.tvId != id) return@launch
+                                    val bytes = withContext(Dispatchers.IO) {
+                                        runCatching { picked.readBytes() }.getOrNull()
+                                    } ?: return@launch
+                                    if (bytes.size > ObtainiumFile.MAX_FILE_BYTES) {
+                                        vm.tvRemote.obtainiumFileTooBig()
+                                    } else {
+                                        vm.tvRemote.importObtainium(bytes)
+                                    }
+                                }
+                            }
+                        },
+                        onSaveObtainiumFile = { id, file ->
+                            val target = DesktopObtainiumFiles.saveJson(
+                                window,
+                                DesktopObtainiumFiles.OBTAINIUM_FILE_NAME,
+                            )
+                            if (target != null) {
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        runCatching { target.writeText(file.text) }.isSuccess
+                                    }
+                                    if (vm.tvRemote.state.value?.tvId != id) return@launch
+                                    if (ok) {
+                                        vm.tvRemote.obtainiumSaved(file.saved, file.skipped)
+                                    } else {
+                                        vm.tvRemote.obtainiumSaveFailed()
+                                    }
+                                }
+                            }
                         },
                         dropHighlightTvId = installDrop.highlightTvId,
                         dropHintVisible = installDrop.hintVisible,

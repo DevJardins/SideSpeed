@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.devjardins.sidespeed.companion.remote.ObtainiumExportFile
 import io.github.devjardins.sidespeed.companion.remote.RemoteApps
 import io.github.devjardins.sidespeed.companion.remote.RemoteSource
 import io.github.devjardins.sidespeed.companion.remote.SourceInstall
@@ -43,10 +44,15 @@ import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_all
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_now
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_choose_app
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_empty
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_export
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_error
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_none
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_save
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_filters
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_running
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_summary
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_caveat
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_pick_file
@@ -83,6 +89,8 @@ fun TvSourcesPage(
     controller: TvRemoteController,
     onBack: () -> Unit,
     onInstallFromSource: (tvId: String, sourceId: String) -> Unit,
+    onImportObtainium: (tvId: String) -> Unit,
+    onExportObtainium: (tvId: String, file: ObtainiumExportFile) -> Unit,
 ) {
     val state by controller.state.collectAsState()
     val s = state
@@ -125,6 +133,7 @@ fun TvSourcesPage(
         }
         SsText(stringResource(Res.string.tv_sources_caveat), Ss.body)
         SourcesAddCard(s, controller)
+        ObtainiumRow(s, controller, onImportObtainium, onExportObtainium)
         if (sources.isEmpty()) {
             SsCard { SsText(stringResource(Res.string.tv_sources_empty), Ss.body) }
         } else {
@@ -214,6 +223,61 @@ private fun ColumnScope.SourcesAddCard(s: TvPageState, controller: TvRemoteContr
         )
         s.notices[addKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
         s.notices[addNewKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+    }
+}
+
+/** Import an Obtainium file and export the TV's sources as one, below the add card. */
+@Composable
+private fun ColumnScope.ObtainiumRow(
+    s: TvPageState,
+    controller: TvRemoteController,
+    onImportObtainium: (tvId: String) -> Unit,
+    onExportObtainium: (tvId: String, file: ObtainiumExportFile) -> Unit,
+) {
+    val importKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_OBTAINIUM_IMPORT)
+    val exportKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_OBTAINIUM_EXPORT)
+    val exportSkippedKey =
+        remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_OBTAINIUM_EXPORT_SKIPPED)
+    val importing = importKey in s.running
+    val file = controller.obtainiumExport()
+    SsCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SsButton(
+                stringResource(Res.string.tv_sources_import),
+                onClick = { onImportObtainium(s.tvId) },
+                enabled = !importing,
+                modifier = Modifier.weight(1f),
+            )
+            SsButton(
+                stringResource(Res.string.tv_sources_export),
+                onClick = { file?.let { onExportObtainium(s.tvId, it) } },
+                enabled = file != null && file.saved > 0,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (importing) {
+            SsText(stringResource(Res.string.tv_sources_import_running), Ss.body)
+        }
+        s.sourcesImport?.let { summary ->
+            SsText(
+                stringResource(
+                    Res.string.tv_sources_import_summary,
+                    summary.added,
+                    summary.alreadyFollowed,
+                    summary.skipped,
+                ),
+                Ss.body,
+            )
+            if (summary.filtersDropped > 0) {
+                SsText(
+                    stringResource(Res.string.tv_sources_import_filters, summary.filtersDropped),
+                    Ss.body,
+                )
+            }
+        }
+        s.notices[importKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+        s.notices[exportKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+        s.notices[exportSkippedKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
     }
 }
 

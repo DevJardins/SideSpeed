@@ -16,9 +16,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
+import io.github.devjardins.sidespeed.companion.remote.ObtainiumFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import io.github.devjardins.sidespeed.companion.android.update.AndroidUpdateAction
 import io.github.devjardins.sidespeed.companion.android.l10n.AndroidLanguage
 import io.github.devjardins.sidespeed.companion.android.l10n.AndroidLanguageController
@@ -66,6 +73,55 @@ class MainActivity : ComponentActivity() {
                     vm.beginInstall(tvId, AndroidInstallSource.fromUri(contentResolver, uri, cacheDir))
                 }
             }
+            val uiScope = rememberCoroutineScope()
+            // Which TV an Obtainium file is imported for, and the pending export's content.
+            var pickingObtainiumForTvId by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingObtainiumTvId by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingObtainiumText by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingObtainiumSaved by rememberSaveable { mutableStateOf(0) }
+            var pendingObtainiumSkipped by rememberSaveable { mutableStateOf(0) }
+            val pickObtainium = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                val tvId = pickingObtainiumForTvId
+                pickingObtainiumForTvId = null
+                if (uri != null && tvId != null && vm.tvRemote.state.value?.tvId == tvId) {
+                    uiScope.launch {
+                        val bytes = withContext(Dispatchers.IO) {
+                            runCatching {
+                                contentResolver.openInputStream(uri)?.use {
+                                    readUpToBytes(it, ObtainiumFile.MAX_FILE_BYTES + 1)
+                                }
+                            }.getOrNull() ?: ByteArray(0)
+                        }
+                        if (bytes.size > ObtainiumFile.MAX_FILE_BYTES) {
+                            vm.tvRemote.obtainiumFileTooBig()
+                        } else {
+                            vm.tvRemote.importObtainium(bytes)
+                        }
+                    }
+                }
+            }
+            val saveObtainium = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/json"),
+            ) { uri ->
+                val tvId = pendingObtainiumTvId
+                val text = pendingObtainiumText
+                val saved = pendingObtainiumSaved
+                val skipped = pendingObtainiumSkipped
+                pendingObtainiumTvId = null
+                pendingObtainiumText = null
+                if (uri != null && tvId != null && text != null && vm.tvRemote.state.value?.tvId == tvId) {
+                    uiScope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val stream = contentResolver.openOutputStream(uri) ?: error("No save stream")
+                                stream.use { it.write(text.toByteArray()) }
+                            }.isSuccess
+                        }
+                        if (vm.tvRemote.state.value?.tvId != tvId) return@launch
+                        if (ok) vm.tvRemote.obtainiumSaved(saved, skipped) else vm.tvRemote.obtainiumSaveFailed()
+                    }
+                }
+            }
             val interval = state.settings.intervalMinutes
             val first = remember { booleanArrayOf(true) }
             LaunchedEffect(interval, state.loaded) {
@@ -94,6 +150,19 @@ class MainActivity : ComponentActivity() {
                         pickingForTvId = tvId
                         pickInstall.launch(arrayOf("application/vnd.android.package-archive", "application/zip", "application/octet-stream", "*/*"))
                     },
+                    onPickObtainiumFile = { tvId ->
+                        pickingObtainiumForTvId = tvId
+                        pickObtainium.launch(
+                            arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"),
+                        )
+                    },
+                    onSaveObtainiumFile = { tvId, file ->
+                        pendingObtainiumTvId = tvId
+                        pendingObtainiumText = file.text
+                        pendingObtainiumSaved = file.saved
+                        pendingObtainiumSkipped = file.skipped
+                        saveObtainium.launch(OBTAINIUM_FILE_NAME)
+                    },
                 )
             }
         }
@@ -115,5 +184,24 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Ask only when the user turns notifications on (off to on), never because they are already on. */
         fun shouldAskForNotifications(was: Boolean?, now: Boolean): Boolean = was == false && now
+
+        /** The file name offered when the TV's sources are exported as an Obtainium file. */
+        const val OBTAINIUM_FILE_NAME = "sidespeed-sources.json"
     }
+}
+
+/** Reads [input] up to [cap] bytes, stopping there so an oversized file is detected by its length. */
+private fun readUpToBytes(input: InputStream, cap: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (total < cap) {
+        val n = input.read(buf, 0, minOf(buf.size, cap - total))
+        if (n < 0) break
+        out.write(buf, 0, n)
+        total += n
+    }
+    // One more byte tells an exactly-capped file apart from a longer one.
+    if (total == cap && input.read() >= 0) out.write(0)
+    return out.toByteArray()
 }
