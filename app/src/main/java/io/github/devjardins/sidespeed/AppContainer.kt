@@ -364,11 +364,33 @@ class AppContainer(context: Context) {
     /**
      * Per-app update flow ("Update now" on the Compile screen): downloads the picked variant and
      * installs it through the helper, or the system installer when the helper is down.
+     * New installs from a followed source never use the helper: only the system installer.
      */
     val appUpdater: AppUpdater by lazy {
         // The Compile screen's retry button says "Try again", so the fallback names that.
         val fallback = FallbackInstaller(appContext, R.string.compile_update_try_again)
         AppUpdater(
+            isInstalled = { pkg ->
+                runCatching {
+                    val pm = appContext.packageManager
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageInfo(pkg, 0)
+                    }
+                    true
+                }.getOrDefault(false)
+            },
+            ownPackages = io.github.devjardins.sidespeed.helper.SideSpeedPackages.ALL,
+            onInstalled = { id, pkg, signers ->
+                // Pins only an unpinned source whose package is unset or the same app.
+                sourceStore.update(id) {
+                    if (it.pinnedSigners.isEmpty() && (it.packageName == null || it.packageName == pkg)) {
+                        it.copy(packageName = pkg, pinnedSigners = signers)
+                    } else it
+                }
+            },
             download = UpdateDownload(UpdateDownload::httpOpen),
             readApkFacts = { readApkFacts(appContext.packageManager, it) },
             installed = { pkg ->

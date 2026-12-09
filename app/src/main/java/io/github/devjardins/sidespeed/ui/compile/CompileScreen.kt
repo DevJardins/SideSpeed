@@ -512,7 +512,8 @@ internal enum class UpdateFocus { BUTTON, PROGRESS, RETRY, DONE }
 /** True while an update owns the attempt: downloading, checking, installing or awaiting the prompt. */
 internal fun updateRunning(state: AppUpdateUiState): Boolean = when (state) {
     is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
-    AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation -> true
+    AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation,
+    is AppUpdateUiState.ReadyToConfirm -> true
     else -> false
 }
 
@@ -576,7 +577,8 @@ private fun UpdateAvailableCard(
     }
     val elsewhereRunning = when (otherUpdateState) {
         is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
-        AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation -> true
+        AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation,
+        is AppUpdateUiState.ReadyToConfirm -> true
         else -> false
     }
     SsCard(Modifier.fillMaxWidth()) {
@@ -691,9 +693,11 @@ private fun UpdateNowSection(
             SsButton(buttonLabel, onClick = onUpdateNow, modifier = Modifier.focusRequester(buttonFocus))
         }
         is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
-        AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation -> {
+        AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation,
+        is AppUpdateUiState.ReadyToConfirm -> {
             SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(progressFocus)) {
                 when (updateState) {
+                    is AppUpdateUiState.ReadyToConfirm -> Unit // Confirm screen is a later task.
                     is AppUpdateUiState.Downloading -> Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -109,13 +109,14 @@ It is kept small on purpose.
 
 ### Updates
 
-- SideSpeed on the TV installs only updates of apps already installed.
+- SideSpeed on the TV installs updates of apps already installed, and, from a source the person added, apps they don't have yet. A new install never uses the helper: Android's own installer asks the person to confirm.
   Companion can also install a single `.apk` or a split bundle (`.apks`, `.xapk`, `.apkm`, `.zip`) onto any saved TV over ADB.
 - Before any TV-side update is installed, `app/.../update/UpdateVerify.kt` checks, in order:
   the checksum, the package name, the version,
   and that the signing keys are exactly the same as the installed app's.
   Any mismatch stops the update.
   Updates from a source the person added require the installed package name, a higher version, and exact signer-set equality with the installed app and any pinned signers. SideSpeed also verifies the checksum when the source supplies one. These updates use the same `install-update` path.
+- Before a new install, `verifyNewInstall` checks the checksum when the source gives one, the package (when the source names it), that the app isn't installed yet and isn't SideSpeed, and the signer against the F-Droid repo's listed signer. Sources without a listed signer are trusted on first use. After a confirmed install the source pins the app's signer set, and every later update must match it.
 - App updates accept declared sizes from 1 byte through 200 MiB. Downloads are capped at 200 MiB even when the size is unknown. Each request and redirect uses HTTPS. SideSpeed's own updater can use the emulator host over HTTP in debug builds.
 - Source metadata requests use HTTPS and strip conditional request headers when a redirect changes origin. F-Droid indexes are limited to 64 archive entries, 1 MiB expanded per metadata entry, 128 MiB for the index itself, and 136 MiB expanded in total. SideSpeed checks the pinned signer before reading the tracked package's entries.
 - Companion installs inspect the file on the Companion device before anything is sent

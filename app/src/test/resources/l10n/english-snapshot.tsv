@@ -312,6 +312,9 @@ home_tile_tools	Tools
 home_tv_address	This TV: %1$s
 home_updates_count#one	%1$d update
 home_updates_count#other	%1$d updates
+install_verify_already_installed	This app is already on your TV.
+install_verify_own_app	SideSpeed can\\'t install itself from a source.
+install_verify_signer_mismatch	The file isn\\'t signed with the key the source lists.
 launch_read_start	Read launch times
 launch_read_stop	Stop reading launch times
 launch_share_ask_no	Don\\'t share
