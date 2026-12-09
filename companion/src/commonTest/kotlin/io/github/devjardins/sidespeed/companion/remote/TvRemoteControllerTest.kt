@@ -1274,6 +1274,40 @@ class TvRemoteControllerTest {
         assertEquals(emptyList(), ctrl.state.value!!.sources)
     }
 
+    @Test fun showSourcesKeepsNullOnLoadingHead() = runTest(UnconfinedTestDispatcher()) {
+        val loadingHead = "Row: 0 v=1, kind=head, state=loading, id=, source_kind=, url=, pkg=, " +
+            "latest=, prerelease=, filter=, last_check=, error=, install="
+        val fake = fullFakeApi4(mapOf(TvCommands.QUERY_SOURCES to loadingHead))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        // Loading head keeps sources null, so the page shows its loading state instead of empty.
+        assertNull(ctrl.state.value!!.sources)
+    }
+
+    @Test fun showSourcesRetriesOnLoadingHead() = runTest(UnconfinedTestDispatcher()) {
+        val loadingHead = "Row: 0 v=1, kind=head, state=loading, id=, source_kind=, url=, pkg=, " +
+            "latest=, prerelease=, filter=, last_check=, error=, install="
+        val fake = fullFakeApi4(mapOf(TvCommands.QUERY_SOURCES to loadingHead))
+        // After the first read (loading head), a later read returns real rows.
+        fake.nextAnswers[TvCommands.QUERY_SOURCES] = ArrayDeque(listOf(loadingHead, sourcesRow()))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        // First read: loading head, sources stays null.
+        assertNull(ctrl.state.value!!.sources)
+        // Retry loop re-reads and gets real rows.
+        advanceTimeBy(3_000L)
+        runCurrent()
+        val sources = ctrl.state.value!!.sources!!
+        assertEquals(1, sources.size)
+        assertEquals("abcdef012345", sources[0].id)
+    }
+
     @Test fun addSourceOkRereadsSources() = runTest(UnconfinedTestDispatcher()) {
         val add = TvCommands.callSourceAdd("com.example.app", "https://github.com/owner/repo", 34)
         val fake = fullFakeApi4(mapOf(TvCommands.PROP_SDK to "34", add to "Bundle[{ok=true, req_seq=0}]"))
