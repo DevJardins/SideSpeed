@@ -416,7 +416,12 @@ class TvRemoteController(
     fun removeSource(id: String) {
         if (session == null) return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
-        runJob(RemoteWire.TOPIC_SOURCES, TvCommands.callSourceRemove(id), RemoteWire.METHOD_SOURCE_REMOVE)
+        runJob(
+            RemoteWire.TOPIC_SOURCES,
+            TvCommands.callSourceRemove(id),
+            RemoteWire.METHOD_SOURCE_REMOVE,
+            key = sourceJobKey(RemoteWire.METHOD_SOURCE_REMOVE, id),
+        )
     }
 
     /** Turns one source's pre-release switch on or off. */
@@ -427,6 +432,7 @@ class TvRemoteController(
             RemoteWire.TOPIC_SOURCES,
             TvCommands.callSourceSet(id, prerelease = on, filter = null),
             RemoteWire.METHOD_SOURCE_SET,
+            key = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, id),
         )
     }
 
@@ -438,6 +444,7 @@ class TvRemoteController(
             RemoteWire.TOPIC_SOURCES,
             TvCommands.callSourceSet(id, prerelease = null, filter = filter),
             RemoteWire.METHOD_SOURCE_SET,
+            key = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, id),
         )
     }
 
@@ -1049,14 +1056,22 @@ class TvRemoteController(
         }
     }
 
-    private fun runJob(topic: String, command: String, action: String) =
-        runJob(topic, action) { command }
+    private fun runJob(
+        topic: String,
+        command: String,
+        action: String,
+        key: String = remoteJobKey(topic, action),
+    ) = runJob(topic, action, key = key) { command }
 
     /** Runs one TV action; [command] builds it in the job's session, and null fails the job. */
-    private fun runJob(topic: String, action: String, command: suspend (TrustGatedSession) -> String?) {
+    private fun runJob(
+        topic: String,
+        action: String,
+        key: String = remoteJobKey(topic, action),
+        command: suspend (TrustGatedSession) -> String?,
+    ) {
         val gen = generation
         val tvId = shown?.first ?: return
-        val key = remoteJobKey(topic, action)
         if (key in (_state.value?.running ?: emptySet())) return
         updateFor(tvId) { it.copy(running = it.running + key) }
         active += scope.launch {
@@ -1097,7 +1112,7 @@ class TvRemoteController(
                             rereadFor(topic, action, gen, tvId)
                         } else {
                             polled = true
-                            pollJob(peer, topic, action, gen, tvId)
+                            pollJob(peer, topic, action, gen, tvId, key)
                         }
                     }
                     null -> showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
@@ -1120,8 +1135,14 @@ class TvRemoteController(
         }
     }
 
-    private suspend fun pollJob(peer: TvSession, topic: String, action: String, gen: Long, tvId: String) {
-        val key = remoteJobKey(topic, action)
+    private suspend fun pollJob(
+        peer: TvSession,
+        topic: String,
+        action: String,
+        gen: Long,
+        tvId: String,
+        key: String,
+    ) {
         while (true) {
             delay(JOB_POLL_MS)
             val rows = try {
