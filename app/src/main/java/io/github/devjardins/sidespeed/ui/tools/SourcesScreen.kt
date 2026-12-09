@@ -77,18 +77,37 @@ import io.github.devjardins.sidespeed.ui.theme.SsSignalBadge
 import io.github.devjardins.sidespeed.ui.theme.SsSwitchRow
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.bleed
+import io.github.devjardins.sidespeed.sources.checkResultNotice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 
-/** Example release address shown inside the empty address field. */
+/** Example release address shown inside the empty address field: an address, so left-to-right and untranslated. */
 internal const val SOURCES_URL_EXAMPLE = "https://github.com/owner/app"
 
 /** Which step of the Add flow is showing, or null for the source list. */
-private sealed interface AddStep {
+internal sealed interface AddStep {
     data object PickApp : AddStep
     data class EnterUrl(val pkg: String) : AddStep
+}
+
+/** Where Back goes from the current view. */
+internal sealed interface SourcesBack {
+    /** Leave the Sources screen for Tools. */
+    data object Leave : SourcesBack
+    /** Back to the source list, focusing [focusId]'s row, or Add when null. */
+    data class ToList(val focusId: String?) : SourcesBack
+    /** Back from the address step to the app picker. */
+    data object ToPicker : SourcesBack
+}
+
+internal fun sourcesBack(detailId: String?, addStep: AddStep?): SourcesBack = when {
+    detailId != null -> SourcesBack.ToList(detailId)
+    addStep is AddStep.EnterUrl -> SourcesBack.ToPicker
+    addStep is AddStep.PickApp -> SourcesBack.ToList(null)
+    else -> SourcesBack.Leave
 }
 
 /**
@@ -108,17 +127,23 @@ fun SourcesScreen(
     val scope = rememberCoroutineScope()
     val sources by store.sources.collectAsState(initial = emptyList())
     val states by store.states.collectAsState(initial = emptyMap())
-    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+    // Null until the installed-app list has loaded, so the picker never
+    // flashes its empty message.
+    var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(Unit) {
-        apps = withContext(Dispatchers.IO) { installedApps.list() }
+        apps = runCatching { withContext(Dispatchers.IO) { installedApps.list() } }.getOrDefault(emptyList())
     }
-    val labels = remember(apps) { apps.associate { it.packageName to it.label } }
+    val labels = remember(apps) { apps.orEmpty().associate { it.packageName to it.label } }
 
     var addStep by remember { mutableStateOf<AddStep?>(null) }
     var detailId by remember { mutableStateOf<String?>(null) }
     var urlText by remember { mutableStateOf("") }
     var addError by remember { mutableStateOf<UiText?>(null) }
     var checkingId by remember { mutableStateOf<String?>(null) }
+    // What the last Check now said, for the source it ran on, when it stored nothing.
+    var checkNotice by remember { mutableStateOf<Pair<String, UiText>?>(null) }
+    // Shown when a store write failed (a disk error); the screen stays open.
+    var saveError by remember { mutableStateOf<UiText?>(null) }
     // The row to land on when the detail view or the Add flow closes.
     var pendingFocusId by remember { mutableStateOf<String?>(null) }
     val addFocus = remember { FocusRequester() }
@@ -134,9 +159,13 @@ fun SourcesScreen(
     val imeVisible = WindowInsets.isImeVisible
 
     // The Add button takes focus on the list and on the address step (the text
-    // field never takes first focus); the app picker focuses its first row.
+    // field never takes first focus); the app picker focuses its first row; a
+    // detail view focuses its first control, the pre-release switch.
     LaunchedEffect(addStep, detailId) {
-        if (detailId == null && addStep !is AddStep.PickApp) runCatching { addFocus.requestFocus() }
+        when {
+            detailId != null -> runCatching { detailPreFocus.requestFocus() }
+            addStep !is AddStep.PickApp -> runCatching { addFocus.requestFocus() }
+        }
     }
     // Back from a detail view or the Add flow lands on the row it came from.
     LaunchedEffect(detailId, addStep, pendingFocusId) {
@@ -154,15 +183,41 @@ fun SourcesScreen(
         addStep = null
         urlText = ""
         addError = null
+        saveError = null
         pendingFocusId = focusId
     }
 
-    BackHandler {
-        when {
-            detailId != null -> closeToList(detailId)
-            addStep != null -> closeToList(null)
-            else -> onBack()
+    fun goBack() {
+        when (val target = sourcesBack(detailId, addStep)) {
+            SourcesBack.Leave -> onBack()
+            is SourcesBack.ToList -> closeToList(target.focusId)
+            SourcesBack.ToPicker -> {
+                addStep = AddStep.PickApp
+                urlText = ""
+                addError = null
+            }
         }
+    }
+
+    // Runs one store change; a disk error shows a line instead of crashing.
+    fun launchSaving(block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                saveError = UiText.Res(R.string.sources_save_failed)
+            }
+        }
+    }
+
+    BackHandler { goBack() }
+
+    val detail = detailId?.let { id -> sources.find { it.id == id } }
+    // The open source was removed elsewhere (from the Companion): back to the list.
+    if (detailId != null && detail == null) {
+        LaunchedEffect(detailId) { closeToList(null) }
     }
 
     SsScreen {
@@ -200,13 +255,7 @@ fun SourcesScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 SsButton(
                     stringResource(R.string.common_back),
-                    onClick = {
-                        when {
-                            detailId != null -> closeToList(detailId)
-                            addStep != null -> closeToList(null)
-                            else -> onBack()
-                        }
-                    },
+                    onClick = { goBack() },
                     // Default search skips the text field, so Back names its way
                     // down explicitly while the address step is showing.
                     modifier = Modifier.focusRequester(backFocus).focusProperties {
@@ -216,13 +265,16 @@ fun SourcesScreen(
                 Spacer(Modifier.width(16.dp))
                 Text(stringResource(R.string.sources_title), style = SsType.Headline, color = SsColors.TextPrimary)
             }
-            val detail = detailId?.let { id -> sources.find { it.id == id } }
+            saveError?.let {
+                Text(it.resolve(), style = SsType.Body, color = SsColors.DangerCardText)
+            }
             when {
                 detail != null -> SourceDetail(
                     source = detail,
                     label = labels[detail.packageName] ?: detail.packageName.orEmpty(),
                     state = states[detail.id],
                     checking = checkingId == detail.id,
+                    checkNotice = checkNotice?.takeIf { it.first == detail.id }?.second,
                     prereleasesFocus = detailPreFocus,
                     filterFieldFocus = filterFieldFocus,
                     onFilterFocused = { filterFieldFocused = it },
@@ -230,27 +282,33 @@ fun SourcesScreen(
                     onCheck = {
                         val id = detail.id
                         checkingId = id
-                        // checkNow returns once the check has finished (or was fresh).
-                        scope.launch {
+                        checkNotice = null
+                        // checkNow returns once the check has finished (or was fresh or skipped).
+                        launchSaving {
                             try {
-                                actions.checkNow(id)
+                                val notice = checkResultNotice(actions.checkNow(id))
+                                checkNotice = notice?.let { id to it }
                             } finally {
                                 if (checkingId == id) checkingId = null
                             }
                         }
                     },
-                    onPrereleases = { on -> scope.launch { actions.setIncludePrereleases(detail.id, on) } },
-                    onFilter = { filter -> scope.launch { actions.setAssetFilter(detail.id, filter) } },
+                    onPrereleases = { on -> launchSaving { actions.setIncludePrereleases(detail.id, on) } },
+                    onFilter = { filter -> launchSaving { actions.setAssetFilter(detail.id, filter) } },
                     onRemove = {
-                        scope.launch {
-                            actions.remove(detail.id)
-                            closeToList(null)
+                        val id = detail.id
+                        launchSaving {
+                            if (actions.remove(id)) {
+                                closeToList(null)
+                            } else {
+                                saveError = UiText.Res(R.string.sources_save_failed)
+                            }
                         }
                     },
                 )
                 addStep != null -> AddFlow(
                     step = addStep!!,
-                    apps = eligibleApps(apps, ownPackage),
+                    apps = apps?.let { eligibleApps(it, ownPackage) },
                     urlText = urlText,
                     onUrlText = { urlText = it },
                     urlFieldFocus = urlFieldFocus,
@@ -262,7 +320,7 @@ fun SourcesScreen(
                         addError = null
                     },
                     onAdd = { pkg ->
-                        scope.launch {
+                        launchSaving {
                             when (val outcome = actions.add(urlText, pkg)) {
                                 is SourceAddOutcome.Added -> closeToList(outcome.source.id)
                                 else -> {
@@ -282,7 +340,10 @@ fun SourcesScreen(
                     checkingId = checkingId,
                     addFocus = addFocus,
                     rowFocuser = ::rowFocuser,
-                    onOpen = { detailId = it },
+                    onOpen = {
+                        saveError = null
+                        detailId = it
+                    },
                     onAdd = {
                         addStep = AddStep.PickApp
                         urlText = ""
@@ -312,7 +373,7 @@ private fun SourceList(
         modifier = Modifier.focusRequester(addFocus),
     )
     Text(
-        stringResource(R.string.sources_caveat),
+        stringResource(R.string.sources_caveat_sites),
         style = SsType.Caption,
         color = SsColors.TextSecondary,
     )
@@ -369,7 +430,8 @@ private fun pillTone(state: SourceState?, checking: Boolean): SsSignalTone {
 @Composable
 private fun AddFlow(
     step: AddStep,
-    apps: List<AppEntry>,
+    /** The eligible apps, or null while the installed-app list loads. */
+    apps: List<AppEntry>?,
     urlText: String,
     onUrlText: (String) -> Unit,
     urlFieldFocus: FocusRequester,
@@ -383,10 +445,17 @@ private fun AddFlow(
     when (step) {
         is AddStep.PickApp -> {
             val firstRowFocus = remember { FocusRequester() }
-            LaunchedEffect(Unit) { runCatching { firstRowFocus.requestFocus() } }
+            val cancelFocus = remember { FocusRequester() }
+            // Runs again once the list loads: the first app row, or Cancel when
+            // there is nothing to pick.
+            LaunchedEffect(apps == null, apps.isNullOrEmpty()) {
+                runCatching { (if (apps.isNullOrEmpty()) cancelFocus else firstRowFocus).requestFocus() }
+            }
             Text(stringResource(R.string.sources_choose_app), style = SsType.Title, color = SsColors.TextPrimary)
-            if (apps.isEmpty()) {
-                Text(stringResource(R.string.sources_no_apps), style = SsType.Body, color = SsColors.TextSecondary)
+            if (apps == null) {
+                // Still loading: show nothing rather than a false "no apps".
+            } else if (apps.isEmpty()) {
+                Text(stringResource(R.string.sources_no_own_apps), style = SsType.Body, color = SsColors.TextSecondary)
             } else {
                 apps.forEachIndexed { index, app ->
                     val rowModifier = if (index == 0) {
@@ -406,14 +475,18 @@ private fun AddFlow(
                     }
                 }
             }
-            SsButton(stringResource(R.string.tools_cancel), onClick = onCancel)
+            SsButton(
+                stringResource(R.string.tools_cancel),
+                onClick = onCancel,
+                modifier = Modifier.focusRequester(cancelFocus),
+            )
         }
         is AddStep.EnterUrl -> {
             Text(stringResource(R.string.sources_type_address), style = SsType.Title, color = SsColors.TextPrimary)
             SsTextField(
                 value = urlText,
                 onValueChange = onUrlText,
-                hint = SOURCES_URL_EXAMPLE,
+                hint = UiText.Ltr(SOURCES_URL_EXAMPLE).resolve(),
                 focus = urlFieldFocus,
                 onFocusedChange = onUrlFieldFocused,
                 onDone = { onAdd(step.pkg) },
@@ -449,6 +522,7 @@ private fun SourceDetail(
     label: String,
     state: SourceState?,
     checking: Boolean,
+    checkNotice: UiText?,
     prereleasesFocus: FocusRequester,
     filterFieldFocus: FocusRequester,
     onFilterFocused: (Boolean) -> Unit,
@@ -461,8 +535,16 @@ private fun SourceDetail(
     var confirmRemove by remember(source.id) { mutableStateOf(false) }
     var filterDraft by remember(source.id) { mutableStateOf(source.assetFilter.orEmpty()) }
     val confirmFocus = remember(source.id) { FocusRequester() }
+    val removeFocus = remember(source.id) { FocusRequester() }
+    // False until the person first asks to remove, so opening the view
+    // doesn't pull focus to Remove.
+    var removeAsked by remember(source.id) { mutableStateOf(false) }
     LaunchedEffect(confirmRemove) {
-        if (confirmRemove) runCatching { confirmFocus.requestFocus() }
+        when {
+            confirmRemove -> runCatching { confirmFocus.requestFocus() }
+            // Cancel went away: land back on the Remove button it replaced.
+            removeAsked -> runCatching { removeFocus.requestFocus() }
+        }
     }
     Text(label, style = SsType.Title, color = SsColors.TextPrimary)
     Text(
@@ -476,7 +558,10 @@ private fun SourceDetail(
         onChange = onPrereleases,
         onLabel = stringResource(R.string.tools_reboot_state_on),
         offLabel = stringResource(R.string.tools_reboot_state_off),
-        modifier = Modifier.fillMaxWidth().focusRequester(prereleasesFocus),
+        // Default search skips the text field, so the switch names its way down.
+        modifier = Modifier.fillMaxWidth().focusRequester(prereleasesFocus).focusProperties {
+            down = filterFieldFocus
+        },
     )
     Text(
         stringResource(R.string.sources_prereleases_caveat),
@@ -502,8 +587,11 @@ private fun SourceDetail(
         if (checking) stringResource(R.string.sources_checking) else stringResource(R.string.sources_check_now),
         enabled = !checking,
         onClick = onCheck,
-        modifier = Modifier.focusRequester(checkNowFocus),
+        modifier = Modifier.focusRequester(checkNowFocus).focusProperties { up = filterFieldFocus },
     )
+    checkNotice?.let {
+        Text(it.resolve(), style = SsType.Body, color = SsColors.TextSecondary)
+    }
     state?.let { SsSignalBadge(sourceRowPill(it).resolve(), tone = pillTone(it, checking)) }
     if (confirmRemove) {
         Text(stringResource(R.string.sources_remove_confirm), style = SsType.Title, color = SsColors.TextPrimary)
@@ -514,13 +602,20 @@ private fun SourceDetail(
                 onClick = onRemove,
                 modifier = Modifier.focusRequester(confirmFocus),
             )
-            SsButton(stringResource(R.string.tools_cancel), onClick = { confirmRemove = false })
+            SsButton(
+                stringResource(R.string.tools_cancel),
+                onClick = {
+                    removeAsked = true
+                    confirmRemove = false
+                },
+            )
         }
     } else {
         SsButton(
             stringResource(R.string.sources_remove),
             style = SsButtonStyle.DANGER,
             onClick = { confirmRemove = true },
+            modifier = Modifier.focusRequester(removeFocus),
         )
     }
 }

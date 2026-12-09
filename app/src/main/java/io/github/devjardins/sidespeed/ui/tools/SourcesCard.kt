@@ -30,7 +30,7 @@ fun SourcesCard(onOpen: () -> Unit, openButtonFocus: FocusRequester = remember {
                 modifier = Modifier.padding(top = 8.dp),
             )
             SsButton(
-                stringResource(R.string.extras_card_open),
+                stringResource(R.string.sources_card_open),
                 style = SsButtonStyle.PRIMARY,
                 onClick = onOpen,
                 modifier = Modifier.padding(top = 12.dp).focusRequester(openButtonFocus),

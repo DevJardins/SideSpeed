@@ -67,3 +67,13 @@ fun sourceHostPath(url: String): String {
     val path = afterScheme.substringAfter('/', "").substringBefore('?').trimEnd('/')
     return if (path.isEmpty()) host else "$host/$path"
 }
+
+/**
+ * What Check now says when its check stored nothing new: a check under a
+ * minute old, or one skipped (GitHub's hourly budget spent, or no resolver).
+ */
+fun checkResultNotice(result: SourceCheckResult): UiText? = when (result) {
+    SourceCheckResult.CHECKED -> null
+    SourceCheckResult.FRESH -> UiText.Res(R.string.sources_check_fresh)
+    SourceCheckResult.SKIPPED -> UiText.Res(R.string.sources_check_skipped)
+}

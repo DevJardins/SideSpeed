@@ -648,13 +648,18 @@
     <!-- Tools: update sources. A "source" is a release address SideSpeed checks for one app. "Follow" means checking that address for updates. -->
     <!-- Title of the Update sources card and screen. -->
     <string name="sources_title">Update sources</string>
+    <!-- Text on the Update sources card. "Update badges" are the marks on apps that have a newer version. -->
     <string name="sources_body">Follow an app\'s own releases to get update badges for it.</string>
+    <!-- Shown on the Update sources screen when the person follows no source yet. -->
     <string name="sources_empty">No sources yet.</string>
     <string name="sources_add">Add source</string>
-    <string name="sources_caveat">SideSpeed checks this address from your TV. The site can see which apps you follow.</string>
+    <!-- Privacy note on the source list. The sites are the release pages the person added. Keep: SideSpeed -->
+    <string name="sources_caveat_sites">SideSpeed checks each address from your TV. Those sites can see which apps you follow.</string>
+    <!-- Button on the Update sources card opening the screen. -->
+    <string name="sources_card_open">Open</string>
     <string name="sources_choose_app">Choose an app to follow.</string>
-    <!-- Shown in the Add flow when no sideloaded app is installed. -->
-    <string name="sources_no_apps">No sideloaded apps to follow yet.</string>
+    <!-- Shown in the Add flow when no app the person installed themselves is on the TV. -->
+    <string name="sources_no_own_apps">There are no apps you installed yourself to follow yet.</string>
     <string name="sources_type_address">Type the address of the app\'s releases.</string>
     <!-- Kinds of release addresses SideSpeed can follow. Keep: GitHub, GitLab, Codeberg, F-Droid, .apk -->
     <string name="sources_supported_kinds">GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.</string>
@@ -677,9 +682,17 @@
     <string name="sources_filter_none">None</string>
     <!-- Shown when the file filter has other characters. Keep: * and ? -->
     <string name="sources_filter_error">Use letters, numbers, dots, dashes, * and ? only.</string>
+    <!-- Button that checks this one source for a new release right away. -->
     <string name="sources_check_now">Check now</string>
-    <!-- Shown on a source row while a check runs. -->
+    <!-- Shown under Check now when the last check is under a minute old, so nothing ran. -->
+    <string name="sources_check_fresh">Checked less than a minute ago.</string>
+    <!-- Shown under Check now when SideSpeed couldn't check this source now, for example after too many checks. -->
+    <string name="sources_check_skipped">Couldn\'t check now. Try again later.</string>
+    <!-- Shown when saving a change to the source list failed. -->
+    <string name="sources_save_failed">Couldn\'t save that change. Try again.</string>
+    <!-- Shown on a source row and on the Check now button while a check runs. -->
     <string name="sources_checking">Checking…</string>
+    <!-- Button that stops following this source. The app itself stays installed. -->
     <string name="sources_remove">Remove</string>
     <!-- Confirmation prompt before a source is removed. -->
     <string name="sources_remove_confirm">Stop following this source?</string>

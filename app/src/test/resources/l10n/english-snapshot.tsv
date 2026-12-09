@@ -410,8 +410,11 @@ setup_warning_title	Before you start
 setup_windows_note	On Windows use PowerShell or Terminal, not Command Prompt.
 sources_add	Add source
 sources_body	Follow an app\\'s own releases to get update badges for it.
-sources_caveat	SideSpeed checks this address from your TV. The site can see which apps you follow.
+sources_card_open	Open
+sources_caveat_sites	SideSpeed checks each address from your TV. Those sites can see which apps you follow.
+sources_check_fresh	Checked less than a minute ago.
 sources_check_now	Check now
+sources_check_skipped	Couldn\\'t check now. Try again later.
 sources_checking	Checking…
 sources_choose_app	Choose an app to follow.
 sources_detail_prereleases	Include pre-releases
@@ -432,7 +435,7 @@ sources_error_wrong_package	This F-Droid address is for a different app.
 sources_filter_error	Use letters, numbers, dots, dashes, * and ? only.
 sources_filter_label	File filter
 sources_filter_none	None
-sources_no_apps	No sideloaded apps to follow yet.
+sources_no_own_apps	There are no apps you installed yourself to follow yet.
 sources_pill_check_failed	Couldn\\'t check
 sources_pill_file_link	File link
 sources_pill_latest	Latest: %1$s
@@ -441,6 +444,7 @@ sources_pill_rate_limited	Checked too often. Trying later.
 sources_prereleases_caveat	Pre-releases can be unstable.
 sources_remove	Remove
 sources_remove_confirm	Stop following this source?
+sources_save_failed	Couldn\\'t save that change. Try again.
 sources_supported_kinds	GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.
 sources_title	Update sources
 sources_type_address	Type the address of the app\\'s releases.
