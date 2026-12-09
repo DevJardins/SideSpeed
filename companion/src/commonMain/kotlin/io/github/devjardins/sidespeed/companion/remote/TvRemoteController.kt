@@ -1438,8 +1438,7 @@ class TvRemoteController(
      * error or any other unreadable output is null, so the previous rows stay.
      */
     private fun sourceRows(output: String): List<Map<String, String>>? {
-        val trimmed = output.trim()
-        if (trimmed.isEmpty() || trimmed == "No result found.") return emptyList()
+        if (output.isBlank() || TvCommands.isNoResult(output)) return emptyList()
         return parseRemoteRows(output)
     }
 }

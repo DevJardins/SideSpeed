@@ -468,6 +468,9 @@ object TvCommands {
     private fun validLaunchLine(line: String): Boolean =
         !line.contains('\'') && LaunchLog.parseTuple(line) != null
 
+    /** True when a `content query` answered with no rows ("No result found."). */
+    fun isNoResult(output: String): Boolean = NO_RESULT_PATTERN.matches(output.trim())
+
     /** Parses `adb shell content call` stdout; returns null when output is unparseable. */
     fun parseContentCallResult(output: String): ContentCallResult? {
         val trimmed = output.trim()
