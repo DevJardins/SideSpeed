@@ -397,8 +397,8 @@ class TvRemoteController(
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
         // The page sends SourceUrl's normal form, but normalising is not always stable
         // (".git.git"), and callSourceAdd refuses anything that changes on a second parse.
-        val command = try {
-            TvCommands.callSourceAdd(pkg, url)
+        try {
+            TvCommands.callSourceAdd(pkg, url, TvCommands.SDK_ESCAPED_BINDINGS)
         } catch (_: IllegalArgumentException) {
             showNotice(
                 remoteJobKey(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD),
@@ -406,7 +406,10 @@ class TvRemoteController(
             )
             return
         }
-        runJob(RemoteWire.TOPIC_SOURCES, command, RemoteWire.METHOD_SOURCE_ADD)
+        // The URL's colons are written differently for Android 11 and up, so ask the TV first.
+        runJob(RemoteWire.TOPIC_SOURCES, RemoteWire.METHOD_SOURCE_ADD) { peer ->
+            TvCommands.parseSdkLevel(peer.run(TvCommands.PROP_SDK))?.let { TvCommands.callSourceAdd(pkg, url, it) }
+        }
     }
 
     /** Stops following one update source; the app stays installed. */
@@ -1046,7 +1049,11 @@ class TvRemoteController(
         }
     }
 
-    private fun runJob(topic: String, command: String, action: String) {
+    private fun runJob(topic: String, command: String, action: String) =
+        runJob(topic, action) { command }
+
+    /** Runs one TV action; [command] builds it in the job's session, and null fails the job. */
+    private fun runJob(topic: String, action: String, command: suspend (TrustGatedSession) -> String?) {
         val gen = generation
         val tvId = shown?.first ?: return
         val key = remoteJobKey(topic, action)
@@ -1057,7 +1064,7 @@ class TvRemoteController(
             try {
                 val peer = session ?: return@launch
                 val result = try {
-                    withContext(io) { TvCommands.parseContentCallResult(peer.runAction(command)) }
+                    withContext(io) { command(peer)?.let { TvCommands.parseContentCallResult(peer.runAction(it)) } }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
