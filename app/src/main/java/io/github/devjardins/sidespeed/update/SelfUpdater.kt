@@ -92,6 +92,9 @@ class SelfUpdater(
         job = scope.launch {
             if (busy.first()) {
                 _state.value = UpdateUiState.Busy
+                // The job may have ended, and the collector flipped back to Available,
+                // between the read above and this write. Re-read so Busy never sticks.
+                if (!busy.first()) _state.compareAndSet(UpdateUiState.Busy, UpdateUiState.Available)
                 return@launch
             }
             try {
