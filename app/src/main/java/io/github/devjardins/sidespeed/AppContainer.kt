@@ -384,7 +384,12 @@ class AppContainer(context: Context) {
             },
             ownPackages = io.github.devjardins.sidespeed.helper.SideSpeedPackages.ALL,
             onInstalled = { id, pkg, signers ->
-                sourceStore.update(id) { it.copy(packageName = pkg, pinnedSigners = signers) }
+                // Pins only an unpinned source whose package is unset or the same app.
+                sourceStore.update(id) {
+                    if (it.pinnedSigners.isEmpty() && (it.packageName == null || it.packageName == pkg)) {
+                        it.copy(packageName = pkg, pinnedSigners = signers)
+                    } else it
+                }
             },
             download = UpdateDownload(UpdateDownload::httpOpen),
             readApkFacts = { readApkFacts(appContext.packageManager, it) },

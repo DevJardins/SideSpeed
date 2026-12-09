@@ -985,6 +985,26 @@ class AppUpdaterTest {
         u.reset()
     }
 
+    @Test fun install_refuses_a_file_changed_while_waiting_for_confirm() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = installCandidate(bytes)
+        val fallbackCalls = Collections.synchronizedList(mutableListOf<File>())
+        val u = updater(
+            apkBytes = bytes,
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            installed = { 3L to signer },
+            fallbackCalls = fallbackCalls,
+        )
+        u.start(installRequest(c))
+        u.awaitState { it is AppUpdateUiState.ReadyToConfirm }
+        tmp.root.walkTopDown().filter { it.isFile }.forEach { it.writeBytes("swapped".toByteArray()) }
+        u.confirmInstall()
+        val end = u.awaitState { it is AppUpdateUiState.Failed || it is AppUpdateUiState.AwaitingConfirmation }
+        assertTrue("ended in $end", end is AppUpdateUiState.Failed)
+        assertTrue(fallbackCalls.isEmpty())
+    }
+
     @Test fun install_never_uses_helper() = runBlocking {
         val bytes = "apk-bytes".toByteArray()
         val c = installCandidate(bytes)

@@ -270,9 +270,10 @@ class AppUpdater(
     ): AppUpdateUiState {
         val candidate = request.candidate
         val facts = readApkFacts(apk)
+        val verifiedSha256 = sha256Hex(apk)
         when (
             val verdict = verifyNewInstall(
-                sha256Hex(apk),
+                verifiedSha256,
                 candidate.sha256,
                 facts,
                 request.pkg.ifEmpty { null },
@@ -301,6 +302,10 @@ class AppUpdater(
         }
         currentCoroutineContext().ensureActive()
         if (isInstalled(apkFacts.packageName)) return failed(R.string.install_verify_already_installed)
+        // The file waited for the person: commit only the exact bytes that were verified.
+        if (runCatching { sha256Hex(apk) }.getOrNull() != verifiedSha256) {
+            return failed(R.string.update_verify_checksum_mismatch)
+        }
         currentCoroutineContext().ensureActive()
         publish(token, AppUpdateUiState.Installing)
         val sessionId = when (val outcome = fallbackInstall(apk)) {
