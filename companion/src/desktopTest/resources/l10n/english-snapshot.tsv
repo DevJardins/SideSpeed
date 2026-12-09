@@ -462,10 +462,20 @@ tv_sources_error_not_https	The address must start with https://.
 tv_sources_error_too_long	That address is too long.
 tv_sources_error_unsupported	SideSpeed can't follow this address.
 tv_sources_error_wrong_package	This F-Droid address is for a different app.
+tv_sources_export	Export for Obtainium
+tv_sources_export_done	Saved %1$d sources.
+tv_sources_export_failed	Couldn't save the file.
+tv_sources_export_skipped	Left out: %1$d. Obtainium can't follow them the same way.
 tv_sources_filter	File filter
 tv_sources_filter_error	Use letters, numbers, dots, dashes, * and ? only.
 tv_sources_filter_none	None
 tv_sources_filter_save	Save filter
+tv_sources_import	Import from Obtainium
+tv_sources_import_bad_file	This isn't an Obtainium export file.
+tv_sources_import_filters	File filters left out: %1$d. SideSpeed uses simple name patterns, not Obtainium's.
+tv_sources_import_running	Importing…
+tv_sources_import_summary	Added: %1$d. Already followed: %2$d. Skipped: %3$d.
+tv_sources_import_too_big	This file is too big. The limit is 256 KB.
 tv_sources_install	Install on TV
 tv_sources_install_already_installed	This app is already on the TV.
 tv_sources_install_caveat	SideSpeed checks the file matches the address you added. It can't check who made the app.

@@ -41,6 +41,11 @@ import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_faile
 import io.github.devjardins.sidespeed.companion.resources.tv_share_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_added
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_done
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_failed
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_skipped
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_bad_file
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_too_big
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_link_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_none
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_checked
@@ -51,6 +56,8 @@ import io.github.devjardins.sidespeed.companion.tv.TvSession
 import io.github.devjardins.sidespeed.companion.tv.parseActivityRow
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.remote.RemoteWire
+import io.github.devjardins.sidespeed.sources.MAX_SOURCES
+import io.github.devjardins.sidespeed.sources.SourceKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -189,6 +196,11 @@ class TvRemoteController(
         /** Notice keys for the synchronous legacy app calls, which start no remote job. */
         const val ACTION_COMPILE = "compile"
         const val ACTION_RESET = "reset"
+
+        /** Notice keys for the Obtainium file import and export, which run outside remote jobs. */
+        const val ACTION_OBTAINIUM_IMPORT = "import"
+        const val ACTION_OBTAINIUM_EXPORT = "export"
+        const val ACTION_OBTAINIUM_EXPORT_SKIPPED = "export_skipped"
 
         private const val NEVER = Long.MIN_VALUE
     }
@@ -529,6 +541,212 @@ class TvRemoteController(
         if (session == null) return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
         runJob(RemoteWire.TOPIC_SOURCES, TvCommands.callSourceCheck(id), RemoteWire.ACTION_SOURCES_CHECK)
+    }
+
+    /**
+     * Imports an Obtainium file into this TV's sources, one call at a time. Installed
+     * sideloaded apps are followed with `source_add`, everything else with `source_add_new`
+     * on a TV new enough to install from a source; a remembered pre-release choice is
+     * applied with `source_set` after the adds.
+     */
+    fun importObtainium(bytes: ByteArray) {
+        val tvId = shown?.first ?: return
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_OBTAINIUM_IMPORT)
+        if (key in (_state.value?.running ?: emptySet())) return
+        updateFor(tvId) { it.copy(running = it.running + key, sourcesImport = null) }
+        val gen = generation
+        active += scope.launch {
+            try {
+                importObtainiumOnce(bytes, key, gen, tvId)
+            } finally {
+                if (isCurrent(gen, tvId)) {
+                    updateFor(tvId) { it.copy(running = it.running - key) }
+                }
+            }
+        }
+    }
+
+    private suspend fun importObtainiumOnce(bytes: ByteArray, key: String, gen: Long, tvId: String) {
+        val peer = session ?: return
+        val api = _state.value?.api ?: 0
+        val file = ObtainiumFile.parse(bytes)
+        if (file == null) {
+            showNotice(key, UiText.Res(Res.string.tv_sources_import_bad_file), gen, tvId)
+            return
+        }
+        val sources = readSources()
+        val apps = readTool(peer, TvCommands.QUERY_APPS, ::parseApps)
+        if (sources == null || apps == null) {
+            showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+            return
+        }
+        val followed = sources.map { it.url }.toSet()
+        val sdk = try {
+            withContext(io) { TvCommands.parseSdkLevel(peer.run(TvCommands.PROP_SDK)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (sdk == null) {
+            showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+            return
+        }
+        var added = 0
+        var alreadyFollowed = 0
+        var skipped = 0
+        val wantPrerelease = ArrayList<String>()
+        for (entry in file.entries) {
+            if (!isCurrent(gen, tvId)) return
+            if (isFollowedUrl(entry.url, entry.kind, followed)) {
+                alreadyFollowed++
+                continue
+            }
+            if (sources.size + added >= MAX_SOURCES) {
+                skipped++
+                continue
+            }
+            val appRow = entry.pkg?.let { pkg -> apps.rows.firstOrNull { it.pkg == pkg } }
+            val command = when {
+                appRow != null && appRow.sideloaded -> importAddCommand(entry, sdk)
+                appRow != null -> null
+                api >= RemoteWire.API_LEVEL_INSTALLS -> importAddNewCommand(entry, sdk)
+                else -> null
+            }
+            if (command == null) {
+                skipped++
+                continue
+            }
+            val result = try {
+                withContext(io) { TvCommands.parseContentCallResult(peer.runAction(command)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: TvNoLongerTrusted) {
+                return
+            } catch (_: Exception) {
+                null
+            }
+            if (result is ContentCallResult.Ok) {
+                added++
+                if (entry.prerelease) wantPrerelease += entry.url
+            } else {
+                skipped++
+            }
+        }
+        if (wantPrerelease.isNotEmpty()) {
+            applyImportPrereleases(peer, readSources(), wantPrerelease)
+            if (!isCurrent(gen, tvId)) return
+        }
+        if (!isCurrent(gen, tvId)) return
+        updateFor(tvId) {
+            it.copy(
+                sourcesImport = SourcesImportSummary(
+                    added = added,
+                    alreadyFollowed = alreadyFollowed,
+                    skipped = file.skipped + skipped,
+                    filtersDropped = file.filtersDropped,
+                ),
+                sourcesAdded = it.sourcesAdded + added,
+            )
+        }
+        val parsed = readSources()
+        if (!isCurrent(gen, tvId)) return
+        updateFor(tvId) { it.copy(sources = parsed ?: it.sources) }
+    }
+
+    /** `source_add` for an entry that names an installed sideloaded app; null when it can't be built. */
+    private fun importAddCommand(entry: ObtainiumEntry, sdk: Int): String? {
+        val pkg = entry.pkg ?: return null
+        return try {
+            TvCommands.callSourceAdd(pkg, entry.url, sdk)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    /** `source_add_new` for an entry that names no installed app; null when it can't be built. */
+    private fun importAddNewCommand(entry: ObtainiumEntry, sdk: Int): String? {
+        return try {
+            TvCommands.callSourceAddNew(entry.url, sdk)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    /** True when [url] is already followed; direct links compare without query and fragment, like the TV's rows. */
+    private fun isFollowedUrl(url: String, kind: SourceKind, followed: Set<String>): Boolean {
+        if (url in followed) return true
+        if (kind != SourceKind.DIRECT_URL) return false
+        val bare = url.substringBefore('?').substringBefore('#')
+        return followed.any { it.substringBefore('?').substringBefore('#') == bare }
+    }
+
+    /** Applies a remembered pre-release choice to every re-read row whose address was just added. */
+    private suspend fun applyImportPrereleases(
+        peer: TrustGatedSession,
+        sources: List<RemoteSource>?,
+        urls: List<String>,
+    ) {
+        if (sources == null) return
+        for (row in sources) {
+            // A kind this Companion doesn't know yet (a newer TV) is left alone, never a crash.
+            val kind = SourceKind.entries.firstOrNull { it.name.equals(row.sourceKind, ignoreCase = true) } ?: continue
+            val match = urls.any { isFollowedUrl(row.url, kind, setOf(it)) }
+            if (!match) continue
+            val command = try {
+                TvCommands.callSourceSet(row.id, prerelease = true, filter = null)
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            try {
+                withContext(io) { peer.runAction(command) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: TvNoLongerTrusted) {
+                return
+            } catch (_: Exception) {
+                // A failed pre-release switch changes no counts.
+            }
+        }
+    }
+
+    /** The TV's sources as an Obtainium file, from the rows already shown; null before they are read. */
+    fun obtainiumExport(): ObtainiumExportFile? {
+        val sources = _state.value?.sources ?: return null
+        val labels = _state.value?.apps?.rows?.associate { it.pkg to it.label } ?: emptyMap()
+        return ObtainiumFile.export(sources, labels)
+    }
+
+    /** Reports a file the page can't import: too big to read. */
+    fun obtainiumFileTooBig() {
+        showNotice(
+            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_OBTAINIUM_IMPORT),
+            UiText.Res(Res.string.tv_sources_import_too_big),
+        )
+    }
+
+    /** Reports a finished export: how many sources were saved, and how many were left out. */
+    fun obtainiumSaved(saved: Int, skipped: Int) {
+        showNotice(
+            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_OBTAINIUM_EXPORT),
+            UiText.Res(Res.string.tv_sources_export_done, listOf(saved)),
+        )
+        if (skipped > 0) {
+            showNotice(
+                remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_OBTAINIUM_EXPORT_SKIPPED),
+                UiText.Res(Res.string.tv_sources_export_skipped, listOf(skipped)),
+            )
+        }
+    }
+
+    /** Reports an export whose file couldn't be written. */
+    fun obtainiumSaveFailed() {
+        showNotice(
+            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_OBTAINIUM_EXPORT),
+            UiText.Res(Res.string.tv_sources_export_failed),
+        )
     }
 
     /** Turns Auto-start helper on. */

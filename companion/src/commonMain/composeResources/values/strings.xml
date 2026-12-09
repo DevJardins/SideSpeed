@@ -848,6 +848,26 @@
     <string name="tv_sources_error_bad_package">The app name in this address isn't valid.</string>
     <!-- Address error when its F-Droid repo names another app. Keep: F-Droid -->
     <string name="tv_sources_error_wrong_package">This F-Droid address is for a different app.</string>
+    <!-- Button importing an Obtainium export file into the TV's sources. Keep: Obtainium -->
+    <string name="tv_sources_import">Import from Obtainium</string>
+    <!-- Button writing the TV's sources as an Obtainium file. Keep: Obtainium -->
+    <string name="tv_sources_export">Export for Obtainium</string>
+    <!-- Shown while an Obtainium file is being imported. Keep: Obtainium -->
+    <string name="tv_sources_import_running">Importing…</string>
+    <!-- Obtainium import result. %1$d is added, %2$d already followed, %3$d skipped. Keep: Obtainium -->
+    <string name="tv_sources_import_summary">Added: %1$d. Already followed: %2$d. Skipped: %3$d.</string>
+    <!-- Obtainium import note when file filters were dropped. %1$d is how many. Keep: Obtainium, SideSpeed -->
+    <string name="tv_sources_import_filters">File filters left out: %1$d. SideSpeed uses simple name patterns, not Obtainium's.</string>
+    <!-- Shown when the picked file is not an Obtainium export. Keep: Obtainium -->
+    <string name="tv_sources_import_bad_file">This isn't an Obtainium export file.</string>
+    <!-- Shown when the picked file is over the import cap. -->
+    <string name="tv_sources_import_too_big">This file is too big. The limit is 256 KB.</string>
+    <!-- Shown after the TV's sources were saved as a file. %1$d is how many sources were saved. -->
+    <string name="tv_sources_export_done">Saved %1$d sources.</string>
+    <!-- Shown with the saved notice when some sources can't be exported. %1$d is how many were left out. Keep: Obtainium -->
+    <string name="tv_sources_export_skipped">Left out: %1$d. Obtainium can't follow them the same way.</string>
+    <!-- Shown when the export file couldn't be saved. -->
+    <string name="tv_sources_export_failed">Couldn't save the file.</string>
     <!-- Turn off extras banner when the helper is not running. -->
     <string name="tv_tools_helper_down">Helper not running. Start the helper, then try again.</string>
 

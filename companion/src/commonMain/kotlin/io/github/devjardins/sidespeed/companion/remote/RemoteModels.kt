@@ -87,6 +87,8 @@ data class TvPageState(
     val sources: List<RemoteSource>? = null,
     /** Counts sources the TV accepted from this page, so the add form clears after each one. */
     val sourcesAdded: Int = 0,
+    /** The last Obtainium import's result on this page, or null. */
+    val sourcesImport: SourcesImportSummary? = null,
     val history: List<RemoteHistoryItem> = emptyList(),
     /** The open app page's package, or null on the per-TV page. */
     val openApp: String? = null,
@@ -621,6 +623,15 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
 
 /** Whether a not-installed source offers an install: none, one file, or needs a file filter first. */
 enum class SourceInstall { NONE, READY, PICK_FILE }
+
+/** One Obtainium import's result: added, already followed, and everything skipped or refused. */
+data class SourcesImportSummary(
+    val added: Int,
+    val alreadyFollowed: Int,
+    /** File skips plus TV refusals plus entries that didn't fit or failed. */
+    val skipped: Int,
+    val filtersDropped: Int,
+)
 
 /** One Update sources row from the TV: which release address it checks for one app. */
 data class RemoteSource(
