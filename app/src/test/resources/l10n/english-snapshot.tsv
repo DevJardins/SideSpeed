@@ -220,6 +220,8 @@ compile_success_took	Took %1$s
 compile_success_took_confirmed	Took %1$s · status confirmed %2$s
 compile_success_took_shows	Took %1$s · status shows %2$s
 compile_update_available	Update available
+compile_update_cancel	Cancel
+compile_update_cancel_note	If you still confirm on the TV, the update installs anyway.
 compile_update_checking	Checking the download…
 compile_update_confirm	Your TV will ask you to confirm the install.
 compile_update_done	Updated to %1$s.
