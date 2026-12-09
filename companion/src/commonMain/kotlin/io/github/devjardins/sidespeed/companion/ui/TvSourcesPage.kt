@@ -38,6 +38,8 @@ import io.github.devjardins.sidespeed.companion.resources.tv_checkup_loading
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_add
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_new
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_auto
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_auto_caveat
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_address
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_caveat
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_all
@@ -331,6 +333,16 @@ private fun ColumnScope.SourceCard(
             onChange = { controller.setSourcePrerelease(source.id, it) },
         )
         SsText(stringResource(Res.string.tv_sources_prereleases_caveat), Ss.caption)
+        // Auto-update only applies to an installed app; a source without one has nothing to update.
+        if ((s.api ?: 0) >= RemoteWire.API_LEVEL_AUTO && installedLabel(source, s) != null) {
+            SsSwitchRow(
+                stringResource(Res.string.tv_sources_auto),
+                checked = source.auto,
+                enabled = !setting && !removing,
+                onChange = { controller.setSourceAuto(source.id, it) },
+            )
+            SsText(stringResource(Res.string.tv_sources_auto_caveat), Ss.caption)
+        }
         SsText(stringResource(Res.string.tv_sources_filter), Ss.caption)
         SsTextField(filterDraft, { filterDraft = it }, stringResource(Res.string.tv_sources_filter_none), ltr = true)
         if (!filterValid) {
@@ -393,6 +405,14 @@ private fun sourcePillTone(source: RemoteSource): SsSignalTone = when {
 }
 
 /** One source's app label: its TV label, else its package, else its address host and path. */
+/**
+ * The installed sideloaded app's label for this source, or null when the app isn't installed or
+ * came from a store: the TV refuses auto-update for those, so the switch never shows.
+ */
+private fun installedLabel(source: RemoteSource, s: TvPageState): String? =
+    source.pkg?.let { pkg -> s.apps?.rows?.firstOrNull { it.pkg == pkg && it.sideloaded }?.label }
+        ?.takeIf { it.isNotEmpty() }
+
 private fun sourceAppLabel(source: RemoteSource, apps: RemoteApps?): UiText {
     val label = source.pkg?.let { pkg -> apps?.rows?.firstOrNull { it.pkg == pkg }?.label }
         ?.takeIf { it.isNotEmpty() }

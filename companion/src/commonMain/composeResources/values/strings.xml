@@ -783,6 +783,10 @@
     <string name="tv_sources_prereleases">Include pre-releases</string>
     <!-- Pre-releases switch note. -->
     <string name="tv_sources_prereleases_caveat">Pre-releases can be unstable.</string>
+    <!-- Switch installing this source's verified updates without asking. Shows only when the app is installed. -->
+    <string name="tv_sources_auto">Auto-update</string>
+    <!-- Caveat under the Auto-update switch. Keep: signed, developer -->
+    <string name="tv_sources_auto_caveat">Updates install without asking. They must be signed by the same developer.</string>
     <!-- A pattern over release file names, like *.apk. -->
     <string name="tv_sources_filter">File filter</string>
     <!-- Shown in the empty file filter field. -->

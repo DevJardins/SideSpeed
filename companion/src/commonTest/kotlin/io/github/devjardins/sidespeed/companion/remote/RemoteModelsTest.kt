@@ -5,6 +5,7 @@ import io.github.devjardins.sidespeed.companion.ui.appModeReasonLine
 import io.github.devjardins.sidespeed.remote.RemoteWire
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -782,6 +783,14 @@ class RemoteModelsTest {
         val parsed = parseSources(rows)
         assertEquals(1, parsed.size)
         assertEquals("abcdef012345", parsed[0].id)
+    }
+
+    @Test fun parseSourcesReadsAuto() {
+        assertTrue(parseSources(listOf(sourceItem("auto" to "1"))).single().auto)
+        assertFalse(parseSources(listOf(sourceItem("auto" to "0"))).single().auto)
+        // TVs below api 6 send no auto column: off, not a dropped row.
+        assertFalse(parseSources(listOf(sourceItem())).single().auto)
+        assertTrue(parseSources(listOf(sourceItem("auto" to "2"))).isEmpty())
     }
 
     @Test fun parseSourcesReadsInstallMarker() {

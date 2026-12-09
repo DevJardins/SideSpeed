@@ -359,16 +359,17 @@ object TvCommands {
     }
 
     /**
-     * Sets one source's pre-release switch and/or file filter; an empty filter clears it.
-     * The filter is single-quoted because globs hold `*` and `?`.
+     * Sets one source's pre-release switch, file filter and/or auto-update switch;
+     * an empty filter clears it. The filter is single-quoted because globs hold `*` and `?`.
      */
-    fun callSourceSet(id: String, prerelease: Boolean?, filter: String?): String {
+    fun callSourceSet(id: String, prerelease: Boolean?, filter: String?, auto: Boolean? = null): String {
         require(RemoteWire.isValidSourceId(id)) { "invalid source id" }
-        require(prerelease != null || filter != null) { "source_set needs a change" }
+        require(prerelease != null || filter != null || auto != null) { "source_set needs a change" }
         if (filter != null) require(filter.isEmpty() || AssetGlob.isValid(filter)) { "invalid asset filter" }
         val extras = buildList {
             if (prerelease != null) add("${RemoteWire.EXTRA_PRERELEASE}:b:$prerelease")
             if (filter != null) add("'${RemoteWire.EXTRA_FILTER}:s:$filter'")
+            if (auto != null) add("${RemoteWire.EXTRA_AUTO}:b:$auto")
         }
         return capped(
             "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_SET} " +

@@ -687,6 +687,14 @@ class CompileStatusProviderTest {
         )
     }
 
+    @Test fun sourceSetLetsAutoExtraThrough() {
+        val provider = CompileStatusProvider().apply { callingUid = { CompileStatusProvider.SHELL_UID } }
+        assertEquals(
+            setOf(RemoteWire.EXTRA_PRERELEASE, RemoteWire.EXTRA_FILTER, RemoteWire.EXTRA_AUTO),
+            provider.allowedCallKeys(RemoteWire.METHOD_SOURCE_SET),
+        )
+    }
+
     @Test fun nowQueryStillWorksForNonShell() {
         for (uid in listOf(10123, 0)) {
             val provider = CompileStatusProvider().apply { callingUid = { uid } }

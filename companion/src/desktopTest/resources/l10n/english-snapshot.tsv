@@ -440,6 +440,8 @@ tv_sources_add_new	An app the TV doesn't have yet
 tv_sources_add_refused	Your TV couldn't add this source. It may already be in the list, or the list is full.
 tv_sources_added	Source added. Your TV will check it soon.
 tv_sources_address	Release address
+tv_sources_auto	Auto-update
+tv_sources_auto_caveat	Updates install without asking. They must be signed by the same developer.
 tv_sources_card_body	Follow an app's own releases to get update badges for it.
 tv_sources_card_open	Open
 tv_sources_caveat	Your TV checks each address. Those sites can see which apps you follow.

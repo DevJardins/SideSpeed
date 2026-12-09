@@ -1366,6 +1366,22 @@ class TvRemoteControllerTest {
         ) + extra,
     )
 
+    private fun fullFakeApi6(extra: Map<String, String> = emptyMap()) = FakeTvSession(
+        mapOf(
+            TvCommands.STATUS_QUERY to statusRow("6"),
+            TvCommands.QUERY_CHECKUP to "${checkupHead("findings")}\n${checkupStorageItem()}",
+            TvCommands.QUERY_HEALTH to healthRow(),
+            TvCommands.QUERY_SPACE to spaceRows(),
+            TvCommands.QUERY_ANIMATIONS to animationsRows(),
+            TvCommands.QUERY_HOME to homeOutput(),
+            TvCommands.QUERY_RECOVERY to recoveryRows(),
+            TvCommands.QUERY_APPS to appsRows(),
+            TvCommands.QUERY_HISTORY to historyRows(),
+            TvCommands.QUERY_ABOUT to aboutRows(),
+            TvCommands.QUERY_SOURCES to sourcesRow(),
+        ) + extra,
+    )
+
     private fun offerRow() =
         "Row: 0 v=1, kind=item, id=abcdef012345, version_name=1.5, version_code=42, " +
             "download_url=https://example.com/app.apk, sha256=${"ab12".repeat(16)}, size=123456, " +
@@ -1767,6 +1783,36 @@ class TvRemoteControllerTest {
         val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, "import")
         assertEquals(UiText.Res(Res.string.tv_sources_import_bad_file), ctrl.state.value!!.notices[key])
         assertTrue(fake.sent.none { RemoteWire.METHOD_SOURCE_ADD in it })
+    }
+
+    @Test fun setSourceAutoGatedOnApiSix() = runTest(UnconfinedTestDispatcher()) {
+        val a = "abcdef012345"
+        val setOn = TvCommands.callSourceSet(a, prerelease = null, filter = null, auto = true)
+        // Below api 6 nothing is sent.
+        val old = fullFakeApi5()
+        val oldCtrl = sourcesController(old)
+        oldCtrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertEquals(5, oldCtrl.state.value!!.api)
+        oldCtrl.setSourceAuto(a, true)
+        runCurrent()
+        assertFalse(setOn in old.sent)
+        // On api 6 the call goes out under the source's set key.
+        val fake = fullFakeApi6(
+            mapOf(
+                TvCommands.QUERY_SOURCES to sourcesRows2(),
+                setOn to "Bundle[{ok=true, req_seq=0}]",
+            ),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        ctrl.setSourceAuto(a, true)
+        runCurrent()
+        assertTrue(setOn in fake.sent)
+        assertTrue(sourceJobKey(RemoteWire.METHOD_SOURCE_SET, a) !in ctrl.state.value!!.running)
     }
 
     @Test fun setAutoLearnedWorksEvenWhenLearnedAvailableIsNo() = runTest(UnconfinedTestDispatcher()) {

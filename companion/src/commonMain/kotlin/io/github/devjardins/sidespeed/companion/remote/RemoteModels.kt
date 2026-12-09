@@ -650,6 +650,8 @@ data class RemoteSource(
     val error: String?,
     /** What `/sources` says about installing this source's app; `NONE` on older TVs. */
     val install: SourceInstall = SourceInstall.NONE,
+    /** Whether this source installs verified updates without asking; false on TVs below api 6. */
+    val auto: Boolean = false,
 )
 
 /**
@@ -690,6 +692,12 @@ private fun parseSource(row: Map<String, String>): RemoteSource? {
         "0" -> false
         else -> return null
     }
+    // TVs below api 6 send no `auto` column: that reads as off, never as a bad row.
+    val auto = when (row[RemoteWire.COL_AUTO]) {
+        "1" -> true
+        "0", null, "" -> false
+        else -> return null
+    }
     val lastCheckRaw = row[RemoteWire.COL_LAST_CHECK] ?: ""
     val lastCheckMs = when {
         lastCheckRaw.isEmpty() -> null
@@ -711,6 +719,7 @@ private fun parseSource(row: Map<String, String>): RemoteSource? {
             RemoteWire.INSTALL_PICK_FILE -> SourceInstall.PICK_FILE
             else -> SourceInstall.NONE
         },
+        auto = auto,
     )
 }
 
