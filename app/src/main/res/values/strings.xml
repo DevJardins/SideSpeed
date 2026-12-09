@@ -685,6 +685,14 @@
     <!-- Switch letting pre-releases count for this source. -->
     <string name="sources_detail_prereleases">Include pre-releases</string>
     <string name="sources_prereleases_caveat">Pre-releases can be unstable.</string>
+    <!-- Switch installing this source's verified updates without asking. Shows only when the app is installed. -->
+    <string name="sources_detail_auto">Auto-update</string>
+    <!-- Caveat under the Auto-update switch. Keep: signed, developer -->
+    <string name="sources_auto_caveat">Updates install without asking. They must be signed by the same developer.</string>
+    <!-- Line above the source list when notifications are off; asks once here and only here. -->
+    <string name="sources_notify_off">Notifications are off, so SideSpeed can\'t tell you about updates.</string>
+    <!-- Button asking for notification permission from the Sources screen. -->
+    <string name="sources_notify_turn_on">Turn on notifications</string>
     <!-- A glob over release file names; translators: "file filter" is a pattern like *.apk. -->
     <string name="sources_filter_label">File filter</string>
     <!-- Shown when a source has no file filter. -->

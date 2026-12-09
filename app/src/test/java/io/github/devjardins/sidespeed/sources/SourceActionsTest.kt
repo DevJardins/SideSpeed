@@ -138,6 +138,47 @@ class SourceActionsTest {
         assertFalse(actions.setIncludePrereleases("ffffffffffff", true))
     }
 
+    @Test fun autoOnForInstalledSideloadedApp() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg, installed = { it == "org.example.app" })
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        assertTrue(local.setAutoUpdate(id, true))
+        assertTrue(store.list.value.single().autoUpdate)
+    }
+
+    @Test fun autoOnRefusedWithoutInstalledEligiblePackage() = runTest {
+        // Not installed: the app list does not name it.
+        val missing = (actions.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        assertFalse(actions.setAutoUpdate(missing, true))
+        // No package at all (added for an app the TV doesn't have yet).
+        val noPkg = (actions.addNew("https://github.com/owner/app") as SourceAddOutcome.Added).source.id
+        assertFalse(actions.setAutoUpdate(noPkg, true))
+        // A store app is installed but never eligible.
+        store.add(SourceKind.GITHUB, "https://github.com/store/app", "com.example.store", 7L)
+        val storeId = store.list.value.single { it.packageName == "com.example.store" }.id
+        val installedStore = testActions(store, awaited = awaited, scope = bg, installed = { true })
+        assertFalse(installedStore.setAutoUpdate(storeId, true))
+        // SideSpeed itself is refused even when installed.
+        store.add(SourceKind.GITHUB, "https://github.com/self/app", "io.github.devjardins.sidespeed", 7L)
+        val ownId = store.list.value.single { it.packageName == "io.github.devjardins.sidespeed" }.id
+        assertFalse(installedStore.setAutoUpdate(ownId, true))
+        assertTrue(store.list.value.none { it.autoUpdate })
+    }
+
+    @Test fun autoOffAlwaysAllowed() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg, installed = { it == "org.example.app" })
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        assertTrue(local.setAutoUpdate(id, true))
+        assertTrue(local.setAutoUpdate(id, false))
+        assertFalse(store.list.value.single().autoUpdate)
+        // Off is allowed wherever a row exists: an ineligible app still switches off.
+        store.add(SourceKind.GITHUB, "https://github.com/store/app", "com.example.store", 7L)
+        val storeId = store.list.value.single { it.packageName == "com.example.store" }.id
+        val installedStore = testActions(store, awaited = awaited, scope = bg, installed = { true })
+        assertTrue(installedStore.setAutoUpdate(storeId, false))
+        // A missing row changes nothing.
+        assertFalse(actions.setAutoUpdate("ffffffffffff", false))
+    }
+
     @Test fun applySettingsWritesOnce() = runTest {
         val id = (actions.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
         val before = store.updateCalls

@@ -702,6 +702,19 @@ class RemoteReadsTest {
         assertEquals("3.0-beta", RemoteWire.decodeText(again[0][RemoteWire.COL_LATEST]!!))
     }
 
+    @Test fun sourcesRowsEndWithAuto() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.memSourceStore.add(SourceKind.GITHUB, "https://github.com/acme/widget", "com.example.one", 1L)
+        fixture.reads.refreshSources()
+        val cols = RemoteWire.sourcesColumns
+        assertEquals(RemoteWire.COL_AUTO, cols.last())
+        fun row() = rowToMap(cols, fixture.reads.sourcesRows().single())
+        assertEquals("0", row()[RemoteWire.COL_AUTO])
+        fixture.memSourceStore.update(fixture.sourceList.value.single().id) { it.copy(autoUpdate = true) }
+        fixture.reads.refreshSources()
+        assertEquals("1", row()[RemoteWire.COL_AUTO])
+    }
+
     @Test fun aboutRowsReflectSettings() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         val reads = fixture.reads

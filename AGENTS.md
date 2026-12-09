@@ -290,7 +290,7 @@ Keep it true when you change anything below.
   naming an installed app in the TV's list, and only `/source_offer` permits a single
   required `?id=<id>` naming an existing source. Unknown paths and malformed
   parameters return no cursor. Read failures and job outcomes use codes.
-  The TV reports API level 5.
+  The TV reports API level 6.
 - `RemoteCalls` accepts thirty-two methods: `checkup_refresh`, `checkup_fix`,
   `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
   `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
@@ -320,14 +320,14 @@ Keep it true when you change anything below.
   only) and `share` follows the TV's own share check, with `not_showing` when
   nothing is ready. The `/sources` rows carry one source each in store order with
   the standard `v` and `kind` columns plus the source columns `id`, `source_kind`, `url`, `pkg`, `state`, `latest` (the picked release's
-  version name), `prerelease`, `filter`, `last_check`, `error`, `install`; `direct_url` rows omit
+  version name), `prerelease`, `filter`, `last_check`, `error`, `install`, `auto`; `direct_url` rows omit
   the URL's query string and fragment. Only `extras_off` and `extras_on` accept the typed `variant`
   string extra,
   `keep_set` the typed `keep` boolean extra, `launch_compile_timed` and `app_mode` the
   typed `mode` string extra, `source_add` and `source_add_new` the typed `url` string extra,
   `source_link` the typed `pkg` string and `version_code` long extras, and `source_set`
-  the typed `prerelease` boolean and `filter` string extras; a present extra with the
-  wrong type, including an explicit null for `filter` or `prerelease`, is refused.
+  the typed `prerelease` and `auto` booleans and `filter` string extras; a present extra with the
+  wrong type, including an explicit null for `filter`, `prerelease` or `auto`, is refused.
   Jobs share effect locks,
   including the space lock
   for manual cleanup, Check-up's clean-up fix, and Fix all, the launch and

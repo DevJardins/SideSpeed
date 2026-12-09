@@ -500,6 +500,19 @@ class TvCommandsTest {
         )
     }
 
+    @Test fun sourceSetAutoExtra() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_set --arg abcdef012345 --extra auto:b:true",
+            TvCommands.callSourceSet("abcdef012345", null, null, auto = true),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_set --arg abcdef012345 --extra prerelease:b:false --extra auto:b:false",
+            TvCommands.callSourceSet("abcdef012345", false, null, auto = false),
+        )
+    }
+
     @Test fun sourceSetEmptyFilterClears() {
         assertEquals(
             "content call --uri content://io.github.devjardins.sidespeed.status/now " +

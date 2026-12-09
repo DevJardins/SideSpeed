@@ -422,6 +422,7 @@ setup_warning_ack	I understand
 setup_warning_title	Before you start
 setup_windows_note	On Windows use PowerShell or Terminal, not Command Prompt.
 sources_add	Add source
+sources_auto_caveat	Updates install without asking. They must be signed by the same developer.
 sources_body	Follow an app\\'s own releases to get update badges for it.
 sources_card_open	Open
 sources_caveat_sites	SideSpeed checks each address from your TV. Those sites can see which apps you follow.
@@ -430,6 +431,7 @@ sources_check_now	Check now
 sources_check_skipped	Couldn\\'t check now. Try again later.
 sources_checking	Checking…
 sources_choose_app	Choose an app to follow.
+sources_detail_auto	Auto-update
 sources_detail_prereleases	Include pre-releases
 sources_empty	No sources yet.
 sources_error_already_installed	This app is already on your TV. Choose it from the list instead.
@@ -462,6 +464,8 @@ sources_install_signer	Signed by: %1$s
 sources_install_version	Version: %1$s (%2$s)
 sources_new_hint	For an F-Droid address, add &pkg= and the app\\'s package name.
 sources_no_own_apps	There are no apps you installed yourself to follow yet.
+sources_notify_off	Notifications are off, so SideSpeed can\\'t tell you about updates.
+sources_notify_turn_on	Turn on notifications
 sources_pick_new	An app you don\\'t have yet
 sources_pill_check_failed	Couldn\\'t check
 sources_pill_file_link	File link
