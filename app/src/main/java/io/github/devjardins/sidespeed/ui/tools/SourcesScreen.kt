@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.ui.tools
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,6 +55,7 @@ import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.apps.AppSource as InstalledAppSource
 import io.github.devjardins.sidespeed.sources.AppSource
+import io.github.devjardins.sidespeed.sources.InstallOffer
 import io.github.devjardins.sidespeed.sources.ResolveError
 import io.github.devjardins.sidespeed.sources.SourceActions
 import io.github.devjardins.sidespeed.sources.SourceAddOutcome
@@ -62,6 +64,7 @@ import io.github.devjardins.sidespeed.sources.SourceStore
 import io.github.devjardins.sidespeed.sources.addOutcomeMessage
 import io.github.devjardins.sidespeed.sources.assetFilterMessage
 import io.github.devjardins.sidespeed.sources.eligibleApps
+import io.github.devjardins.sidespeed.sources.installOfferFor
 import io.github.devjardins.sidespeed.sources.sourceHostPath
 import io.github.devjardins.sidespeed.sources.sourceRowPill
 import io.github.devjardins.sidespeed.theme.SsButtonStyle
@@ -78,6 +81,10 @@ import io.github.devjardins.sidespeed.ui.theme.SsSignalBadge
 import io.github.devjardins.sidespeed.ui.theme.SsSwitchRow
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.bleed
+import io.github.devjardins.sidespeed.updates.AppUpdater
+import io.github.devjardins.sidespeed.updates.AppUpdateProgress
+import io.github.devjardins.sidespeed.updates.AppUpdateRequest
+import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import io.github.devjardins.sidespeed.sources.checkResultNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +98,8 @@ internal const val SOURCES_URL_EXAMPLE = "https://github.com/owner/app"
 /** Which step of the Add flow is showing, or null for the source list. */
 internal sealed interface AddStep {
     data object PickApp : AddStep
-    data class EnterUrl(val pkg: String) : AddStep
+    /** [pkg] is null for a source of an app that isn't installed yet. */
+    data class EnterUrl(val pkg: String?) : AddStep
 }
 
 /** Where Back goes from the current view. */
@@ -123,6 +131,7 @@ fun SourcesScreen(
     actions: SourceActions,
     installedApps: InstalledAppSource,
     ownPackage: String,
+    appUpdater: AppUpdater,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -135,6 +144,14 @@ fun SourcesScreen(
         apps = runCatching { withContext(Dispatchers.IO) { installedApps.list() } }.getOrDefault(emptyList())
     }
     val labels = remember(apps) { apps.orEmpty().associate { it.packageName to it.label } }
+    // The updater's current attempt; a detail view shows it as an install section.
+    val updateProgress by appUpdater.progress.collectAsState()
+    // A finished source install adds an app: reload so titles and the picker pick it up.
+    LaunchedEffect(updateProgress?.state is AppUpdateUiState.Done) {
+        if (updateProgress?.state is AppUpdateUiState.Done) {
+            apps = runCatching { withContext(Dispatchers.IO) { installedApps.list() } }.getOrDefault(emptyList())
+        }
+    }
 
     var addStep by remember { mutableStateOf<AddStep?>(null) }
     var detailId by remember { mutableStateOf<String?>(null) }
@@ -155,6 +172,10 @@ fun SourcesScreen(
     val filterFieldFocus = remember { FocusRequester() }
     var filterFieldFocused by remember { mutableStateOf(false) }
     val checkNowFocus = remember { FocusRequester() }
+    // The install section's buttons in the detail view.
+    val installFocus = remember { FocusRequester() }
+    val cancelInstallFocus = remember { FocusRequester() }
+    val retryInstallFocus = remember { FocusRequester() }
     val rowFocus = remember { mutableMapOf<String, FocusRequester>() }
     fun rowFocuser(id: String): FocusRequester = rowFocus.getOrPut(id) { FocusRequester() }
     val imeVisible = WindowInsets.isImeVisible
@@ -213,9 +234,32 @@ fun SourcesScreen(
         }
     }
 
+    // Starts (or restarts after a failure) the install of [source]'s offer, if it has one.
+    fun startDetailInstall(source: AppSource, offer: InstallOffer?) {
+        val candidate = offer?.candidate ?: return
+        appUpdater.start(
+            AppUpdateRequest(
+                pkg = source.packageName.orEmpty(),
+                candidate = candidate,
+                versionName = offer.versionName,
+                install = true,
+                sourceId = source.id,
+            ),
+        )
+    }
+
     BackHandler { goBack() }
 
     val detail = detailId?.let { id -> sources.find { it.id == id } }
+    // The open source's app is installed when its package is in the loaded list.
+    val detailInstalledNow = detail?.packageName?.let { labels.containsKey(it) } ?: false
+    val detailOffer = detail?.let { installOfferFor(it, states[it.id], Build.SUPPORTED_ABIS.toList()) }
+    // The section the detail view shows above Check now (null when installed).
+    val detailSection = if (detail != null && !detailInstalledNow) {
+        installSection(detail.id, detailOffer, updateProgress)
+    } else {
+        null
+    }
     // The open source was removed elsewhere (from the Companion): back to the list.
     if (detailId != null && detail == null) {
         LaunchedEffect(detailId) { closeToList(null) }
@@ -245,7 +289,10 @@ fun SourcesScreen(
                         }
                         detailId != null && filterFieldFocused -> when (it.key) {
                             Key.DirectionUp -> runCatching { detailPreFocus.requestFocus() }.getOrDefault(false)
-                            Key.DirectionDown -> runCatching { checkNowFocus.requestFocus() }.getOrDefault(false)
+                            // The install section sits between the field and Check now.
+                            Key.DirectionDown -> runCatching {
+                                (firstInstallButton(detailSection, installFocus, cancelInstallFocus, retryInstallFocus) ?: checkNowFocus).requestFocus()
+                            }.getOrDefault(false)
                             else -> false
                         }
                         else -> false
@@ -272,14 +319,22 @@ fun SourcesScreen(
             when {
                 detail != null -> SourceDetail(
                     source = detail,
-                    label = labels[detail.packageName] ?: detail.packageName.orEmpty(),
+                    // An app that isn't installed has no label: show its address instead.
+                    label = labels[detail.packageName] ?: UiText.Ltr(sourceTitle(detail)).resolve(),
                     state = states[detail.id],
                     checking = checkingId == detail.id,
                     checkNotice = checkNotice?.takeIf { it.first == detail.id }?.second,
                     prereleasesFocus = detailPreFocus,
                     filterFieldFocus = filterFieldFocus,
                     onFilterFocused = { filterFieldFocused = it },
+                    filterFieldFocused = filterFieldFocused,
                     checkNowFocus = checkNowFocus,
+                    installedNow = detailInstalledNow,
+                    offer = detailOffer,
+                    progress = updateProgress,
+                    installFocus = installFocus,
+                    cancelInstallFocus = cancelInstallFocus,
+                    retryInstallFocus = retryInstallFocus,
                     onCheck = {
                         val id = detail.id
                         checkingId = id
@@ -306,6 +361,11 @@ fun SourcesScreen(
                             }
                         }
                     },
+                    onInstall = { startDetailInstall(detail, detailOffer) },
+                    onConfirm = { appUpdater.confirmInstall() },
+                    // Leaving the screen does not cancel: like Compile, the attempt keeps running.
+                    onCancelInstall = { appUpdater.reset() },
+                    onRetry = { startDetailInstall(detail, detailOffer) },
                 )
                 addStep != null -> AddFlow(
                     step = addStep!!,
@@ -326,7 +386,9 @@ fun SourcesScreen(
                     },
                     onAdd = { pkg ->
                         launchSaving {
-                            when (val outcome = actions.add(urlText, pkg)) {
+                            // A null package follows an app that isn't installed yet.
+                            val outcome = if (pkg == null) actions.addNew(urlText) else actions.add(urlText, pkg)
+                            when (outcome) {
                                 is SourceAddOutcome.Added -> closeToList(outcome.source.id)
                                 else -> {
                                     addError = addOutcomeMessage(outcome)
@@ -387,6 +449,8 @@ private fun SourceList(
     } else {
         sources.forEach { source ->
             val state = states[source.id]
+            // The app is installed when its package is in the loaded list.
+            val installed = source.packageName?.let { labels.containsKey(it) } ?: false
             val pill = if (checkingId == source.id) {
                 UiText.Res(R.string.sources_checking)
             } else {
@@ -399,8 +463,9 @@ private fun SourceList(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        // An app that isn't installed has no label: show its address instead.
                         Text(
-                            labels[source.packageName] ?: source.packageName.orEmpty(),
+                            labels[source.packageName] ?: UiText.Ltr(sourceTitle(source)).resolve(),
                             style = SsType.Body,
                             color = SsColors.TextPrimary,
                             maxLines = 1,
@@ -414,7 +479,12 @@ private fun SourceList(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    SsSignalBadge(pill.resolve(), tone = pillTone(state, checkingId == source.id))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!installed) {
+                            SsSignalBadge(stringResource(R.string.sources_pill_not_installed), tone = SsSignalTone.NEUTRAL)
+                        }
+                        SsSignalBadge(pill.resolve(), tone = pillTone(state, checkingId == source.id))
+                    }
                 }
             }
         }
@@ -442,8 +512,10 @@ private fun AddFlow(
     urlFieldFocus: FocusRequester,
     onUrlFieldFocused: (Boolean) -> Unit,
     error: UiText?,
-    onPick: (String) -> Unit,
-    onAdd: (String) -> Unit,
+    /** Null for a source of an app that isn't installed yet. */
+    onPick: (String?) -> Unit,
+    /** Null for a source of an app that isn't installed yet. */
+    onAdd: (String?) -> Unit,
     onCancel: () -> Unit,
     addFocus: FocusRequester,
 ) {
@@ -451,24 +523,29 @@ private fun AddFlow(
         is AddStep.PickApp -> {
             val firstRowFocus = remember { FocusRequester() }
             val cancelFocus = remember { FocusRequester() }
-            // Runs again once the list loads: the first app row, or Cancel when
-            // there is nothing to pick.
-            LaunchedEffect(apps == null, apps.isNullOrEmpty()) {
-                runCatching { (if (apps.isNullOrEmpty()) cancelFocus else firstRowFocus).requestFocus() }
+            // The "not installed yet" row is always there, so it always takes
+            // first focus; the app rows load in behind it.
+            LaunchedEffect(Unit) {
+                runCatching { firstRowFocus.requestFocus() }
             }
             Text(stringResource(R.string.sources_choose_app), style = SsType.Title, color = SsColors.TextPrimary)
+            SsRow(onClick = { onPick(null) }, modifier = Modifier.fillMaxWidth().focusRequester(firstRowFocus)) {
+                Text(
+                    stringResource(R.string.sources_pick_new),
+                    style = SsType.Body,
+                    color = SsColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                )
+            }
             if (apps == null) {
                 // Still loading: show nothing rather than a false "no apps".
             } else if (apps.isEmpty()) {
                 Text(stringResource(R.string.sources_no_own_apps), style = SsType.Body, color = SsColors.TextSecondary)
             } else {
-                apps.forEachIndexed { index, app ->
-                    val rowModifier = if (index == 0) {
-                        Modifier.fillMaxWidth().focusRequester(firstRowFocus)
-                    } else {
-                        Modifier.fillMaxWidth()
-                    }
-                    SsRow(onClick = { onPick(app.packageName) }, modifier = rowModifier) {
+                apps.forEach { app ->
+                    SsRow(onClick = { onPick(app.packageName) }, modifier = Modifier.fillMaxWidth()) {
                         Text(
                             app.label,
                             style = SsType.Body,
@@ -501,6 +578,13 @@ private fun AddFlow(
                 style = SsType.Caption,
                 color = SsColors.TextSecondary,
             )
+            if (step.pkg == null) {
+                Text(
+                    stringResource(R.string.sources_new_hint),
+                    style = SsType.Caption,
+                    color = SsColors.TextSecondary,
+                )
+            }
             error?.let {
                 Text(it.resolve(), style = SsType.Body, color = SsColors.DangerCardText)
             }
@@ -531,11 +615,24 @@ private fun SourceDetail(
     prereleasesFocus: FocusRequester,
     filterFieldFocus: FocusRequester,
     onFilterFocused: (Boolean) -> Unit,
+    /** True while the person is typing in the file-filter field. */
+    filterFieldFocused: Boolean,
     checkNowFocus: FocusRequester,
+    /** True when the source's app is installed; then no install section shows. */
+    installedNow: Boolean,
+    offer: InstallOffer?,
+    progress: AppUpdateProgress?,
+    installFocus: FocusRequester,
+    cancelInstallFocus: FocusRequester,
+    retryInstallFocus: FocusRequester,
     onCheck: () -> Unit,
     onPrereleases: (Boolean) -> Unit,
     onFilter: (String?) -> Unit,
     onRemove: () -> Unit,
+    onInstall: () -> Unit,
+    onConfirm: () -> Unit,
+    onCancelInstall: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     var confirmRemove by remember(source.id) { mutableStateOf(false) }
     var filterDraft by remember(source.id) { mutableStateOf(source.assetFilter.orEmpty()) }
@@ -549,6 +646,35 @@ private fun SourceDetail(
             confirmRemove -> runCatching { confirmFocus.requestFocus() }
             // Cancel went away: land back on the Remove button it replaced.
             removeAsked -> runCatching { removeFocus.requestFocus() }
+        }
+    }
+    // The install section shows above Check now while the app isn't installed.
+    val section = if (installedNow) null else installSection(source.id, offer, progress)
+    var lastSection by remember(source.id) { mutableStateOf<InstallSection?>(null) }
+    var focusedInstallButton by remember(source.id) { mutableStateOf<FocusRequester?>(null) }
+    LaunchedEffect(section) {
+        val previous = lastSection
+        lastSection = section
+        // The first composition is the screen's own rule (the pre-release switch).
+        if (section == null || previous == null) return@LaunchedEffect
+        when {
+            // Confirm appears: Cancel takes focus, never Install.
+            section is InstallSection.Confirm -> {
+                runCatching { cancelInstallFocus.requestFocus() }
+                focusedInstallButton = cancelInstallFocus
+            }
+            // The person is typing in the filter; don't pull focus out of it.
+            filterFieldFocused -> focusedInstallButton = null
+            else -> {
+                val current = focusedInstallButton
+                if (current != null && current !in installButtons(section, installFocus, cancelInstallFocus, retryInstallFocus)) {
+                    // The button under focus went away: land on the section's first
+                    // button, or Check now when it has none.
+                    val target = firstInstallButton(section, installFocus, cancelInstallFocus, retryInstallFocus) ?: checkNowFocus
+                    runCatching { target.requestFocus() }
+                    focusedInstallButton = firstInstallButton(section, installFocus, cancelInstallFocus, retryInstallFocus)
+                }
+            }
         }
     }
     Text(label, style = SsType.Title, color = SsColors.TextPrimary)
@@ -587,6 +713,19 @@ private fun SourceDetail(
     )
     filterError?.let {
         Text(it.resolve(), style = SsType.Body, color = SsColors.DangerCardText)
+    }
+    if (section != null) {
+        InstallSectionView(
+            section = section,
+            installFocus = installFocus,
+            cancelInstallFocus = cancelInstallFocus,
+            retryInstallFocus = retryInstallFocus,
+            filterFieldFocus = filterFieldFocus,
+            onInstall = onInstall,
+            onConfirm = onConfirm,
+            onCancelInstall = onCancelInstall,
+            onRetry = onRetry,
+        )
     }
     SsButton(
         if (checking) stringResource(R.string.sources_checking) else stringResource(R.string.sources_check_now),

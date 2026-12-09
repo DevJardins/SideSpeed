@@ -442,11 +442,24 @@ sources_error_wrong_package	This F-Droid address is for a different app.
 sources_filter_error	Use letters, numbers, dots, dashes, * and ? only.
 sources_filter_label	File filter
 sources_filter_none	None
+sources_install	Install
+sources_install_caveat	SideSpeed checks the file matches the address you added. It can\\'t check who made the app.
+sources_install_confirm_title	Install this app?
+sources_install_done	Installed %1$s.
+sources_install_none	Nothing to install yet. Check now to look again.
+sources_install_package	App: %1$s
+sources_install_pick_file	More than one file fits. Set a file filter to choose one.
+sources_install_ready	Version %1$s is ready to install.
+sources_install_signer	Signed by: %1$s
+sources_install_version	Version: %1$s (%2$s)
+sources_new_hint	For an F-Droid address, add &pkg= and the app\\'s package name.
 sources_no_own_apps	There are no apps you installed yourself to follow yet.
+sources_pick_new	An app you don\\'t have yet
 sources_pill_check_failed	Couldn\\'t check
 sources_pill_file_link	File link
 sources_pill_latest	Latest: %1$s
 sources_pill_not_checked	Not checked yet
+sources_pill_not_installed	Not installed
 sources_pill_rate_limited	Checked too often. Trying later.
 sources_prereleases_caveat	Pre-releases can be unstable.
 sources_remove	Remove

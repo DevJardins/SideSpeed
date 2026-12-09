@@ -378,6 +378,7 @@ class MainActivity : ComponentActivity() {
                             actions = c.sourceActions,
                             installedApps = c.installedApps,
                             ownPackage = c.ownPackage,
+                            appUpdater = c.appUpdater,
                             onBack = { applyBack(TvRoute.Sources) },
                         )
                     }
