@@ -731,14 +731,15 @@ class RemoteReads(
     /**
      * One `source_offer` row for [id], or none: the source must exist, its app
      * must not be installed, and its install offer must name one file. Served
-     * from the last sources sample, never blocking on a binder thread.
+     * from the last sources sample, never blocking on a binder thread. Before the
+     * TV has read its sources once, one `head` row with `state` `loading`.
      */
     fun sourceOfferRows(id: String): List<List<String>> {
         startRefresher(scope)
         val (sources, states) = sourceSnapshot
             ?: run {
                 launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
-                return emptyList()
+                return listOf(loadingOfferRow())
             }
         val source = sources.find { it.id == id } ?: return emptyList()
         val pkg = source.packageName
@@ -1002,6 +1003,16 @@ class RemoteReads(
 
     companion object {
         const val HEALTH_REFRESH_MS = 10_000L
+
+        /** The `source_offer` answer before the TV has read its sources once. */
+        fun loadingOfferRow(): List<String> = RemoteWire.row(
+            RemoteWire.offerColumns,
+            mapOf(
+                RemoteWire.COL_V to RemoteWire.WIRE_VERSION,
+                RemoteWire.COL_KIND to RemoteWire.KIND_HEAD,
+                RemoteWire.COL_STATE to RemoteWire.STATE_LOADING,
+            ),
+        )
 
         /** The `sources` answer before the TV has read its sources once. */
         fun loadingSourcesRow(): List<String> = RemoteWire.row(

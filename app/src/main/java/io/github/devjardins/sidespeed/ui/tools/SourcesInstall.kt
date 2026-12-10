@@ -48,6 +48,20 @@ private fun running(state: AppUpdateUiState): Boolean = when (state) {
     else -> false
 }
 
+/**
+ * The section shown above Check now. Once the app is installed only the "Installed" line of the
+ * install that just finished stays; everything else about installing goes away.
+ */
+internal fun detailInstallSection(
+    sourceId: String,
+    installedNow: Boolean,
+    offer: InstallOffer?,
+    progress: AppUpdateProgress?,
+): InstallSection? {
+    val section = installSection(sourceId, offer, progress)
+    return if (installedNow && section !is InstallSection.Done) null else section
+}
+
 /** The section [sourceId]'s detail view shows for its offer and the updater's current progress. */
 internal fun installSection(sourceId: String, offer: InstallOffer?, progress: AppUpdateProgress?): InstallSection {
     val request = progress?.request
