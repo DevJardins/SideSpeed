@@ -132,9 +132,10 @@ class RelayCodeRun(
             // Recorded before the slot, so a poll never sees a slot with no opening time.
             openedAtMs.set(now())
             slotRef.set(s)
-            if (closed.get() && slotRef.compareAndSet(s, null)) {
-                // The panel left while this open was in flight: close the new slot here.
-                relay.close(s)
+            if (closed.get()) {
+                // The panel left while this open was in flight. Whoever takes the slot first
+                // closes it ([close] may already have); either way this run shows no code.
+                if (slotRef.compareAndSet(s, null)) relay.close(s)
                 null
             } else {
                 s
