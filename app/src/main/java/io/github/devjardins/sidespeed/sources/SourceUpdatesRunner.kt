@@ -62,7 +62,12 @@ class SourceUpdatesRunner(
             notices.prune(sourcedPackages(sources))
             val canPost = canNotify()
             val autoLabels = listed.associate { it.packageName to it.label }
-            runAutoStep(updates, sources, autoLabels, canPost)
+            // Unattended picks come from opt-in sources only: a higher-ranked
+            // source with Auto-update off must not hide an eligible one that has it on.
+            val autoUpdates = buildSourceUpdates(
+                listed, sources.filter { it.autoUpdate }, states, supportedAbis,
+            )
+            runAutoStep(autoUpdates, sources, autoLabels, canPost)
             // Rebuild from a fresh app list: installs above changed what is installed,
             // and versions recorded above must not notify.
             val freshApps = apps()
@@ -107,6 +112,18 @@ class SourceUpdatesRunner(
         if (candidates.isEmpty() || !helperUp()) return
         for (update in candidates) {
             val candidate = update.candidate ?: continue
+            // The person may have turned Auto-update off or removed the source
+            // while an earlier install downloaded: re-read the store and skip
+            // what is no longer opted in, moved, or the picked offer.
+            val wanted = byId[update.sourceId]
+            val live = this.sources().find { it.id == update.sourceId }
+            if (live == null || wanted == null || !live.autoUpdate ||
+                live.url != wanted.url || live.kind != wanted.kind
+            ) {
+                continue
+            }
+            val releases = this.states()[update.sourceId]?.releases.orEmpty()
+            if (releases.none { release -> release.assets.any { it.url == candidate.url } }) continue
             val end = runUnattended(
                 AppUpdateRequest(
                     update.packageName,

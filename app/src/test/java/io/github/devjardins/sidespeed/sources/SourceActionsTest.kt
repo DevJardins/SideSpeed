@@ -164,6 +164,18 @@ class SourceActionsTest {
         assertTrue(store.list.value.none { it.autoUpdate })
     }
 
+    @Test fun autoUpdateRefusedForDirectLink() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg, installed = { it == "org.example.app" })
+        store.add(SourceKind.DIRECT_URL, "https://example.com/app.apk", "org.example.app", 7L)
+        val id = store.list.value.single().id
+        // Turning Auto-update on is refused for a direct file link, even for an installed app.
+        assertFalse(local.setAutoUpdate(id, true))
+        assertFalse(local.applySettings(id, prerelease = null, filter = null, setFilter = false, auto = true))
+        assertFalse(store.list.value.single().autoUpdate)
+        // Turning it off is still allowed.
+        assertTrue(local.setAutoUpdate(id, false))
+    }
+
     @Test fun autoOffAlwaysAllowed() = runTest {
         val local = testActions(store, awaited = awaited, scope = bg, installed = { it == "org.example.app" })
         val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
@@ -412,6 +424,40 @@ class SourceActionsTest {
         val out = actions.addNew("https://repo.example.com/fdroid/repo?fingerprint=$fp&pkg=com.example.app")
         val source = (out as SourceAddOutcome.Added).source
         assertEquals("com.example.app", source.packageName)
+    }
+
+    @Test fun addNewWithPkgStoresExpectedPackage() = runTest {
+        val out = actions.addNew("https://github.com/owner/app", "org.example.app")
+        val source = (out as SourceAddOutcome.Added).source
+        assertEquals("org.example.app", source.packageName)
+        bg.advanceUntilIdle()
+        assertEquals(listOf(source.id), awaited)
+    }
+
+    @Test fun addNewRefusesInstalledPkg() = runTest {
+        val local = testActions(store, awaited = awaited, scope = bg, installed = { it == "org.example.app" })
+        assertEquals(
+            SourceAddOutcome.AlreadyInstalled,
+            local.addNew("https://github.com/owner/app", "org.example.app"),
+        )
+        assertTrue(store.list.value.isEmpty())
+    }
+
+    @Test fun addNewRefusesInvalidPkg() = runTest {
+        assertEquals(
+            SourceAddOutcome.Invalid(SourceUrlProblem.BAD_PACKAGE),
+            actions.addNew("https://github.com/owner/app", "not a pkg"),
+        )
+        assertTrue(store.list.value.isEmpty())
+    }
+
+    @Test fun addNewRefusesPkgThatDiffersFromFdroidAddress() = runTest {
+        val out = actions.addNew(
+            "https://repo.example.com/fdroid/repo?fingerprint=$fp&pkg=com.example.app",
+            "org.example.app",
+        )
+        assertEquals(SourceAddOutcome.WrongPackage, out)
+        assertTrue(store.list.value.isEmpty())
     }
 
     @Test fun addNewInstalledPackageRefused() = runTest {

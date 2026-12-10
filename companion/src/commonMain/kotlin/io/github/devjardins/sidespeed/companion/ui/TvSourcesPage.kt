@@ -70,6 +70,7 @@ import io.github.devjardins.sidespeed.companion.ui.text.resolve
 import io.github.devjardins.sidespeed.remote.RemoteWire
 import io.github.devjardins.sidespeed.sources.AssetGlob
 import io.github.devjardins.sidespeed.sources.ResolveError
+import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceUrl
 import io.github.devjardins.sidespeed.sources.SourceUrlResult
 import io.github.devjardins.sidespeed.theme.SsButtonStyle
@@ -333,8 +334,9 @@ private fun ColumnScope.SourceCard(
             onChange = { controller.setSourcePrerelease(source.id, it) },
         )
         SsText(stringResource(Res.string.tv_sources_prereleases_caveat), Ss.caption)
-        // Auto-update only applies to an installed app; a source without one has nothing to update.
-        if ((s.api ?: 0) >= RemoteWire.API_LEVEL_AUTO && installedLabel(source, s) != null) {
+        // Auto-update only applies to an installed app, never to a direct file
+        // link; either one without has nothing to update.
+        if (showAutoUpdateSwitch(source, s.api ?: 0, installedLabel(source, s))) {
             SsSwitchRow(
                 stringResource(Res.string.tv_sources_auto),
                 checked = source.auto,
@@ -394,6 +396,15 @@ private fun ColumnScope.SourceCard(
         }
     }
 }
+
+/**
+ * True when the source's card shows the Auto-update switch: the TV reports
+ * remote-control level 6, the source is not a direct file link (the runner
+ * never auto-updates those), and its app is installed and sideloaded.
+ */
+internal fun showAutoUpdateSwitch(source: RemoteSource, api: Int, installedLabel: String?): Boolean =
+    api >= RemoteWire.API_LEVEL_AUTO && installedLabel != null &&
+        !source.sourceKind.equals(SourceKind.DIRECT_URL.name, ignoreCase = true)
 
 /** The pill tone of one source row: green for a found release, red for a failed check. */
 private fun sourcePillTone(source: RemoteSource): SsSignalTone = when {

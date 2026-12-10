@@ -55,6 +55,7 @@ import io.github.devjardins.sidespeed.companion.tv.TvCommands
 import io.github.devjardins.sidespeed.companion.tv.TvSession
 import io.github.devjardins.sidespeed.companion.tv.parseActivityRow
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
+import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.remote.RemoteWire
 import io.github.devjardins.sidespeed.sources.MAX_SOURCES
 import io.github.devjardins.sidespeed.sources.SourceKind
@@ -680,10 +681,15 @@ class TvRemoteController(
         }
     }
 
-    /** `source_add_new` for an entry that names no installed app; null when it can't be built. */
+    /**
+     * `source_add_new` for an entry that names no installed app; null when it can't be built.
+     * The entry's package travels as the expected package when it is a valid
+     * package name, so a release that ships another app is refused later
+     * instead of linked. Anything else keeps the old behavior: no package.
+     */
     private fun importAddNewCommand(entry: ObtainiumEntry, sdk: Int): String? {
         return try {
-            TvCommands.callSourceAddNew(entry.url, sdk)
+            TvCommands.callSourceAddNew(entry.url, sdk, entry.pkg?.takeIf { PackageNames.isValid(it) })
         } catch (_: IllegalArgumentException) {
             null
         }
