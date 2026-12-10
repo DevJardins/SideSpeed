@@ -180,8 +180,13 @@
     <string name="compile_update_checking">Checking the download…</string>
     <string name="compile_update_installing">Installing…</string>
     <string name="compile_update_confirm">Your TV will ask you to confirm the install.</string>
+    <string name="compile_update_cancel">Cancel</string>
+    <!-- Shown under Cancel while the TV's install prompt may still be open. -->
+    <string name="compile_update_cancel_note">If you still confirm on the TV, the update installs anyway.</string>
     <!-- Confirmation after an in-app update finishes. %1$s is the version name. -->
     <string name="compile_update_done">Updated to %1$s.</string>
+    <!-- Confirmation after a direct file-link update finishes. There is no version name to show. -->
+    <string name="update_done_file">Update installed.</string>
     <string name="compile_update_try_again">Try again</string>
     <!-- Card title for measuring app launch time before and after compilation. -->
     <string name="compile_launch_title">Launch time</string>
@@ -471,6 +476,16 @@
     <string name="update_source_fdroid">From F-Droid.</string>
     <!-- Keep: IzzyOnDroid -->
     <string name="update_source_izzy">From IzzyOnDroid.</string>
+    <!-- Source line for an update from the person's own source. %1$s is the source host name. -->
+    <string name="update_source_host">From %1$s.</string>
+    <!-- Compile screen update card headline when the only source is a direct file link with no known version. -->
+    <string name="update_card_title_file">Updates for this app come from a file link.</string>
+    <!-- Compile screen update card heading for an app whose updates come from a direct download link. -->
+    <string name="update_heading_file">File link</string>
+    <!-- Button that downloads a direct file link to check whether it is newer than the installed app. -->
+    <string name="update_check_and_update">Check and update</string>
+    <!-- Note shown instead of an update button when the release has more than one file. -->
+    <string name="update_needs_filter">This release has more than one file. Set a file filter for this source in Tools.</string>
     <!-- Generic failure reason when an in-app update throws an unexpected error. -->
     <string name="update_error_failed">Update failed.</string>
     <!-- Failure reason when TV storage has less than twice the APK size free. -->
@@ -633,6 +648,107 @@
     <string name="tools_home_excluded">That app can\'t be the home screen.</string>
     <string name="tools_home_not_a_home_app">That app isn\'t a home screen app.</string>
     <string name="tools_home_invalid_saved">The saved home screen isn\'t valid any more.</string>
+    <!-- Tools: update sources. A "source" is a release address SideSpeed checks for one app. "Follow" means checking that address for updates. -->
+    <!-- Title of the Update sources card and screen. -->
+    <string name="sources_title">Update sources</string>
+    <!-- Text on the Update sources card. "Update badges" are the marks on apps that have a newer version. -->
+    <string name="sources_body">Follow an app\'s own releases to get update badges for it.</string>
+    <!-- Shown on the Update sources screen when the person follows no source yet. -->
+    <string name="sources_empty">No sources yet.</string>
+    <string name="sources_add">Add source</string>
+    <!-- Privacy note on the source list. The sites are the release pages the person added. Keep: SideSpeed -->
+    <string name="sources_caveat_sites">SideSpeed checks each address from your TV. Those sites can see which apps you follow.</string>
+    <!-- Button on the Update sources card opening the screen. -->
+    <string name="sources_card_open">Open</string>
+    <string name="sources_choose_app">Choose an app to follow.</string>
+    <!-- Shown in the Add flow when no app the person installed themselves is on the TV. -->
+    <string name="sources_no_own_apps">There are no apps you installed yourself to follow yet.</string>
+    <!-- First row of the app picker: a source for an app that isn\'t installed yet. -->
+    <string name="sources_pick_new">An app you don\'t have yet</string>
+    <string name="sources_type_address">Type the address of the app\'s releases.</string>
+    <!-- Kinds of release addresses SideSpeed can follow. Keep: GitHub, GitLab, Codeberg, F-Droid, .apk -->
+    <string name="sources_supported_kinds">GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.</string>
+    <!-- Shown on the address step when adding a source for an app that isn\'t installed yet. Keep "&pkg=" as is. -->
+    <string name="sources_new_hint">For an F-Droid address, add &amp;pkg= and the app\'s package name.</string>
+    <!-- Pill on a source row before the first check ran. -->
+    <string name="sources_pill_not_checked">Not checked yet</string>
+    <!-- Pill on a source row whose last check failed. -->
+    <string name="sources_pill_check_failed">Couldn\'t check</string>
+    <!-- Pill on a source row refused for checking too often; it retries later. -->
+    <string name="sources_pill_rate_limited">Checked too often. Trying later.</string>
+    <!-- Pill on a source row with releases. %1$s is the newest release name, shown left-to-right. -->
+    <string name="sources_pill_latest">Latest: %1$s</string>
+    <!-- Pill on a direct file-link source with no release name. -->
+    <string name="sources_pill_file_link">File link</string>
+    <!-- Pill on a source row whose app isn\'t installed yet. -->
+    <string name="sources_pill_not_installed">Not installed</string>
+    <!-- Switch letting pre-releases count for this source. -->
+    <string name="sources_detail_prereleases">Include pre-releases</string>
+    <string name="sources_prereleases_caveat">Pre-releases can be unstable.</string>
+    <!-- A glob over release file names; translators: "file filter" is a pattern like *.apk. -->
+    <string name="sources_filter_label">File filter</string>
+    <!-- Shown when a source has no file filter. -->
+    <string name="sources_filter_none">None</string>
+    <!-- Shown when the file filter has other characters. Keep: * and ? -->
+    <string name="sources_filter_error">Use letters, numbers, dots, dashes, * and ? only.</string>
+    <!-- Install section in a source detail view, shown when the app isn\'t installed yet. -->
+    <!-- Before its first check found anything to install. -->
+    <string name="sources_install_none">Nothing to install yet. Check now to look again.</string>
+    <!-- The release has more than one usable file; a file filter picks one. -->
+    <string name="sources_install_pick_file">More than one file fits. Set a file filter to choose one.</string>
+    <!-- %1$s is the version name, shown left-to-right. -->
+    <string name="sources_install_ready">Version %1$s is ready to install.</string>
+    <string name="sources_install">Install</string>
+    <!-- Caveat next to the install button: SideSpeed checks the file, not who made it. Keep: SideSpeed -->
+    <string name="sources_install_caveat">SideSpeed checks the file matches the address you added. It can\'t check who made the app.</string>
+    <string name="sources_install_confirm_title">Install this app?</string>
+    <!-- %1$s is a package name like com.example.app, shown left-to-right. -->
+    <string name="sources_install_package">App: %1$s</string>
+    <!-- %1$s is the version name, %2$s the version code. -->
+    <string name="sources_install_version">Version: %1$s (%2$s)</string>
+    <!-- %1$s are short key fingerprints of the signing certificates. -->
+    <string name="sources_install_signer">Signed by: %1$s</string>
+    <!-- After the install finished. %1$s is the version name, shown left-to-right. -->
+    <string name="sources_install_done">Installed %1$s.</string>
+    <!-- Button that checks this one source for a new release right away. -->
+    <string name="sources_check_now">Check now</string>
+    <!-- Shown under Check now when the last check is under a minute old, so nothing ran. -->
+    <string name="sources_check_fresh">Checked less than a minute ago.</string>
+    <!-- Shown under Check now when SideSpeed couldn't check this source now, for example after too many checks. -->
+    <string name="sources_check_skipped">Couldn\'t check now. Try again later.</string>
+    <!-- Shown when saving a change to the source list failed. -->
+    <string name="sources_save_failed">Couldn\'t save that change. Try again.</string>
+    <!-- Shown on a source row and on the Check now button while a check runs. -->
+    <string name="sources_checking">Checking…</string>
+    <!-- Button that stops following this source. The app itself stays installed. -->
+    <string name="sources_remove">Remove</string>
+    <!-- Confirmation prompt before a source is removed. -->
+    <string name="sources_remove_confirm">Stop following this source?</string>
+    <!-- Shown when the address field is empty. -->
+    <string name="sources_error_empty">Type an address.</string>
+    <string name="sources_error_too_long">That address is too long.</string>
+    <string name="sources_error_not_ascii">Use only plain letters, numbers and symbols.</string>
+    <!-- Keep: https:// -->
+    <string name="sources_error_not_https">The address must start with https://.</string>
+    <string name="sources_error_credentials">Remove the user name and password from the address.</string>
+    <!-- Shown when the address names a host or page SideSpeed can\'t follow. Keep: SideSpeed -->
+    <string name="sources_error_unsupported">SideSpeed can\'t follow this address.</string>
+    <!-- Shown when the F-Droid fingerprint isn\'t 64 letters and numbers. Keep: F-Droid -->
+    <string name="sources_error_bad_fingerprint">The F-Droid fingerprint must be 64 letters and numbers.</string>
+    <string name="sources_error_bad_package">The app name in this address isn\'t valid.</string>
+    <!-- Shown when the F-Droid address names another app than the one picked. Keep: F-Droid -->
+    <string name="sources_error_wrong_package">This F-Droid address is for a different app.</string>
+    <!-- Shown when the picked app isn\'t sideloaded. Keep: SideSpeed -->
+    <string name="sources_error_not_eligible">SideSpeed can only follow apps you installed yourself.</string>
+    <string name="sources_error_duplicate">You already follow this address.</string>
+    <!-- Adding a source for an app that isn't installed: an F-Droid address must name the app. Keep "&pkg=" as is. -->
+    <string name="sources_error_needs_package">For an app you don\'t have yet, add &amp;pkg= and the app\'s name to this F-Droid address.</string>
+    <string name="sources_error_already_installed">This app is already on your TV. Choose it from the list instead.</string>
+    <!-- Shown when the source list is full. %1$d is the most sources one TV keeps. -->
+    <plurals name="sources_error_full">
+        <item quantity="one">You can follow up to %1$d sources.</item>
+        <item quantity="other">You can follow up to %1$d sources.</item>
+    </plurals>
     <!-- Title of the Turn off extras card and screen. -->
     <string name="extras_title">Turn off extras</string>
     <string name="extras_card_body">Turn off apps your TV maker added that you don\'t use. You can turn them back on any time.</string>
@@ -1022,4 +1138,9 @@
     <string name="update_verify_signer_unknown">Signer unknown: refusing the update.</string>
     <!-- Update verification failure when the APK signing certificates do not match the installed app. -->
     <string name="update_verify_signer_mismatch">Signer does not match the installed app.</string>
+    <!-- A new install from a source: the app turned out to be on the TV already. -->
+    <string name="install_verify_already_installed">This app is already on your TV.</string>
+    <string name="install_verify_own_app">SideSpeed can\'t install itself from a source.</string>
+    <!-- A new install from an F-Droid source: the file's signing key isn't the one the repo lists. -->
+    <string name="install_verify_signer_mismatch">The file isn\'t signed with the key the source lists.</string>
 </resources>

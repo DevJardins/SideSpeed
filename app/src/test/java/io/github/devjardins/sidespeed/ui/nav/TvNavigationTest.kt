@@ -20,6 +20,20 @@ class TvNavigationTest {
         assertEquals(TvRoute.Section(TvSection.TOOLS), TvRoute.Extras.backTarget(TvSection.OVERVIEW))
     }
 
+    @Test fun sourcesReturnsToTools() {
+        assertEquals(TvRoute.Section(TvSection.TOOLS), TvRoute.Sources.backTarget(TvSection.TOOLS))
+        assertEquals(TvRoute.Section(TvSection.TOOLS), TvRoute.Sources.backTarget(TvSection.OVERVIEW))
+    }
+
+    @Test fun sourcesRestoresByName() {
+        assertEquals(ToolCategory.SOURCES, ToolCategory.fromSaved("SOURCES"))
+    }
+
+    @Test fun toolCategoryFallsBackToCheckup() {
+        assertEquals(ToolCategory.CHECKUP, ToolCategory.fromSaved(null))
+        assertEquals(ToolCategory.CHECKUP, ToolCategory.fromSaved("HISTORY"))
+    }
+
     @Test fun languageReturnsToSettings() {
         assertEquals(TvRoute.Section(TvSection.SETTINGS), TvRoute.Language.backTarget(TvSection.SETTINGS))
         assertEquals(TvRoute.Section(TvSection.SETTINGS), TvRoute.Language.backTarget(TvSection.OVERVIEW))

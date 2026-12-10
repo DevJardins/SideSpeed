@@ -59,6 +59,8 @@ import io.github.devjardins.sidespeed.ui.theme.SsSignalBadge
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.signalAccent
 import io.github.devjardins.sidespeed.ui.theme.tabular
+import io.github.devjardins.sidespeed.sources.SourceUpdate
+import io.github.devjardins.sidespeed.sources.badgeWorthy
 import io.github.devjardins.sidespeed.updates.UpdateEntry
 import io.github.devjardins.sidespeed.updates.updateFor
 import io.github.devjardins.sidespeed.updates.updatePillLabel
@@ -89,6 +91,7 @@ fun AppsScreen(
     // to it and its row takes focus. Null on the first open, so the filter does.
     returnToPackage: String? = null,
     appUpdates: Flow<Map<String, UpdateEntry>> = emptyFlow(),
+    sourceUpdates: Flow<Map<String, SourceUpdate>> = emptyFlow(),
     onOpenAutoOptimize: () -> Unit = {},
     embedded: Boolean = false,
 ) {
@@ -96,6 +99,7 @@ fun AppsScreen(
     // One DataStore collection for every row, instead of one Flow per row.
     val lastCompiles by lastCompilesFlow.collectAsState(initial = emptyMap())
     val catalog by appUpdates.collectAsState(initial = emptyMap())
+    val sourced by sourceUpdates.collectAsState(initial = emptyMap())
     val maintenanceState by maintenance.collectAsState()
     val optimizeMode: AutoOptimizeMode? by autoOptimizeMode.collectAsState(initial = null)
     val ticked by maintained.collectAsState(initial = emptySet())
@@ -203,6 +207,7 @@ fun AppsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             val available = updateFor(app, app.versionName, catalog[app.packageName])
+                            val sourcedUpdate = sourced[app.packageName]?.takeIf { it.badgeWorthy }
                             AppRow(
                                 app,
                                 lastCompiles[app.packageName],
@@ -210,6 +215,9 @@ fun AppsScreen(
                                 available?.let {
                                     Pill(updatePillLabel(it.versionName), PillTone.WARN, icon = SsIconKind.WARNING)
                                 }
+                                    ?: sourcedUpdate?.let {
+                                        Pill(updatePillLabel(it.versionName), PillTone.WARN, icon = SsIconKind.WARNING)
+                                    }
                                     ?: maintenancePill(app.packageName, maintenanceState, state.statuses[app.packageName], lastCompiles[app.packageName]?.mode ?: CompileMode.SPEED)
                                     ?: pillFor(state.statusLoading, state.statuses[app.packageName])?.let {
                                         Pill(UiText.Res(it.label), it.tone, icon = it.icon)

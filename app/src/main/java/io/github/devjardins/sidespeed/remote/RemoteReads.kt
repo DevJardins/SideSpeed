@@ -18,6 +18,12 @@ import io.github.devjardins.sidespeed.maintenance.MaintenanceState
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
 import io.github.devjardins.sidespeed.maintenance.RebootRecoveryStore
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
+import io.github.devjardins.sidespeed.sources.AppSource
+import io.github.devjardins.sidespeed.sources.SourceKind
+import io.github.devjardins.sidespeed.sources.SourceState
+import io.github.devjardins.sidespeed.sources.SourceStore
+import io.github.devjardins.sidespeed.sources.installOfferFor
+import io.github.devjardins.sidespeed.sources.pickRelease
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
 import io.github.devjardins.sidespeed.status.BadgeSource
 import io.github.devjardins.sidespeed.tools.CheckupResult
@@ -56,6 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -151,6 +158,12 @@ class RemoteReads(
     private val socModel: String? = null,
     private val ramGb: Int? = null,
     private val compileTargets: CompileTargets? = null,
+    // Update sources: the same store the TV's Sources screen reads.
+    private val sourceStore: SourceStore? = null,
+    /** True when the package is installed at all (store and system apps included). */
+    private val isInstalled: ((String) -> Boolean)? = null,
+    /** Device ABIs for the install offer's asset pick. */
+    private val supportedAbis: List<String> = emptyList(),
 ) {
     private data class SpaceSnapshot(val threshold: CleanupThreshold, val last: CleanupRecord?)
     private class Sample(val rows: List<List<String>>) {
@@ -202,6 +215,19 @@ class RemoteReads(
         val details: Map<String, List<String>>,
     )
 
+    private data class SourceSnapshot(
+        val sources: List<AppSource>,
+        val states: Map<String, SourceState>,
+        val sample: Sample,
+    )
+
+    private val sourcesLock = Mutex()
+    private val sourceSnapshotLock = Any()
+    private var sourceGeneration = 0L
+
+    /** Both source endpoints read the same snapshot without blocking. */
+    @Volatile private var sourceSnapshot: SourceSnapshot? = null
+
     @Volatile private var appsData: AppsData? = null
     @Volatile private var appsTakenAt: TimeSource.Monotonic.ValueTimeMark? = null
     @Volatile private var cachedHistory: List<JobRecord> = emptyList()
@@ -222,6 +248,23 @@ class RemoteReads(
         if (recovery != null) launchRefresh(RemoteWire.TOPIC_RECOVERY) { refreshRecovery() }
         maintenanceStore?.let { store ->
             scope.launch { store.history.collect { cachedHistory = it } }
+        }
+        // A removed or changed source must not keep serving its old rows: any
+        // store change drops the cached snapshot and sample, so reads in
+        // between return the loading head rows (which the Companion retries)
+        // until the refresh below samples the store again.
+        sourceStore?.let { store ->
+            scope.launch {
+                combine(store.sources, store.states) { sources, states -> sources to states }
+                    .distinctUntilChanged()
+                    .collect {
+                        synchronized(sourceSnapshotLock) {
+                            sourceGeneration++
+                            sourceSnapshot = null
+                        }
+                        launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
+                    }
+            }
         }
         readingStore?.let { store ->
             scope.launch { store.readingOff.collect { cachedReadingOff = it } }
@@ -663,6 +706,111 @@ class RemoteReads(
         }
     }
 
+    /**
+     * `sources` rows: one item per source in store order.
+     * Cold or stale snapshots trigger a background sample and serve what the
+     * last one held; cold reads (no sample yet) return one loading head row so
+     * the companion can show its loading state instead of an empty list.
+     */
+    fun sourcesRows(): List<List<String>> {
+        startRefresher(scope)
+        val sample = sourceSnapshot?.sample
+        if (sample?.isFresh(refreshIntervalMs) == true) return sample.rows
+        launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
+        return sample?.rows ?: listOf(loadingSourcesRow())
+    }
+
+    suspend fun refreshSources() = sourcesLock.withLock {
+        val store = sourceStore ?: return@withLock
+        // An invalidation can coalesce with this refresh while the store read is suspended.
+        repeat(3) {
+            val generation = synchronized(sourceSnapshotLock) { sourceGeneration }
+            val sources = store.sources.first()
+            val states = store.states.first()
+            val sample = Sample(sources.map { sourceRow(it, states[it.id]) })
+            synchronized(sourceSnapshotLock) {
+                if (sourceGeneration == generation) {
+                    sourceSnapshot = SourceSnapshot(sources, states, sample)
+                    return@withLock
+                }
+            }
+        }
+    }
+
+    private fun sourceRow(source: AppSource, state: SourceState?): List<String> {
+        val picked = pickRelease(state?.releases.orEmpty(), source.includePrereleases)
+        return wireRow(
+            RemoteWire.sourcesColumns,
+            RemoteWire.COL_ID to source.id,
+            RemoteWire.COL_SOURCE_KIND to source.kind.name.lowercase(),
+            // A direct URL can carry a signed link's credentials in its
+            // query string or fragment; those stay on the TV.
+            RemoteWire.COL_URL to RemoteWire.encodeText(source.urlForWire()),
+            RemoteWire.COL_PKG to source.packageName.orEmpty(),
+            RemoteWire.COL_STATE to when {
+                state == null || state.lastCheckMs == 0L -> RemoteWire.SOURCE_UNCHECKED
+                state.lastError != null -> RemoteWire.SOURCE_ERROR
+                else -> RemoteWire.SOURCE_OK
+            },
+            RemoteWire.COL_LATEST to RemoteWire.encodeText(picked?.versionName.orEmpty()),
+            RemoteWire.COL_PRERELEASE to source.includePrereleases.toBit(),
+            RemoteWire.COL_FILTER to source.assetFilter.orEmpty(),
+            RemoteWire.COL_LAST_CHECK to state?.lastCheckMs?.toString().orEmpty(),
+            RemoteWire.COL_ERROR to state?.lastError?.code.orEmpty(),
+            RemoteWire.COL_INSTALL to installMarker(source, state),
+            kind = RemoteWire.KIND_ITEM,
+        )
+    }
+
+    /**
+     * One `source_offer` row for [id], or none: the source must exist, its app
+     * must not be installed, and its install offer must name one file. Served
+     * from the last sources sample, never blocking on a binder thread. Before the
+     * TV has read its sources once, one `head` row with `state` `loading`.
+     */
+    fun sourceOfferRows(id: String): List<List<String>> {
+        startRefresher(scope)
+        val (sources, states) = sourceSnapshot
+            ?: run {
+                launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
+                return listOf(loadingOfferRow())
+            }
+        val source = sources.find { it.id == id } ?: return emptyList()
+        val pkg = source.packageName
+        if (pkg != null && isInstalled?.invoke(pkg) != false) return emptyList()
+        val offer = installOfferFor(source, states[id], supportedAbis) ?: return emptyList()
+        val candidate = offer.candidate ?: return emptyList()
+        return listOf(
+            wireRow(
+                RemoteWire.offerColumns,
+                RemoteWire.COL_ID to source.id,
+                RemoteWire.COL_VERSION_NAME to RemoteWire.encodeText(offer.versionName),
+                RemoteWire.COL_VERSION_CODE to offer.versionCode?.toString().orEmpty(),
+                RemoteWire.COL_DOWNLOAD_URL to RemoteWire.encodeText(candidate.url),
+                RemoteWire.COL_SHA256 to candidate.sha256.orEmpty(),
+                RemoteWire.COL_SIZE to candidate.size?.toString().orEmpty(),
+                RemoteWire.COL_SIGNERS to candidate.pinnedSigners.sorted().joinToString(";"),
+                RemoteWire.COL_PKG to pkg.orEmpty(),
+                kind = RemoteWire.KIND_ITEM,
+            ),
+        )
+    }
+
+    /**
+     * The `/sources` install marker, under the same rule as `/source_offer`:
+     * empty when the source's app is installed, else `ready` for an offer
+     * naming one file, `pick_file` when the offer needs a file filter first,
+     * empty when there is no offer yet.
+     */
+    private fun installMarker(source: AppSource, state: SourceState?): String {
+        val pkg = source.packageName
+        if (pkg != null && isInstalled?.invoke(pkg) != false) return ""
+        return when (val offer = installOfferFor(source, state, supportedAbis)) {
+            null -> ""
+            else -> if (offer.needsFilter) RemoteWire.INSTALL_PICK_FILE else RemoteWire.INSTALL_READY
+        }
+    }
+
     /** One `about` head row with the launch reading and sharing switches, once wired. */
     fun aboutRows(): List<List<String>>? {
         startRefresher(scope)
@@ -890,6 +1038,26 @@ class RemoteReads(
     companion object {
         const val HEALTH_REFRESH_MS = 10_000L
 
+        /** The `source_offer` answer before the TV has read its sources once. */
+        fun loadingOfferRow(): List<String> = RemoteWire.row(
+            RemoteWire.offerColumns,
+            mapOf(
+                RemoteWire.COL_V to RemoteWire.WIRE_VERSION,
+                RemoteWire.COL_KIND to RemoteWire.KIND_HEAD,
+                RemoteWire.COL_STATE to RemoteWire.STATE_LOADING,
+            ),
+        )
+
+        /** The `sources` answer before the TV has read its sources once. */
+        fun loadingSourcesRow(): List<String> = RemoteWire.row(
+            RemoteWire.sourcesColumns,
+            mapOf(
+                RemoteWire.COL_V to RemoteWire.WIRE_VERSION,
+                RemoteWire.COL_KIND to RemoteWire.KIND_HEAD,
+                RemoteWire.COL_STATE to RemoteWire.STATE_LOADING,
+            ),
+        )
+
         fun loadingCheckupRow(): List<String> = RemoteWire.row(
             RemoteWire.checkupColumns,
             mapOf(
@@ -902,6 +1070,14 @@ class RemoteReads(
         )
     }
 }
+
+/**
+ * The URL sent in a `/sources` row. Direct download URLs can carry a signed
+ * link's credentials in the query string or fragment, so those are omitted;
+ * every other kind sends the stored URL unchanged.
+ */
+internal fun AppSource.urlForWire(): String =
+    if (kind == SourceKind.DIRECT_URL) url.substringBefore('?').substringBefore('#') else url
 
 /** Match the live list with the same persisted suggestion decisions the TV applies. */
 internal suspend fun effectiveExtrasMatch(extras: Extras, device: DeviceMatch): ExtrasMatchResult =

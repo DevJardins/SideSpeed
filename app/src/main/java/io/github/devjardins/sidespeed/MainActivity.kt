@@ -40,6 +40,7 @@ import io.github.devjardins.sidespeed.status.TvAddress
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.githubReleaseFetch
 import io.github.devjardins.sidespeed.updates.pickVariant
+import io.github.devjardins.sidespeed.updates.toCandidate
 import io.github.devjardins.sidespeed.updates.updateFor
 import io.github.devjardins.sidespeed.update.installedSignerSha256
 import io.github.devjardins.sidespeed.ui.about.AboutScreen
@@ -76,13 +77,14 @@ import io.github.devjardins.sidespeed.ui.tools.HomeCard
 import io.github.devjardins.sidespeed.ui.tools.RebootConfirmScreen
 import io.github.devjardins.sidespeed.ui.tools.RebootRecoverySlot
 import io.github.devjardins.sidespeed.ui.tools.SpaceCard
+import io.github.devjardins.sidespeed.ui.tools.SourcesCard
+import io.github.devjardins.sidespeed.ui.tools.SourcesScreen
 import io.github.devjardins.sidespeed.ui.tools.ToolsFocusTarget
 import io.github.devjardins.sidespeed.ui.tools.ToolsPlaceholder
 import io.github.devjardins.sidespeed.ui.tools.ToolsScreen
 import io.github.devjardins.sidespeed.ui.compile.CompileScreen
 import io.github.devjardins.sidespeed.ui.compile.CompileViewModel
 import io.github.devjardins.sidespeed.updates.ApkVariant
-import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import io.github.devjardins.sidespeed.ui.setup.PairingScreen
 import io.github.devjardins.sidespeed.ui.setup.SetupScreen
 import io.github.devjardins.sidespeed.ui.setup.SetupViewModel
@@ -93,6 +95,7 @@ import io.github.devjardins.sidespeed.ui.theme.SideSpeedTheme
 /** Saved sub-route names for the full-focus screens above the rail sections. */
 private const val SUB_COMPILE = "COMPILE"
 private const val SUB_EXTRAS = "EXTRAS"
+private const val SUB_SOURCES = "SOURCES"
 private const val SUB_LANGUAGE = "LANGUAGE"
 private const val SUB_REBOOT_CONFIRM = "REBOOT_CONFIRM"
 private const val SUB_REBOOT_PAIRING = "REBOOT_PAIRING"
@@ -235,6 +238,7 @@ class MainActivity : ComponentActivity() {
                 val rebootRecoveryFocus = remember { FocusRequester() }
                 val checkupOpenFocus = remember { FocusRequester() }
                 val extrasOpenFocus = remember { FocusRequester() }
+                val sourcesOpenFocus = remember { FocusRequester() }
                 val section = TvSection.fromSaved(sectionName)
                 val goSection: (TvSection) -> Unit = {
                     sectionName = it.name
@@ -367,6 +371,17 @@ class MainActivity : ComponentActivity() {
                             onBack = { applyBack(TvRoute.Extras) },
                         )
                     }
+                    subRouteName == SUB_SOURCES && app == null -> {
+                        val c = (application as SideSpeedApp).container
+                        SourcesScreen(
+                            store = c.sourceStore,
+                            actions = c.sourceActions,
+                            installedApps = c.installedApps,
+                            ownPackage = c.ownPackage,
+                            appUpdater = c.appUpdater,
+                            onBack = { applyBack(TvRoute.Sources) },
+                        )
+                    }
                     subRouteName == SUB_LANGUAGE && app == null -> {
                         val shipped = remember { AppLanguage.shipped }
                         val chosen = remember { AppLanguage.chosen(this@MainActivity) }
@@ -492,6 +507,15 @@ class MainActivity : ComponentActivity() {
                                     val homeCompilePackage by c.homeCompileRunner.measuring.collectAsState()
                                     HomeCard(c.homeSwitcher, icons, homeCompileBusy = homeCompilePackage != null)
                                 },
+                                sources = {
+                                    SourcesCard(
+                                        onOpen = {
+                                            toolsFocusTargetName = ToolsFocusTarget.SOURCES.name
+                                            subRouteName = SUB_SOURCES
+                                        },
+                                        openButtonFocus = sourcesOpenFocus,
+                                    )
+                                },
                                 autoOptimize = {
                                     val c = (application as SideSpeedApp).container
                                     AutoOptimizePane(
@@ -525,6 +549,7 @@ class MainActivity : ComponentActivity() {
                                 innerFocusRequesters = mapOf(
                                     ToolsFocusTarget.CHECKUP to checkupOpenFocus,
                                     ToolsFocusTarget.EXTRAS to extrasOpenFocus,
+                                    ToolsFocusTarget.SOURCES to sourcesOpenFocus,
                                     ToolsFocusTarget.REBOOT_RECOVERY to rebootRecoveryFocus,
                                 ),
                                 embedded = true,
@@ -565,6 +590,7 @@ class MainActivity : ComponentActivity() {
                                 autoOptimizeMode = (application as SideSpeedApp).container.maintenanceStore.mode,
                                 maintained = (application as SideSpeedApp).container.maintenanceStore.maintained,
                                 appUpdates = (application as SideSpeedApp).container.appUpdateCatalog,
+                                sourceUpdates = (application as SideSpeedApp).container.sourceUpdates,
                                 onToggleKeep = { pkg, on ->
                                     lifecycleScope.launch {
                                         val c = (application as SideSpeedApp).container
@@ -609,12 +635,14 @@ class MainActivity : ComponentActivity() {
                                     maintenance = c.maintenance.state,
                                     autoOptimizeMode = c.maintenanceStore.mode,
                                     appUpdates = c.appUpdateCatalog,
+                                    sourceUpdates = c.sourceUpdates,
                                     toolsStatus = toolsTileStatus(checkupResult),
                                     toolsTone = checkupTone(checkupResult),
                                     maintained = c.maintenanceStore.maintained,
                                     onVisible = {
                                         lifecycleScope.launch(Dispatchers.IO) {
                                             runCatching { c.appUpdateCheck.checkIfDue() }
+                                            runCatching { c.sourceCheck.checkDue() }
                                             runCatching { c.checkup.refresh() }
                                         }
                                     },
@@ -705,23 +733,19 @@ class MainActivity : ComponentActivity() {
                         }
                         BackHandler { back() }
                         val container = (application as SideSpeedApp).container
+                        val appUpdate by container.appUpdater.progress.collectAsState()
                         val catalog by container.appUpdateCatalog.collectAsState(initial = emptyMap())
-                        val available = updateFor(app, app.versionName, catalog[app.packageName])
-                        // Reopening the same app keeps its live update: reset only when a
-                        // different package's update is idle or finished, never while it runs.
-                        // Leaving the screen (Back) cancels nothing and is never blocked.
+                        val sourcedUpdates by container.sourceUpdates.collectAsState(initial = emptyMap())
+                        val sourceUpdate = sourcedUpdates[app.packageName]
+                        // A package with any source never uses the curated feed.
+                        val available = if (sourceUpdate != null) {
+                            null
+                        } else {
+                            updateFor(app, app.versionName, catalog[app.packageName])
+                        }
+                        // Reopening permits another check after a settled attempt.
                         LaunchedEffect(app.packageName) {
-                            val updater = container.appUpdater
-                            val current = updater.pkg.value
-                            if (current != null && current != app.packageName) {
-                                when (updater.state.value) {
-                                    is AppUpdateUiState.Downloading,
-                                    is AppUpdateUiState.Checking,
-                                    is AppUpdateUiState.Installing,
-                                        -> Unit // Another app is updating: leave it running.
-                                    else -> updater.reset()
-                                }
-                            }
+                            container.appUpdater.resetIfIdle(app.packageName)
                         }
                         // Signer reads go through PackageManager: off the main thread.
                         val pickedVariant by produceState<ApkVariant?>(
@@ -742,8 +766,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        val appUpdateState by container.appUpdater.state.collectAsState()
-                        val updatePkg by container.appUpdater.pkg.collectAsState()
                         val manualModes by container.maintenanceStore.manualModes.collectAsState(initial = emptyMap())
                         val manualModesSeeded by container.maintenanceStore.manualModesSeeded.collectAsState(initial = false)
                         val learnedOn by container.maintenanceStore.learnedPicks.collectAsState(initial = true)
@@ -774,16 +796,11 @@ class MainActivity : ComponentActivity() {
                             onKeepOptimized = { MaintenanceService.start(applicationContext) },
                             onCheckHelper = { selected = null; selectedPkg = null; setupVm.checkAgain(); ready = false },
                             availableUpdate = available,
-                            pickedVariant = pickedVariant,
-                            appUpdateState = appUpdateState,
-                            updatePkg = updatePkg,
-                            onUpdateNow = {
-                                pickedVariant?.let { variant ->
-                                    available?.let { update ->
-                                        container.appUpdater.start(app.packageName, variant, update.versionName)
-                                    }
-                                }
-                            },
+                            sourceUpdate = sourceUpdate,
+                            updateCandidate = if (sourceUpdate != null) sourceUpdate.candidate else pickedVariant?.toCandidate(),
+                            appUpdate = appUpdate,
+                            onUpdateNow = container.appUpdater::start,
+                            onCancelUpdate = container.appUpdater::reset,
                         )
                     }
                 }

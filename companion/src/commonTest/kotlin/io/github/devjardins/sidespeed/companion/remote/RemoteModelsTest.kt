@@ -714,4 +714,224 @@ class RemoteModelsTest {
         )
         assertNull(parseAbout(emptyList()))
     }
+
+    private fun sourceItem(vararg pairs: Pair<String, String>): Map<String, String> {
+        val map = mutableMapOf(
+            "v" to "1",
+            "kind" to "item",
+            "id" to "abcdef012345",
+            "source_kind" to "github",
+            "url" to "https://github.com/owner/repo",
+            "pkg" to "com.example.app",
+            "state" to "ok",
+            "latest" to "",
+            "prerelease" to "0",
+            "filter" to "",
+            "last_check" to "",
+            "error" to "",
+        )
+        for ((key, value) in pairs) map[key] = value
+        return map
+    }
+
+    @Test fun parseSourcesDecodesUrlAndLatest() {
+        val parsed = parseSources(
+            listOf(
+                sourceItem(
+                    "url" to "https://example.com/app%2Cver.apk",
+                    "source_kind" to "direct_url",
+                    "latest" to "v1.0%3Bfix",
+                    "prerelease" to "1",
+                    "filter" to "*.apk",
+                    "last_check" to "1731000000000",
+                ),
+            ),
+        )
+        assertEquals(
+            listOf(
+                RemoteSource(
+                    id = "abcdef012345",
+                    sourceKind = "direct_url",
+                    url = "https://example.com/app,ver.apk",
+                    pkg = "com.example.app",
+                    state = "ok",
+                    latest = "v1.0;fix",
+                    prerelease = true,
+                    filter = "*.apk",
+                    lastCheckMs = 1731000000000L,
+                    error = null,
+                ),
+            ),
+            parsed,
+        )
+    }
+
+    @Test fun parseSourcesDropsBadRows() {
+        val rows = listOf(
+            sourceItem("id" to "bogus"),
+            sourceItem("id" to "ABCDEF012345"),
+            sourceItem("state" to "stale"),
+            sourceItem("prerelease" to "2"),
+            sourceItem("prerelease" to ""),
+            sourceItem("last_check" to "yesterday"),
+            sourceItem("source_kind" to "gitea"),
+            sourceItem("source_kind" to ""),
+            head("state" to "ok"),
+            sourceItem(),
+        )
+        val parsed = parseSources(rows)
+        assertEquals(1, parsed.size)
+        assertEquals("abcdef012345", parsed[0].id)
+    }
+
+    @Test fun parseSourcesReadsInstallMarker() {
+        assertEquals(
+            SourceInstall.READY,
+            parseSources(listOf(sourceItem("install" to "ready"))).single().install,
+        )
+        assertEquals(
+            SourceInstall.PICK_FILE,
+            parseSources(listOf(sourceItem("install" to "pick_file"))).single().install,
+        )
+        assertEquals(
+            SourceInstall.NONE,
+            parseSources(listOf(sourceItem("install" to ""))).single().install,
+        )
+        assertEquals(
+            SourceInstall.NONE,
+            parseSources(listOf(sourceItem("install" to "tomorrow"))).single().install,
+        )
+        assertEquals(
+            SourceInstall.NONE,
+            parseSources(listOf(sourceItem().minus("install"))).single().install,
+        )
+    }
+
+    private fun offerItem(vararg pairs: Pair<String, String>): Map<String, String> {
+        val map = mutableMapOf(
+            "v" to "1",
+            "kind" to "item",
+            "id" to "abcdef012345",
+            "version_name" to "1.5",
+            "version_code" to "42",
+            "download_url" to "https://example.com/app.apk",
+            "sha256" to "ab12".repeat(16),
+            "size" to "123456",
+            "signers" to "cd34".repeat(16),
+            "pkg" to "com.example.app",
+        )
+        for ((key, value) in pairs) map[key] = value
+        return map
+    }
+
+    @Test fun parseSourceOfferReadsEveryColumn() {
+        assertEquals(
+            SourceOffer(
+                id = "abcdef012345",
+                versionName = "1.5",
+                versionCode = 42L,
+                downloadUrl = "https://example.com/app.apk",
+                sha256 = "ab12".repeat(16),
+                size = 123456L,
+                signers = setOf("cd34".repeat(16)),
+                pkg = "com.example.app",
+            ),
+            parseSourceOffer(listOf(offerItem())),
+        )
+    }
+
+    @Test fun parseSourceOfferAllowsEmptyOptionalColumns() {
+        assertEquals(
+            SourceOffer(
+                id = "abcdef012345",
+                versionName = "1.5",
+                versionCode = null,
+                downloadUrl = "https://example.com/app.apk",
+                sha256 = null,
+                size = null,
+                signers = emptySet(),
+                pkg = null,
+            ),
+            parseSourceOffer(
+                listOf(
+                    offerItem(
+                        "version_code" to "",
+                        "sha256" to "",
+                        "size" to "",
+                        "signers" to "",
+                        "pkg" to "",
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test fun parseSourceOfferAcceptsBlankVersionName() {
+        val offer = parseSourceOffer(listOf(offerItem("version_name" to "")))
+        assertEquals("abcdef012345", offer?.id)
+        assertNull(offer?.versionName)
+        assertEquals(42L, offer?.versionCode)
+        assertEquals("https://example.com/app.apk", offer?.downloadUrl)
+    }
+
+    @Test fun parseSourceOfferRefusesBadFields() {
+        val bad = listOf(
+            offerItem("id" to "bogus"),
+            offerItem("version_code" to "1.5"),
+            offerItem("download_url" to "http://example.com/app.apk"),
+            offerItem("download_url" to "https://user:pass@example.com/app.apk"),
+            offerItem("download_url" to "https://example.com/é.apk"),
+            offerItem("download_url" to "https://example.com/my app.apk"),
+            offerItem("download_url" to "ftp://example.com/app.apk"),
+            offerItem("sha256" to "xyz"),
+            offerItem("size" to "0"),
+            offerItem("size" to "-5"),
+            offerItem("size" to "lots"),
+            offerItem("signers" to "xyz"),
+            offerItem("signers" to "cd34".repeat(16) + ";xyz"),
+            offerItem("pkg" to "not a package!"),
+        )
+        for (row in bad) assertNull(parseSourceOffer(listOf(row)), "accepted $row")
+        assertNull(parseSourceOffer(emptyList()))
+        assertNull(parseSourceOffer(listOf(head("id" to "abcdef012345"))))
+    }
+
+    @Test fun parseSourceOfferDecodesUrl() {
+        assertEquals(
+            "https://example.com/a,b.apk",
+            parseSourceOffer(listOf(offerItem("download_url" to "https://example.com/a%2Cb.apk")))?.downloadUrl,
+        )
+    }
+
+    @Test fun parseSourcesEmptyIsEmptyList() {
+        assertEquals(emptyList(), parseSources(emptyList()))
+        assertEquals(
+            listOf(
+                RemoteSource(
+                    id = "abcdef012345",
+                    sourceKind = "github",
+                    url = "https://github.com/owner/repo",
+                    pkg = null,
+                    state = "error",
+                    latest = null,
+                    prerelease = false,
+                    filter = null,
+                    lastCheckMs = null,
+                    error = "network",
+                ),
+            ),
+            parseSources(
+                listOf(
+                    sourceItem(
+                        "pkg" to "",
+                        "state" to "error",
+                        "latest" to "",
+                        "filter" to "",
+                        "last_check" to "",
+                        "error" to "network",
+                    ),
+                ),
+            ),
+        )
+    }
 }

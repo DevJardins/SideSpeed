@@ -65,9 +65,13 @@ import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsSpinner
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.bleed
-import io.github.devjardins.sidespeed.updates.ApkVariant
+import io.github.devjardins.sidespeed.sources.SourceKind
+import io.github.devjardins.sidespeed.sources.SourceUpdate
+import io.github.devjardins.sidespeed.updates.AppUpdateProgress
+import io.github.devjardins.sidespeed.updates.AppUpdateRequest
 import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import io.github.devjardins.sidespeed.updates.AvailableUpdate
+import io.github.devjardins.sidespeed.updates.UpdateCandidate
 import io.github.devjardins.sidespeed.updates.updateCardTitle
 import io.github.devjardins.sidespeed.updates.updateSourceLine
 import kotlinx.coroutines.delay
@@ -152,10 +156,11 @@ fun CompileScreen(
     smartModeOn: Boolean = true,
     onModeOverrideChange: (CompileMode?) -> Unit = {},
     availableUpdate: AvailableUpdate? = null,
-    pickedVariant: ApkVariant? = null,
-    appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
-    updatePkg: String? = null,
-    onUpdateNow: () -> Unit = {},
+    sourceUpdate: SourceUpdate? = null,
+    updateCandidate: UpdateCandidate? = null,
+    appUpdate: AppUpdateProgress? = null,
+    onUpdateNow: (AppUpdateRequest) -> Unit = {},
+    onCancelUpdate: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
     val launch by vm.launch.collectAsState()
@@ -279,14 +284,17 @@ fun CompileScreen(
                         Text("${app.packageName} · ${mode.arg}", style = SsType.Caption, color = SsColors.TextSecondary)
                     }
                 }
-                availableUpdate?.let {
+                val currentUpdate = appUpdate?.forPackage(app.packageName)
+                if (currentUpdate != null || availableUpdate != null || sourceUpdate != null) {
                     UpdateAvailableCard(
-                        it,
-                        installedVersion = app.versionName ?: stringResource(R.string.compile_update_version_unknown),
-                        pickedVariant = pickedVariant,
-                        updateState = appUpdateState,
-                        updatePkg = updatePkg,
+                        availableUpdate,
+                        sourceUpdate,
+                        app = app,
+                        updateCandidate = updateCandidate,
+                        currentUpdate = currentUpdate,
+                        otherUpdateState = appUpdate?.state?.takeIf { currentUpdate == null },
                         onUpdateNow = onUpdateNow,
+                        onCancelUpdate = onCancelUpdate,
                     )
                 }
                 if (!state.running) {
@@ -489,52 +497,137 @@ fun updateHost(url: String): String =
 fun updateSummaryText(size: Long, url: String): UiText =
     uiText(R.string.compile_update_summary, formatUpdateSize(size), UiText.Ltr(updateHost(url)))
 
-/** Update completion line with LTR-isolated version name. */
+/** Update completion line with LTR-isolated version name, or version-free for a file link (""). */
 fun updateDoneText(versionName: String): UiText =
-    uiText(R.string.compile_update_done, UiText.Ltr(versionName))
+    if (versionName.isBlank()) UiText.Res(R.string.update_done_file)
+    else uiText(R.string.compile_update_done, UiText.Ltr(versionName))
+
+/** Card heading: a direct file link has no version, so it gets its own heading. */
+fun updateCardHeading(fileLink: Boolean): UiText =
+    if (fileLink) UiText.Res(R.string.update_heading_file)
+    else UiText.Res(R.string.compile_update_available)
+
+internal enum class UpdateFocus { BUTTON, PROGRESS, RETRY, DONE }
+
+/** True while an update owns the attempt: downloading, checking, installing or awaiting the prompt. */
+internal fun updateRunning(state: AppUpdateUiState): Boolean = when (state) {
+    is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
+    AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation,
+    is AppUpdateUiState.ReadyToConfirm -> true
+    else -> false
+}
+
+/** Cancel is offered only while downloading or waiting for the TV's install prompt. */
+internal fun updateCancellable(state: AppUpdateUiState): Boolean = when (state) {
+    is AppUpdateUiState.Downloading, AppUpdateUiState.AwaitingConfirmation -> true
+    else -> false
+}
+
+/**
+ * Where focus goes for [state]. Idle focuses the Update now button only when an update was
+ * running just before ([wasRunning]), so opening the screen still focuses Start compile first.
+ */
+internal fun updateFocusTarget(wasRunning: Boolean, state: AppUpdateUiState): UpdateFocus? = when (state) {
+    AppUpdateUiState.Idle -> if (wasRunning) UpdateFocus.BUTTON else null
+    is AppUpdateUiState.Failed -> UpdateFocus.RETRY
+    is AppUpdateUiState.Done -> UpdateFocus.DONE
+    else -> UpdateFocus.PROGRESS
+}
 
 /**
  * Update notice above the launch-time card: what is out, what is installed,
  * where to get it (phone QR plus a link to type on this TV). When a variant
  * fits this TV, one Update now button downloads, checks and installs it;
- * otherwise the card stays QR-only and nothing is downloaded.
+ * otherwise the card stays QR-only and nothing is downloaded. A source update
+ * takes the card instead of the curated one: versioned sources show the same
+ * title, a file link shows its own title and button, and a release with more
+ * than one file asks for a file filter instead of offering a button.
  */
 @Composable
 private fun UpdateAvailableCard(
-    update: AvailableUpdate,
-    installedVersion: String,
-    pickedVariant: ApkVariant?,
-    updateState: AppUpdateUiState,
-    updatePkg: String?,
-    onUpdateNow: () -> Unit,
+    update: AvailableUpdate?,
+    sourceUpdate: SourceUpdate?,
+    app: AppEntry,
+    updateCandidate: UpdateCandidate?,
+    currentUpdate: AppUpdateProgress?,
+    otherUpdateState: AppUpdateUiState?,
+    onUpdateNow: (AppUpdateRequest) -> Unit,
+    onCancelUpdate: () -> Unit,
 ) {
-    // Another app's update is running: say so in plain text instead of offering
-    // Update now, and keep this card's QR below as the manual way.
-    val elsewhereRunning = updatePkg != null && updatePkg != update.packageName &&
-        (updateState is AppUpdateUiState.Downloading ||
-            updateState is AppUpdateUiState.Checking ||
-            updateState is AppUpdateUiState.Installing)
+    val installedVersion = app.versionName ?: stringResource(R.string.compile_update_version_unknown)
+    val currentRequest = currentUpdate?.request
+    val fileLink = currentRequest?.fileLink ?: (sourceUpdate?.kind == SourceKind.DIRECT_URL)
+    val sourceLabel = if (currentRequest != null) {
+        currentRequest.sourceLabel
+    } else {
+        sourceUpdate?.let { uiText(R.string.update_source_host, UiText.Ltr(it.host)) }
+            ?: updateSourceLine(update?.source)
+    }
+    val versionName = currentRequest?.versionName ?: update?.versionName ?: sourceUpdate?.versionName.orEmpty()
+    val link = if (currentRequest != null) currentRequest.pageLink else update?.link
+    val request = currentRequest ?: updateCandidate?.let {
+        AppUpdateRequest(
+            pkg = app.packageName,
+            candidate = it,
+            versionName = if (fileLink) "" else versionName.ifBlank { installedVersion },
+            sourceLabel = sourceLabel,
+            fileLink = fileLink,
+            pageLink = link,
+        )
+    }
+    val elsewhereRunning = when (otherUpdateState) {
+        is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
+        AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation,
+        is AppUpdateUiState.ReadyToConfirm -> true
+        else -> false
+    }
     SsCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.compile_update_available), style = SsType.Title, color = SsColors.TextPrimary)
-            Text(
-                updateCardTitle(update.name, update.versionName, installedVersion).resolve(),
-                style = SsType.Body,
-                color = SsColors.TextBody,
-            )
-            updateSourceLine(update.source)?.let {
-                Text(it.resolve(), style = SsType.Body, color = SsColors.TextBody)
+            Text(updateCardHeading(fileLink).resolve(), style = SsType.Title, color = SsColors.TextPrimary)
+            if (fileLink || (currentRequest == null && sourceUpdate != null && versionName.isBlank())) {
+                Text(
+                    stringResource(R.string.update_card_title_file),
+                    style = SsType.Body,
+                    color = SsColors.TextBody,
+                )
+            } else {
+                Text(
+                    updateCardTitle(
+                        (if (currentRequest == null) update?.name else null) ?: app.label,
+                        versionName,
+                        installedVersion,
+                    ).resolve(),
+                    style = SsType.Body,
+                    color = SsColors.TextBody,
+                )
             }
+            sourceLabel?.let { Text(it.resolve(), style = SsType.Body, color = SsColors.TextBody) }
             if (elsewhereRunning) {
                 Text(
                     stringResource(R.string.compile_update_elsewhere_running),
                     style = SsType.Body,
                     color = SsColors.TextBody,
                 )
-            } else if (pickedVariant != null) {
-                UpdateNowSection(pickedVariant, updateState, onUpdateNow)
+            } else if (currentRequest == null && sourceUpdate?.needsFilter == true) {
+                Text(
+                    stringResource(R.string.update_needs_filter),
+                    style = SsType.Body,
+                    color = SsColors.TextBody,
+                )
+            } else if (request != null) {
+                val label = if (fileLink) {
+                    stringResource(R.string.update_check_and_update)
+                } else {
+                    stringResource(R.string.compile_update_now)
+                }
+                UpdateNowSection(
+                    request.candidate,
+                    currentUpdate?.state ?: AppUpdateUiState.Idle,
+                    { onUpdateNow(request) },
+                    label,
+                    onCancelUpdate,
+                )
             }
-            val link = update.link
             if (!link.isNullOrBlank()) {
                 Image(
                     rememberQrBitmap(link),
@@ -553,63 +646,95 @@ private fun UpdateAvailableCard(
 }
 
 /**
- * The one-press update: a caveat plus Update now above the QR, then progress
- * while it runs. The button carries no focus requester, so opening the screen
- * still focuses Start compile first; it stays reachable by D-pad like the rest.
- * Pressing it removes the focused button, so the progress line is focusable and
- * takes focus instead; Try again takes focus on failure, the done line on success.
+ * The one-press update: a caveat plus the update button above the QR, then progress
+ * while it runs. Cancel shows while downloading or waiting for the TV's install prompt,
+ * and Update now takes focus again when an update returns to Idle; opening the screen
+ * still focuses Start compile first, since no update has run yet on this visit. Every
+ * control stays reachable by D-pad like the rest. Pressing it removes the focused button,
+ * so the progress line is focusable and takes focus instead; Try again takes focus on
+ * failure, the done line on success.
  */
 @Composable
 private fun UpdateNowSection(
-    variant: ApkVariant,
+    candidate: UpdateCandidate,
     updateState: AppUpdateUiState,
     onUpdateNow: () -> Unit,
+    buttonLabel: String,
+    onCancelUpdate: () -> Unit,
 ) {
     val progressFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
     val doneFocus = remember { FocusRequester() }
-    LaunchedEffect(updateState) {
-        when (updateState) {
-            is AppUpdateUiState.Idle -> Unit
-            is AppUpdateUiState.Failed -> runCatching { retryFocus.requestFocus() }
-            is AppUpdateUiState.Done -> runCatching { doneFocus.requestFocus() }
-            else -> runCatching { progressFocus.requestFocus() }
+    val buttonFocus = remember { FocusRequester() }
+    var wasRunning by remember { mutableStateOf(false) }
+    val running = updateRunning(updateState)
+    val cancellable = updateCancellable(updateState)
+    val target = updateFocusTarget(wasRunning, updateState)
+    LaunchedEffect(target, cancellable) {
+        val requester = when (target) {
+            UpdateFocus.BUTTON -> buttonFocus
+            UpdateFocus.PROGRESS -> progressFocus
+            UpdateFocus.RETRY -> retryFocus
+            UpdateFocus.DONE -> doneFocus
+            null -> null
         }
+        if (requester != null) runCatching { requester.requestFocus() }
     }
+    LaunchedEffect(running) { wasRunning = running }
     when (updateState) {
         is AppUpdateUiState.Idle -> {
-            Text(
-                updateSummaryText(variant.size, variant.url).resolve(),
-                style = SsType.Body,
-                color = SsColors.TextBody,
-            )
-            SsButton(stringResource(R.string.compile_update_now), onClick = onUpdateNow)
+            candidate.size?.let {
+                Text(
+                    updateSummaryText(it, candidate.url).resolve(),
+                    style = SsType.Body,
+                    color = SsColors.TextBody,
+                )
+            }
+            SsButton(buttonLabel, onClick = onUpdateNow, modifier = Modifier.focusRequester(buttonFocus))
         }
-        is AppUpdateUiState.Downloading -> {
+        is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
+        AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation,
+        is AppUpdateUiState.ReadyToConfirm -> {
             SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(progressFocus)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SsSpinner(24.dp)
-                    Text(
-                        stringResource(R.string.compile_update_downloading, updateState.percent),
+                when (updateState) {
+                    is AppUpdateUiState.ReadyToConfirm -> Unit // Confirm screen is a later task.
+                    is AppUpdateUiState.Downloading -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        SsSpinner(24.dp)
+                        Text(
+                            stringResource(R.string.compile_update_downloading, updateState.percent),
+                            style = SsType.Title,
+                            color = SsColors.TextPrimary,
+                        )
+                    }
+                    AppUpdateUiState.Checking -> Text(
+                        stringResource(R.string.compile_update_checking),
                         style = SsType.Title,
                         color = SsColors.TextPrimary,
                     )
+                    AppUpdateUiState.Installing -> Text(
+                        stringResource(R.string.compile_update_installing),
+                        style = SsType.Title,
+                        color = SsColors.TextPrimary,
+                    )
+                    AppUpdateUiState.AwaitingConfirmation -> Text(
+                        stringResource(R.string.compile_update_confirm),
+                        style = SsType.Body,
+                        color = SsColors.TextBody,
+                    )
                 }
             }
-        }
-        is AppUpdateUiState.Checking -> {
-            SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(progressFocus)) {
-                Text(stringResource(R.string.compile_update_checking), style = SsType.Title, color = SsColors.TextPrimary)
-            }
-        }
-        is AppUpdateUiState.Installing -> {
-            SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(progressFocus)) {
-                Text(stringResource(R.string.compile_update_installing), style = SsType.Title, color = SsColors.TextPrimary)
-            }
-        }
-        is AppUpdateUiState.AwaitingConfirmation -> {
-            SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(progressFocus)) {
-                Text(stringResource(R.string.compile_update_confirm), style = SsType.Body, color = SsColors.TextBody)
+            if (cancellable) {
+                if (updateState is AppUpdateUiState.AwaitingConfirmation) {
+                    Text(
+                        stringResource(R.string.compile_update_cancel_note),
+                        style = SsType.Caption,
+                        color = SsColors.TextSecondary,
+                    )
+                }
+                SsButton(stringResource(R.string.compile_update_cancel), onClick = onCancelUpdate)
             }
         }
         is AppUpdateUiState.Done -> {

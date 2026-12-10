@@ -5,8 +5,12 @@ import io.github.devjardins.sidespeed.launch.Pick
 import io.github.devjardins.sidespeed.launch.PickReason
 import io.github.devjardins.sidespeed.testing.EnglishStrings
 import io.github.devjardins.sidespeed.testing.english
+import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
+import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CompileScreenTest {
@@ -37,6 +41,15 @@ class CompileScreenTest {
             "Updated to \u20661.2.0-beta.2\u2069.",
             updateDoneText("1.2.0-beta.2").resolve(EnglishStrings, rtl = true),
         )
+    }
+
+    @Test fun updateDoneText_blankIsVersionFree() {
+        assertEquals("Update installed.", updateDoneText("").english())
+    }
+
+    @Test fun updateCardHeading_fileLinkVsAvailable() {
+        assertEquals("File link", updateCardHeading(fileLink = true).english())
+        assertEquals("Update available", updateCardHeading(fileLink = false).english())
     }
 
     @Test fun updateSummaryText_english_and_rtl() {
@@ -124,5 +137,51 @@ class CompileScreenTest {
                 smartModeOn = true,
             )!!.english(),
         )
+    }
+
+    @Test fun updateFocus_idle_after_running_focuses_button() {
+        assertEquals(UpdateFocus.BUTTON, updateFocusTarget(true, AppUpdateUiState.Idle))
+    }
+
+    @Test fun updateFocus_idle_on_open_takes_no_focus() {
+        assertEquals(null, updateFocusTarget(false, AppUpdateUiState.Idle))
+    }
+
+    @Test fun updateFocus_running_states_focus_progress() {
+        val running = listOf(
+            AppUpdateUiState.Downloading(5),
+            AppUpdateUiState.Checking,
+            AppUpdateUiState.Installing,
+            AppUpdateUiState.AwaitingConfirmation,
+        )
+        for (state in running) {
+            assertEquals(UpdateFocus.PROGRESS, updateFocusTarget(true, state))
+            assertEquals(UpdateFocus.PROGRESS, updateFocusTarget(false, state))
+        }
+    }
+
+    @Test fun updateFocus_failed_and_done() {
+        assertEquals(UpdateFocus.RETRY, updateFocusTarget(true, AppUpdateUiState.Failed(UiText.Raw("x"))))
+        assertEquals(UpdateFocus.DONE, updateFocusTarget(true, AppUpdateUiState.Done("1.0")))
+    }
+
+    @Test fun updateCancellable_only_download_and_prompt() {
+        assertTrue(updateCancellable(AppUpdateUiState.Downloading(5)))
+        assertTrue(updateCancellable(AppUpdateUiState.AwaitingConfirmation))
+        assertFalse(updateCancellable(AppUpdateUiState.Idle))
+        assertFalse(updateCancellable(AppUpdateUiState.Checking))
+        assertFalse(updateCancellable(AppUpdateUiState.Installing))
+        assertFalse(updateCancellable(AppUpdateUiState.Done("1.0")))
+        assertFalse(updateCancellable(AppUpdateUiState.Failed(UiText.Raw("x"))))
+    }
+
+    @Test fun updateRunning_states() {
+        assertTrue(updateRunning(AppUpdateUiState.Downloading(5)))
+        assertTrue(updateRunning(AppUpdateUiState.Checking))
+        assertTrue(updateRunning(AppUpdateUiState.Installing))
+        assertTrue(updateRunning(AppUpdateUiState.AwaitingConfirmation))
+        assertFalse(updateRunning(AppUpdateUiState.Idle))
+        assertFalse(updateRunning(AppUpdateUiState.Done("1.0")))
+        assertFalse(updateRunning(AppUpdateUiState.Failed(UiText.Raw("x"))))
     }
 }

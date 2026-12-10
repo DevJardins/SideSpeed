@@ -39,11 +39,25 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipException
 
+/** Whether the TV reports the package as installed, used to fail source installs closed. */
+enum class Presence {
+    PRESENT,
+    ABSENT,
+    UNKNOWN,
+}
+
 /** Typed TV pre-flight facts used to render the review step before transferring APK bytes. */
 data class PreflightResult(
     val device: DeviceProfile,
     val selection: SplitSelection,
     val installed: InstalledPackageInfo?,
+    /**
+     * Three-state presence: [Presence.PRESENT] when the package dump parses, [Presence.ABSENT]
+     * when `pm path` names nothing, and [Presence.UNKNOWN] when `pm path` names a path but the
+     * dump can't be parsed. Source installs refuse anything but [Presence.ABSENT]; other installs
+     * keep reading [installed] as before.
+     */
+    val presence: Presence,
     /** The inspected file with exactly one SDK variant selected; [InspectedPackage.variants] is null. */
     val pkg: InspectedPackage,
 ) {
@@ -169,6 +183,11 @@ class AdbPackageInstaller(
             } else {
                 null
             }
+            val presence = when {
+                !pathPresent -> Presence.ABSENT
+                installed != null -> Presence.PRESENT
+                else -> Presence.UNKNOWN
+            }
             if (installed != null && effectivePkg.versionCode < installed.versionCode) {
                 return InstallError.DowngradeNotAllowed(installed.versionName).asFailure()
             }
@@ -178,6 +197,7 @@ class AdbPackageInstaller(
                     device = device,
                     selection = selection,
                     installed = installed,
+                    presence = presence,
                     pkg = effectivePkg,
                 ),
             )
@@ -201,6 +221,7 @@ class AdbPackageInstaller(
         keepOptimized: Boolean,
         onPhase: (InstallTransferPhase) -> Unit,
         abandonOnFreshSession: suspend (String) -> Unit,
+        refuseReplace: Boolean = false,
     ): Result<InstallOutcome> {
         if (!PackageNames.isValid(pkg.packageName)) return InstallError.NotAnApk.asFailure()
         // Never install from an unresolved multi-variant file: the caller must pick one
@@ -305,7 +326,8 @@ class AdbPackageInstaller(
 
                     val createOut = withContext(ioDispatcher) {
                         val ctx = currentCoroutineContext()
-                        val stream = session.openPackageCmd(*TvCommands.installCreateArgs(pkg.packageName, selection.totalBytes))
+                        val args = TvCommands.installCreateArgs(pkg.packageName, selection.totalBytes, refuseReplace)
+                        val stream = session.openPackageCmd(*args)
                         withTrackedStream(ctx, stream) { readNonBlankResponse(it) }
                     }
 

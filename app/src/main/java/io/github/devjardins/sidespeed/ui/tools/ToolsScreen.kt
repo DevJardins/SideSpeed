@@ -44,7 +44,7 @@ import io.github.devjardins.sidespeed.ui.theme.bleed
 import io.github.devjardins.sidespeed.ui.theme.signalAccent
 
 /** Where Tools focus lands when the workspace opens: the card that opened a sub-screen. */
-enum class ToolsFocusTarget { NONE, EXTRAS, REBOOT_RECOVERY, CHECKUP }
+enum class ToolsFocusTarget { NONE, EXTRAS, SOURCES, REBOOT_RECOVERY, CHECKUP }
 
 private data class ToolItem(val category: ToolCategory, val labelRes: Int, val icon: SsIconKind)
 
@@ -57,6 +57,7 @@ private val toolItems = listOf(
     ToolItem(ToolCategory.ANIMATIONS, R.string.tools_animations_title, SsIconKind.TIMER),
     ToolItem(ToolCategory.EXTRAS, R.string.extras_title, SsIconKind.TRASH),
     ToolItem(ToolCategory.HOME, R.string.tools_home_title, SsIconKind.HOME),
+    ToolItem(ToolCategory.SOURCES, R.string.sources_title, SsIconKind.REFRESH),
 )
 
 /**
@@ -76,6 +77,7 @@ fun ToolsScreen(
     animations: @Composable () -> Unit,
     extras: @Composable () -> Unit,
     home: @Composable () -> Unit,
+    sources: @Composable () -> Unit = {},
     onBack: () -> Unit,
     autoOptimize: @Composable () -> Unit = {},
     categoryName: String = ToolCategory.CHECKUP.name,
@@ -95,6 +97,7 @@ fun ToolsScreen(
         ToolCategory.ANIMATIONS to animations,
         ToolCategory.EXTRAS to extras,
         ToolCategory.HOME to home,
+        ToolCategory.SOURCES to sources,
     )
     val categoryFocus = remember { ToolCategory.entries.associateWith { FocusRequester() } }
     // Returning from a sub-screen lands on its category; moving between
@@ -103,6 +106,7 @@ fun ToolsScreen(
     LaunchedEffect(initialFocus) {
         val target = when (initialFocus) {
             ToolsFocusTarget.EXTRAS -> ToolCategory.EXTRAS
+            ToolsFocusTarget.SOURCES -> ToolCategory.SOURCES
             ToolsFocusTarget.REBOOT_RECOVERY -> ToolCategory.REBOOT_RECOVERY
             ToolsFocusTarget.CHECKUP -> ToolCategory.CHECKUP
             ToolsFocusTarget.NONE -> null

@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.companion.tv
 
 import io.github.devjardins.sidespeed.adb.AdbConnectionLost
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * A scripted TV for tests. [outputs] maps each command to its stdout; an unscripted command fails the test
@@ -33,6 +34,9 @@ class FakeTvSession(
     private val _sent = mutableListOf<String>()
     val sent: List<String> get() = _sent.toList()
 
+    /** Commands whose answer waits on the deferred, so a test can hold one call in flight. */
+    val holds: MutableMap<String, CompletableDeferred<Unit>> = mutableMapOf()
+
     /** Every `address:port` passed to [connector]'s open(), including failed attempts. */
     val opened = mutableListOf<String>()
 
@@ -54,6 +58,7 @@ class FakeTvSession(
     override suspend fun run(command: String): String {
         if (closed) throw AdbConnectionLost("session closed")
         _sent += command
+        holds[command]?.await()
         if (command == loseConnectionOn) {
             closed = true
             throw AdbConnectionLost("scripted connection loss")

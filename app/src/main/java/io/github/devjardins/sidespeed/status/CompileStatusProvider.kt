@@ -166,10 +166,16 @@ class CompileStatusProvider : ContentProvider() {
                 if (key != RemoteWire.QUERY_PARAM_PKG || !PackageNames.isValid(value)) return null
                 value
             }
+            RemoteWire.TOPIC_SOURCE_OFFER -> {
+                val (key, value) = queryParams.singleOrNull() ?: return null
+                if (key != RemoteWire.QUERY_PARAM_ID || !RemoteWire.isValidSourceId(value)) return null
+                value
+            }
             else -> return null
         }
         val variant = appPkg.takeIf { segment == RemoteWire.TOPIC_EXTRAS }
         val pkg = appPkg.takeIf { segment == RemoteWire.TOPIC_APP }
+        val offerId = appPkg.takeIf { segment == RemoteWire.TOPIC_SOURCE_OFFER }
         return when (segment) {
             "", RemoteWire.PATH_NOW -> {
                 // Served from memory: no runBlocking, no disk, so a binder thread never waits here.
@@ -210,6 +216,16 @@ class CompileStatusProvider : ContentProvider() {
                 QueryTable(RemoteWire.appColumns, remoteReadsTarget()?.appRow(pkg ?: return null) ?: return null)
             RemoteWire.TOPIC_ABOUT ->
                 QueryTable(RemoteWire.aboutColumns, remoteReadsTarget()?.aboutRows() ?: return null)
+            RemoteWire.TOPIC_SOURCES ->
+                // A TV app still starting has no reads yet: say loading, never "no sources".
+                QueryTable(RemoteWire.sourcesColumns, remoteReadsTarget()?.sourcesRows() ?: listOf(RemoteReads.loadingSourcesRow()))
+            RemoteWire.TOPIC_SOURCE_OFFER ->
+                // A TV app still starting has no reads yet: say loading, never "nothing to install".
+                QueryTable(
+                    RemoteWire.offerColumns,
+                    remoteReadsTarget()?.sourceOfferRows(offerId ?: return null)
+                        ?: listOf(RemoteReads.loadingOfferRow()),
+                )
             else -> null
         }
     }
@@ -217,17 +233,21 @@ class CompileStatusProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         if (callingUid() != SHELL_UID) throw SecurityException("Shell only")
         val parsed = try {
-            val allowedKey = when (method) {
-                METHOD_COMPILE_PACKAGE -> RemoteWire.EXTRA_KEEP
-                RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON -> RemoteWire.EXTRA_VARIANT
-                RemoteWire.METHOD_KEEP_SET -> RemoteWire.EXTRA_KEEP
-                RemoteWire.METHOD_LAUNCH_COMPILE_TIMED, RemoteWire.METHOD_APP_MODE -> RemoteWire.EXTRA_MODE
-                else -> null
+            val allowedKeys = when (method) {
+                METHOD_COMPILE_PACKAGE -> setOf(RemoteWire.EXTRA_KEEP)
+                RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON -> setOf(RemoteWire.EXTRA_VARIANT)
+                RemoteWire.METHOD_KEEP_SET -> setOf(RemoteWire.EXTRA_KEEP)
+                RemoteWire.METHOD_LAUNCH_COMPILE_TIMED, RemoteWire.METHOD_APP_MODE -> setOf(RemoteWire.EXTRA_MODE)
+                RemoteWire.METHOD_SOURCE_ADD -> setOf(RemoteWire.EXTRA_URL)
+                RemoteWire.METHOD_SOURCE_ADD_NEW -> setOf(RemoteWire.EXTRA_URL)
+                RemoteWire.METHOD_SOURCE_LINK -> setOf(RemoteWire.EXTRA_PKG, RemoteWire.EXTRA_VERSION_CODE)
+                RemoteWire.METHOD_SOURCE_SET -> setOf(RemoteWire.EXTRA_PRERELEASE, RemoteWire.EXTRA_FILTER)
+                else -> emptySet()
             }
             @Suppress("DEPRECATION")
             extras?.let { bundle ->
                 val keys = bundle.keySet()
-                if (keys.any { it != allowedKey }) {
+                if (keys.any { it !in allowedKeys }) {
                     return RemoteCallResult(ok = false, error = RemoteWire.ERR_INVALID_ARG).toBundle()
                 }
                 keys.associateWith { bundle.get(it) }
