@@ -2,6 +2,8 @@ package io.github.devjardins.sidespeed.update
 
 import io.github.devjardins.sidespeed.BuildConfig
 import io.github.devjardins.sidespeed.helper.CommandAllowlist
+import io.github.devjardins.sidespeed.sources.IoDeadline
+import io.github.devjardins.sidespeed.sources.ioDeadlineScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -10,6 +12,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.MalformedURLException
 import java.net.URL
+import java.util.concurrent.ScheduledExecutorService
 
 private const val MAX_REDIRECTS = 5
 private const val TAG_RE = "^v?[0-9]+(\\.[0-9]+){1,3}$"
@@ -49,14 +52,28 @@ private fun isDebugHttpUrl(url: String): Boolean {
 private fun isAllowedDownloadUrl(url: String, allowDebugHttp: Boolean): Boolean =
     url.startsWith("https://") || (allowDebugHttp && isDebugHttpUrl(url))
 
+/** Wall-clock cap on one download, headers and body included; aborts the connection when it passes. */
+internal const val DOWNLOAD_DEADLINE_MS = 15 * 60_000L
+
 /** Downloads release files over HTTPS with redirect, cap and cleanup handling. */
 class UpdateDownload private constructor(
     private val open: (url: String) -> Opened,
     private val allowDebugHttp: Boolean,
+    private val downloadDeadlineMs: Long = DOWNLOAD_DEADLINE_MS,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val scheduler: ScheduledExecutorService = ioDeadlineScheduler,
 ) {
     constructor(open: (url: String) -> Opened) : this(open, allowDebugHttp = false)
 
-    data class Opened(val finalUrl: String, val contentLength: Long, val body: InputStream)
+    constructor(open: (url: String) -> Opened, downloadDeadlineMs: Long) :
+        this(open, allowDebugHttp = false, downloadDeadlineMs = downloadDeadlineMs)
+
+    data class Opened(
+        val finalUrl: String,
+        val contentLength: Long,
+        val body: InputStream,
+        val abort: () -> Unit = {},
+    )
 
     /** Downloads [url] to [dest] via `<dest>.tmp`, renamed only on complete success. */
     suspend fun downloadTo(
@@ -71,11 +88,33 @@ class UpdateDownload private constructor(
             dest.delete()
             return Result.failure(e)
         }
+        // Coroutine cancellation cannot interrupt a thread parked in a socket
+        // read, so the deadline closes the stream and aborts the connection.
+        val deadline = IoDeadline(downloadDeadlineMs, clock, scheduler)
+        deadline.arm()
         val opened: Opened = try {
             open(url)
         } catch (e: Exception) {
+            deadline.cancel()
             return fail(e)
         }
+        deadline.watch(opened.body)
+        deadline.onFire { opened.abort() }
+        try {
+            return downloadBody(opened, dest, part, maxBytes, onProgress, ::fail)
+        } finally {
+            deadline.cancel()
+        }
+    }
+
+    private suspend fun downloadBody(
+        opened: Opened,
+        dest: File,
+        part: File,
+        maxBytes: Long,
+        onProgress: (Int) -> Unit,
+        fail: (Throwable) -> Result<File>,
+    ): Result<File> {
         if (!isAllowedDownloadUrl(opened.finalUrl, allowDebugHttp)) {
             opened.body.close()
             return fail(IllegalStateException("Non-https final URL: ${opened.finalUrl}"))
@@ -177,31 +216,48 @@ class UpdateDownload private constructor(
             url: String,
             allowDebugHttp: Boolean = false,
             connect: (URL) -> HttpURLConnection,
+            openDeadlineMs: Long = DOWNLOAD_DEADLINE_MS,
+            clock: () -> Long = { System.currentTimeMillis() },
+            scheduler: ScheduledExecutorService = ioDeadlineScheduler,
         ): Opened {
-            var current = url
-            repeat(MAX_REDIRECTS + 1) {
-                if (!isAllowedDownloadUrl(current, allowDebugHttp)) {
-                    throw IllegalStateException("Non-https URL: $current")
+            // Bounds the connect, redirect and header phase; the body phase is
+            // bounded by downloadTo's own deadline through Opened.abort.
+            val deadline = IoDeadline(openDeadlineMs, clock, scheduler)
+            deadline.arm()
+            try {
+                var current = url
+                repeat(MAX_REDIRECTS + 1) {
+                    if (!isAllowedDownloadUrl(current, allowDebugHttp)) {
+                        throw IllegalStateException("Non-https URL: $current")
+                    }
+                    val conn = connect(URL(current))
+                    deadline.watch(conn)
+                    conn.instanceFollowRedirects = false
+                    conn.connectTimeout = 15_000
+                    conn.readTimeout = 30_000
+                    val code = conn.responseCode
+                    if (code in 300..399) {
+                        val loc = conn.getHeaderField("Location")
+                        conn.disconnect()
+                        if (loc == null) throw IllegalStateException("Redirect without Location from $current")
+                        current = URL(URL(current), loc).toString()
+                        return@repeat
+                    }
+                    if (code !in 200..299) {
+                        conn.disconnect()
+                        throw IllegalStateException("HTTP $code from $current")
+                    }
+                    return Opened(
+                        current,
+                        conn.contentLengthLong,
+                        conn.inputStream,
+                        abort = { runCatching { conn.disconnect() } },
+                    )
                 }
-                val conn = connect(URL(current))
-                conn.instanceFollowRedirects = false
-                conn.connectTimeout = 15_000
-                conn.readTimeout = 30_000
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")
-                    conn.disconnect()
-                    if (loc == null) throw IllegalStateException("Redirect without Location from $current")
-                    current = URL(URL(current), loc).toString()
-                    return@repeat
-                }
-                if (code !in 200..299) {
-                    conn.disconnect()
-                    throw IllegalStateException("HTTP $code from $current")
-                }
-                return Opened(current, conn.contentLengthLong, conn.inputStream)
+                throw IllegalStateException("Too many redirects from $url")
+            } finally {
+                deadline.cancel()
             }
-            throw IllegalStateException("Too many redirects from $url")
         }
     }
 }

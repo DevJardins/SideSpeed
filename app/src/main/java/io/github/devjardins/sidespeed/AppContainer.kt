@@ -430,7 +430,7 @@ class AppContainer(context: Context) {
             io.github.devjardins.sidespeed.sources.GitlabResolver(http),
             io.github.devjardins.sidespeed.sources.ForgejoResolver(http),
             io.github.devjardins.sidespeed.sources.FdroidRepoResolver(
-                http, Build.SUPPORTED_ABIS.toList(), Build.VERSION.SDK_INT,
+                http, Build.SUPPORTED_ABIS.toList(), Build.VERSION.SDK_INT, appContext.cacheDir,
             ),
             io.github.devjardins.sidespeed.sources.DirectUrlResolver(http),
         ).associateBy { it.kind }

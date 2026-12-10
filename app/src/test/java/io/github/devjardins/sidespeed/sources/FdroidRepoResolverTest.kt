@@ -2,14 +2,20 @@ package io.github.devjardins.sidespeed.sources
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class FdroidRepoResolverTest {
+    @get:Rule val tmp = TemporaryFolder()
+
     private val abis = listOf("arm64-v8a", "armeabi-v7a")
     private val sdk = 34
 
-    private fun resolver(http: SourceHttp) = FdroidRepoResolver(http, abis, sdk)
+    private fun resolver(http: SourceHttp) = FdroidRepoResolver(http, abis, sdk, tmp.root)
 
     private fun indexHttp(
         body: ByteArray = loadFixture("good.jar"),
@@ -135,6 +141,63 @@ class FdroidRepoResolverTest {
         val archive = withExtraMetadata(60, 0)
         val outcome = resolver(indexHttp(body = archive)).resolve(testSource(fdroidUrl()), null)
         assertEquals(ResolveOutcome.Failed(ResolveError.BAD_RESPONSE), outcome)
+    }
+
+    @Test fun fdroidIndexIsReadFromAFile() = runBlocking {
+        var written: File? = null
+        val http = object : SourceHttp {
+            override suspend fun get(url: String, headers: Map<String, String>, maxBytes: Long): HttpResponse? = null
+            override suspend fun head(url: String, headers: Map<String, String>): HttpResponse? = null
+            override suspend fun getToFile(
+                url: String,
+                headers: Map<String, String>,
+                maxBytes: Long,
+                dest: File,
+            ): HttpFileResponse? {
+                assertEquals("https://example.com/fdroid/repo/index-v1.jar", url)
+                val bytes = loadFixture("good.jar")
+                assertTrue("the 48 MiB index cap must survive, asked $maxBytes", maxBytes >= bytes.size)
+                dest.writeBytes(bytes)
+                written = dest
+                return HttpFileResponse(200, emptyMap(), dest.length())
+            }
+        }
+        val outcome = resolver(http).resolve(testSource(fdroidUrl()), null)
+        assertTrue(outcome is ResolveOutcome.Releases)
+        assertEquals(
+            listOf(40L, 35L, 30L),
+            (outcome as ResolveOutcome.Releases).releases.map { it.versionCode },
+        )
+        assertFalse(checkNotNull(written).exists())
+    }
+
+    @Test fun fdroidIndexOverCapIsRefused() = runBlocking {
+        val http = object : SourceHttp {
+            override suspend fun get(url: String, headers: Map<String, String>, maxBytes: Long): HttpResponse? = null
+            override suspend fun head(url: String, headers: Map<String, String>): HttpResponse? = null
+            override suspend fun getToFile(
+                url: String,
+                headers: Map<String, String>,
+                maxBytes: Long,
+                dest: File,
+            ): HttpFileResponse? = null
+        }
+        assertEquals(
+            ResolveOutcome.Failed(ResolveError.NETWORK),
+            resolver(http).resolve(testSource(fdroidUrl()), null),
+        )
+    }
+
+    @Test fun tempIndexFileIsDeletedAfterwards() = runBlocking {
+        val good = indexHttp()
+        assertTrue(resolver(good).resolve(testSource(fdroidUrl()), null) is ResolveOutcome.Releases)
+        assertTrue("temp index must be deleted after success", tmp.root.listFiles()?.isEmpty() == true)
+        val tampered = indexHttp(body = loadFixture("tampered.jar"))
+        assertEquals(
+            ResolveOutcome.Failed(ResolveError.BAD_SIGNATURE),
+            resolver(tampered).resolve(testSource(fdroidUrl()), null),
+        )
+        assertTrue("temp index must be deleted after failure too", tmp.root.listFiles()?.isEmpty() == true)
     }
 
     private fun withExtraMetadata(count: Int, entrySize: Int): ByteArray {

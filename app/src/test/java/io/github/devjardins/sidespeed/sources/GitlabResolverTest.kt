@@ -22,6 +22,13 @@ private class FakeGitlabHttp(
         calls += Call(url, headers)
         return handler(url, headers)
     }
+
+    override suspend fun getToFile(
+        url: String,
+        headers: Map<String, String>,
+        maxBytes: Long,
+        dest: java.io.File,
+    ): HttpFileResponse? = null
 }
 
 private fun gitlabResp(code: Int, body: String = "", headers: Map<String, String> = emptyMap()) =

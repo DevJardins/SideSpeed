@@ -4,9 +4,45 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.SocketException
+import java.net.URL
+
+/** A body that blocks until it is closed, like a trickling socket read. */
+private class BlockingBodyStream : InputStream() {
+    @Volatile var closed = false
+    override fun read(): Int {
+        while (!closed) Thread.sleep(20)
+        throw SocketException("closed")
+    }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = read()
+    override fun close() {
+        closed = true
+    }
+}
+
+/** Headers that never arrive until disconnect, like a trickling status line. */
+private class HangingHeadersConnection(url: URL) : HttpURLConnection(url) {
+    @Volatile var disconnected = false
+    override fun connect() = Unit
+    override fun disconnect() {
+        disconnected = true
+    }
+    override fun usingProxy(): Boolean = false
+    override fun getResponseCode(): Int {
+        while (!disconnected) Thread.sleep(20)
+        throw SocketException("disconnected")
+    }
+    override fun getInputStream(): InputStream = ByteArray(0).inputStream()
+}
 
 class UrlConnectionSourceHttpTest {
+    @get:Rule val tmp = TemporaryFolder()
+
     @Test fun relativeLocationResolvesAgainstCurrentUrl() {
         assertEquals(
             "https://example.com/c",
@@ -42,10 +78,10 @@ class UrlConnectionSourceHttpTest {
             305 to mapOf("Location" to "/unused"),
         )) {
             val urls = mutableListOf<String>()
-            val transport = UrlConnectionSourceHttp("SideSpeed") { url ->
+            val transport = UrlConnectionSourceHttp("SideSpeed", connect = { url ->
                 urls += url.toString()
                 InMemoryHttpConnection(url, code, headers)
-            }
+            })
             val address = "https://example.com/metadata"
             val response = checkNotNull(transport.get(address, emptyMap(), 0))
             assertEquals(code, response.code)
@@ -56,13 +92,13 @@ class UrlConnectionSourceHttpTest {
 
     @Test fun validatorsAreKeptOnSameOriginAndDroppedAcrossOrigins() = kotlinx.coroutines.runBlocking {
         val requests = mutableListOf<InMemoryHttpConnection>()
-        val transport = UrlConnectionSourceHttp("SideSpeed") { url ->
+        val transport = UrlConnectionSourceHttp("SideSpeed", connect = { url ->
             when (url.path) {
                 "/original" -> InMemoryHttpConnection(url, 301, mapOf("Location" to "https://example.com:443/relative"))
                 "/relative" -> InMemoryHttpConnection(url, 308, mapOf("Location" to "https://example.com:8443/final"))
                 else -> InMemoryHttpConnection(url, 206)
             }.also(requests::add)
-        }
+        })
         val validators = mapOf(
             "If-None-Match" to "v1",
             "if-modified-since" to "Wed, 21 Oct 2015 07:28:00 GMT",
@@ -88,17 +124,100 @@ class UrlConnectionSourceHttpTest {
             override fun read(): Int { now += 1_000L; return 1 }
             override fun read(b: ByteArray, off: Int, len: Int): Int { now += 1_000L; b[off] = 1; return 1 }
         }
-        val transport = UrlConnectionSourceHttp("SideSpeed", nowMs = { now }) { url ->
+        val transport = UrlConnectionSourceHttp("SideSpeed", nowMs = { now }, connect = { url ->
             InMemoryHttpConnection(url, 200, body = { endless })
-        }
+        })
         assertNull(transport.get("https://example.com/index-v1.jar", emptyMap(), 48L * 1024 * 1024))
         assertTrue(now in REQUEST_DEADLINE_MS..REQUEST_DEADLINE_MS + 2_000L)
     }
 
     @Test fun bodyWithinTheDeadlineIsKept() = kotlinx.coroutines.runBlocking {
-        val transport = UrlConnectionSourceHttp("SideSpeed", nowMs = { 0L }) { url ->
+        val transport = UrlConnectionSourceHttp("SideSpeed", nowMs = { 0L }, connect = { url ->
             InMemoryHttpConnection(url, 200, body = { "ok".toByteArray().inputStream() })
-        }
+        })
         assertEquals("ok", String(checkNotNull(transport.get("https://example.com/a", emptyMap(), 10L)).body))
+    }
+
+    @Test(timeout = 30_000) fun slowHeadersHitTheRequestDeadline() = kotlinx.coroutines.runBlocking {
+        val conns = mutableListOf<HangingHeadersConnection>()
+        val transport = UrlConnectionSourceHttp("SideSpeed", requestDeadlineMs = 1_000L, connect = { url ->
+            HangingHeadersConnection(url).also(conns::add)
+        })
+        val start = System.currentTimeMillis()
+        val response = transport.get("https://example.com/a", emptyMap(), 1024L)
+        val elapsed = System.currentTimeMillis() - start
+        assertNull(response)
+        assertTrue("hanging headers must abort near the deadline (elapsed=${elapsed}ms)", elapsed < 10_000L)
+        assertTrue(conns.isNotEmpty() && conns.all { it.disconnected })
+    }
+
+    @Test(timeout = 30_000) fun slowBodyHitsTheRequestDeadline() = kotlinx.coroutines.runBlocking {
+        val streams = mutableListOf<BlockingBodyStream>()
+        val conns = mutableListOf<InMemoryHttpConnection>()
+        val transport = UrlConnectionSourceHttp("SideSpeed", requestDeadlineMs = 1_000L, connect = { url ->
+            InMemoryHttpConnection(url, 200, body = { BlockingBodyStream().also(streams::add) })
+                .also(conns::add)
+        })
+        val start = System.currentTimeMillis()
+        val response = transport.get("https://example.com/a", emptyMap(), 1024L)
+        val elapsed = System.currentTimeMillis() - start
+        assertNull(response)
+        assertTrue("blocked body must abort near the deadline (elapsed=${elapsed}ms)", elapsed < 10_000L)
+        assertTrue(conns.isNotEmpty() && conns.all { it.disconnected })
+        assertTrue(streams.isNotEmpty() && streams.all { it.closed })
+    }
+
+    @Test(timeout = 30_000) fun slowBodyInFileHitsTheRequestDeadline() = kotlinx.coroutines.runBlocking {
+        val streams = mutableListOf<BlockingBodyStream>()
+        val transport = UrlConnectionSourceHttp("SideSpeed", requestDeadlineMs = 1_000L, connect = { url ->
+            InMemoryHttpConnection(url, 200, body = { BlockingBodyStream().also(streams::add) })
+        })
+        val dest = tmp.root.resolve("index-v1.jar")
+        val start = System.currentTimeMillis()
+        val response = transport.getToFile("https://example.com/index-v1.jar", emptyMap(), 1024L, dest)
+        val elapsed = System.currentTimeMillis() - start
+        assertNull(response)
+        assertTrue("blocked file body must abort near the deadline (elapsed=${elapsed}ms)", elapsed < 10_000L)
+        assertTrue(streams.isNotEmpty() && streams.all { it.closed })
+        assertFalse(dest.exists())
+    }
+
+    @Test fun getToFileStreamsBodyToDest() = kotlinx.coroutines.runBlocking {
+        val transport = UrlConnectionSourceHttp("SideSpeed", connect = { url ->
+            InMemoryHttpConnection(
+                url,
+                200,
+                headers = mapOf("Etag" to "\"v1\""),
+                body = { "hello".toByteArray().inputStream() },
+            )
+        })
+        val dest = tmp.root.resolve("index-v1.jar")
+        val response = checkNotNull(
+            transport.getToFile("https://example.com/index-v1.jar", emptyMap(), 1024L, dest),
+        )
+        assertEquals(200, response.code)
+        assertEquals("\"v1\"", response.headers["etag"])
+        assertEquals(5L, response.bytes)
+        assertEquals("hello", dest.readText())
+    }
+
+    @Test fun getToFileRefusesOverCap() = kotlinx.coroutines.runBlocking {
+        val transport = UrlConnectionSourceHttp("SideSpeed", connect = { url ->
+            InMemoryHttpConnection(url, 200, body = { ByteArray(100).inputStream() })
+        })
+        val dest = tmp.root.resolve("index-v1.jar")
+        assertNull(transport.getToFile("https://example.com/index-v1.jar", emptyMap(), 10L, dest))
+        assertFalse(dest.exists())
+    }
+
+    @Test fun fastResponseIsUnaffected() = kotlinx.coroutines.runBlocking {
+        val transport = UrlConnectionSourceHttp("SideSpeed", requestDeadlineMs = 5_000L, connect = { url ->
+            InMemoryHttpConnection(url, 200, body = { "ok".toByteArray().inputStream() })
+        })
+        val response = checkNotNull(transport.get("https://example.com/a", emptyMap(), 10L))
+        assertEquals("ok", String(response.body))
+        val dest = tmp.root.resolve("index-v1.jar")
+        val file = checkNotNull(transport.getToFile("https://example.com/a", emptyMap(), 10L, dest))
+        assertEquals(2L, file.bytes)
     }
 }
