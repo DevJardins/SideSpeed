@@ -409,6 +409,8 @@ class MainActivity : ComponentActivity() {
                             installedApps = c.installedApps,
                             ownPackage = c.ownPackage,
                             appUpdater = c.appUpdater,
+                            phoneRelay = c.phoneRelay,
+                            appScope = c.appScope,
                             onBack = { applyBack(TvRoute.Sources) },
                         )
                     }

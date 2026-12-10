@@ -2,20 +2,29 @@ package io.github.devjardins.sidespeed.ui.tools
 
 import android.Manifest
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,10 +38,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
@@ -40,6 +51,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -65,6 +77,10 @@ import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.apps.AppSource as InstalledAppSource
 import io.github.devjardins.sidespeed.sources.AppSource
 import io.github.devjardins.sidespeed.sources.InstallOffer
+import io.github.devjardins.sidespeed.sources.PhoneRelay
+import io.github.devjardins.sidespeed.sources.RelayCodeRun
+import io.github.devjardins.sidespeed.sources.RelayPoll
+import io.github.devjardins.sidespeed.sources.RelaySlot
 import io.github.devjardins.sidespeed.sources.ResolveError
 import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceActions
@@ -80,8 +96,10 @@ import io.github.devjardins.sidespeed.sources.sourceHostPath
 import io.github.devjardins.sidespeed.sources.sourceRowPill
 import io.github.devjardins.sidespeed.theme.SsButtonStyle
 import io.github.devjardins.sidespeed.theme.SsSignalTone
+import io.github.devjardins.sidespeed.ui.about.rememberQrBitmap
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.resolve
+import io.github.devjardins.sidespeed.ui.text.uiText
 import io.github.devjardins.sidespeed.ui.theme.CardShape
 import io.github.devjardins.sidespeed.ui.theme.SsButton
 import io.github.devjardins.sidespeed.ui.theme.SsColors
@@ -92,13 +110,17 @@ import io.github.devjardins.sidespeed.ui.theme.SsSignalBadge
 import io.github.devjardins.sidespeed.ui.theme.SsSwitchRow
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.bleed
+import io.github.devjardins.sidespeed.ui.theme.tabular
 import io.github.devjardins.sidespeed.updates.AppUpdater
 import io.github.devjardins.sidespeed.updates.AppUpdateProgress
 import io.github.devjardins.sidespeed.updates.AppUpdateRequest
 import io.github.devjardins.sidespeed.updates.AppUpdateUiState
 import io.github.devjardins.sidespeed.sources.checkResultNotice
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -168,6 +190,9 @@ fun SourcesScreen(
     installedApps: InstalledAppSource,
     ownPackage: String,
     appUpdater: AppUpdater,
+    phoneRelay: PhoneRelay,
+    /** Outlives the screen, so a relay slot is deleted even when leaving mid-panel. */
+    appScope: CoroutineScope,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -193,6 +218,8 @@ fun SourcesScreen(
     // The app picked in the add flow, kept so Back from the address step lands on its row.
     var addPickedPkg by remember { mutableStateOf<String?>(null) }
     var detailId by remember { mutableStateOf<String?>(null) }
+    // The send-from-phone panel showing in the address step.
+    var phonePanel by remember { mutableStateOf(false) }
     var urlText by remember { mutableStateOf("") }
     var addError by remember { mutableStateOf<UiText?>(null) }
     var checkingId by remember { mutableStateOf<String?>(null) }
@@ -221,8 +248,9 @@ fun SourcesScreen(
 
     // The Add button takes focus on the list and on the address step (the text
     // field never takes first focus); the app picker focuses its first row; a
-    // detail view focuses its first control, the pre-release switch.
-    LaunchedEffect(addStep, detailId) {
+    // detail view focuses its first control, the pre-release switch. While the
+    // phone panel shows in the address step it focuses its own Cancel button.
+    LaunchedEffect(addStep, detailId, phonePanel) {
         // Coming back to the list onto a row is the effect below's job.
         if (detailId == null && addStep == null && pendingFocusId != null) return@LaunchedEffect
         // The screen just left releases D-pad focus a frame after it goes;
@@ -231,6 +259,7 @@ fun SourcesScreen(
         withFrameNanos { }
         when {
             detailId != null -> runCatching { detailPreFocus.requestFocus() }
+            phonePanel -> Unit
             addStep !is AddStep.PickApp -> runCatching { addFocus.requestFocus() }
         }
     }
@@ -248,6 +277,7 @@ fun SourcesScreen(
     fun closeToList(focusId: String?) {
         detailId = null
         addStep = null
+        phonePanel = false
         addPickedPkg = null
         urlText = ""
         addError = null
@@ -260,6 +290,11 @@ fun SourcesScreen(
             SourcesBack.Leave -> onBack()
             is SourcesBack.ToList -> closeToList(target.focusId)
             SourcesBack.ToPicker -> {
+                // The phone panel closes itself (and deletes its slot) first.
+                if (phonePanel) {
+                    phonePanel = false
+                    return
+                }
                 addStep = AddStep.PickApp
                 urlText = ""
                 addError = null
@@ -352,9 +387,10 @@ fun SourcesScreen(
                     stringResource(R.string.common_back),
                     onClick = { goBack() },
                     // Default search skips the text field, so Back names its way
-                    // down explicitly while the address step is showing.
+                    // down explicitly while the address step is showing. The phone
+                    // panel replaces the field, so default search finds it instead.
                     modifier = Modifier.focusRequester(backFocus).focusProperties {
-                        down = if (addStep is AddStep.EnterUrl) urlFieldFocus else FocusRequester.Default
+                        down = if (addStep is AddStep.EnterUrl && !phonePanel) urlFieldFocus else FocusRequester.Default
                     },
                 )
                 Spacer(Modifier.width(16.dp))
@@ -429,6 +465,10 @@ fun SourcesScreen(
                     urlFieldFocus = urlFieldFocus,
                     onUrlFieldFocused = { urlFieldFocused = it },
                     error = addError,
+                    phoneRelay = phoneRelay,
+                    appScope = appScope,
+                    phonePanelOpen = phonePanel,
+                    onPhonePanelChange = { open -> phonePanel = open },
                     onPick = { pkg ->
                         addStep = AddStep.EnterUrl(pkg)
                         addPickedPkg = pkg
@@ -596,6 +636,11 @@ private fun AddFlow(
     urlFieldFocus: FocusRequester,
     onUrlFieldFocused: (Boolean) -> Unit,
     error: UiText?,
+    phoneRelay: PhoneRelay,
+    /** Outlives the screen, so a relay slot is deleted even when leaving mid-panel. */
+    appScope: CoroutineScope,
+    phonePanelOpen: Boolean,
+    onPhonePanelChange: (Boolean) -> Unit,
     /** Null for a source of an app that isn't installed yet. */
     onPick: (String?) -> Unit,
     /** Null for a source of an app that isn't installed yet. */
@@ -659,42 +704,241 @@ private fun AddFlow(
             )
         }
         is AddStep.EnterUrl -> {
-            Text(stringResource(R.string.sources_type_address), style = SsType.Title, color = SsColors.TextPrimary)
-            SsTextField(
-                value = urlText,
-                onValueChange = onUrlText,
-                hint = UiText.Ltr(SOURCES_URL_EXAMPLE).resolve(),
-                focus = urlFieldFocus,
-                onFocusedChange = onUrlFieldFocused,
-                onDone = { onAdd(step.pkg) },
-            )
-            Text(
-                stringResource(R.string.sources_supported_kinds),
-                style = SsType.Caption,
-                color = SsColors.TextSecondary,
-            )
-            if (step.pkg == null) {
+            if (phonePanelOpen) {
+                PhonePanel(
+                    relay = phoneRelay,
+                    appScope = appScope,
+                    onUrl = { url ->
+                        // The screen's focus rule lands on Add once the field shows again.
+                        onPhonePanelChange(false)
+                        onUrlText(url)
+                    },
+                    onLeave = { onPhonePanelChange(false) },
+                )
+            } else {
+                Text(stringResource(R.string.sources_type_address), style = SsType.Title, color = SsColors.TextPrimary)
+                SsTextField(
+                    value = urlText,
+                    onValueChange = onUrlText,
+                    hint = UiText.Ltr(SOURCES_URL_EXAMPLE).resolve(),
+                    focus = urlFieldFocus,
+                    onFocusedChange = onUrlFieldFocused,
+                    onDone = { onAdd(step.pkg) },
+                )
                 Text(
-                    stringResource(R.string.sources_new_hint),
+                    stringResource(R.string.sources_supported_kinds),
                     style = SsType.Caption,
                     color = SsColors.TextSecondary,
                 )
+                if (step.pkg == null) {
+                    Text(
+                        stringResource(R.string.sources_new_hint),
+                        style = SsType.Caption,
+                        color = SsColors.TextSecondary,
+                    )
+                }
+                error?.let {
+                    Text(it.resolve(), style = SsType.Body, color = SsColors.DangerCardText)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SsButton(
+                        stringResource(R.string.sources_add),
+                        style = SsButtonStyle.PRIMARY,
+                        onClick = { onAdd(step.pkg) },
+                        modifier = Modifier.focusRequester(addFocus).focusProperties { up = urlFieldFocus },
+                    )
+                    SsButton(
+                        stringResource(R.string.tools_cancel),
+                        onClick = onCancel,
+                        modifier = Modifier.focusProperties { up = urlFieldFocus },
+                    )
+                    SsButton(
+                        stringResource(R.string.sources_phone_button),
+                        onClick = { onPhonePanelChange(true) },
+                        modifier = Modifier.focusProperties { up = urlFieldFocus },
+                    )
+                }
             }
-            error?.let {
-                Text(it.resolve(), style = SsType.Body, color = SsColors.DangerCardText)
+        }
+    }
+}
+
+/** The phone panel's status line: waiting for the phone, code expired, or open failed. */
+private enum class PhoneStatus { Waiting, Expired, Error }
+
+/**
+ * The send-from-phone step of Add: shows a fresh relay slot's QR link and code and polls
+ * until the phone sends an address ([onUrl]) or the code expires. Leaving by any path —
+ * Cancel, Back, or the screen going away — deletes the slot in [appScope], which outlives
+ * this screen. A read address is only ever a validated https one; nothing is added here.
+ */
+@Composable
+private fun PhonePanel(
+    relay: PhoneRelay,
+    appScope: CoroutineScope,
+    onUrl: (String) -> Unit,
+    onLeave: () -> Unit,
+) {
+    var attempt by remember { mutableStateOf(0) }
+    // One run per code: it owns the slot's life and closes it exactly once.
+    val run = remember(attempt) { RelayCodeRun(relay, appScope, SystemClock::elapsedRealtime) }
+    // So a leave captured by an older composition still closes the current run.
+    val currentRun by rememberUpdatedState(run)
+    var slot by remember { mutableStateOf<RelaySlot?>(null) }
+    // Null while a code is being opened.
+    var status by remember { mutableStateOf<PhoneStatus?>(null) }
+    val cancelFocus = remember { FocusRequester() }
+    val newCodeFocus = remember { FocusRequester() }
+    // The QR plate is focusable so the D-pad can scroll it into view, like About's.
+    val qrInteraction = remember { MutableInteractionSource() }
+    val qrFocused by qrInteraction.collectIsFocusedAsState()
+
+    // Ends the current code where it survives this screen leaving, then leaves.
+    // The guard keeps a button press and disposal from leaving twice.
+    val closed = remember { AtomicBoolean(false) }
+    fun leave() {
+        if (!closed.compareAndSet(false, true)) return
+        currentRun.close()
+        onLeave()
+    }
+
+    // Opens a code on first show and again after "New code".
+    LaunchedEffect(attempt) {
+        closed.set(false)
+        slot = null
+        status = null
+        slot = run.open()
+        status = if (slot != null) PhoneStatus.Waiting else PhoneStatus.Error
+    }
+
+    // A new attempt disposes the previous run, closing its slot if one survived.
+    DisposableEffect(attempt) { onDispose { run.close() } }
+
+    // Cancel takes first focus; the address step's Add button is not showing.
+    LaunchedEffect(Unit) {
+        runCatching { cancelFocus.requestFocus() }
+    }
+
+    // An expired or failed code hides the QR, so focus moves to New code.
+    LaunchedEffect(status) {
+        if (status == PhoneStatus.Expired || status == PhoneStatus.Error) {
+            runCatching { newCodeFocus.requestFocus() }
+        }
+    }
+
+    // Polls every 3 s while waiting; stops on a read address, an expired code, or leaving.
+    LaunchedEffect(slot) {
+        if (slot == null) return@LaunchedEffect
+        while (true) {
+            delay(3_000)
+            // The run bounds each poll by the code's remaining life and drops late answers.
+            val poll = run.poll()
+            when (poll) {
+                RelayPoll.Empty -> Unit
+                is RelayPoll.Url -> {
+                    onUrl(poll.url)
+                    return@LaunchedEffect
+                }
+                RelayPoll.Gone -> {
+                    status = PhoneStatus.Expired
+                    // An expired code is closed now, not only when the panel leaves.
+                    run.close()
+                    break
+                }
+                RelayPoll.Failed -> Unit
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SsButton(
-                    stringResource(R.string.sources_add),
-                    style = SsButtonStyle.PRIMARY,
-                    onClick = { onAdd(step.pkg) },
-                    modifier = Modifier.focusRequester(addFocus).focusProperties { up = urlFieldFocus },
+        }
+    }
+
+    // D-pad Back closes the panel, not the add step.
+    BackHandler { leave() }
+    DisposableEffect(Unit) { onDispose { leave() } }
+
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(stringResource(R.string.sources_phone_title), style = SsType.Title, color = SsColors.TextPrimary)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // An expired code is never shown, so nobody scans one that can no longer work.
+            slot?.takeIf { status == PhoneStatus.Waiting }?.let { s ->
+                Box(
+                    Modifier
+                        .focusable(interactionSource = qrInteraction)
+                        .border(
+                            BorderStroke(SsDimens.FocusRing, if (qrFocused) SsColors.Accent else Color.Transparent),
+                            RoundedCornerShape(18.dp),
+                        )
+                        .padding(4.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SsColors.TextPrimary)
+                            .border(
+                                1.5.dp,
+                                if (qrFocused) SsColors.Accent else SsColors.Accent.copy(alpha = 0.35f),
+                                RoundedCornerShape(14.dp),
+                            )
+                            .padding(6.dp),
+                    ) {
+                        Image(
+                            rememberQrBitmap(PhoneRelay.phoneLink(s.code)),
+                            contentDescription = null,
+                            modifier = Modifier.size(240.dp),
+                        )
+                    }
+                }
+            }
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                slot?.takeIf { status == PhoneStatus.Waiting }?.let { s ->
+                    Text(
+                        UiText.Ltr("${s.code.take(4)} ${s.code.takeLast(4)}").resolve(),
+                        style = SsType.Display.tabular(),
+                        color = SsColors.TextPrimary,
+                    )
+                }
+                Text(
+                    uiText(R.string.sources_phone_body, UiText.Ltr("sidespeed.app/add")).resolve(),
+                    style = SsType.Body,
+                    color = SsColors.TextBody,
                 )
-                SsButton(
-                    stringResource(R.string.tools_cancel),
-                    onClick = onCancel,
-                    modifier = Modifier.focusProperties { up = urlFieldFocus },
+                Text(stringResource(R.string.sources_phone_caveat), style = SsType.Caption, color = SsColors.TextSecondary)
+                val statusText = when (status) {
+                    PhoneStatus.Expired -> stringResource(R.string.sources_phone_expired)
+                    PhoneStatus.Error -> stringResource(R.string.sources_phone_error)
+                    else -> stringResource(R.string.sources_phone_waiting)
+                }
+                Text(
+                    statusText,
+                    style = SsType.Body,
+                    color = if (status == PhoneStatus.Error) SsColors.DangerCardText else SsColors.TextSecondary,
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SsButton(
+                        stringResource(R.string.tools_cancel),
+                        onClick = { leave() },
+                        modifier = Modifier.focusRequester(cancelFocus),
+                    )
+                    if (status == PhoneStatus.Expired || status == PhoneStatus.Error) {
+                        SsButton(
+                            stringResource(R.string.sources_phone_new_code),
+                            onClick = {
+                                run.close()
+                                attempt++
+                            },
+                            modifier = Modifier.focusRequester(newCodeFocus),
+                        )
+                    }
+                }
             }
         }
     }
