@@ -2,6 +2,7 @@ package io.github.devjardins.sidespeed.sources
 
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
+import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
 import org.junit.Assert.assertEquals
@@ -50,6 +51,19 @@ class SourcesUiTest {
     @Test fun eligibleDropsSystemApps() {
         val apps = listOf(app("com.system.tv", "TV", sideloaded = false))
         assertEquals(emptyList<AppEntry>(), eligibleApps(apps, "com.example.own"))
+    }
+
+    @Test fun eligibleAppsExcludesEverySideSpeedPackage() {
+        val apps = listOf(
+            app(SideSpeedPackages.RELEASE, "SideSpeed"),
+            app(SideSpeedPackages.DEBUG, "SideSpeed Debug"),
+            app("io.github.devjardins.sidespeed.companion", "Companion"),
+            app("com.example.app", "Example"),
+        )
+        assertEquals(
+            listOf("io.github.devjardins.sidespeed.companion", "com.example.app"),
+            eligibleApps(apps, SideSpeedPackages.RELEASE).map { it.packageName },
+        )
     }
 
     @Test fun eligibleSortsByLabelCaseInsensitive() {

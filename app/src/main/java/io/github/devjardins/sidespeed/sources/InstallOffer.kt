@@ -15,8 +15,9 @@ data class InstallOffer(
 )
 
 /**
- * The release to install: eligible under the pre-release opt-in, preferring one usable APK, then the
- * highest version (same order as [pickBestRelease], with nothing installed to be newer than).
+ * The release to install: the newest eligible under the pre-release opt-in that has a usable APK
+ * (same order as [pickBestRelease], with nothing installed to be newer than). A release with more
+ * than one fitting file asks for a filter instead of falling back to an older one.
  */
 fun pickInstallRelease(
     releases: List<ResolvedRelease>,
@@ -24,18 +25,11 @@ fun pickInstallRelease(
     assetFilter: String?,
     supportedAbis: List<String>,
 ): ResolvedRelease? {
-    val eligible = releases.mapNotNull { release ->
-        if (!isEligibleRelease(release, includePrereleases)) return@mapNotNull null
-        when (pickAsset(release.assets, assetFilter, supportedAbis)) {
-            is AssetPick.One -> release to true
-            is AssetPick.NeedsFilter -> release to false
-            AssetPick.None -> null
-        }
+    val eligible = releases.filter { release ->
+        if (!isEligibleRelease(release, includePrereleases)) return@filter false
+        pickAsset(release.assets, assetFilter, supportedAbis) !is AssetPick.None
     }
-    return eligible.maxWithOrNull(
-        compareBy<Pair<ResolvedRelease, Boolean>> { it.second }
-            .thenComparator { a, b -> compareReleases(a.first, b.first) },
-    )?.first
+    return eligible.maxWithOrNull(Comparator { a, b -> compareReleases(a, b) })
 }
 
 /** The install offer of [source], or null when its last check found nothing installable. */
