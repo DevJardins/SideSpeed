@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -70,8 +71,7 @@ import io.github.devjardins.sidespeed.apps.AppSource as InstalledAppSource
 import io.github.devjardins.sidespeed.sources.AppSource
 import io.github.devjardins.sidespeed.sources.InstallOffer
 import io.github.devjardins.sidespeed.sources.PhoneRelay
-import io.github.devjardins.sidespeed.sources.RELAY_CODE_LIFETIME_MS
-import io.github.devjardins.sidespeed.sources.acceptPoll
+import io.github.devjardins.sidespeed.sources.RelayCodeRun
 import io.github.devjardins.sidespeed.sources.RelayPoll
 import io.github.devjardins.sidespeed.sources.RelaySlot
 import io.github.devjardins.sidespeed.sources.ResolveError
@@ -717,22 +717,26 @@ private fun PhonePanel(
     onUrl: (String) -> Unit,
     onLeave: () -> Unit,
 ) {
+    var attempt by remember { mutableStateOf(0) }
+    // One run per code: it owns the slot's life and closes it exactly once.
+    val run = remember(attempt) { RelayCodeRun(relay, appScope, SystemClock::elapsedRealtime) }
+    // So a leave captured by an older composition still closes the current run.
+    val currentRun by rememberUpdatedState(run)
     var slot by remember { mutableStateOf<RelaySlot?>(null) }
     // Null while a code is being opened.
     var status by remember { mutableStateOf<PhoneStatus?>(null) }
-    var attempt by remember { mutableStateOf(0) }
     val cancelFocus = remember { FocusRequester() }
     val newCodeFocus = remember { FocusRequester() }
     // The QR plate is focusable so the D-pad can scroll it into view, like About's.
     val qrInteraction = remember { MutableInteractionSource() }
     val qrFocused by qrInteraction.collectIsFocusedAsState()
 
-    // Deletes the current slot where it survives this screen leaving, then leaves.
-    // The guard keeps a button press and disposal from deleting one slot twice.
+    // Ends the current code where it survives this screen leaving, then leaves.
+    // The guard keeps a button press and disposal from leaving twice.
     val closed = remember { AtomicBoolean(false) }
     fun leave() {
         if (!closed.compareAndSet(false, true)) return
-        slot?.let { s -> appScope.launch { relay.close(s) } }
+        currentRun.close()
         onLeave()
     }
 
@@ -741,9 +745,12 @@ private fun PhonePanel(
         closed.set(false)
         slot = null
         status = null
-        slot = relay.open()
+        slot = run.open()
         status = if (slot != null) PhoneStatus.Waiting else PhoneStatus.Error
     }
+
+    // A new attempt disposes the previous run, closing its slot if one survived.
+    DisposableEffect(attempt) { onDispose { run.close() } }
 
     // Cancel takes first focus; the address step's Add button is not showing.
     LaunchedEffect(Unit) {
@@ -759,14 +766,11 @@ private fun PhonePanel(
 
     // Polls every 3 s while waiting; stops on a read address, an expired code, or leaving.
     LaunchedEffect(slot) {
-        val s = slot ?: return@LaunchedEffect
-        // Monotonic, so a clock change can't stretch a code past its life.
-        val openedAt = SystemClock.elapsedRealtime()
+        if (slot == null) return@LaunchedEffect
         while (true) {
             delay(3_000)
-            // Checked before and after the poll: an address that arrives late is dropped.
-            val expired = SystemClock.elapsedRealtime() - openedAt >= RELAY_CODE_LIFETIME_MS
-            val poll = if (expired) RelayPoll.Gone else acceptPoll(relay.poll(s), openedAt, SystemClock.elapsedRealtime())
+            // The run bounds each poll by the code's remaining life and drops late answers.
+            val poll = run.poll()
             when (poll) {
                 RelayPoll.Empty -> Unit
                 is RelayPoll.Url -> {
@@ -776,7 +780,7 @@ private fun PhonePanel(
                 RelayPoll.Gone -> {
                     status = PhoneStatus.Expired
                     // An expired code is closed now, not only when the panel leaves.
-                    appScope.launch { relay.close(s) }
+                    run.close()
                     break
                 }
                 RelayPoll.Failed -> Unit
@@ -866,7 +870,7 @@ private fun PhonePanel(
                         SsButton(
                             stringResource(R.string.sources_phone_new_code),
                             onClick = {
-                                slot?.let { old -> appScope.launch { relay.close(old) } }
+                                run.close()
                                 attempt++
                             },
                             modifier = Modifier.focusRequester(newCodeFocus),
