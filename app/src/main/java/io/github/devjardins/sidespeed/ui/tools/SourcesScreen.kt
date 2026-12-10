@@ -294,12 +294,8 @@ fun SourcesScreen(
     // The open source's app is installed when its package is in the loaded list.
     val detailInstalledNow = detail?.packageName?.let { labels.containsKey(it) } ?: false
     val detailOffer = detail?.let { installOfferFor(it, states[it.id], Build.SUPPORTED_ABIS.toList()) }
-    // The section the detail view shows above Check now (null when installed).
-    val detailSection = if (detail != null && !detailInstalledNow) {
-        installSection(detail.id, detailOffer, updateProgress)
-    } else {
-        null
-    }
+    // The section the detail view shows above Check now (only the Installed line once installed).
+    val detailSection = detail?.let { detailInstallSection(it.id, detailInstalledNow, detailOffer, updateProgress) }
     // The open source was removed elsewhere (from the Companion): back to the list.
     if (detailId != null && detail == null) {
         LaunchedEffect(detailId) { closeToList(null) }
@@ -891,8 +887,8 @@ private fun SourceDetail(
             removeAsked -> runCatching { removeFocus.requestFocus() }
         }
     }
-    // The install section shows above Check now while the app isn't installed.
-    val section = if (installedNow) null else installSection(source.id, offer, progress)
+    // The install section shows above Check now while the app isn't installed, then its Installed line.
+    val section = detailInstallSection(source.id, installedNow, offer, progress)
     var lastSection by remember(source.id) { mutableStateOf<InstallSection?>(null) }
     var focusedInstallButton by remember(source.id) { mutableStateOf<FocusRequester?>(null) }
     LaunchedEffect(section) {

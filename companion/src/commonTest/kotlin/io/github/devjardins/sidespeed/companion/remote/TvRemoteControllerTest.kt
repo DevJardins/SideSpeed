@@ -31,6 +31,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -1404,13 +1405,15 @@ class TvRemoteControllerTest {
             "download_url=https://example.com/app.apk, sha256=${"ab12".repeat(16)}, size=123456, " +
             "signers=${"cd34".repeat(16)}, pkg=com.example.app"
 
-    @Test fun sourceOfferSkipsOldTv() = runTest(UnconfinedTestDispatcher()) {
-        val fake = fullFakeApi4()
+    @Test fun sourceOfferReadsWithoutThePageSession() = runTest(UnconfinedTestDispatcher()) {
+        // The install screen closes the TV page; the offer read uses the caller's own session.
+        val fake = fullFakeApi5(mapOf(TvCommands.querySourceOffer("abcdef012345") to offerRow()))
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        assertNull(ctrl.sourceOffer("abcdef012345"))
-        assertFalse(fake.sent.any { "source_offer" in it })
+        ctrl.hide()
+        val own = FakeTvSession(mapOf(TvCommands.querySourceOffer("abcdef012345") to offerRow()))
+        assertEquals("abcdef012345", ctrl.sourceOffer(own, "abcdef012345")?.id)
     }
 
     @Test fun sourceOfferReadsParsedRow() = runTest(UnconfinedTestDispatcher()) {
@@ -1418,7 +1421,7 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        val offer = ctrl.sourceOffer("abcdef012345")
+        val offer = ctrl.sourceOffer(fake, "abcdef012345")
         assertEquals("abcdef012345", offer?.id)
         assertEquals("https://example.com/app.apk", offer?.downloadUrl)
         assertEquals(42L, offer?.versionCode)
@@ -1430,7 +1433,39 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        assertNull(ctrl.sourceOffer("abcdef012345"))
+        assertNull(ctrl.sourceOffer(fake, "abcdef012345"))
+    }
+
+    @Test fun sourceOfferRetriesOnLoadingHead() = runTest(UnconfinedTestDispatcher()) {
+        val loadingHead = "Row: 0 v=1, kind=head, id=, version_name=, version_code=, download_url=, " +
+            "sha256=, size=, signers=, pkg=, state=loading"
+        val fake = fullFakeApi5(mapOf(TvCommands.querySourceOffer("abcdef012345") to loadingHead))
+        // A TV app still starting answers loading first, then the offer.
+        fake.nextAnswers[TvCommands.querySourceOffer("abcdef012345")] = ArrayDeque(listOf(loadingHead, offerRow()))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        val offer = async { ctrl.sourceOffer(fake, "abcdef012345") }
+        runCurrent()
+        assertFalse(offer.isCompleted)
+        advanceTimeBy(3_000L)
+        runCurrent()
+        assertEquals("abcdef012345", offer.await()?.id)
+    }
+
+    @Test fun sourceOfferGivesUpAfterLoadingRetries() = runTest(UnconfinedTestDispatcher()) {
+        val loadingHead = "Row: 0 v=1, kind=head, id=, version_name=, version_code=, download_url=, " +
+            "sha256=, size=, signers=, pkg=, state=loading"
+        val fake = fullFakeApi5(mapOf(TvCommands.querySourceOffer("abcdef012345") to loadingHead))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        val offer = async { ctrl.sourceOffer(fake, "abcdef012345") }
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertNull(offer.await())
+        // The first read plus five retries.
+        assertEquals(6, fake.sent.count { "source_offer" in it })
     }
 
     @Test fun linkSourceSkipsOldTv() = runTest(UnconfinedTestDispatcher()) {

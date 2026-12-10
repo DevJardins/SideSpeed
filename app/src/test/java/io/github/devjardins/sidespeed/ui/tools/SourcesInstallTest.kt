@@ -95,6 +95,17 @@ class SourcesInstallTest {
         assertEquals(InstallSection.Done("1.2.3"), section)
     }
 
+    @Test fun installedAppKeepsOnlyTheInstalledLine() {
+        val done = progress(AppUpdateUiState.Done("1.2.3"))
+        assertEquals(InstallSection.Done("1.2.3"), detailInstallSection(source.id, true, offer(), done))
+        assertEquals(null, detailInstallSection(source.id, true, offer(), null))
+        assertEquals(null, detailInstallSection(source.id, true, offer(), progress(AppUpdateUiState.Installing)))
+    }
+
+    @Test fun appNotInstalledShowsTheFullSection() {
+        assertEquals(InstallSection.Ready("1.2.3"), detailInstallSection(source.id, false, offer(), null))
+    }
+
     @Test fun thisSourceFailedKeepsReason() {
         val reason = UiText.Raw("boom")
         val section = installSection(source.id, offer(), progress(AppUpdateUiState.Failed(reason)))
