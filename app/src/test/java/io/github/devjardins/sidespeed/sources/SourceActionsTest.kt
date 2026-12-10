@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.sources
 
+import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -108,6 +109,23 @@ class SourceActionsTest {
     @Test fun ineligibleAppRefused() = runTest {
         assertEquals(SourceAddOutcome.NotEligible, actions.add("github.com/a/b", "com.other"))
         assertEquals(SourceAddOutcome.NotEligible, actions.add("github.com/a/b", "io.github.devjardins.sidespeed"))
+    }
+
+    @Test fun addRefusesSideSpeedDebugPackage() = runTest {
+        val debugStore = MemStore()
+        val debugActions = SourceActions(
+            debugStore,
+            checkNow = { _, _ -> SourceCheckResult.CHECKED },
+            scope = bg,
+            eligible = { it == SideSpeedPackages.DEBUG },
+            ownPackage = SideSpeedPackages.RELEASE,
+            clock = { 7L },
+        )
+        assertEquals(
+            SourceAddOutcome.NotEligible,
+            debugActions.add("github.com/a/b", SideSpeedPackages.DEBUG),
+        )
+        assertTrue(debugStore.list.value.isEmpty())
     }
 
     @Test fun fdroidRepoForAnotherAppRefused() = runTest {
