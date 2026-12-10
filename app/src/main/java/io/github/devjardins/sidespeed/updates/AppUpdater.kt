@@ -76,6 +76,9 @@ data class AppUpdateProgress(val request: AppUpdateRequest, val state: AppUpdate
 private const val APP_UPDATES_DIR = "app-updates"
 private const val FALLBACK_TIMEOUT_MS = 15 * 60_000L
 
+/** How long a verified first install waits for the person to confirm before going idle. */
+internal const val CONFIRM_WAIT_MS = 10 * 60_000L
+
 /**
  * Downloads, verifies and installs one sideloaded app update at a time. APKs live in
  * `cacheDir/app-updates/` only until the installer no longer needs them.
@@ -97,6 +100,7 @@ class AppUpdater(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val statusResults: StateFlow<Map<Int, FallbackResult>> = FallbackInstallStatus.results,
     private val confirmTimeoutMs: Long = CONFIRM_TIMEOUT_MS,
+    private val confirmWaitMs: Long = CONFIRM_WAIT_MS,
     private val confirmPollMs: Long = CONFIRM_POLL_MS,
     // A cut connection shares the helper's install deadline, since its install may still land.
     private val disconnectTimeoutMs: Long = HelperMain.INSTALL_WAIT_MS,
@@ -154,6 +158,24 @@ class AppUpdater(
     fun confirmInstall() {
         if (_progress.value?.state is AppUpdateUiState.ReadyToConfirm) {
             confirmGate?.complete(Unit)
+        }
+    }
+
+    /**
+     * Cancels the current attempt when it waits for the person to confirm a first
+     * install from [sourceId] (used when that source is removed: nothing can confirm
+     * or cancel it any more). Never touches an install past the commit point
+     * ([AppUpdateUiState.Installing] or [AppUpdateUiState.AwaitingConfirmation]).
+     */
+    @Synchronized
+    fun cancelForSource(sourceId: String) {
+        val current = _progress.value ?: return
+        if (current.request.sourceId != sourceId) return
+        when (current.state) {
+            is AppUpdateUiState.Installing,
+            is AppUpdateUiState.AwaitingConfirmation,
+            -> return
+            else -> job?.cancel()
         }
     }
 
@@ -296,7 +318,11 @@ class AppUpdater(
         synchronized(this) { confirmGate = gate }
         try {
             publish(token, AppUpdateUiState.ReadyToConfirm(installFacts))
-            gate.await()
+            // The detail view can go away while this waits (its source removed):
+            // time out so the slot frees instead of blocking the updater.
+            if (withTimeoutOrNull(confirmWaitMs) { gate.await() } == null) {
+                return AppUpdateUiState.Idle
+            }
         } finally {
             synchronized(this) { if (confirmGate === gate) confirmGate = null }
         }
