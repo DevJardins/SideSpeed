@@ -70,6 +70,19 @@ class ReleasePickTest {
         assertEquals("2.0", best(releases)!!.versionName)
     }
 
+    @Test fun bestRelease_picksNewestPrereleaseWithoutCodes() {
+        val releases = listOf(release("2.0-rc2"), release("2.0-rc10"), release("2.0-rc1"))
+        for (order in listOf(releases, releases.reversed())) {
+            assertEquals("2.0-rc10", best(order, includePrereleases = true)?.versionName)
+        }
+    }
+
+    @Test fun bestRelease_offersNewerPrereleaseOfInstalledVersionWithoutCodes() {
+        val releases = listOf(release("2.0-rc1"), release("2.0-rc2"))
+        val picked = best(releases, includePrereleases = true, installedName = "2.0-rc1")
+        assertEquals("2.0-rc2", picked?.versionName)
+    }
+
     @Test fun bestRelease_skipsIneligible() {
         val releases = listOf(
             release("9.9", prerelease = true),

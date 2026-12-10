@@ -10,6 +10,11 @@ interface SourceResolver {
     suspend fun resolve(source: AppSource, etag: String?): ResolveOutcome
 }
 
+/** Normalizes a 64-character ASCII hex SHA-256 from source metadata. */
+internal fun String.toSha256(): String? =
+    takeIf { it.length == 64 && it.all { ch -> ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' } }
+        ?.lowercase()
+
 /** The HTTP seam, so resolvers are tested with fixtures, never the network. */
 interface SourceHttp {
     /**
