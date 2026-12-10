@@ -19,6 +19,16 @@ sealed interface RelayPoll {
     data object Failed : RelayPoll
 }
 
+/** How long a code works on the TV: ten minutes, the same as the relay keeps it. */
+const val RELAY_CODE_LIFETIME_MS = 10 * 60_000L
+
+/**
+ * A poll's answer as the TV may use it: anything read once the code is [RELAY_CODE_LIFETIME_MS]
+ * old counts as [RelayPoll.Gone], even an address. [openedAtMs] and [nowMs] are monotonic.
+ */
+fun acceptPoll(poll: RelayPoll, openedAtMs: Long, nowMs: Long): RelayPoll =
+    if (nowMs - openedAtMs >= RELAY_CODE_LIFETIME_MS) RelayPoll.Gone else poll
+
 /** One HTTP answer from the relay: status code and body (capped, UTF-8). */
 data class RelayResponse(val code: Int, val body: String?)
 

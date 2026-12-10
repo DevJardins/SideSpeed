@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.ui.tools
 
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
@@ -69,6 +70,8 @@ import io.github.devjardins.sidespeed.apps.AppSource as InstalledAppSource
 import io.github.devjardins.sidespeed.sources.AppSource
 import io.github.devjardins.sidespeed.sources.InstallOffer
 import io.github.devjardins.sidespeed.sources.PhoneRelay
+import io.github.devjardins.sidespeed.sources.RELAY_CODE_LIFETIME_MS
+import io.github.devjardins.sidespeed.sources.acceptPoll
 import io.github.devjardins.sidespeed.sources.RelayPoll
 import io.github.devjardins.sidespeed.sources.RelaySlot
 import io.github.devjardins.sidespeed.sources.ResolveError
@@ -728,14 +731,14 @@ private fun PhonePanel(
     // Polls every 3 s while waiting; stops on a read address, an expired code, or leaving.
     LaunchedEffect(slot) {
         val s = slot ?: return@LaunchedEffect
-        val openedAt = System.currentTimeMillis()
+        // Monotonic, so a clock change can't stretch a code past its life.
+        val openedAt = SystemClock.elapsedRealtime()
         while (true) {
             delay(3_000)
-            if (System.currentTimeMillis() - openedAt >= 10 * 60_000L) {
-                status = PhoneStatus.Expired
-                break
-            }
-            when (val poll = relay.poll(s)) {
+            // Checked before and after the poll: an address that arrives late is dropped.
+            val expired = SystemClock.elapsedRealtime() - openedAt >= RELAY_CODE_LIFETIME_MS
+            val poll = if (expired) RelayPoll.Gone else acceptPoll(relay.poll(s), openedAt, SystemClock.elapsedRealtime())
+            when (poll) {
                 RelayPoll.Empty -> Unit
                 is RelayPoll.Url -> {
                     onUrl(poll.url)
@@ -743,6 +746,8 @@ private fun PhonePanel(
                 }
                 RelayPoll.Gone -> {
                     status = PhoneStatus.Expired
+                    // An expired code is closed now, not only when the panel leaves.
+                    appScope.launch { relay.close(s) }
                     break
                 }
                 RelayPoll.Failed -> Unit
