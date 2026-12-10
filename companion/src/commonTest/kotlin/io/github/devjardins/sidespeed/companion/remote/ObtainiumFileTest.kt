@@ -150,6 +150,23 @@ class ObtainiumFileTest {
         assertEquals(2, out.skipped)
     }
 
+    @Test fun fdroidEntriesSameRepoDifferentPackagesAreKept() {
+        val repo = "https://f-droid.org/repo?fingerprint=$fingerprint"
+        val bytes = "[${appJson(id = "a.one", url = repo)},${appJson(id = "b.two", url = repo)}]".encodeToByteArray()
+        val file = ObtainiumFile.parse(bytes)!!
+        // One F-Droid repo serves many apps: the package is part of the identity.
+        assertEquals(2, file.entries.size)
+        assertEquals(listOf("a.one", "b.two"), file.entries.map { it.pkg })
+        assertEquals(0, file.skipped)
+    }
+
+    @Test fun githubDuplicateUrlStillDeduped() {
+        val bytes = "[${appJson()},${appJson()}]".encodeToByteArray()
+        val file = ObtainiumFile.parse(bytes)!!
+        assertEquals(1, file.entries.size)
+        assertEquals(1, file.skipped)
+    }
+
     @Test fun exportThenImportRoundTrips() {
         val sources = listOf(
             RemoteSource(

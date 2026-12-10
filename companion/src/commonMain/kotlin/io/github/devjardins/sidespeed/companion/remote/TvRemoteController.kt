@@ -597,7 +597,7 @@ class TvRemoteController(
             showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
             return
         }
-        val followed = sources.map { it.url }.toSet()
+        val followed = sources.map { importIdentityKey(rowKind(it), it.url, it.pkg) }.toSet()
         val sdk = try {
             withContext(io) { TvCommands.parseSdkLevel(peer.run(TvCommands.PROP_SDK)) }
         } catch (e: CancellationException) {
@@ -615,7 +615,7 @@ class TvRemoteController(
         val wantPrerelease = ArrayList<String>()
         for (entry in file.entries) {
             if (!isCurrent(gen, tvId)) return
-            if (isFollowedUrl(entry.url, entry.kind, followed)) {
+            if (isFollowedEntry(entry.kind, entry.url, entry.pkg, followed)) {
                 alreadyFollowed++
                 continue
             }
@@ -645,7 +645,7 @@ class TvRemoteController(
             }
             if (result is ContentCallResult.Ok) {
                 added++
-                if (entry.prerelease) wantPrerelease += entry.url
+                if (entry.prerelease) wantPrerelease += importIdentityKey(entry.kind, entry.url, entry.pkg)
             } else {
                 skipped++
             }
@@ -695,26 +695,34 @@ class TvRemoteController(
         }
     }
 
-    /** True when [url] is already followed; direct links compare without query and fragment, like the TV's rows. */
-    private fun isFollowedUrl(url: String, kind: SourceKind, followed: Set<String>): Boolean {
-        if (url in followed) return true
+    /** A followed row's kind, or null when this Companion doesn't know it yet (a newer TV). */
+    private fun rowKind(row: RemoteSource): SourceKind? =
+        SourceKind.entries.firstOrNull { it.name.equals(row.sourceKind, ignoreCase = true) }
+
+    /**
+     * True when [url]/[pkg] names an already followed source: F-Droid rows share one
+     * URL across apps, so the package joins the comparison there. Direct links compare
+     * without query and fragment, like the TV's rows.
+     */
+    private fun isFollowedEntry(kind: SourceKind?, url: String, pkg: String?, followed: Set<String>): Boolean {
+        if (importIdentityKey(kind, url, pkg) in followed) return true
         if (kind != SourceKind.DIRECT_URL) return false
         val bare = url.substringBefore('?').substringBefore('#')
         return followed.any { it.substringBefore('?').substringBefore('#') == bare }
     }
 
-    /** Applies a remembered pre-release choice to every re-read row whose address was just added. */
+    /** Applies a remembered pre-release choice to every re-read row that was just added. */
     private suspend fun applyImportPrereleases(
         peer: TrustGatedSession,
         sources: List<RemoteSource>?,
-        urls: List<String>,
+        keys: List<String>,
     ) {
         if (sources == null) return
+        val wanted = keys.toSet()
         for (row in sources) {
             // A kind this Companion doesn't know yet (a newer TV) is left alone, never a crash.
-            val kind = SourceKind.entries.firstOrNull { it.name.equals(row.sourceKind, ignoreCase = true) } ?: continue
-            val match = urls.any { isFollowedUrl(row.url, kind, setOf(it)) }
-            if (!match) continue
+            val kind = rowKind(row) ?: continue
+            if (!isFollowedEntry(kind, row.url, row.pkg, wanted)) continue
             val command = try {
                 TvCommands.callSourceSet(row.id, prerelease = true, filter = null)
             } catch (_: IllegalArgumentException) {
