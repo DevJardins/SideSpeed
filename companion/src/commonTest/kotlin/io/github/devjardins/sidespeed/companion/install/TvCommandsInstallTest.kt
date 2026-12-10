@@ -60,6 +60,18 @@ class TvCommandsInstallTest {
     }
 
     @Test
+    fun install_create_places_the_replacement_flag_first() {
+        val pkg = "com.example.app"
+        val normal = listOf("install-create", "-r", "-S", "10", "--pkg", pkg)
+        assertEquals(normal, TvCommands.installCreateArgs(pkg, 10L).toList())
+        assertEquals(normal, TvCommands.installCreateArgs(pkg, 10L, refuseReplace = false).toList())
+        assertEquals(
+            listOf("install-create", "-R", "-S", "10", "--pkg", pkg),
+            TvCommands.installCreateArgs(pkg, 10L, refuseReplace = true).toList(),
+        )
+    }
+
+    @Test
     fun sdk_prop_builds_fixed_command_and_parses_levels() {
         assertEquals("getprop ro.build.version.sdk", TvCommands.PROP_SDK)
         assertEquals(28, TvCommands.parseSdkLevel("28"))

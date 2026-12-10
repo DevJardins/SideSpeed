@@ -489,4 +489,14 @@ class SourceUpdatesTest {
         assertTrue(compareSourceVersions("1.3.0", "1.3.0-beta", includePrereleases = true)!! > 0)
         assertNull(compareSourceVersions("beta", "1.0", includePrereleases = true))
     }
+
+    @Test fun compareOrdersPrereleaseIdentifiers() {
+        val ordered = listOf("2.0-beta2", "2.0-rc1", "2.0-rc2", "2.0-rc10", "2.0-rc10.1", "2.0")
+        for ((older, newer) in ordered.zipWithNext()) {
+            assertTrue("$older < $newer", compareSourceVersions(older, newer, includePrereleases = true)!! < 0)
+            assertTrue("$newer > $older", compareSourceVersions(newer, older, includePrereleases = true)!! > 0)
+        }
+        assertEquals(0, compareSourceVersions("2.0-RC-02.A", "2.0-rc2-a", includePrereleases = true))
+        assertTrue(compareSourceVersions("2.0-rc9223372036854775808", "2.0-rc9223372036854775807", true)!! > 0)
+    }
 }

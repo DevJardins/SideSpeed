@@ -33,7 +33,7 @@ internal const val SOURCE_DOWNLOAD_DEADLINE_MS = 10 * 60_000L
 class SourceDownload(
     private val open: ((String) -> Opened)? = null,
     private val connect: (URL) -> HttpURLConnection = { url -> url.openConnection() as HttpURLConnection },
-    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val deadlineMs: Long = SOURCE_DOWNLOAD_DEADLINE_MS,
     private val scheduler: ScheduledExecutorService = sourceDeadlineScheduler,
 ) {
@@ -51,7 +51,6 @@ class SourceDownload(
         }
         // Coroutine cancellation cannot interrupt a thread parked in a socket read, so the
         // deadline disconnects the live connection and closes the open stream on cancel too.
-        val startMs = nowMs()
         val deadline = SourceIoDeadline(deadlineMs, nowMs, scheduler)
         deadline.arm()
         // onCancelling: fires as soon as the wait is cancelled, while this thread may still be
@@ -72,7 +71,7 @@ class SourceDownload(
                 currentCoroutineContext().ensureActive()
                 return fail(e)
             }
-            if (nowMs() - startMs > deadlineMs) {
+            if (deadline.isExpired) {
                 opened.abort()
                 opened.body.close()
                 return fail(IllegalStateException("Download exceeded its deadline"))
@@ -100,7 +99,7 @@ class SourceDownload(
                         var lastPercent = -1
                         while (true) {
                             currentCoroutineContext().ensureActive()
-                            if (nowMs() - startMs > deadlineMs) {
+                            if (deadline.isExpired) {
                                 return fail(IllegalStateException("Download exceeded its deadline"))
                             }
                             val n = body.read(buf)
@@ -129,6 +128,10 @@ class SourceDownload(
                 if (digest != null && digest.digest().toHexString() != offer.sha256) {
                     return fail(IllegalStateException("Checksum mismatch"))
                 }
+                currentCoroutineContext().ensureActive()
+                if (deadline.isExpired) {
+                    return fail(IllegalStateException("Download exceeded its deadline"))
+                }
                 Result.success(dest)
             } catch (e: CancellationException) {
                 dest.delete()
@@ -155,7 +158,7 @@ class SourceDownload(
             url: String,
             connect: (URL) -> HttpURLConnection,
             openDeadlineMs: Long = SOURCE_DOWNLOAD_DEADLINE_MS,
-            clock: () -> Long = { System.currentTimeMillis() },
+            clock: () -> Long = { System.nanoTime() / 1_000_000L },
             scheduler: ScheduledExecutorService = sourceDeadlineScheduler,
         ): Opened {
             // Bounds the connect, redirect and header phase; the body phase is bounded by the

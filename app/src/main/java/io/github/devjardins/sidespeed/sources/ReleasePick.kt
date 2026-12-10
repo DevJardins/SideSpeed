@@ -81,13 +81,15 @@ fun pickBestRelease(
 internal fun compareReleases(a: ResolvedRelease, b: ResolvedRelease): Int {
     val ac = a.versionCode
     val bc = b.versionCode
-    val version = if (ac != null && bc != null) {
-        ac.compareTo(bc)
-    } else {
-        compareSourceVersionNumbers(a.versionName, b.versionName) ?: 0
+    val codeOrder = if (ac != null && bc != null) ac.compareTo(bc) else null
+    val version = codeOrder ?: compareSourceVersionNumbers(a.versionName, b.versionName)
+    if (version != null && version != 0) return version
+    val aPrerelease = isPrerelease(a)
+    val bPrerelease = isPrerelease(b)
+    if (codeOrder == null && version == 0 && aPrerelease && bPrerelease) {
+        return comparePrereleaseSuffixes(a.versionName, b.versionName)
     }
-    if (version != 0) return version
-    return isPrerelease(b).compareTo(isPrerelease(a))
+    return bPrerelease.compareTo(aPrerelease)
 }
 
 sealed interface AssetPick {
