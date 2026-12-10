@@ -334,6 +334,67 @@ class SourceUpdatesRunnerTest {
         assertTrue(harness.posts.isEmpty())
     }
 
+    @Test fun autoUpdateTurnedOffMidRunSkipsLaterInstall() = runTest {
+        val harness = RunnerHarness(
+            apps = listOf(autoApp("com.example.one", "One"), autoApp("com.example.two", "Two")),
+            sources = listOf(
+                autoSource("a1b2c3d4e5f1", "com.example.one", 1L),
+                autoSource("a1b2c3d4e5f2", "com.example.two", 2L),
+            ),
+            states = mapOf(
+                "a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1"),
+                "a1b2c3d4e5f2" to state("a1b2c3d4e5f2", "1.1"),
+            ),
+        )
+        harness.runBehavior = { request ->
+            // The person turns Auto-update off while the first APK downloads.
+            harness.sources = harness.sources.map {
+                if (it.id == "a1b2c3d4e5f2") it.copy(autoUpdate = false) else it
+            }
+            AppUpdateUiState.Done(request.versionName)
+        }
+        assertTrue(harness.runner.runDaily())
+        assertEquals(listOf("com.example.one"), harness.runCalls.map { it.pkg })
+    }
+
+    @Test fun sourceRemovedMidRunSkipsLaterInstall() = runTest {
+        val harness = RunnerHarness(
+            apps = listOf(autoApp("com.example.one", "One"), autoApp("com.example.two", "Two")),
+            sources = listOf(
+                autoSource("a1b2c3d4e5f1", "com.example.one", 1L),
+                autoSource("a1b2c3d4e5f2", "com.example.two", 2L),
+            ),
+            states = mapOf(
+                "a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1"),
+                "a1b2c3d4e5f2" to state("a1b2c3d4e5f2", "1.1"),
+            ),
+        )
+        harness.runBehavior = { request ->
+            // The person removes the second source while the first APK downloads.
+            harness.sources = harness.sources.filterNot { it.id == "a1b2c3d4e5f2" }
+            AppUpdateUiState.Done(request.versionName)
+        }
+        assertTrue(harness.runner.runDaily())
+        assertEquals(listOf("com.example.one"), harness.runCalls.map { it.pkg })
+    }
+
+    @Test fun optedInSourceWinsWhenHigherRankedSourceIsOff() = runTest {
+        val off = autoSource("a1b2c3d4e5f1", "com.example.app", 1L).copy(autoUpdate = false)
+        val on = autoSource("a1b2c3d4e5f2", "com.example.app", 2L)
+            .copy(url = "https://github.com/other/app")
+        val harness = RunnerHarness(
+            sources = listOf(off, on),
+            states = mapOf(
+                "a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "2.0"),
+                "a1b2c3d4e5f2" to state("a1b2c3d4e5f2", "1.1"),
+            ),
+        )
+        assertTrue(harness.runner.runDaily())
+        // The 2.0 offer has Auto-update off, so the run installs the opted-in 1.1 offer.
+        assertEquals(listOf("com.example.app"), harness.runCalls.map { it.pkg })
+        assertEquals("1.1", harness.runCalls.single().versionName)
+    }
+
     @Test fun canNotifyFalseStillRunsAutoButPostsNothing() = runTest {
         val harness = RunnerHarness(
             apps = listOf(autoApp("com.example.auto", "Auto")),

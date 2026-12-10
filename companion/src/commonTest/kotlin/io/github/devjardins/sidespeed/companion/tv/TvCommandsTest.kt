@@ -549,6 +549,18 @@ class TvCommandsTest {
         )
     }
 
+    @Test fun sourceAddNewWithPkgQuotesTheExtra() {
+        val url = "https://github.com/owner/repo"
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_add_new --extra 'url:s:$url' --extra pkg:s:com.example.app",
+            TvCommands.callSourceAddNew(url, tvSdk = 28, pkg = "com.example.app"),
+        )
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callSourceAddNew(url, 34, pkg = "not a pkg")
+        }
+    }
+
     @Test fun sourceAddNewRefusesUnusableUrl() {
         assertFailsWith<IllegalArgumentException> {
             TvCommands.callSourceAddNew("https://github.com/owner/repo/", 34)

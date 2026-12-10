@@ -1711,7 +1711,7 @@ class TvRemoteControllerTest {
 
     @Test fun importAddsInstalledSideloadedWithSourceAddAndOthersWithSourceAddNew() = runTest(UnconfinedTestDispatcher()) {
         val add = TvCommands.callSourceAdd("com.example.one", "https://github.com/owner/repo", 34)
-        val addNew = TvCommands.callSourceAddNew("https://github.com/other/app", 34)
+        val addNew = TvCommands.callSourceAddNew("https://github.com/other/app", 34, "com.other")
         val fake = fullFakeImport(mapOf(add to "Bundle[{ok=true, req_seq=0}]", addNew to "Bundle[{ok=true, req_seq=0}]"))
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
@@ -1759,8 +1759,24 @@ class TvRemoteControllerTest {
         assertEquals(1, summary.skipped)
     }
 
+    @Test fun importKeepsPackageForAppNotOnTv() = runTest(UnconfinedTestDispatcher()) {
+        val addNew = TvCommands.callSourceAddNew("https://github.com/other/app", 34, "com.other")
+        val fake = fullFakeImport(mapOf(addNew to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importObtainium(importBytes(importApp("com.other", "https://github.com/other/app")))
+        runCurrent()
+        // The entry's package travels as the expected package, so a later
+        // release that ships another app is refused instead of linked.
+        assertEquals(1, fake.sent.count { it == addNew })
+        val summary = ctrl.state.value!!.sourcesImport!!
+        assertEquals(1, summary.added)
+        assertEquals(0, summary.skipped)
+    }
+
     @Test fun importSetsPrereleaseAfterAdding() = runTest(UnconfinedTestDispatcher()) {
-        val addNew = TvCommands.callSourceAddNew("https://github.com/other/app", 34)
+        val addNew = TvCommands.callSourceAddNew("https://github.com/other/app", 34, "com.other")
         val set = TvCommands.callSourceSet("abcdef012345", prerelease = true, filter = null)
         val fake = fullFakeImport(mapOf(addNew to "Bundle[{ok=true, req_seq=0}]", set to "Bundle[{ok=true, req_seq=0}]"))
         fake.nextAnswers[TvCommands.QUERY_SOURCES] = ArrayDeque(
@@ -1779,8 +1795,8 @@ class TvRemoteControllerTest {
     }
 
     @Test fun importCountsTvRefusalsAsSkipped() = runTest(UnconfinedTestDispatcher()) {
-        val bad = TvCommands.callSourceAddNew("https://github.com/bad/app", 34)
-        val good = TvCommands.callSourceAddNew("https://github.com/other/app", 34)
+        val bad = TvCommands.callSourceAddNew("https://github.com/bad/app", 34, "com.bad")
+        val good = TvCommands.callSourceAddNew("https://github.com/other/app", 34, "com.other")
         val fake = fullFakeImport(
             mapOf(bad to "Bundle[{ok=false, error=invalid_arg}]", good to "Bundle[{ok=true, req_seq=0}]"),
         )
@@ -1822,8 +1838,9 @@ class TvRemoteControllerTest {
         val rows = (0 until 199).joinToString("\n") { i ->
             sourceItemRow(i, "%012x".format(i), "https://github.com/owner/repo$i")
         }
+        val pkgs = listOf("com.a", "com.b", "com.c")
         val adds = (0 until 3).associate { i ->
-            TvCommands.callSourceAddNew("https://github.com/new/app$i", 34) to "Bundle[{ok=true, req_seq=0}]"
+            TvCommands.callSourceAddNew("https://github.com/new/app$i", 34, pkgs[i]) to "Bundle[{ok=true, req_seq=0}]"
         }
         val fake = fullFakeImport(mapOf(TvCommands.QUERY_SOURCES to rows) + adds)
         val ctrl = sourcesController(fake)

@@ -66,6 +66,7 @@ import io.github.devjardins.sidespeed.apps.AppSource as InstalledAppSource
 import io.github.devjardins.sidespeed.sources.AppSource
 import io.github.devjardins.sidespeed.sources.InstallOffer
 import io.github.devjardins.sidespeed.sources.ResolveError
+import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceActions
 import io.github.devjardins.sidespeed.sources.SourceAddOutcome
 import io.github.devjardins.sidespeed.sources.SourceState
@@ -750,8 +751,9 @@ private fun SourceDetail(
         style = SsType.Caption,
         color = SsColors.TextSecondary,
     )
-    // Auto-update only applies to an installed app; a source without one has nothing to update.
-    if (installedNow) {
+    // Auto-update only applies to an installed app, never to a direct file
+    // link; either one without has nothing to update.
+    if (installedNow && source.kind != SourceKind.DIRECT_URL) {
         SsSwitchRow(
             label = stringResource(R.string.sources_detail_auto),
             checked = source.autoUpdate,

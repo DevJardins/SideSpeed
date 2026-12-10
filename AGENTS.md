@@ -325,10 +325,11 @@ Keep it true when you change anything below.
   with `state` `loading`; the Companion keeps its previous rows and reads again. `/source_offer` answers the same way before that first read, and the Companion reads it again. Only `extras_off` and `extras_on` accept the typed `variant`
   string extra,
   `keep_set` the typed `keep` boolean extra, `launch_compile_timed` and `app_mode` the
-  typed `mode` string extra, `source_add` and `source_add_new` the typed `url` string extra,
+  typed `mode` string extra, `source_add` the typed `url` string extra, `source_add_new`
+  the `url` string extra plus an optional typed `pkg` string extra,
   `source_link` the typed `pkg` string and `version_code` long extras, and `source_set`
   the typed `prerelease` and `auto` booleans and `filter` string extras; a present extra with the
-  wrong type, including an explicit null for `filter`, `prerelease` or `auto`, is refused.
+  wrong type, including an explicit null for `filter`, `prerelease`, `auto` or `pkg`, is refused.
   Jobs share effect locks,
   including the space lock
   for manual cleanup, Check-up's clean-up fix, and Fix all, the launch and

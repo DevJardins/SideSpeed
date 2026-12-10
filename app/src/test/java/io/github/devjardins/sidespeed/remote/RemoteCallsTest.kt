@@ -1307,6 +1307,54 @@ class RemoteCallsTest {
         assertTrue(fixture.sourceList.value.isEmpty())
     }
 
+    @Test fun addNewRefusesWrongTypeOrNullPkg() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val good = mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget")
+        // A present pkg extra keeps its exact type: wrongly typed or explicit
+        // null is refused, like the other typed extras.
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null, good + (RemoteWire.EXTRA_PKG to 42),
+            ).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null, good + (RemoteWire.EXTRA_PKG to null),
+            ).error,
+        )
+        // An invalid package name and one that differs from the F-Droid
+        // address are refused too.
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null, good + (RemoteWire.EXTRA_PKG to "not a pkg"),
+            ).error,
+        )
+        val fp = "aa".repeat(32)
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(
+                    RemoteWire.EXTRA_URL to "https://fdroid.example.com/repo?fingerprint=$fp&pkg=com.example.one",
+                    RemoteWire.EXTRA_PKG to "com.example.two",
+                ),
+            ).error,
+        )
+        assertTrue(fixture.sourceList.value.isEmpty())
+        // A valid expected package is stored on the new source, so the offer
+        // pkg column, the wrong-app check and source_link enforce it.
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                good + (RemoteWire.EXTRA_PKG to "com.example.nine"),
+            ).ok,
+        )
+        assertEquals("com.example.nine", fixture.sourceList.value.single().packageName)
+    }
+
     @Test fun sourceAddNewRefusesFdroidUrlWithoutPkg() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         val fp = "aa".repeat(32)
@@ -1535,6 +1583,27 @@ class RemoteCallsTest {
             fixture.calls.call(
                 RemoteWire.METHOD_SOURCE_SET, storeId, mapOf(RemoteWire.EXTRA_AUTO to true),
             ).error,
+        )
+    }
+
+    @Test fun autoUpdateRefusedForDirectLink() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.memSourceStore.add(
+            SourceKind.DIRECT_URL, "https://example.com/app.apk", "com.example.one", 1L,
+        )
+        runCurrent()
+        val id = fixture.sourceList.value.single().id
+        // The runner never auto-updates a direct file link, even for an installed app.
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to true),
+            ).error,
+        )
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to false),
+            ).ok,
         )
     }
 

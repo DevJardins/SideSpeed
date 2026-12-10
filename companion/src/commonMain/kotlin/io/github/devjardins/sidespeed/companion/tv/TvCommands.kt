@@ -314,18 +314,22 @@ object TvCommands {
     /**
      * Adds one update source for an app the TV doesn't have yet. The URL rules and quoting
      * match [callSourceAdd]; only the method and the missing package argument differ.
+     * [pkg], when given, is the expected package the new source is pinned to, so a
+     * release that ships another app is refused later instead of linked.
      */
-    fun callSourceAddNew(url: String, tvSdk: Int): String {
+    fun callSourceAddNew(url: String, tvSdk: Int, pkg: String? = null): String {
         val parsed = SourceUrl.parse(url)
         require(parsed is SourceUrlResult.Ok && parsed.url == url) { "source URL is not usable here: $url" }
         require(url.length <= SourceUrl.MAX_LENGTH) { "source URL is too long" }
         require(url.all { it in '!'..'~' }) { "source URL holds an unusable character" }
         require('\'' !in url) { "source URL holds a single quote" }
         require('\\' !in url) { "source URL holds a backslash" }
+        if (pkg != null) requirePackage(pkg)
         val value = if (tvSdk >= SDK_ESCAPED_BINDINGS) url.replace(":", "\\:") else url
+        val pkgExtra = if (pkg == null) "" else " --extra ${RemoteWire.EXTRA_PKG}:s:$pkg"
         return capped(
             "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_ADD_NEW} " +
-                "--extra '${RemoteWire.EXTRA_URL}:s:$value'",
+                "--extra '${RemoteWire.EXTRA_URL}:s:$value'$pkgExtra",
         )
     }
 
