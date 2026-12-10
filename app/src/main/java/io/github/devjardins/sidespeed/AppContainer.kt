@@ -430,7 +430,7 @@ class AppContainer(context: Context) {
             io.github.devjardins.sidespeed.sources.GitlabResolver(http),
             io.github.devjardins.sidespeed.sources.ForgejoResolver(http),
             io.github.devjardins.sidespeed.sources.FdroidRepoResolver(
-                http, Build.SUPPORTED_ABIS.toList(), Build.VERSION.SDK_INT,
+                http, Build.SUPPORTED_ABIS.toList(), Build.VERSION.SDK_INT, appContext.cacheDir,
             ),
             io.github.devjardins.sidespeed.sources.DirectUrlResolver(http),
         ).associateBy { it.kind }
@@ -474,6 +474,8 @@ class AppContainer(context: Context) {
                 runCatching { installedSignerSha256(appContext.packageManager, pkg) }.getOrDefault(emptySet())
             },
             supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            // The detail view is gone with the source: nothing can confirm it any more.
+            onSourceRemoved = { appUpdater.cancelForSource(it) },
         )
     }
 

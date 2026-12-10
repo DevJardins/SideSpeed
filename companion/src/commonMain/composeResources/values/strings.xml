@@ -818,6 +818,8 @@
     <string name="tv_sources_install_signer_mismatch">The file isn't signed with the key the source lists.</string>
     <!-- Shown when the downloaded file is a different app than the source names. -->
     <string name="tv_sources_install_wrong_app">The file is a different app than this source names.</string>
+    <!-- Shown when the downloaded file's version differs from the source's listed version. -->
+    <string name="tv_sources_install_wrong_version">The file is a different version than the source lists.</string>
     <!-- Shown when a source's file holds several apps instead of one installable file. Keep: APK -->
     <string name="tv_sources_install_single_apk_only">This source's file is a bundle. Only single APK files can be installed from a source.</string>
     <!-- Shown when the source's app is already on the TV. -->

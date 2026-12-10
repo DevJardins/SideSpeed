@@ -11,6 +11,19 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 
+/** A body that blocks until it is closed, like a trickling socket read. */
+private class BlockingDownloadStream : java.io.InputStream() {
+    @Volatile var closed = false
+    override fun read(): Int {
+        while (!closed) Thread.sleep(20)
+        throw java.net.SocketException("closed")
+    }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = read()
+    override fun close() {
+        closed = true
+    }
+}
+
 class UpdateDownloadTest {
     @get:Rule val tmp = TemporaryFolder()
 
@@ -114,17 +127,51 @@ class UpdateDownloadTest {
         assertFalse(dest.exists())
     }
 
+    @Test(timeout = 30_000) fun slowDownloadHitsTheDownloadDeadline() = runBlocking {
+        val stream = BlockingDownloadStream()
+        var aborted = false
+        val dl = UpdateDownload(
+            open = {
+                UpdateDownload.Opened("https://example.com/SideSpeed.apk", -1L, stream) { aborted = true }
+            },
+            downloadDeadlineMs = 1_000L,
+        )
+        val dest = tmp.root.resolve("SideSpeed.apk")
+        val start = System.currentTimeMillis()
+        val result = dl.downloadTo("https://example.com/SideSpeed.apk", dest)
+        val elapsed = System.currentTimeMillis() - start
+        assertTrue(result.isFailure)
+        assertTrue("blocked download must abort near the deadline (elapsed=${elapsed}ms)", elapsed < 10_000L)
+        assertTrue("the open stream must be closed", stream.closed)
+        assertTrue("the connection must be aborted", aborted)
+        assertFalse(dest.exists())
+        assertFalse(tmp.root.resolve("SideSpeed.apk.tmp").exists())
+    }
+
+    @Test fun fastDownloadIsUnaffected() = runBlocking {
+        val data = bytes(1_000)
+        val dl = UpdateDownload(
+            open = {
+                UpdateDownload.Opened("https://example.com/SideSpeed.apk", data.size.toLong(), ByteArrayInputStream(data))
+            },
+            downloadDeadlineMs = 5_000L,
+        )
+        val dest = tmp.root.resolve("SideSpeed.apk")
+        assertTrue(dl.downloadTo("https://example.com/SideSpeed.apk", dest).isSuccess)
+        assertEquals(data.toList(), dest.readBytes().toList())
+    }
+
     @Test fun ordinaryOpenerRefusesCleartextBeforeFollowingTheRedirect() {
         val hops = mutableListOf<String>()
         val result = runCatching {
-            UpdateDownload.httpOpen("https://example.com/app.apk") { url ->
+            UpdateDownload.httpOpen("https://example.com/app.apk", connect = { url ->
                 hops += url.toString()
                 if (url.protocol == "https") {
                     InMemoryHttpConnection(url, 302, mapOf("Location" to "http://10.0.2.2:8000/app.apk"))
                 } else {
                     InMemoryHttpConnection(url, 200)
                 }
-            }.body.close()
+            }).body.close()
         }
         assertTrue(result.isFailure)
         assertEquals(listOf("https://example.com/app.apk"), hops)

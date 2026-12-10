@@ -19,6 +19,13 @@ private class FakeForgejoHttp(
         urls += url
         return handler(url, headers)
     }
+
+    override suspend fun getToFile(
+        url: String,
+        headers: Map<String, String>,
+        maxBytes: Long,
+        dest: java.io.File,
+    ): HttpFileResponse? = null
 }
 
 private fun forgejoSource(url: String = "https://codeberg.org/acme/widget") =
