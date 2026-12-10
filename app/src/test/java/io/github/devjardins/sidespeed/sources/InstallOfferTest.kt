@@ -73,13 +73,28 @@ class InstallOfferTest {
         assertNull(offer.candidate)
     }
 
-    @Test fun releaseWithOneUsableApkBeatsNewerNeedingFilter() {
+    @Test fun newestReleaseNeedingFilterIsOfferedWithNeedsFilter() {
         val releases = listOf(
             release("2.0.0", assets = listOf(asset("app-a.apk"), asset("app-b.apk"))),
             release("1.0.0", assets = listOf(asset("app.apk"))),
         )
         val state = SourceState(id = "000000000001", releases = releases)
-        assertEquals("1.0.0", installOfferFor(source(), state, abis)!!.versionName)
+        val offer = installOfferFor(source(), state, abis)!!
+        assertEquals("2.0.0", offer.versionName)
+        assertTrue(offer.needsFilter)
+        assertNull(offer.candidate)
+    }
+
+    @Test fun newestReleaseWithFilterSetOffersItsFile() {
+        val releases = listOf(
+            release("2.0.0", assets = listOf(asset("app-a.apk"), asset("app-b.apk"))),
+            release("1.0.0", assets = listOf(asset("app.apk"))),
+        )
+        val state = SourceState(id = "000000000001", releases = releases)
+        val offer = installOfferFor(source(assetFilter = "app-a*"), state, abis)!!
+        assertEquals("2.0.0", offer.versionName)
+        assertFalse(offer.needsFilter)
+        assertTrue(offer.candidate!!.url.endsWith("app-a.apk"))
     }
 
     @Test fun fdroidSignersBecomeExpectedSigners() {
