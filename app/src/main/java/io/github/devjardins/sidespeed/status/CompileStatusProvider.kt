@@ -237,7 +237,7 @@ class CompileStatusProvider : ContentProvider() {
         RemoteWire.METHOD_KEEP_SET -> setOf(RemoteWire.EXTRA_KEEP)
         RemoteWire.METHOD_LAUNCH_COMPILE_TIMED, RemoteWire.METHOD_APP_MODE -> setOf(RemoteWire.EXTRA_MODE)
         RemoteWire.METHOD_SOURCE_ADD -> setOf(RemoteWire.EXTRA_URL)
-        RemoteWire.METHOD_SOURCE_ADD_NEW -> setOf(RemoteWire.EXTRA_URL)
+        RemoteWire.METHOD_SOURCE_ADD_NEW -> setOf(RemoteWire.EXTRA_URL, RemoteWire.EXTRA_PKG)
         RemoteWire.METHOD_SOURCE_LINK -> setOf(RemoteWire.EXTRA_PKG, RemoteWire.EXTRA_VERSION_CODE)
         RemoteWire.METHOD_SOURCE_SET -> setOf(
             RemoteWire.EXTRA_PRERELEASE, RemoteWire.EXTRA_FILTER, RemoteWire.EXTRA_AUTO,
