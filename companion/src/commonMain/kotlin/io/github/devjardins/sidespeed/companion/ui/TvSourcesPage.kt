@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.devjardins.sidespeed.companion.remote.RemoteAppRow
 import io.github.devjardins.sidespeed.companion.remote.RemoteApps
 import io.github.devjardins.sidespeed.companion.remote.RemoteSource
 import io.github.devjardins.sidespeed.companion.remote.SourceInstall
@@ -31,6 +32,7 @@ import io.github.devjardins.sidespeed.companion.remote.sourceJobKey
 import io.github.devjardins.sidespeed.companion.remote.sourcePill
 import io.github.devjardins.sidespeed.companion.remote.sourceTitle
 import io.github.devjardins.sidespeed.companion.remote.sourceUrlProblemText
+import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import io.github.devjardins.sidespeed.companion.resources.Res
 import io.github.devjardins.sidespeed.companion.resources.common_cancel
 import io.github.devjardins.sidespeed.companion.resources.tv_checkup_loading
@@ -142,10 +144,14 @@ private fun sourcesBusy(s: TvPageState?): Boolean {
     return s.running.any { it.startsWith(prefix) }
 }
 
+/** The sideloaded apps the add section offers, without SideSpeed's own packages. */
+internal fun sourcePickerApps(rows: List<RemoteAppRow>): List<RemoteAppRow> =
+    rows.filter { it.sideloaded && it.pkg !in SideSpeedPackages.ALL }
+
 /** The add section: which installed app an address belongs to, the address, and the Add button. */
 @Composable
 private fun ColumnScope.SourcesAddCard(s: TvPageState, controller: TvRemoteController) {
-    val ownApps = s.apps?.rows?.filter { it.sideloaded } ?: emptyList()
+    val ownApps = s.apps?.let { sourcePickerApps(it.rows) } ?: emptyList()
     var pickedPkg by remember(s.sourcesAdded) { mutableStateOf<String?>(null) }
     var forNewApp by remember(s.sourcesAdded) { mutableStateOf(false) }
     var address by remember(s.sourcesAdded) { mutableStateOf("") }

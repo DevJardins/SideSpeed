@@ -48,12 +48,12 @@ private fun isPrerelease(r: ResolvedRelease): Boolean =
     r.prerelease || isPrereleaseName(r.versionName)
 
 /**
- * The release to offer: the highest one that is eligible under the
+ * The release to offer: the newest one that is eligible under the
  * pre-release opt-in, newer than the installed app (by version code when the
- * release knows one, else by version name). Prefer releases with one usable APK.
- * If every usable release needs a file filter, pick the highest of those.
- * A stable release beats a pre-release on a version tie. Full ties keep the
- * earliest listed release.
+ * release knows one, else by version name), and has a usable APK. A release
+ * with more than one fitting file asks for a filter instead of falling back
+ * to an older one. A stable release beats a pre-release on a version tie.
+ * Full ties keep the earliest listed release.
  */
 fun pickBestRelease(
     releases: List<ResolvedRelease>,
@@ -64,26 +64,18 @@ fun pickBestRelease(
     supportedAbis: List<String>,
 ): ResolvedRelease? {
     val installedName = installedVersionName?.takeIf { it.isNotBlank() }
-    val eligible = releases.mapNotNull { release ->
-        if (!isEligibleRelease(release, includePrereleases)) return@mapNotNull null
+    val eligible = releases.filter { release ->
+        if (!isEligibleRelease(release, includePrereleases)) return@filter false
         val code = release.versionCode
         val newer = if (code != null) {
             code > installedVersionCode
         } else {
-            if (installedName == null) return@mapNotNull null
+            if (installedName == null) return@filter false
             (compareSourceVersions(release.versionName, installedName, includePrereleases) ?: 0) > 0
         }
-        if (!newer) return@mapNotNull null
-        when (pickAsset(release.assets, assetFilter, supportedAbis)) {
-            is AssetPick.One -> release to true
-            is AssetPick.NeedsFilter -> release to false
-            AssetPick.None -> null
-        }
+        newer && pickAsset(release.assets, assetFilter, supportedAbis) !is AssetPick.None
     }
-    return eligible.maxWithOrNull(
-        compareBy<Pair<ResolvedRelease, Boolean>> { it.second }
-            .thenComparator { a, b -> compareReleases(a.first, b.first) },
-    )?.first
+    return eligible.maxWithOrNull(Comparator { a, b -> compareReleases(a, b) })
 }
 
 internal fun compareReleases(a: ResolvedRelease, b: ResolvedRelease): Int {
