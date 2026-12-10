@@ -9,6 +9,13 @@ import io.github.devjardins.sidespeed.sources.SourceUrlResult
 /** One usable entry from an Obtainium export. [url] is SourceUrl's normal form. */
 data class ObtainiumEntry(val pkg: String?, val url: String, val kind: SourceKind, val prerelease: Boolean)
 
+/**
+ * Identity of one importable entry or followed source: F-Droid repos share one
+ * URL across apps, so the package joins the key there; every other kind is the URL alone.
+ */
+internal fun importIdentityKey(kind: SourceKind?, url: String, pkg: String?): String =
+    if (kind == SourceKind.FDROID_REPO) url + "\n" + pkg.orEmpty() else url
+
 /** What an Obtainium file holds that SideSpeed can use, and how many entries it can't. */
 data class ObtainiumImportFile(
     val entries: List<ObtainiumEntry>,
@@ -42,7 +49,7 @@ object ObtainiumFile {
             else -> return null
         }
         val entries = ArrayList<ObtainiumEntry>()
-        val seenUrls = HashSet<String>()
+        val seenKeys = HashSet<String>()
         var skipped = 0
         var filtersDropped = 0
         for ((index, item) in apps.withIndex()) {
@@ -74,7 +81,7 @@ object ObtainiumFile {
             val settings = settingsOf(item["additionalSettings"])
             val prerelease = settings["includePrereleases"] == true
             if ((settings["apkFilterRegEx"] as? String)?.isNotEmpty() == true) filtersDropped++
-            if (!seenUrls.add(parsed.url)) {
+            if (!seenKeys.add(importIdentityKey(parsed.kind, parsed.url, pkg))) {
                 skipped++
                 continue
             }

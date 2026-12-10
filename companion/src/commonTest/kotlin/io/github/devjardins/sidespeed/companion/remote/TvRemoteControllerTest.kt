@@ -1794,6 +1794,57 @@ class TvRemoteControllerTest {
         assertEquals(1, ctrl.state.value!!.sourcesImport!!.added)
     }
 
+    @Test fun importFollowsSecondFdroidAppFromSameRepo() = runTest(UnconfinedTestDispatcher()) {
+        val fp = "ab12".repeat(16)
+        val repo = "https://f-droid.org/repo?fingerprint=$fp"
+        val followedRow =
+            "Row: 0 v=1, kind=item, id=abcdef012345, source_kind=fdroid_repo, url=$repo, " +
+                "pkg=com.followed, state=ok, latest=, prerelease=0, filter=, last_check=, error="
+        val addNew = TvCommands.callSourceAddNew(repo, 34, "com.added")
+        val fake = fullFakeImport(mapOf(TvCommands.QUERY_SOURCES to followedRow, addNew to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importObtainium(importBytes(importApp("com.followed", repo), importApp("com.added", repo)))
+        runCurrent()
+        // The first entry is already followed; the same repo with another package is new.
+        assertEquals(1, fake.sent.count { it == addNew })
+        val summary = ctrl.state.value!!.sourcesImport!!
+        assertEquals(1, summary.added)
+        assertEquals(1, summary.alreadyFollowed)
+        assertEquals(0, summary.skipped)
+    }
+
+    @Test fun prereleaseAppliedToTheMatchingFdroidRowOnly() = runTest(UnconfinedTestDispatcher()) {
+        val fp = "ab12".repeat(16)
+        val repo = "https://f-droid.org/repo?fingerprint=$fp"
+        val addA = TvCommands.callSourceAddNew(repo, 34, "com.a")
+        val addB = TvCommands.callSourceAddNew(repo, 34, "com.b")
+        val setB = TvCommands.callSourceSet("0123456789ab", prerelease = true, filter = null)
+        val fake = fullFakeImport(
+            mapOf(addA to "Bundle[{ok=true, req_seq=0}]", addB to "Bundle[{ok=true, req_seq=0}]", setB to "Bundle[{ok=true, req_seq=0}]"),
+        )
+        fake.nextAnswers[TvCommands.QUERY_SOURCES] = ArrayDeque(
+            listOf(
+                "",
+                "Row: 0 v=1, kind=item, id=abcdef012345, source_kind=fdroid_repo, url=$repo, " +
+                    "pkg=com.a, state=ok, latest=, prerelease=0, filter=, last_check=, error=\n" +
+                    "Row: 1 v=1, kind=item, id=0123456789ab, source_kind=fdroid_repo, url=$repo, " +
+                    "pkg=com.b, state=ok, latest=, prerelease=0, filter=, last_check=, error=",
+            ),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importObtainium(importBytes(importApp("com.a", repo), importApp("com.b", repo, prerelease = true)))
+        runCurrent()
+        // Only the row for the entry that asked for pre-releases gets the setting.
+        assertEquals(1, fake.sent.count { it == setB })
+        val setA = TvCommands.callSourceSet("abcdef012345", prerelease = true, filter = null)
+        assertTrue(fake.sent.none { it == setA })
+        assertEquals(2, ctrl.state.value!!.sourcesImport!!.added)
+    }
+
     @Test fun importCountsTvRefusalsAsSkipped() = runTest(UnconfinedTestDispatcher()) {
         val bad = TvCommands.callSourceAddNew("https://github.com/bad/app", 34, "com.bad")
         val good = TvCommands.callSourceAddNew("https://github.com/other/app", 34, "com.other")

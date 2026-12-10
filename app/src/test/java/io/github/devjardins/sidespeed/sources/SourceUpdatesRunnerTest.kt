@@ -185,6 +185,17 @@ class SourceUpdatesRunnerTest {
         assertEquals(listOf("com.example.manual" to "1.1"), harness.posts.map { it.first.packageName to it.first.versionName })
     }
 
+    @Test fun autoRequestCarriesSourceId() = runTest {
+        val harness = RunnerHarness(
+            apps = listOf(autoApp("com.example.auto", "Auto")),
+            sources = listOf(autoSource("a1b2c3d4e5f1", "com.example.auto", 1L)),
+            states = mapOf("a1b2c3d4e5f1" to state("a1b2c3d4e5f1", "1.1")),
+        )
+        assertTrue(harness.runner.runDaily())
+        // The updater's pre-handoff re-read and cancelForSource key on this id.
+        assertEquals("a1b2c3d4e5f1", harness.runCalls.single().sourceId)
+    }
+
     @Test fun autoStepTakesAtMostThreeOldestFirst() = runTest {
         val ids = listOf("a1b2c3d4e5f1", "a1b2c3d4e5f2", "a1b2c3d4e5f3", "a1b2c3d4e5f4", "a1b2c3d4e5f5")
         val pkgs = ids.map { "com.example.app$it" }

@@ -573,6 +573,7 @@ private fun UpdateAvailableCard(
             sourceLabel = sourceLabel,
             fileLink = fileLink,
             pageLink = link,
+            sourceId = sourceUpdate?.sourceId,
         )
     }
     val elsewhereRunning = when (otherUpdateState) {

@@ -109,6 +109,11 @@ class AppUpdater(
     private val isInstalled: (pkg: String) -> Boolean = { false },
     private val ownPackages: Set<String> = emptySet(),
     private val onInstalled: suspend (sourceId: String, pkg: String, signers: Set<String>) -> Unit = { _, _, _ -> },
+    /**
+     * Re-reads the store before an unattended helper handoff; a false answer (or a
+     * throw) skips the install quietly. Null skips the check.
+     */
+    private val revalidateUnattended: (suspend (AppUpdateRequest) -> Boolean)? = null,
 ) {
     private val _progress = MutableStateFlow<AppUpdateProgress?>(null)
     val progress: StateFlow<AppUpdateProgress?> = _progress.asStateFlow()
@@ -288,6 +293,23 @@ class AppUpdater(
             publish(token, AppUpdateUiState.Installing)
             val useHelper = helperUp()
             currentCoroutineContext().ensureActive()
+            // The source may have been removed, un-opted, or re-resolved while the
+            // APK downloaded: one last store read before the helper handoff, and a
+            // quiet skip when it no longer wants this install.
+            if (useHelper && request.unattended && request.sourceId != null) {
+                val revalidate = revalidateUnattended
+                if (revalidate != null) {
+                    val stillWanted = try {
+                        revalidate(request)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (!stillWanted) return AppUpdateUiState.Idle
+                }
+            }
             val outcome = if (useHelper) helperInstall(pkg, apk) else InstallOutcome.HelperDown
             return when (outcome) {
                 // HelperDown guarantees no APK body was sent. A disconnected install may still land.

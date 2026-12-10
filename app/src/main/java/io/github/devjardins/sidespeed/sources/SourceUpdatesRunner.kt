@@ -19,6 +19,28 @@ private val RETRYABLE = setOf(
 enum class AutoResult { UPDATED, FAILED }
 
 /**
+ * Re-reads the store right before an unattended helper handoff: the source may have
+ * been removed, un-opted, or re-resolved while the APK downloaded. True only when the
+ * source still exists, is still opted in to Auto-update, is not a direct link, and its
+ * current pick still has the request's version code and asset.
+ */
+internal fun unattendedStillWanted(
+    request: AppUpdateRequest,
+    sources: List<AppSource>,
+    states: Map<String, SourceState>,
+): Boolean {
+    val id = request.sourceId ?: return true
+    val source = sources.firstOrNull { it.id == id } ?: return false
+    if (!source.autoUpdate || source.kind == SourceKind.DIRECT_URL) return false
+    // Only the release the source picks now counts: turning pre-releases off, or a
+    // re-check that resolved a newer release, makes the downloaded file stale.
+    // Forges usually give no version code: then the asset alone identifies the pick.
+    val picked = pickRelease(states[id]?.releases.orEmpty(), source.includePrereleases) ?: return false
+    return picked.versionCode == request.candidate.versionCode &&
+        picked.assets.any { it.url == request.candidate.url }
+}
+
+/**
  * One daily background pass: rechecks due sources, installs verified updates for
  * sources the person set to auto-update, then posts one notification per new
  * update version. A failed check still notifies about stored results. Cancellation
@@ -130,6 +152,7 @@ class SourceUpdatesRunner(
                     candidate,
                     update.versionName,
                     unattended = true,
+                    sourceId = update.sourceId,
                 ),
             ) ?: break
             when (end) {
