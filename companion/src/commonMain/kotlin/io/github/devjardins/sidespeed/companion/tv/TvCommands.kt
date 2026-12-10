@@ -456,10 +456,12 @@ object TvCommands {
     private val SESSION_ID = Regex("^[0-9]{1,10}$")
 
     /** Binds the install session to the package named in the inspected manifest. */
-    fun installCreateArgs(pkg: String, sizeBytes: Long): Array<String> {
+    fun installCreateArgs(pkg: String, sizeBytes: Long, refuseReplace: Boolean = false): Array<String> {
         requirePackage(pkg)
         require(sizeBytes > 0)
-        return arrayOf("install-create", "-r", "-S", sizeBytes.toString(), Tokens.ARG_PACKAGE, pkg)
+        // On Android 9 the parser can set the replacement flag while reading the first option.
+        val replaceFlag = if (refuseReplace) "-R" else "-r"
+        return arrayOf("install-create", replaceFlag, "-S", sizeBytes.toString(), Tokens.ARG_PACKAGE, pkg)
     }
 
     /** Arguments for `cmd package install-abandon`, run on a fresh session to drop a half-written install session. */

@@ -1592,7 +1592,7 @@ class CompanionViewModel(
                     openChecked(saved, forInstall = true).use { session ->
                         // A source run waits on the review screen while the person decides:
                         // refuse when the app has appeared since, or presence can't be read.
-                        if (r.sourceId != null) {
+                        val refuseReplace = if (r.sourceId != null) {
                             val fresh = try {
                                 installer.preflight(session, pkg).getOrNull()
                             } catch (e: CancellationException) {
@@ -1604,6 +1604,11 @@ class CompanionViewModel(
                                 installedDuringReview = true
                                 return@use Result.failure(InstallException(InstallError.TvUnavailable))
                             }
+                            val sdk = TvCommands.parseSdkLevel(session.run(TvCommands.PROP_SDK))
+                                ?: return@use Result.failure(InstallException(InstallError.TvUnavailable))
+                            sdk >= 28
+                        } else {
+                            false
                         }
                         installer.install(
                             session = session,
@@ -1614,6 +1619,7 @@ class CompanionViewModel(
                             keepOptimized = ui.showKeepToggle && ui.keepOptimized,
                             onPhase = { onInstallPhase(r, transferId, it) },
                             abandonOnFreshSession = { id -> abandonSession(saved, id) },
+                            refuseReplace = refuseReplace,
                         ).also { installed ->
                             // Same verified session: the TV page's session closed when this screen opened.
                             val id = r.linkSourceId
