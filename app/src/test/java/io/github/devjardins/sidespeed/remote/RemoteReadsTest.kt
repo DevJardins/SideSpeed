@@ -843,6 +843,33 @@ class RemoteReadsTest {
         assertEquals("", row[RemoteWire.COL_PKG])
     }
 
+    @Test fun sourceOfferGoneAfterSourceRemoved() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        fixture.reads.refreshSources()
+        val id = fixture.sourceList.value.single().id
+        assertEquals(1, fixture.reads.sourceOfferRows(id).size)
+        // The source is removed (from the TV screen or the Companion): the cached
+        // snapshot invalidates, so the offer never serves the removed row again.
+        assertTrue(fixture.sourceActions.remove(id))
+        runCurrent()
+        val during = fixture.reads.sourceOfferRows(id)
+        assertTrue(
+            "offer served the removed row",
+            during.isEmpty() ||
+                rowToMap(RemoteWire.offerColumns, during.single())[RemoteWire.COL_KIND] ==
+                RemoteWire.KIND_HEAD,
+        )
+        fixture.reads.refreshSources()
+        assertTrue(fixture.reads.sourceOfferRows(id).isEmpty())
+    }
+
     @Test fun sourceOfferEmptyWithoutSourceCandidateOrInstalledApp() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         fixture.reads.refreshSources()
