@@ -472,6 +472,7 @@ tv_sources_install_pick_file	More than one file fits. Set a file filter to choos
 tv_sources_install_signer_mismatch	The file isn't signed with the key the source lists.
 tv_sources_install_single_apk_only	This source's file is a bundle. Only single APK files can be installed from a source.
 tv_sources_install_wrong_app	The file is a different app than this source names.
+tv_sources_install_wrong_version	The file is a different version than the source lists.
 tv_sources_link_refused	Installed, but the TV couldn't link it to this source.
 tv_sources_no_own_apps	There are no apps you installed yourself to follow yet.
 tv_sources_pill_check_failed	Couldn't check

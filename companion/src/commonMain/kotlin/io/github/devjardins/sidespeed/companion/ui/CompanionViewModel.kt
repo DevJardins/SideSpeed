@@ -17,6 +17,7 @@ import io.github.devjardins.sidespeed.companion.install.AdbPackageInstaller
 import io.github.devjardins.sidespeed.companion.install.ApkInspector
 import io.github.devjardins.sidespeed.companion.install.InspectedPackage
 import io.github.devjardins.sidespeed.companion.install.InstallError
+import io.github.devjardins.sidespeed.companion.install.InstallException
 import io.github.devjardins.sidespeed.companion.install.InstallFailureCode
 import io.github.devjardins.sidespeed.companion.install.InstallOutcome
 import io.github.devjardins.sidespeed.companion.install.InstallSource
@@ -78,6 +79,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_sources_link_refuse
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_signer_mismatch
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_single_apk_only
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_wrong_app
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_wrong_version
 import io.github.devjardins.sidespeed.companion.resources.home_confirm_button
 import io.github.devjardins.sidespeed.companion.resources.home_confirm_tv
 import io.github.devjardins.sidespeed.companion.resources.home_different_device
@@ -1158,7 +1160,15 @@ class CompanionViewModel(
         fun closeSource() {
             if (sourceClosed.compareAndSet(false, true)) runCatching { source.close() }
         }
+
+        /** A new attempt owns the cleanup again: the last one already deleted the file. */
+        fun reopenSource() {
+            sourceClosed.set(false)
+        }
     }
+
+    /** The pinned signers did not match the file, read on the install session. Never retried. */
+    private class SignerMismatchException : Exception()
 
     private val run = MutableStateFlow<InstallRun?>(null)
 
@@ -1444,6 +1454,7 @@ class CompanionViewModel(
         try {
             r.pkg = null
             r.preflight = null
+            r.reopenSource()
             r.linkSourceId = sourceId
             val saved = trustedTv(r.tvId)
             if (saved == null) {
@@ -1476,14 +1487,14 @@ class CompanionViewModel(
                 r.closeSource()
                 return failRun(r, Copy.INSTALL_FAILED, canRetry = true)
             }
-            if (offer.signers.isNotEmpty() && apkSignerSha256(file) != offer.signers) {
-                r.closeSource()
-                return failRun(r, UiText.Res(Res.string.tv_sources_install_signer_mismatch), canRetry = false)
-            }
             val pkg = withContext(ioDispatcher) { ApkInspector.inspect(r.source) }.getOrElse {
                 r.closeSource()
                 return failRun(r, Copy.installError(it.installErrorOrNull() ?: InstallError.NotAnApk), canRetry = false)
             }.also { r.pkg = it }
+            if (offer.versionCode != null && pkg.versionCode != offer.versionCode) {
+                r.closeSource()
+                return failRun(r, UiText.Res(Res.string.tv_sources_install_wrong_version), canRetry = false)
+            }
             if (offer.pkg != null && pkg.packageName != offer.pkg) {
                 r.closeSource()
                 return failRun(r, UiText.Res(Res.string.tv_sources_install_wrong_app), canRetry = false)
@@ -1496,10 +1507,27 @@ class CompanionViewModel(
                 r.closeSource()
                 return failRun(r, UiText.Res(Res.string.tv_sources_install_single_apk_only), canRetry = false)
             }
+            // Its own verified session: the signer check and the presence check share it.
             val pre = withContext(ioDispatcher) {
-                openChecked(saved, forInstall = true).use { installer.preflight(it, pkg) }
+                runCatching {
+                    openChecked(saved, forInstall = true).use { session ->
+                        val preflight = installer.preflight(session, pkg).getOrThrow()
+                        if (offer.signers.isNotEmpty()) {
+                            // The block read is the one the TV's release checks: v3 on
+                            // SDK 28 and later, else v2. Fail closed when the TV SDK or
+                            // the signers can't be read.
+                            val sdk = TvCommands.parseSdkLevel(session.run(TvCommands.PROP_SDK))
+                            val signers = sdk?.let { apkSignerSha256(file, it) }
+                            if (signers != offer.signers) throw SignerMismatchException()
+                        }
+                        preflight
+                    }
+                }
             }.getOrElse {
                 r.closeSource()
+                if (it is SignerMismatchException) {
+                    return failRun(r, UiText.Res(Res.string.tv_sources_install_signer_mismatch), canRetry = false)
+                }
                 val error = it.installErrorOrNull()
                 return failRun(r, error?.let(Copy::installError) ?: openFailure(it), canRetry(error ?: InstallError.TvUnavailable))
             }
@@ -1549,6 +1577,7 @@ class CompanionViewModel(
                 return failRun(r, message, canRetry = message != Copy.TV_UNPROVEN)
             }
             var linkRefused = false
+            var installedDuringReview = false
             val result = withTimeoutOrNull(INSTALL_TRANSFER_TIMEOUT_MS) {
                 val transfer = currentCoroutineContext().job
                 transfer.ensureActive()
@@ -1556,6 +1585,21 @@ class CompanionViewModel(
                 hostStarted = true
                 withContext(ioDispatcher) {
                     openChecked(saved, forInstall = true).use { session ->
+                        // A source run waits on the review screen while the person decides:
+                        // refuse when the app has appeared since, or presence can't be read.
+                        if (r.sourceId != null) {
+                            val fresh = try {
+                                installer.preflight(session, pkg).getOrNull()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (fresh == null || fresh.installed != null) {
+                                installedDuringReview = true
+                                return@use Result.failure(InstallException(InstallError.TvUnavailable))
+                            }
+                        }
                         installer.install(
                             session = session,
                             tvSerial = saved.serial,
@@ -1573,6 +1617,9 @@ class CompanionViewModel(
                     }
                 }
             } ?: return failRun(r, Copy.INSTALL_FAILED, canRetry = true)
+            if (installedDuringReview) {
+                return failRun(r, UiText.Res(Res.string.tv_sources_install_already_installed), canRetry = false)
+            }
             val outcome = result.getOrNull()
             if (outcome != null) {
                 if (r.linkSourceId != null) tvRemote.refreshSources()
