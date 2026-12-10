@@ -141,4 +141,15 @@ class PhoneRelayTest {
     @Test fun phoneLink_pointsAtPhonePageFragment() = runTest {
         assertEquals("https://sidespeed.app/add/#$code", PhoneRelay.phoneLink(code))
     }
+
+    @Test fun acceptPoll_keepsAnAddressReadInTime() {
+        val url = RelayPoll.Url("https://github.com/a/b")
+        assertEquals(url, acceptPoll(url, openedAtMs = 1_000, nowMs = 1_000 + RELAY_CODE_LIFETIME_MS - 1))
+    }
+
+    @Test fun acceptPoll_dropsAnAddressReadAfterExpiry() {
+        // A poll that started just before expiry and finished after it must not fill the field.
+        val url = RelayPoll.Url("https://github.com/a/b")
+        assertEquals(RelayPoll.Gone, acceptPoll(url, openedAtMs = 1_000, nowMs = 1_000 + RELAY_CODE_LIFETIME_MS))
+    }
 }
