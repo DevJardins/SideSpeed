@@ -57,9 +57,16 @@ class CompanionViewModelSourceInstallTest {
         "Row: 0 v=1, kind=item, id=$sourceId, source_kind=github, url=https://github.com/owner/repo, " +
             "pkg=$pkgName, state=ok, latest=, prerelease=0, filter=, last_check=, error="
 
-    private fun offerRow(pkg: String = pkgName, signers: String = "", sha: String = "", size: Long = payloadBytes.size.toLong()): String {
+    private fun offerRow(
+        pkg: String = pkgName,
+        signers: String = "",
+        sha: String = "",
+        size: Long = payloadBytes.size.toLong(),
+        versionName: String = "1.5",
+        versionCode: String = "5",
+    ): String {
         val payloadMarker = "download_url=https://example.com/app.apk"
-        return "Row: 0 v=1, kind=item, id=$sourceId, version_name=1.5, version_code=5, " +
+        return "Row: 0 v=1, kind=item, id=$sourceId, version_name=$versionName, version_code=$versionCode, " +
             "$payloadMarker, sha256=$sha, size=$size, signers=$signers, pkg=$pkg"
     }
 
@@ -103,6 +110,7 @@ class CompanionViewModelSourceInstallTest {
                     put(TvCommands.QUERY_ABOUT, "Row: 0 v=1, kind=head, reading_off=0, share_launches=0")
                     put(TvCommands.QUERY_SOURCES, sourcesRow())
                     put(TvCommands.PROP_ABILIST, "arm64-v8a,armeabi-v7a")
+                    put(TvCommands.PROP_SDK, "34")
                     put(TvCommands.PROP_DENSITY, "320")
                     put(TvCommands.PROP_LOCALE, "en-US")
                     put(TvCommands.packagePath(pkgName), "")
@@ -307,5 +315,163 @@ class CompanionViewModelSourceInstallTest {
         val notice = r.vm.state.value.installNotice["tv-1"]
         assertEquals("Installed, but the TV couldn't link it to this source.", notice?.english())
         assertEquals(emptyList(), r.tmpFiles())
+    }
+
+    @Test fun signerCheckUsesTvSdk() = runTest(UnconfinedTestDispatcher()) {
+        val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
+        val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
+        val signed = signedPayload(v2cert, v3cert)
+        val r = Rig(
+            this,
+            mapOf(
+                TvCommands.querySourceOffer(sourceId) to offerRow(signers = shaOf(v3cert), size = signed.size.toLong()),
+                TvCommands.PROP_SDK to "27",
+            ),
+            downloadBytes = signed,
+        )
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        assertEquals("The file isn't signed with the key the source lists.", phase.message.english())
+        assertTrue(r.args.none { it[0] == "install-create" })
+        assertEquals(emptyList(), r.tmpFiles())
+        r.vm.cancelInstall()
+        runCurrent()
+    }
+
+    @Test fun appInstalledDuringReviewRefuses() = runTest(UnconfinedTestDispatcher()) {
+        val outputs = mutableMapOf(TvCommands.querySourceOffer(sourceId) to offerRow())
+        val r = Rig(this, outputs)
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        assertTrue(r.vm.state.value.install?.phase is InstallPhase.Review)
+        // The app lands on the TV while the person is still deciding.
+        outputs[TvCommands.packagePath(pkgName)] = "package:/data/app/$pkgName/base.apk"
+        outputs[TvCommands.packageDump(pkgName)] =
+            "Packages:\n  Package [$pkgName] (1):\n    versionCode=5 minSdk=21 targetSdk=34\n    versionName=1.5\n"
+        r.vm.confirmInstall()
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        assertEquals("This app is already on the TV.", phase.message.english())
+        assertTrue(r.args.none { it[0] == "install-create" })
+        r.vm.cancelInstall()
+        runCurrent()
+        assertEquals(emptyList(), r.tmpFiles())
+    }
+
+    @Test fun directLinkOfferReachesReview() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(this, mapOf(TvCommands.querySourceOffer(sourceId) to offerRow(versionName = "")))
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Review
+        assertEquals("1.5", phase.review.newVersion)
+        r.vm.cancelInstall()
+        runCurrent()
+        assertEquals(emptyList(), r.tmpFiles())
+    }
+
+    @Test fun wrongVersionCodeRefuses() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(this, mapOf(TvCommands.querySourceOffer(sourceId) to offerRow(versionCode = "6")))
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        assertEquals("The file is a different version than the source lists.", phase.message.english())
+        assertTrue(r.args.none { it[0] == "install-create" })
+        assertEquals(emptyList(), r.tmpFiles())
+        r.vm.cancelInstall()
+        runCurrent()
+    }
+
+    @Test fun retryThenSuccessDeletesTempFile() = runTest(UnconfinedTestDispatcher()) {
+        val link = TvCommands.callSourceLink(sourceId, pkgName, 5L)
+        val outputs = mutableMapOf(
+            TvCommands.querySourceOffer(sourceId) to "No result found.",
+            link to "Bundle[{ok=true, req_seq=0}]",
+        )
+        val r = Rig(this, outputs)
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        assertTrue((r.vm.state.value.install?.phase as InstallPhase.Failed).canRetry)
+        outputs[TvCommands.querySourceOffer(sourceId)] = offerRow()
+        r.vm.retryInstall()
+        runCurrent()
+        assertTrue(r.vm.state.value.install?.phase is InstallPhase.Review)
+        r.vm.confirmInstall()
+        runCurrent()
+        assertEquals(1, r.args.count { it[0] == "install-commit" })
+        assertEquals(emptyList(), r.tmpFiles())
+    }
+
+    @Test fun retryThenCancelDeletesTempFile() = runTest(UnconfinedTestDispatcher()) {
+        val outputs = mutableMapOf(TvCommands.querySourceOffer(sourceId) to "No result found.")
+        val r = Rig(this, outputs)
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        assertTrue((r.vm.state.value.install?.phase as InstallPhase.Failed).canRetry)
+        outputs[TvCommands.querySourceOffer(sourceId)] = offerRow()
+        r.vm.retryInstall()
+        runCurrent()
+        assertTrue(r.vm.state.value.install?.phase is InstallPhase.Review)
+        r.vm.cancelInstall()
+        runCurrent()
+        assertEquals(emptyList(), r.tmpFiles())
+    }
+
+    private fun shaOf(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
+
+    private fun le32(value: Int): ByteArray =
+        java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(value).array()
+
+    private fun le64(value: Long): ByteArray =
+        java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(value).array()
+
+    private fun leU32(bytes: ByteArray, at: Int): Long =
+        java.nio.ByteBuffer.wrap(bytes, at, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
+
+    private fun framed(payload: ByteArray): ByteArray = le32(payload.size) + payload
+
+    private fun signerBytes(vararg certs: ByteArray): ByteArray {
+        val digestsField = framed(ByteArray(0))
+        val certsField = framed(certs.fold(ByteArray(0)) { acc, cert -> acc + framed(cert) })
+        val signedData = digestsField + certsField
+        return framed(framed(signedData) + framed(ByteArray(0)) + framed(byteArrayOf(1, 2, 3)))
+    }
+
+    private fun schemeBytes(vararg each: ByteArray): ByteArray =
+        framed(each.fold(ByteArray(0)) { acc, s -> acc + s })
+
+    private fun signingBlock(v2: ByteArray, v3: ByteArray): ByteArray {
+        fun pair(id: Long, value: ByteArray): ByteArray {
+            val idBytes = le32(id.toInt())
+            return le64((idBytes.size + value.size).toLong()) + idBytes + value
+        }
+        val pairs = pair(0x7109871aL, v2) + pair(0xf05368c0L, v3)
+        val size = le64((pairs.size + 24).toLong())
+        return size + pairs + size + "APK Sig Block 42".toByteArray(Charsets.US_ASCII)
+    }
+
+    /** Splices an APK Signing Block between the zip entries and the central directory. */
+    private fun signedPayload(v2cert: ByteArray, v3cert: ByteArray): ByteArray {
+        val zip = payloadBytes
+        var eocd = zip.size - 22
+        while (eocd >= 0) {
+            if (leU32(zip, eocd) == 0x06054b50L && eocd + 22 == zip.size) break
+            eocd--
+        }
+        check(eocd >= 0)
+        val cdOffset = leU32(zip, eocd + 16).toInt()
+        val contents = zip.copyOfRange(0, cdOffset)
+        val centralDir = zip.copyOfRange(cdOffset, eocd)
+        val block = signingBlock(schemeBytes(signerBytes(v2cert)), schemeBytes(signerBytes(v3cert)))
+        val patched = zip.copyOfRange(eocd, zip.size)
+        le32(contents.size + block.size).copyInto(patched, 16)
+        return contents + block + centralDir + patched
     }
 }
