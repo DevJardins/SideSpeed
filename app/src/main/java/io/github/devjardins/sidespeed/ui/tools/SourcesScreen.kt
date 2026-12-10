@@ -142,6 +142,20 @@ internal fun pickerFocusRow(apps: List<AppEntry>?, pickedPkg: String?): Int {
 }
 
 /**
+ * The file-filter field's next text: an outside change (a Companion `source_set`
+ * or an import) replaces the draft while the person is not typing; typing wins.
+ */
+internal fun nextFilterDraft(current: String, external: String, focused: Boolean): String =
+    if (focused) current else external
+
+/**
+ * Whether the detail view shows the Auto-update switch: only for an installed app
+ * from a versioned source, never for a direct file link.
+ */
+internal fun showAutoUpdateSwitch(installedNow: Boolean, kind: SourceKind): Boolean =
+    installedNow && kind != SourceKind.DIRECT_URL
+
+/**
  * The Update sources sub-screen: the person's source list, a two-step Add flow
  * (pick an app, then type its release address), and one detail view per source
  * for pre-releases, the file filter, checking, and removing.
@@ -285,6 +299,8 @@ fun SourcesScreen(
     val detail = detailId?.let { id -> sources.find { it.id == id } }
     // The open source's app is installed when its package is in the loaded list.
     val detailInstalledNow = detail?.packageName?.let { labels.containsKey(it) } ?: false
+    // The Auto-update switch shows only for an installed app from a versioned source.
+    val detailShowAuto = detail?.let { showAutoUpdateSwitch(detailInstalledNow, it.kind) } ?: false
     val detailOffer = detail?.let { installOfferFor(it, states[it.id], Build.SUPPORTED_ABIS.toList()) }
     // The section the detail view shows above Check now (only the Installed line once installed).
     val detailSection = detail?.let { detailInstallSection(it.id, detailInstalledNow, detailOffer, updateProgress) }
@@ -318,7 +334,7 @@ fun SourcesScreen(
                         detailId != null && filterFieldFocused -> when (it.key) {
                             // The auto switch sits between the pre-release switch and the field when shown.
                             Key.DirectionUp -> runCatching {
-                                (if (detailInstalledNow) autoFocus else detailPreFocus).requestFocus()
+                                (if (detailShowAuto) autoFocus else detailPreFocus).requestFocus()
                             }.getOrDefault(false)
                             // The install section sits between the field and Check now.
                             Key.DirectionDown -> runCatching {
@@ -717,6 +733,12 @@ private fun SourceDetail(
 ) {
     var confirmRemove by remember(source.id) { mutableStateOf(false) }
     var filterDraft by remember(source.id) { mutableStateOf(source.assetFilter.orEmpty()) }
+    // An outside change (a Companion edit, an import) replaces the draft while
+    // the field is not focused; while the person types, their text wins.
+    val externalFilter = source.assetFilter.orEmpty()
+    LaunchedEffect(externalFilter, filterFieldFocused) {
+        filterDraft = nextFilterDraft(filterDraft, externalFilter, filterFieldFocused)
+    }
     val confirmFocus = remember(source.id) { FocusRequester() }
     val removeFocus = remember(source.id) { FocusRequester() }
     // False until the person first asks to remove, so opening the view
@@ -764,6 +786,8 @@ private fun SourceDetail(
         style = SsType.Caption,
         color = SsColors.TextSecondary,
     )
+    // The Auto-update switch shows only for an installed app from a versioned source.
+    val showAuto = showAutoUpdateSwitch(installedNow, source.kind)
     SsSwitchRow(
         label = stringResource(R.string.sources_detail_prereleases),
         checked = source.includePrereleases,
@@ -772,7 +796,7 @@ private fun SourceDetail(
         offLabel = stringResource(R.string.tools_reboot_state_off),
         // Default search skips the text field, so the switch names its way down.
         modifier = Modifier.fillMaxWidth().focusRequester(prereleasesFocus).focusProperties {
-            down = if (installedNow) autoFocus else filterFieldFocus
+            down = if (showAuto) autoFocus else filterFieldFocus
         },
     )
     Text(
@@ -782,7 +806,7 @@ private fun SourceDetail(
     )
     // Auto-update only applies to an installed app, never to a direct file
     // link; either one without has nothing to update.
-    if (installedNow && source.kind != SourceKind.DIRECT_URL) {
+    if (showAuto) {
         SsSwitchRow(
             label = stringResource(R.string.sources_detail_auto),
             checked = source.autoUpdate,
