@@ -62,6 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -214,11 +215,18 @@ class RemoteReads(
         val details: Map<String, List<String>>,
     )
 
-    @Volatile private var sourceRows: Sample? = null
-    private val sourcesLock = Mutex()
+    private data class SourceSnapshot(
+        val sources: List<AppSource>,
+        val states: Map<String, SourceState>,
+        val sample: Sample,
+    )
 
-    /** Last sources sample, so `/source_offer` serves the same data without blocking. */
-    @Volatile private var sourceSnapshot: Pair<List<AppSource>, Map<String, SourceState>>? = null
+    private val sourcesLock = Mutex()
+    private val sourceSnapshotLock = Any()
+    private var sourceGeneration = 0L
+
+    /** Both source endpoints read the same snapshot without blocking. */
+    @Volatile private var sourceSnapshot: SourceSnapshot? = null
 
     @Volatile private var appsData: AppsData? = null
     @Volatile private var appsTakenAt: TimeSource.Monotonic.ValueTimeMark? = null
@@ -248,13 +256,13 @@ class RemoteReads(
         sourceStore?.let { store ->
             scope.launch {
                 combine(store.sources, store.states) { sources, states -> sources to states }
-                    .collect { (sources, states) ->
-                        val snapshot = sourceSnapshot
-                        if (snapshot == null || snapshot.first != sources || snapshot.second != states) {
+                    .distinctUntilChanged()
+                    .collect {
+                        synchronized(sourceSnapshotLock) {
+                            sourceGeneration++
                             sourceSnapshot = null
-                            sourceRows = null
-                            launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
                         }
+                        launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
                     }
             }
         }
@@ -706,7 +714,7 @@ class RemoteReads(
      */
     fun sourcesRows(): List<List<String>> {
         startRefresher(scope)
-        val sample = sourceRows
+        val sample = sourceSnapshot?.sample
         if (sample?.isFresh(refreshIntervalMs) == true) return sample.rows
         launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
         return sample?.rows ?: listOf(loadingSourcesRow())
@@ -714,34 +722,44 @@ class RemoteReads(
 
     suspend fun refreshSources() = sourcesLock.withLock {
         val store = sourceStore ?: return@withLock
-        val sources = store.sources.first()
-        val states = store.states.first()
-        sourceSnapshot = sources to states
-        sourceRows = Sample(sources.map { source ->
-            val state = states[source.id]
-            val picked = pickRelease(state?.releases.orEmpty(), source.includePrereleases)
-            wireRow(
-                RemoteWire.sourcesColumns,
-                RemoteWire.COL_ID to source.id,
-                RemoteWire.COL_SOURCE_KIND to source.kind.name.lowercase(),
-                // A direct URL can carry a signed link's credentials in its
-                // query string or fragment; those stay on the TV.
-                RemoteWire.COL_URL to RemoteWire.encodeText(source.urlForWire()),
-                RemoteWire.COL_PKG to source.packageName.orEmpty(),
-                RemoteWire.COL_STATE to when {
-                    state == null || state.lastCheckMs == 0L -> RemoteWire.SOURCE_UNCHECKED
-                    state.lastError != null -> RemoteWire.SOURCE_ERROR
-                    else -> RemoteWire.SOURCE_OK
-                },
-                RemoteWire.COL_LATEST to RemoteWire.encodeText(picked?.versionName.orEmpty()),
-                RemoteWire.COL_PRERELEASE to source.includePrereleases.toBit(),
-                RemoteWire.COL_FILTER to source.assetFilter.orEmpty(),
-                RemoteWire.COL_LAST_CHECK to state?.lastCheckMs?.toString().orEmpty(),
-                RemoteWire.COL_ERROR to state?.lastError?.code.orEmpty(),
-                RemoteWire.COL_INSTALL to installMarker(source, states[source.id]),
-                kind = RemoteWire.KIND_ITEM,
-            )
-        })
+        // An invalidation can coalesce with this refresh while the store read is suspended.
+        repeat(3) {
+            val generation = synchronized(sourceSnapshotLock) { sourceGeneration }
+            val sources = store.sources.first()
+            val states = store.states.first()
+            val sample = Sample(sources.map { sourceRow(it, states[it.id]) })
+            synchronized(sourceSnapshotLock) {
+                if (sourceGeneration == generation) {
+                    sourceSnapshot = SourceSnapshot(sources, states, sample)
+                    return@withLock
+                }
+            }
+        }
+    }
+
+    private fun sourceRow(source: AppSource, state: SourceState?): List<String> {
+        val picked = pickRelease(state?.releases.orEmpty(), source.includePrereleases)
+        return wireRow(
+            RemoteWire.sourcesColumns,
+            RemoteWire.COL_ID to source.id,
+            RemoteWire.COL_SOURCE_KIND to source.kind.name.lowercase(),
+            // A direct URL can carry a signed link's credentials in its
+            // query string or fragment; those stay on the TV.
+            RemoteWire.COL_URL to RemoteWire.encodeText(source.urlForWire()),
+            RemoteWire.COL_PKG to source.packageName.orEmpty(),
+            RemoteWire.COL_STATE to when {
+                state == null || state.lastCheckMs == 0L -> RemoteWire.SOURCE_UNCHECKED
+                state.lastError != null -> RemoteWire.SOURCE_ERROR
+                else -> RemoteWire.SOURCE_OK
+            },
+            RemoteWire.COL_LATEST to RemoteWire.encodeText(picked?.versionName.orEmpty()),
+            RemoteWire.COL_PRERELEASE to source.includePrereleases.toBit(),
+            RemoteWire.COL_FILTER to source.assetFilter.orEmpty(),
+            RemoteWire.COL_LAST_CHECK to state?.lastCheckMs?.toString().orEmpty(),
+            RemoteWire.COL_ERROR to state?.lastError?.code.orEmpty(),
+            RemoteWire.COL_INSTALL to installMarker(source, state),
+            kind = RemoteWire.KIND_ITEM,
+        )
     }
 
     /**
