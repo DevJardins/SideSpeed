@@ -9,6 +9,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.nio.file.Files
@@ -149,17 +153,92 @@ class SourceDownloadTest {
         override fun getInputStream(): InputStream = ByteArrayInputStream(ByteArray(0))
     }
 
+    /** Parks in the header phase until disconnected, then fails like a real broken socket. */
+    private class BlockingConnection(url: URL) : HttpURLConnection(url) {
+        @Volatile var disconnectCalled = false
+            private set
+
+        override fun connect() = Unit
+        override fun disconnect() {
+            disconnectCalled = true
+        }
+        override fun usingProxy() = false
+        override fun getResponseCode(): Int {
+            while (!disconnectCalled) Thread.sleep(5)
+            throw java.net.SocketException("Socket closed")
+        }
+        override fun getInputStream(): InputStream = throw java.net.SocketException("Socket closed")
+    }
+
+    private class BodyConnection(url: URL, private val data: ByteArray) : HttpURLConnection(url) {
+        var disconnectCalled = false
+            private set
+
+        override fun connect() = Unit
+        override fun disconnect() {
+            disconnectCalled = true
+        }
+        override fun usingProxy() = false
+        override fun getResponseCode() = 200
+        override fun getContentLengthLong() = data.size.toLong()
+        override fun getInputStream(): InputStream = ByteArrayInputStream(data)
+    }
+
+    @Test fun slowHeadersHitTheDownloadDeadline() = runTest {
+        var conn: BlockingConnection? = null
+        val dl = SourceDownload(
+            connect = { url -> BlockingConnection(url).also { conn = it } },
+            deadlineMs = 300L,
+        )
+        val dest = tmpFile()
+        assertTrue(dl.download(offer(size = null), dest) {}.isFailure)
+        assertFalse(dest.exists())
+        assertTrue(conn?.disconnectCalled == true)
+    }
+
+    @Test fun cancelDuringOpenAbortsTheConnection() = runTest {
+        var conn: BlockingConnection? = null
+        val dl = SourceDownload(
+            connect = { url -> BlockingConnection(url).also { conn = it } },
+        )
+        val dest = tmpFile()
+        val job = launch(Dispatchers.IO) {
+            dl.download(offer(size = null), dest) {}
+        }
+        while (conn == null) delay(1)
+        job.cancelAndJoin()
+        assertTrue(job.isCancelled)
+        assertTrue(conn?.disconnectCalled == true)
+        dest.delete()
+    }
+
+    @Test fun fastDownloadIsUnaffected() = runTest {
+        val data = bytes(100)
+        var conn: BodyConnection? = null
+        val dl = SourceDownload(
+            connect = { url -> BodyConnection(url, data).also { conn = it } },
+        )
+        val dest = tmpFile()
+        val progress = mutableListOf<Int>()
+        val result = dl.download(offer(size = data.size.toLong(), sha256 = shaOf(data)), dest) { progress += it }
+        assertTrue(result.isSuccess)
+        assertEquals(data.toList(), dest.readBytes().toList())
+        assertEquals(100, progress.last())
+        assertTrue(conn?.disconnectCalled == false)
+        dest.delete()
+    }
+
     @Test fun openerRefusesCleartextRedirectTarget() {
         val hops = mutableListOf<String>()
         val result = runCatching {
-            SourceDownload.httpsOpen("https://example.com/app.apk") { url ->
+            SourceDownload.httpsOpen("https://example.com/app.apk", connect = { url ->
                 hops += url.toString()
                 if (url.protocol == "https") {
                     FakeConnection(url, 302, "http://example.com/other.apk")
                 } else {
                     FakeConnection(url, 200, null)
                 }
-            }.body.close()
+            }).body.close()
         }
         assertTrue(result.isFailure)
         assertEquals(listOf("https://example.com/app.apk"), hops)
@@ -167,18 +246,18 @@ class SourceDownloadTest {
 
     @Test fun openerRefusesTooManyRedirects() {
         val result = runCatching {
-            SourceDownload.httpsOpen("https://example.com/app.apk") { url ->
+            SourceDownload.httpsOpen("https://example.com/app.apk", connect = { url ->
                 FakeConnection(url, 302, "https://example.com/next.apk")
-            }.body.close()
+            }).body.close()
         }
         assertTrue(result.isFailure)
     }
 
     @Test fun openerRefusesNonHttpsStart() {
         val result = runCatching {
-            SourceDownload.httpsOpen("http://example.com/app.apk") { url ->
+            SourceDownload.httpsOpen("http://example.com/app.apk", connect = { url ->
                 FakeConnection(url, 200, null)
-            }.body.close()
+            }).body.close()
         }
         assertTrue(result.isFailure)
     }

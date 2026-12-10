@@ -11,6 +11,8 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.SocketException
 import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** A body that blocks until it is closed, like a trickling socket read. */
 private class BlockingBodyStream : InputStream() {
@@ -233,5 +235,32 @@ class UrlConnectionSourceHttpTest {
         val dest = tmp.root.resolve("index-v1.jar")
         val file = checkNotNull(transport.getToFile("https://example.com/a", emptyMap(), 10L, dest))
         assertEquals(2L, file.bytes)
+    }
+
+    @Test fun resultAfterTheDeadlineIsAFailure() = kotlinx.coroutines.runBlocking {
+        val url = "https://example.com/a"
+        val dest = tmp.root.resolve("index-v1.jar")
+        val requests: List<suspend (UrlConnectionSourceHttp) -> Any?> = listOf(
+            { it.head(url, emptyMap()) },
+            { it.get(url, emptyMap(), 10L) },
+            { it.getToFile(url, emptyMap(), 10L, dest) },
+        )
+        for (request in requests) {
+            val aborted = CountDownLatch(1)
+            val transport = UrlConnectionSourceHttp("SideSpeed", nowMs = { 0L }, requestDeadlineMs = 250L, connect = {
+                object : HttpURLConnection(it) {
+                    override fun connect() = Unit
+                    override fun disconnect() = aborted.countDown()
+                    override fun usingProxy() = false
+                    override fun getResponseCode(): Int {
+                        check(aborted.await(5, TimeUnit.SECONDS))
+                        return 200
+                    }
+                    override fun getInputStream() = "ok".byteInputStream()
+                }
+            })
+            assertNull(request(transport))
+            assertFalse(dest.exists())
+        }
     }
 }

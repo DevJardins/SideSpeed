@@ -34,6 +34,8 @@ import java.io.File
 import java.io.InputStream
 import java.util.Arrays
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class AppUpdaterTest {
@@ -67,6 +69,7 @@ class AppUpdaterTest {
         variant: ApkVariant? = null,
         candidate: UpdateCandidate? = null,
         apkFacts: ApkFacts? = null,
+        readApkFacts: ((File) -> ApkFacts?)? = null,
         freeBytes: Long = Long.MAX_VALUE,
         helperUp: Boolean = true,
         helperResult: InstallOutcome = InstallOutcome.Started,
@@ -100,7 +103,7 @@ class AppUpdaterTest {
         })
         return AppUpdater(
             download = dl,
-            readApkFacts = { facts },
+            readApkFacts = readApkFacts ?: { facts },
             installed = installed,
             helperUp = { helperUp },
             helperInstall = { p, _ ->
@@ -1123,6 +1126,45 @@ class AppUpdaterTest {
         assertTrue(fallbackCalls.isEmpty())
         withTimeout(5_000) {
             while (updateFiles().isNotEmpty()) delay(5)
+        }
+    }
+
+    @Test fun staleAttemptCannotReplaceTheConfirmGate() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val candidate = installCandidate(bytes)
+        val firstApk = CompletableDeferred<File>()
+        val resumeFirstRead = CountDownLatch(1)
+        val fallbackCalls = Collections.synchronizedList(mutableListOf<File>())
+        val updater = updater(
+            apkBytes = bytes,
+            candidate = candidate,
+            readApkFacts = { apk ->
+                if (firstApk.complete(apk)) check(resumeFirstRead.await(10, TimeUnit.SECONDS))
+                ApkFacts(pkg, 3, signer)
+            },
+            installed = { 3L to signer },
+            fallbackCalls = fallbackCalls,
+            statusResults = MutableStateFlow(mapOf(sessionId to FallbackResult.Success)),
+        )
+        try {
+            updater.start(installRequest(candidate, version = "A", sourceId = "first"))
+            val staleApk = withTimeout(5_000) { firstApk.await() }
+            updater.reset()
+            updater.start(installRequest(candidate, version = "B", sourceId = "second"))
+            val ready = updater.awaitState { it is AppUpdateUiState.ReadyToConfirm }
+            resumeFirstRead.countDown()
+            withTimeout(5_000) {
+                while (staleApk.exists()) delay(5)
+            }
+            assertEquals(ready, updater.uiState)
+            assertEquals("second", updater.progress.value?.request?.sourceId)
+
+            updater.confirmInstall()
+            assertEquals(AppUpdateUiState.Done("B"), updater.awaitState { it is AppUpdateUiState.Done })
+            assertTrue(fallbackCalls.single() != staleApk)
+        } finally {
+            resumeFirstRead.countDown()
+            updater.reset()
         }
     }
 

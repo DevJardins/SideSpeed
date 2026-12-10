@@ -23,6 +23,7 @@ import io.github.devjardins.sidespeed.companion.install.InstallOutcome
 import io.github.devjardins.sidespeed.companion.install.InstallSource
 import io.github.devjardins.sidespeed.companion.install.InstallTransferPhase
 import io.github.devjardins.sidespeed.companion.install.PreflightResult
+import io.github.devjardins.sidespeed.companion.install.Presence
 import io.github.devjardins.sidespeed.companion.install.SourceDownload
 import io.github.devjardins.sidespeed.companion.install.TempFileInstallSource
 import io.github.devjardins.sidespeed.companion.install.apkSignerSha256
@@ -1513,9 +1514,10 @@ class CompanionViewModel(
                     openChecked(saved, forInstall = true).use { session ->
                         val preflight = installer.preflight(session, pkg).getOrThrow()
                         if (offer.signers.isNotEmpty()) {
-                            // The block read is the one the TV's release checks: v3 on
-                            // SDK 28 and later, else v2. Fail closed when the TV SDK or
-                            // the signers can't be read.
+                            // The block read is the one the TV's release checks: the v3.1
+                            // signer covering the SDK on 33 and later, else the covering
+                            // v3 signer on 28 and later, else the v2 signers. Fail closed
+                            // when the TV SDK or the signers can't be read.
                             val sdk = TvCommands.parseSdkLevel(session.run(TvCommands.PROP_SDK))
                             val signers = sdk?.let { apkSignerSha256(file, it) }
                             if (signers != offer.signers) throw SignerMismatchException()
@@ -1531,7 +1533,10 @@ class CompanionViewModel(
                 val error = it.installErrorOrNull()
                 return failRun(r, error?.let(Copy::installError) ?: openFailure(it), canRetry(error ?: InstallError.TvUnavailable))
             }
-            if (pre.installed != null) {
+            // Unknown presence is not absent: `pm path` found the app but `dumpsys package`
+            // can't be parsed, and installing over it with `install-create -r` could replace a
+            // compatible app. Refuse either way.
+            if (pre.presence != Presence.ABSENT) {
                 r.closeSource()
                 return failRun(r, UiText.Res(Res.string.tv_sources_install_already_installed), canRetry = false)
             }
@@ -1595,7 +1600,7 @@ class CompanionViewModel(
                             } catch (_: Exception) {
                                 null
                             }
-                            if (fresh == null || fresh.installed != null) {
+                            if (fresh == null || fresh.presence != Presence.ABSENT) {
                                 installedDuringReview = true
                                 return@use Result.failure(InstallException(InstallError.TvUnavailable))
                             }
