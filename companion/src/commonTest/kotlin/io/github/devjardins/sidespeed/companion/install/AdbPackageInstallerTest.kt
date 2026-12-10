@@ -248,6 +248,22 @@ class AdbPackageInstallerTest {
     }
 
     @Test
+    fun pmPathFoundButDumpsysUnreadableIsUnknown() = runTest {
+        val installer = AdbPackageInstaller()
+        val (pkg, _) = singlePkg(versionCode = 120L, bytes = ByteArray(64) { it.toByte() })
+        val session = FakeTvSession(
+            preflightOutputs(
+                pmPath = "package:/data/app/com.example.app/base.apk",
+                dump = "not a package dump",
+            ),
+        )
+        val pre = installer.preflight(session, pkg).getOrThrow()
+        assertNull(pre.installed)
+        assertFalse(pre.isInstalled)
+        assertEquals(Presence.UNKNOWN, pre.presence)
+    }
+
+    @Test
     fun preflight_selects_bundletool_variant_matching_tv_sdk() = runTest {
         val installer = AdbPackageInstaller()
         InstallTestFixtures.TempZipInstallSource.fromBytes(

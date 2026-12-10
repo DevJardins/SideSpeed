@@ -271,6 +271,46 @@ class CompanionViewModelSourceInstallTest {
         runCurrent()
     }
 
+    @Test fun unknownPresenceRefusesSourceInstall() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(
+            this,
+            mapOf(
+                TvCommands.querySourceOffer(sourceId) to offerRow(),
+                TvCommands.packagePath(pkgName) to "package:/data/app/$pkgName/base.apk",
+                TvCommands.packageDump(pkgName) to "not a package dump",
+            ),
+        )
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        assertEquals("This app is already on the TV.", phase.message.english())
+        assertTrue(r.args.none { it[0] == "install-create" })
+        assertEquals(emptyList(), r.tmpFiles())
+        r.vm.cancelInstall()
+        runCurrent()
+    }
+
+    @Test fun unknownPresenceAtRecheckRefuses() = runTest(UnconfinedTestDispatcher()) {
+        val outputs = mutableMapOf(TvCommands.querySourceOffer(sourceId) to offerRow())
+        val r = Rig(this, outputs)
+        r.showSources()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        assertTrue(r.vm.state.value.install?.phase is InstallPhase.Review)
+        // The path appears while the person is still deciding, but dumpsys can't be parsed.
+        outputs[TvCommands.packagePath(pkgName)] = "package:/data/app/$pkgName/base.apk"
+        outputs[TvCommands.packageDump(pkgName)] = "not a package dump"
+        r.vm.confirmInstall()
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        assertEquals("This app is already on the TV.", phase.message.english())
+        assertTrue(r.args.none { it[0] == "install-create" })
+        r.vm.cancelInstall()
+        runCurrent()
+        assertEquals(emptyList(), r.tmpFiles())
+    }
+
     @Test fun successLinksSourceWithInspectedPackage() = runTest(UnconfinedTestDispatcher()) {
         val link = TvCommands.callSourceLink(sourceId, pkgName, 5L)
         val r = Rig(

@@ -70,34 +70,52 @@ class UrlConnectionSourceHttp internal constructor(
     constructor(userAgent: String = "SideSpeed") : this(userAgent, connect = { it.openConnection() as HttpURLConnection })
 
     override suspend fun get(url: String, headers: Map<String, String>, maxBytes: Long): HttpResponse? =
-        withContext(Dispatchers.IO) { request(url, headers, maxBytes, readBody = true) }
+        withContext(Dispatchers.IO) {
+            withinDeadline { request(url, headers, maxBytes, readBody = true, deadline = it) }
+        }
 
     override suspend fun head(url: String, headers: Map<String, String>): HttpResponse? =
-        withContext(Dispatchers.IO) { request(url, headers, 0L, readBody = false) }
+        withContext(Dispatchers.IO) {
+            withinDeadline { request(url, headers, 0L, readBody = false, deadline = it) }
+        }
 
     override suspend fun getToFile(
         url: String,
         headers: Map<String, String>,
         maxBytes: Long,
         dest: java.io.File,
-    ): HttpFileResponse? = withContext(Dispatchers.IO) { requestToFile(url, headers, maxBytes, dest) }
+    ): HttpFileResponse? = withContext(Dispatchers.IO) {
+        withinDeadline(onTimeout = { dest.delete() }) { requestToFile(url, headers, maxBytes, dest, it) }
+    }
+
+    private inline fun <T> withinDeadline(onTimeout: () -> Unit = {}, request: (IoDeadline) -> T?): T? {
+        val deadline = IoDeadline(requestDeadlineMs, nowMs, scheduler)
+        deadline.arm()
+        val finishedInTime: Boolean
+        val response = try {
+            request(deadline)
+        } finally {
+            finishedInTime = deadline.cancel()
+        }
+        if (finishedInTime) return response
+        if (response != null) onTimeout()
+        return null
+    }
 
     private fun request(
         url: String,
         headers: Map<String, String>,
         maxBytes: Long,
         readBody: Boolean,
+        deadline: IoDeadline,
     ): HttpResponse? {
-        val deadline = IoDeadline(requestDeadlineMs, nowMs, scheduler)
-        deadline.arm()
         try {
             if (!isHttpsUrl(url)) return null
             var current = url
             var redirects = 0
             var requestHeaders = headers
-            val wallClockEnd = nowMs() + requestDeadlineMs
             while (true) {
-                if (nowMs() > wallClockEnd) return null
+                if (deadline.hasExpired()) return null
                 val currentUrl = URL(current)
                 val conn = connect(currentUrl)
                 deadline.watch(conn)
@@ -122,7 +140,7 @@ class UrlConnectionSourceHttp internal constructor(
                     }
                     val outHeaders = conn.lowerHeaders()
                     val body = if (readBody && code !in 300..399) {
-                        readCapped(conn, code, maxBytes, wallClockEnd, deadline) ?: return null
+                        readCapped(conn, code, maxBytes, deadline) ?: return null
                     } else {
                         ByteArray(0)
                     }
@@ -135,8 +153,6 @@ class UrlConnectionSourceHttp internal constructor(
             // IOException, and also IllegalArgumentException from a header value with a line
             // break (a stored etag comes from the server): every failure is a null, never a throw.
             return null
-        } finally {
-            deadline.cancel()
         }
     }
 
@@ -145,17 +161,15 @@ class UrlConnectionSourceHttp internal constructor(
         headers: Map<String, String>,
         maxBytes: Long,
         dest: java.io.File,
+        deadline: IoDeadline,
     ): HttpFileResponse? {
-        val deadline = IoDeadline(requestDeadlineMs, nowMs, scheduler)
-        deadline.arm()
         try {
             if (!isHttpsUrl(url)) return null
             var current = url
             var redirects = 0
             var requestHeaders = headers
-            val wallClockEnd = nowMs() + requestDeadlineMs
             while (true) {
-                if (nowMs() > wallClockEnd) return null
+                if (deadline.hasExpired()) return null
                 val currentUrl = URL(current)
                 val conn = connect(currentUrl)
                 deadline.watch(conn)
@@ -180,7 +194,7 @@ class UrlConnectionSourceHttp internal constructor(
                     }
                     val outHeaders = conn.lowerHeaders()
                     if (code in 300..399) return HttpFileResponse(code, outHeaders, 0L)
-                    val written = copyCapped(conn, code, maxBytes, wallClockEnd, deadline, dest) ?: run {
+                    val written = copyCapped(conn, code, maxBytes, deadline, dest) ?: run {
                         dest.delete()
                         return null
                     }
@@ -192,8 +206,6 @@ class UrlConnectionSourceHttp internal constructor(
         } catch (_: Exception) {
             dest.delete()
             return null
-        } finally {
-            deadline.cancel()
         }
     }
 
@@ -201,9 +213,9 @@ class UrlConnectionSourceHttp internal constructor(
         conn: HttpURLConnection,
         code: Int,
         maxBytes: Long,
-        wallClockEnd: Long,
         deadline: IoDeadline,
     ): ByteArray? {
+        if (deadline.hasExpired()) return null
         val stream = if (code >= 400) conn.errorStream ?: return ByteArray(0) else conn.inputStream
         deadline.watch(stream)
         stream.use {
@@ -214,7 +226,7 @@ class UrlConnectionSourceHttp internal constructor(
                 if (n < 0) break
                 out.write(buf, 0, n)
                 if (out.size() > maxBytes) return null
-                if (nowMs() > wallClockEnd) return null
+                if (deadline.hasExpired()) return null
             }
             return out.toByteArray()
         }
@@ -224,10 +236,10 @@ class UrlConnectionSourceHttp internal constructor(
         conn: HttpURLConnection,
         code: Int,
         maxBytes: Long,
-        wallClockEnd: Long,
         deadline: IoDeadline,
         dest: java.io.File,
     ): Long? {
+        if (deadline.hasExpired()) return null
         val stream = if (code >= 400) conn.errorStream ?: return 0L else conn.inputStream
         deadline.watch(stream)
         stream.use { input ->
@@ -239,7 +251,7 @@ class UrlConnectionSourceHttp internal constructor(
                     if (n < 0) break
                     total += n
                     if (total > maxBytes) return null
-                    if (nowMs() > wallClockEnd) return null
+                    if (deadline.hasExpired()) return null
                     out.write(buf, 0, n)
                 }
                 return total
