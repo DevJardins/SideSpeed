@@ -133,6 +133,9 @@ companion-android/src/main/kotlin/io/github/devjardins/sidespeed/companion/andro
 companion-android/src/main/kotlin/io/github/devjardins/sidespeed/companion/android/AndroidInstallSource.kt|"Install file is over the size limit"
 companion-android/src/main/kotlin/io/github/devjardins/sidespeed/companion/android/AndroidInstallSource.kt|"Cannot open $uri"
 
+# Never user-visible: dbus-send reply text matched when asking whether a Linux tray host is running.
+companion-desktop/src/main/kotlin/io/github/devjardins/sidespeed/companion/desktop/DesktopTray.kt|"boolean true"
+
 # never user-visible: source download refusal reasons (mapped to install notices) and HTTP details
 companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Offer size ${offer.size} exceeds cap $cap"
 companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Content length ${opened.contentLength} exceeds cap $cap"

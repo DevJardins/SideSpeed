@@ -37,6 +37,7 @@ import io.github.devjardins.sidespeed.companion.resources.settings_tailnets
 import io.github.devjardins.sidespeed.companion.resources.settings_tailnets_note
 import io.github.devjardins.sidespeed.companion.resources.settings_tailscale_disconnected
 import io.github.devjardins.sidespeed.companion.resources.settings_title
+import io.github.devjardins.sidespeed.companion.resources.settings_quit
 import io.github.devjardins.sidespeed.companion.resources.settings_trusted_networks
 import io.github.devjardins.sidespeed.companion.store.CompanionSettings
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
@@ -60,6 +61,8 @@ fun SettingsScreen(
     onLanguage: () -> Unit = {},
     focusLanguage: Boolean = false,
     onConsumeLanguageFocus: () -> Unit = {},
+    // Desktop only: exits the app. The tray menu may be out of reach on some desktops, so Settings offers it too.
+    onQuit: (() -> Unit)? = null,
 ) {
     val s = state.settings
     // Coming back from the Language screen puts focus on its button, so keyboard
@@ -156,6 +159,13 @@ fun SettingsScreen(
                 modifier = Modifier.focusRequester(langFocus),
             )
         }
-        SsButton(stringResource(Res.string.about_title), onAbout, modifier = Modifier.padding(bottom = 8.dp))
+        SsButton(
+            stringResource(Res.string.about_title),
+            onAbout,
+            modifier = if (onQuit == null) Modifier.padding(bottom = 8.dp) else Modifier,
+        )
+        if (onQuit != null) {
+            SsButton(stringResource(Res.string.settings_quit), onQuit, modifier = Modifier.padding(bottom = 8.dp))
+        }
     }
 }

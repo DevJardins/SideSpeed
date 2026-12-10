@@ -191,6 +191,7 @@ settings_no_network_to_trust	No network to trust
 settings_no_overlay	Tailscale isn't running with a network connection, so there is no tailnet to trust
 settings_notifications	Notifications
 settings_notify_attention	Notify me when a TV needs attention
+settings_quit	Quit SideSpeed Companion
 settings_rename	Rename
 settings_start_at_login	Start when I log in
 settings_tailnet_row	%1$s · %2$s

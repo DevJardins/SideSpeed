@@ -16,9 +16,12 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
+import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
+import dev.nucleusframework.composenativetray.tray.api.Tray as NativeTray
+import java.awt.EventQueue
 import androidx.compose.ui.window.rememberWindowState
 import com.flyfishxu.kadb.mdns.KadbMdnsJvm
 import com.flyfishxu.kadb.mdns.MdnsConfig
@@ -174,8 +177,23 @@ fun main() {
         vm.updateSettings(vm.state.value.settings.copy(language = tag))
     }
 
+    val trayBackend = trayBackendFor(osName)
+
     application {
+        // Cancel a running install so the TV is not left with a half-written session.
+        // The shutdown wait itself is bounded (SHUTDOWN_WAIT_MS), so Quit blocks ~5 s max.
+        val quit: () -> Unit = {
+            runBlocking { vm.cancelInstallForShutdown() }
+            lock.close(); exitApplication()
+        }
         val tray = rememberTrayState()
+        // Linux: whether a tray host was running when the tray icon registered. The icon registers once, so
+        // a host that starts later (at login it may come up after this app) only sees it after a fresh start.
+        var linuxTrayRegistered by remember { mutableStateOf<Boolean?>(null) }
+        var linuxTrayGeneration by remember { mutableStateOf(0) }
+        if (trayBackend == TrayBackend.LINUX_NATIVE) {
+            LaunchedEffect(Unit) { linuxTrayRegistered = withContext(Dispatchers.IO) { LinuxTrayHost.available() } }
+        }
         val icon = remember { BitmapPainter(useResource("tray.png", ::loadImageBitmap)) }
         val windowIcon = remember { BitmapPainter(useResource("icons/app.png", ::loadImageBitmap)) }
         var windowVisible by remember { mutableStateOf(true) }
@@ -192,7 +210,12 @@ fun main() {
                 val title = UiText.Res(Res.string.app_name).resolveSuspend()
                 report.restartedNames.forEach {
                     val body = UiText.Res(Res.string.notif_restarted, listOf(UiText.Fsi(it))).resolveSuspend()
-                    tray.sendNotification(Notification(title, body))
+                    when (trayBackend) {
+                        TrayBackend.JAVA -> tray.sendNotification(Notification(title, body))
+                        TrayBackend.LINUX_NATIVE -> withContext(Dispatchers.IO) {
+                            runCommand(*notifySendArgv(title, title, body).toTypedArray())
+                        }
+                    }
                 }
             }
             vm.refreshNow()
@@ -249,31 +272,67 @@ fun main() {
         }
 
         key(epoch) {
-            Tray(
-                icon = icon,
-                tooltip = stringResource(Res.string.app_name),
-                state = tray,
-                onAction = { windowVisible = true },
-                menu = {
-                    Item(stringResource(Res.string.home_restart_now), onClick = { vm.restartNow() })
-                    Item(stringResource(Res.string.tray_open), onClick = { windowVisible = true })
-                    Item(
-                        stringResource(if (paused) Res.string.tray_resume else Res.string.tray_pause),
-                        onClick = { paused = !paused },
-                    )
-                    Separator()
-                    Item(stringResource(Res.string.tray_quit), onClick = {
-                        // Cancel a running install so the TV is not left with a half-written session.
-                        // The shutdown wait itself is bounded (SHUTDOWN_WAIT_MS), so Quit blocks ~5 s max.
-                        runBlocking { vm.cancelInstallForShutdown() }
-                        lock.close(); exitApplication()
-                    })
-                },
-            )
+            val restartLabel = stringResource(Res.string.home_restart_now)
+            val openLabel = stringResource(Res.string.tray_open)
+            val pauseLabel = stringResource(if (paused) Res.string.tray_resume else Res.string.tray_pause)
+            val quitLabel = stringResource(Res.string.tray_quit)
+            val tooltip = stringResource(Res.string.app_name)
+            when (trayBackend) {
+                TrayBackend.JAVA -> Tray(
+                    icon = icon,
+                    tooltip = tooltip,
+                    state = tray,
+                    onAction = { windowVisible = true },
+                    menu = {
+                        Item(restartLabel, onClick = { vm.restartNow() })
+                        Item(openLabel, onClick = { windowVisible = true })
+                        Item(pauseLabel, onClick = { paused = !paused })
+                        Separator()
+                        Item(quitLabel, onClick = quit)
+                    },
+                )
+                // Clicks arrive on the tray's D-Bus thread; each action runs on the UI thread.
+                TrayBackend.LINUX_NATIVE -> if (linuxTrayRegistered != null) {
+                    key(linuxTrayGeneration) {
+                        NativeTray(
+                            icon = icon,
+                            tooltip = tooltip,
+                            primaryAction = { EventQueue.invokeLater { windowVisible = true } },
+                            menuContent = {
+                                Item(restartLabel) { EventQueue.invokeLater { vm.restartNow() } }
+                                Item(openLabel) { EventQueue.invokeLater { windowVisible = true } }
+                                Item(pauseLabel) { EventQueue.invokeLater { paused = !paused } }
+                                Divider()
+                                Item(quitLabel) { EventQueue.invokeLater(quit) }
+                            },
+                        )
+                    }
+                }
+            }
         }
-        // Closing the window keeps the app in the tray.
+        // Closing the window keeps the app in the tray, when there is a tray to come back from.
+        // On Linux the tray host is asked at close time: at login it may start after this app.
         Window(
-            onCloseRequest = { windowVisible = false },
+            onCloseRequest = {
+                when (trayBackend) {
+                    TrayBackend.JAVA -> if (isTraySupported) windowVisible = false else quit()
+                    TrayBackend.LINUX_NATIVE -> scope.launch {
+                        val hasTray = LinuxTrayHost.available()
+                        EventQueue.invokeLater {
+                            if (!hasTray) {
+                                quit()
+                            } else {
+                                // The host started after the icon registered: start the icon again so it shows.
+                                if (linuxTrayRegistered == false) {
+                                    linuxTrayRegistered = true
+                                    linuxTrayGeneration++
+                                }
+                                windowVisible = false
+                            }
+                        }
+                    }
+                }
+            },
             visible = windowVisible,
             title = stringResource(Res.string.app_name),
             icon = windowIcon,
@@ -343,6 +402,7 @@ fun main() {
                         dropHighlightTvId = installDrop.highlightTvId,
                         dropHintVisible = installDrop.hintVisible,
                         installDrop = installDrop,
+                        onQuit = quit,
                     )
                 }
             }
