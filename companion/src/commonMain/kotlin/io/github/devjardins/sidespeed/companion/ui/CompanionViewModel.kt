@@ -17,11 +17,16 @@ import io.github.devjardins.sidespeed.companion.install.AdbPackageInstaller
 import io.github.devjardins.sidespeed.companion.install.ApkInspector
 import io.github.devjardins.sidespeed.companion.install.InspectedPackage
 import io.github.devjardins.sidespeed.companion.install.InstallError
+import io.github.devjardins.sidespeed.companion.install.InstallException
 import io.github.devjardins.sidespeed.companion.install.InstallFailureCode
 import io.github.devjardins.sidespeed.companion.install.InstallOutcome
 import io.github.devjardins.sidespeed.companion.install.InstallSource
 import io.github.devjardins.sidespeed.companion.install.InstallTransferPhase
 import io.github.devjardins.sidespeed.companion.install.PreflightResult
+import io.github.devjardins.sidespeed.companion.install.Presence
+import io.github.devjardins.sidespeed.companion.install.SourceDownload
+import io.github.devjardins.sidespeed.companion.install.TempFileInstallSource
+import io.github.devjardins.sidespeed.companion.install.apkSignerSha256
 import io.github.devjardins.sidespeed.companion.install.installErrorOrNull
 import io.github.devjardins.sidespeed.companion.net.AddressPolicy
 import io.github.devjardins.sidespeed.companion.net.Cidr
@@ -69,6 +74,13 @@ import io.github.devjardins.sidespeed.companion.resources.install_err_obb
 import io.github.devjardins.sidespeed.companion.resources.install_err_older_android
 import io.github.devjardins.sidespeed.companion.resources.install_err_too_large
 import io.github.devjardins.sidespeed.companion.resources.install_err_wrong_key
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_already_installed
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_no_offer
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_link_refused
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_signer_mismatch
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_single_apk_only
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_wrong_app
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_wrong_version
 import io.github.devjardins.sidespeed.companion.resources.home_confirm_button
 import io.github.devjardins.sidespeed.companion.resources.home_confirm_tv
 import io.github.devjardins.sidespeed.companion.resources.home_different_device
@@ -176,6 +188,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -495,6 +509,8 @@ class CompanionViewModel(
     /** Runs every blocking ADB call of an install or optimize request. Never Main: a cancelled call closes its link on the caller's thread. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val pairPorts: PairPortFinder = NO_PAIR_PORTS,
+    private val sourceDownload: SourceDownload = SourceDownload(),
+    private val sourceTempDir: File = File(System.getProperty("java.io.tmpdir")),
 ) {
     private val overlayGate = overlay?.let(::OverlayGate)
     private val sessions = TvSessions(
@@ -1129,7 +1145,13 @@ class CompanionViewModel(
     }
 
     /** One install, from file pick to result. [ended] flips once, when the run is over or cancelled. */
-    private class InstallRun(val tvId: String, val source: InstallSource) {
+    private class InstallRun(
+        val tvId: String,
+        val source: InstallSource,
+        /** Set when this run installs a source's file: the source to re-read on retry and link on success. */
+        val sourceId: String? = null,
+    ) {
+        @Volatile var linkSourceId: String? = null
         val ended = AtomicBoolean(false)
         private val sourceClosed = AtomicBoolean(false)
         @Volatile var job: Job? = null
@@ -1139,7 +1161,15 @@ class CompanionViewModel(
         fun closeSource() {
             if (sourceClosed.compareAndSet(false, true)) runCatching { source.close() }
         }
+
+        /** A new attempt owns the cleanup again: the last one already deleted the file. */
+        fun reopenSource() {
+            sourceClosed.set(false)
+        }
     }
+
+    /** The pinned signers did not match the file, read on the install session. Never retried. */
+    private class SignerMismatchException : Exception()
 
     private val run = MutableStateFlow<InstallRun?>(null)
 
@@ -1222,7 +1252,12 @@ class CompanionViewModel(
                 s.copy(install = cur.copy(phase = InstallPhase.Inspecting))
             }
         }
-        if (accepted) startStage(r) { inspectStage(r) }
+        if (accepted) startStage(r) { retryStage(r) }
+    }
+
+    private suspend fun retryStage(r: InstallRun) {
+        val id = r.sourceId
+        if (id != null) sourceInstallStage(r, id) else inspectStage(r)
     }
 
     fun dismissInstallNotice(tvId: String) {
@@ -1351,34 +1386,166 @@ class CompanionViewModel(
                 val error = it.installErrorOrNull()
                 return failRun(r, error?.let(Copy::installError) ?: openFailure(it), canRetry(error ?: InstallError.TvUnavailable))
             }
-            r.preflight = pre
-            r.pkg = pre.pkg
-            val resolved = pre.pkg
-            val review = InstallReview(
-                appName = resolved.displayLabel,
-                packageName = resolved.packageName,
-                newVersion = resolved.versionName ?: resolved.versionCode.toString(),
-                installedVersion = pre.installedVersionName ?: pre.installed?.versionCode?.toString(),
-                summaryTags = pre.selection.summaryTags,
-                totalBytes = pre.selection.totalBytes,
-                store = when (pre.installerPackage) {
-                    "com.android.vending" -> InstallStoreSource.GOOGLE_PLAY
-                    "com.amazon.venezia" -> InstallStoreSource.AMAZON_APPSTORE
-                    else -> null
-                },
-                isSystemApp = pre.isSystemApp,
-            )
-            val remote = activities[saved.id]?.remoteSupported == true
-            updateInstall(r) {
-                it.copy(
-                    phase = InstallPhase.Review(review),
-                    showKeepToggle = remote && resolved.packageName !in SideSpeedPackages.ALL,
-                )
-            }
+            publishReview(r, saved, pre.pkg, pre)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (e is TvWrongDevice) persistWrongDevice(r.tvId)
+            failRun(r, openFailure(e), canRetry(e))
+        }
+    }
+
+    /** Builds the review the confirm screen shows, from the inspected file and the TV's facts. */
+    private fun publishReview(r: InstallRun, saved: SavedTv, pkg: InspectedPackage, pre: PreflightResult) {
+        r.preflight = pre
+        r.pkg = pkg
+        val resolved = pre.pkg
+        val review = InstallReview(
+            appName = resolved.displayLabel,
+            packageName = resolved.packageName,
+            newVersion = resolved.versionName ?: resolved.versionCode.toString(),
+            installedVersion = pre.installedVersionName ?: pre.installed?.versionCode?.toString(),
+            summaryTags = pre.selection.summaryTags,
+            totalBytes = pre.selection.totalBytes,
+            store = when (pre.installerPackage) {
+                "com.android.vending" -> InstallStoreSource.GOOGLE_PLAY
+                "com.amazon.venezia" -> InstallStoreSource.AMAZON_APPSTORE
+                else -> null
+            },
+            isSystemApp = pre.isSystemApp,
+        )
+        val remote = activities[saved.id]?.remoteSupported == true
+        updateInstall(r) {
+            it.copy(
+                phase = InstallPhase.Review(review),
+                showKeepToggle = remote && resolved.packageName !in SideSpeedPackages.ALL,
+            )
+        }
+    }
+
+    /**
+     * Starts installing a source's file on the TV [tvId]: the companion reads the source's
+     * offer, downloads and checks the file, then walks the normal review/confirm flow and
+     * asks the TV to link the source on success. One install runs at a time, like [beginInstall].
+     */
+    fun installFromSource(tvId: String, sourceId: String) {
+        scope.launch {
+            val tmp = withContext(ioDispatcher) {
+                runCatching {
+                    sourceTempDir.mkdirs()
+                    Files.createTempFile(sourceTempDir.toPath(), "sidespeed-source-", ".apk").toFile()
+                }.getOrNull()
+            }
+            if (tmp == null) {
+                _state.update { s -> s.copy(installNotice = s.installNotice + (tvId to Copy.INSTALL_FAILED)) }
+                return@launch
+            }
+            val source = TempFileInstallSource(tmp.name, tmp)
+            val r = InstallRun(tvId, source, sourceId = sourceId)
+            if (!run.compareAndSet(null, r)) {
+                runCatching { source.close() }
+                return@launch
+            }
+            startStage(r) { sourceInstallStage(r, sourceId) }
+        }
+    }
+
+    /** Reads, checks and reviews a source's file. A retry re-reads the offer and re-downloads. */
+    private suspend fun sourceInstallStage(r: InstallRun, sourceId: String) {
+        try {
+            r.pkg = null
+            r.preflight = null
+            r.reopenSource()
+            r.linkSourceId = sourceId
+            val saved = trustedTv(r.tvId)
+            if (saved == null) {
+                r.closeSource()
+                finishRun(r, installGateMessage(r.tvId))
+                return
+            }
+            updateOrPublish(r, saved)
+            // Its own verified session: the TV page's session closes when this screen opens.
+            val offer = withContext(ioDispatcher) {
+                runCatching { openChecked(saved, forInstall = false).use { tvRemote.sourceOffer(it, sourceId) } }
+            }.getOrElse {
+                r.closeSource()
+                val error = it.installErrorOrNull()
+                return failRun(r, error?.let(Copy::installError) ?: openFailure(it), canRetry(error ?: InstallError.TvUnavailable))
+            }
+            if (offer == null) {
+                r.closeSource()
+                return failRun(r, UiText.Res(Res.string.tv_sources_install_no_offer), canRetry = true)
+            }
+            val file = (r.source as? TempFileInstallSource)?.file
+            if (file == null) {
+                r.closeSource()
+                return failRun(r, Copy.INSTALL_FAILED, canRetry = false)
+            }
+            val downloaded = withContext(ioDispatcher) {
+                sourceDownload.download(offer, file) { }
+            }.getOrNull()
+            if (downloaded == null) {
+                r.closeSource()
+                return failRun(r, Copy.INSTALL_FAILED, canRetry = true)
+            }
+            val pkg = withContext(ioDispatcher) { ApkInspector.inspect(r.source) }.getOrElse {
+                r.closeSource()
+                return failRun(r, Copy.installError(it.installErrorOrNull() ?: InstallError.NotAnApk), canRetry = false)
+            }.also { r.pkg = it }
+            if (offer.versionCode != null && pkg.versionCode != offer.versionCode) {
+                r.closeSource()
+                return failRun(r, UiText.Res(Res.string.tv_sources_install_wrong_version), canRetry = false)
+            }
+            if (offer.pkg != null && pkg.packageName != offer.pkg) {
+                r.closeSource()
+                return failRun(r, UiText.Res(Res.string.tv_sources_install_wrong_app), canRetry = false)
+            }
+            if (pkg.packageName in SideSpeedPackages.ALL) {
+                r.closeSource()
+                return failRun(r, Copy.installError(InstallError.NotAnApk), canRetry = false)
+            }
+            if (pkg.isBundle) {
+                r.closeSource()
+                return failRun(r, UiText.Res(Res.string.tv_sources_install_single_apk_only), canRetry = false)
+            }
+            // Its own verified session: the signer check and the presence check share it.
+            val pre = withContext(ioDispatcher) {
+                runCatching {
+                    openChecked(saved, forInstall = true).use { session ->
+                        val preflight = installer.preflight(session, pkg).getOrThrow()
+                        if (offer.signers.isNotEmpty()) {
+                            // The block read is the one the TV's release checks: the v3.1
+                            // signer covering the SDK on 33 and later, else the covering
+                            // v3 signer on 28 and later, else the v2 signers. Fail closed
+                            // when the TV SDK or the signers can't be read.
+                            val sdk = TvCommands.parseSdkLevel(session.run(TvCommands.PROP_SDK))
+                            val signers = sdk?.let { apkSignerSha256(file, it) }
+                            if (signers != offer.signers) throw SignerMismatchException()
+                        }
+                        preflight
+                    }
+                }
+            }.getOrElse {
+                r.closeSource()
+                if (it is SignerMismatchException) {
+                    return failRun(r, UiText.Res(Res.string.tv_sources_install_signer_mismatch), canRetry = false)
+                }
+                val error = it.installErrorOrNull()
+                return failRun(r, error?.let(Copy::installError) ?: openFailure(it), canRetry(error ?: InstallError.TvUnavailable))
+            }
+            // Unknown presence is not absent: `pm path` found the app but `dumpsys package`
+            // can't be parsed, and installing over it with `install-create -r` could replace a
+            // compatible app. Refuse either way.
+            if (pre.presence != Presence.ABSENT) {
+                r.closeSource()
+                return failRun(r, UiText.Res(Res.string.tv_sources_install_already_installed), canRetry = false)
+            }
+            publishReview(r, saved, pre.pkg, pre)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is TvWrongDevice) persistWrongDevice(r.tvId)
+            r.closeSource()
             failRun(r, openFailure(e), canRetry(e))
         }
     }
@@ -1414,6 +1581,8 @@ class CompanionViewModel(
                 val message = installGateMessage(r.tvId)
                 return failRun(r, message, canRetry = message != Copy.TV_UNPROVEN)
             }
+            var linkRefused = false
+            var installedDuringReview = false
             val result = withTimeoutOrNull(INSTALL_TRANSFER_TIMEOUT_MS) {
                 val transfer = currentCoroutineContext().job
                 transfer.ensureActive()
@@ -1421,6 +1590,26 @@ class CompanionViewModel(
                 hostStarted = true
                 withContext(ioDispatcher) {
                     openChecked(saved, forInstall = true).use { session ->
+                        // A source run waits on the review screen while the person decides:
+                        // refuse when the app has appeared since, or presence can't be read.
+                        val refuseReplace = if (r.sourceId != null) {
+                            val fresh = try {
+                                installer.preflight(session, pkg).getOrNull()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (fresh == null || fresh.presence != Presence.ABSENT) {
+                                installedDuringReview = true
+                                return@use Result.failure(InstallException(InstallError.TvUnavailable))
+                            }
+                            val sdk = TvCommands.parseSdkLevel(session.run(TvCommands.PROP_SDK))
+                                ?: return@use Result.failure(InstallException(InstallError.TvUnavailable))
+                            sdk >= 28
+                        } else {
+                            false
+                        }
                         installer.install(
                             session = session,
                             tvSerial = saved.serial,
@@ -1430,12 +1619,23 @@ class CompanionViewModel(
                             keepOptimized = ui.showKeepToggle && ui.keepOptimized,
                             onPhase = { onInstallPhase(r, transferId, it) },
                             abandonOnFreshSession = { id -> abandonSession(saved, id) },
-                        )
+                            refuseReplace = refuseReplace,
+                        ).also { installed ->
+                            // Same verified session: the TV page's session closed when this screen opened.
+                            val id = r.linkSourceId
+                            if (id != null && installed.isSuccess) linkRefused = !linkInstalledSource(session, id, pkg)
+                        }
                     }
                 }
             } ?: return failRun(r, Copy.INSTALL_FAILED, canRetry = true)
+            if (installedDuringReview) {
+                return failRun(r, UiText.Res(Res.string.tv_sources_install_already_installed), canRetry = false)
+            }
             val outcome = result.getOrNull()
-            if (outcome != null) return finishRun(r, Copy.installed(outcome))
+            if (outcome != null) {
+                if (r.linkSourceId != null) tvRemote.refreshSources()
+                return finishRun(r, if (linkRefused) UiText.Res(Res.string.tv_sources_link_refused) else Copy.installed(outcome))
+            }
             val error = result.installErrorOrNull()
             failRun(r, error?.let(Copy::installError) ?: Copy.INSTALL_FAILED, canRetry(error))
         } catch (e: CancellationException) {
@@ -1448,6 +1648,16 @@ class CompanionViewModel(
         } finally {
             if (hostStarted) transferHost.onEnd(transferId)
         }
+    }
+
+    /** Links source [id] to the app just installed; false when the TV refuses or cannot be asked. */
+    private suspend fun linkInstalledSource(session: TvSession, id: String, pkg: InspectedPackage): Boolean = try {
+        val command = TvCommands.callSourceLink(id, pkg.packageName, pkg.versionCode)
+        TvCommands.parseContentCallResult(session.run(command)) is ContentCallResult.Ok
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 
     private fun onInstallPhase(r: InstallRun, transferId: Long, phase: InstallTransferPhase) {

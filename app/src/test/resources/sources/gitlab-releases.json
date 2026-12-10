@@ -1,0 +1,43 @@
+[
+  {
+    "tag_name": "v3.0.0-rc1",
+    "name": "Release candidate 1",
+    "upcoming_release": true,
+    "released_at": "2026-12-01T10:00:00.000Z",
+    "_links": {
+      "self": "https://gitlab.com/g/sub/proj/-/releases/v3.0.0-rc1"
+    },
+    "assets": {
+      "count": 1,
+      "links": [
+        {
+          "id": 1,
+          "name": "app-rc.apk",
+          "url": "https://gitlab.com/g/sub/proj/-/releases/v3.0.0-rc1",
+          "direct_asset_url": "https://gitlab.com/g/sub/proj/-/releases/v3.0.0-rc1/downloads/app-rc.apk",
+          "link_type": "package"
+        }
+      ]
+    }
+  },
+  {
+    "tag_name": "v2.5.0",
+    "name": "Stable",
+    "upcoming_release": false,
+    "released_at": "2026-11-01T10:00:00.000Z",
+    "_links": {
+      "self": "https://gitlab.com/g/sub/proj/-/releases/v2.5.0"
+    },
+    "assets": {
+      "count": 1,
+      "links": [
+        {
+          "id": 2,
+          "name": "app-arm64.apk",
+          "url": "https://gitlab.example.invalid/fallback/app-arm64.apk",
+          "link_type": "package"
+        }
+      ]
+    }
+  }
+]

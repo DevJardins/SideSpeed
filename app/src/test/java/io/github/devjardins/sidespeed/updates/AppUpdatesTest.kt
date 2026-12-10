@@ -2,6 +2,8 @@ package io.github.devjardins.sidespeed.updates
 
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.helper.CommandAllowlist
+import io.github.devjardins.sidespeed.sources.SourceKind
+import io.github.devjardins.sidespeed.sources.SourceUpdate
 import io.github.devjardins.sidespeed.testing.english
 import io.github.devjardins.sidespeed.ui.apps.myAppsStatus
 import org.junit.Assert.assertEquals
@@ -277,6 +279,45 @@ class AppUpdatesTest {
         )
         val catalog = parseAppUpdates(fixture)!!
         assertEquals(1, myAppsUpdatesCount(apps, catalog))
+    }
+
+    @Test fun countsSourceUpdatesToo() {
+        val apps = listOf(
+            app("org.smarttube.tv", versionName = "29.46", versionCode = 2946L),
+            app("com.example.app", versionName = "1.0", versionCode = 1L),
+        )
+        val catalog = parseAppUpdates(fixture)!!
+        val sourced = mapOf(
+            "com.example.app" to SourceUpdate(
+                packageName = "com.example.app",
+                sourceId = "a1b2c3d4e5f6",
+                kind = SourceKind.GITHUB,
+                host = "github.com",
+                versionName = "2.0",
+                page = "https://github.com/example/app/releases",
+                candidate = UpdateCandidate("https://example.com/a.apk", null, null, null, emptySet(), false),
+                needsFilter = false,
+            ),
+        )
+        assertEquals(2, myAppsUpdatesCount(apps, catalog, sourced))
+        assertEquals(1, myAppsUpdatesCount(apps, emptyMap(), sourced))
+    }
+
+    @Test fun directUrlSourceIsNotCounted() {
+        val apps = listOf(app("com.example.app", versionName = "1.0", versionCode = 1L))
+        val sourced = mapOf(
+            "com.example.app" to SourceUpdate(
+                packageName = "com.example.app",
+                sourceId = "a1b2c3d4e5f6",
+                kind = SourceKind.DIRECT_URL,
+                host = "example.com",
+                versionName = "",
+                page = null,
+                candidate = UpdateCandidate("https://example.com/a.apk", null, null, null, emptySet(), false),
+                needsFilter = false,
+            ),
+        )
+        assertEquals(0, myAppsUpdatesCount(apps, emptyMap(), sourced))
     }
 
     private fun variantJson(

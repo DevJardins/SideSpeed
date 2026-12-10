@@ -6,9 +6,14 @@ import io.github.devjardins.sidespeed.companion.resources.tv_bytes_mb
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.remote.RemoteWire
+import io.github.devjardins.sidespeed.sources.SourceKind
 
 /** Keys an in-flight action or its notice, so actions on different topics never collide. */
 fun remoteJobKey(topic: String, action: String): String = "$topic:$action"
+
+/** The job key of one source's quick call ([method] is source_set or source_remove), so cards don't share it. */
+fun sourceJobKey(method: String, id: String): String =
+    remoteJobKey(RemoteWire.TOPIC_SOURCES, "$method:$id")
 
 /** One Check-up finding from the TV: numbers and app labels for its evidence lines. */
 data class RemoteFinding(
@@ -78,6 +83,12 @@ data class TvPageState(
     val extrasLoading: Boolean = false,
     val recovery: RemoteRecovery? = null,
     val apps: RemoteApps? = null,
+    /** The TV's Update sources rows; null until the sources page reads them. */
+    val sources: List<RemoteSource>? = null,
+    /** Counts sources the TV accepted from this page, so the add form clears after each one. */
+    val sourcesAdded: Int = 0,
+    /** The last source list import's result on this page, or null. */
+    val sourcesImport: SourcesImportSummary? = null,
     val history: List<RemoteHistoryItem> = emptyList(),
     /** The open app page's package, or null on the per-TV page. */
     val openApp: String? = null,
@@ -608,6 +619,167 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
         autoReason = autoReason,
         autoTvs = autoTvs.value,
     )
+}
+
+/** Whether a not-installed source offers an install: none, one file, or needs a file filter first. */
+enum class SourceInstall { NONE, READY, PICK_FILE }
+
+/** One source list import's result: added, already followed, and everything skipped or refused. */
+data class SourcesImportSummary(
+    val added: Int,
+    val alreadyFollowed: Int,
+    /** File skips plus TV refusals plus entries that didn't fit or failed. */
+    val skipped: Int,
+    val filtersDropped: Int,
+)
+
+/** One Update sources row from the TV: which release address it checks for one app. */
+data class RemoteSource(
+    val id: String,
+    /** Lowercase `SourceKind` name (`github`, `gitlab`, `forgejo`, `fdroid_repo`, `direct_url`). */
+    val sourceKind: String,
+    val url: String,
+    val pkg: String?,
+    /** A `RemoteWire.SOURCE_*` state (`unchecked`, `ok`, `error`). */
+    val state: String,
+    val latest: String?,
+    val prerelease: Boolean,
+    val filter: String?,
+    val lastCheckMs: Long?,
+    /** A `ResolveError` code, or null when the last check did not fail. */
+    val error: String?,
+    /** What `/sources` says about installing this source's app; `NONE` on older TVs. */
+    val install: SourceInstall = SourceInstall.NONE,
+    /** Whether this source installs verified updates without asking; false on TVs below api 6. */
+    val auto: Boolean = false,
+)
+
+/**
+ * One not-installed source's install offer from `/source_offer`: the file the companion
+ * downloads, checks and installs, then asks the TV to link. Null fields are empty columns;
+ * [versionName] is null when the source names no version, as direct links do.
+ */
+data class SourceOffer(
+    val id: String,
+    val versionName: String?,
+    val versionCode: Long?,
+    val downloadUrl: String,
+    val sha256: String?,
+    val size: Long?,
+    val signers: Set<String>,
+    val pkg: String?,
+)
+
+/** Lowercase `SourceKind` names, the only values a `source_kind` column carries. */
+private val SOURCE_KINDS: Set<String> = SourceKind.entries.map { it.name.lowercase() }.toSet()
+
+/**
+ * Parses `sources` rows (items only): one entry per source in store order. Null for a blank
+ * answer is handled by the caller (blank is an empty list: there is no head row); a row with
+ * a bad id, state, pre-release flag, check time or kind is dropped, like a bad Check-up finding.
+ */
+fun parseSources(rows: List<Map<String, String>>): List<RemoteSource> =
+    rows.filter { it[RemoteWire.COL_KIND] == RemoteWire.KIND_ITEM }.mapNotNull(::parseSource)
+
+private fun parseSource(row: Map<String, String>): RemoteSource? {
+    val id = row[RemoteWire.COL_ID]?.takeIf { RemoteWire.isValidSourceId(it) } ?: return null
+    val sourceKind = row[RemoteWire.COL_SOURCE_KIND]?.takeIf { it in SOURCE_KINDS } ?: return null
+    val state = row[RemoteWire.COL_STATE]
+        ?.takeIf {
+            it == RemoteWire.SOURCE_UNCHECKED || it == RemoteWire.SOURCE_OK || it == RemoteWire.SOURCE_ERROR
+        } ?: return null
+    val prerelease = when (row[RemoteWire.COL_PRERELEASE]) {
+        "1" -> true
+        "0" -> false
+        else -> return null
+    }
+    // TVs below api 6 send no `auto` column: that reads as off, never as a bad row.
+    val auto = when (row[RemoteWire.COL_AUTO]) {
+        "1" -> true
+        "0", null, "" -> false
+        else -> return null
+    }
+    val lastCheckRaw = row[RemoteWire.COL_LAST_CHECK] ?: ""
+    val lastCheckMs = when {
+        lastCheckRaw.isEmpty() -> null
+        else -> lastCheckRaw.toLongOrNull()?.takeIf { it >= 0 } ?: return null
+    }
+    return RemoteSource(
+        id = id,
+        sourceKind = sourceKind,
+        url = RemoteWire.decodeText(row[RemoteWire.COL_URL] ?: ""),
+        pkg = row[RemoteWire.COL_PKG]?.ifEmpty { null },
+        state = state,
+        latest = row[RemoteWire.COL_LATEST]?.ifEmpty { null }?.let(RemoteWire::decodeText),
+        prerelease = prerelease,
+        filter = row[RemoteWire.COL_FILTER]?.ifEmpty { null },
+        lastCheckMs = lastCheckMs,
+        error = row[RemoteWire.COL_ERROR]?.ifEmpty { null },
+        install = when (row[RemoteWire.COL_INSTALL]) {
+            RemoteWire.INSTALL_READY -> SourceInstall.READY
+            RemoteWire.INSTALL_PICK_FILE -> SourceInstall.PICK_FILE
+            else -> SourceInstall.NONE
+        },
+        auto = auto,
+    )
+}
+
+/**
+ * Parses one `/source_offer` row (items only): the file a not-installed source offers, or null
+ * when there is none. Every column is checked strictly: a bad id, download address,
+ * checksum, size, signer or package fails the whole offer, so the companion never installs
+ * what the TV did not describe exactly. A blank version name reads as null, for direct
+ * links, which name no version until the file is downloaded.
+ */
+fun parseSourceOffer(rows: List<Map<String, String>>): SourceOffer? {
+    val row = rows.firstOrNull { it[RemoteWire.COL_KIND] == RemoteWire.KIND_ITEM } ?: return null
+    val id = row[RemoteWire.COL_ID]?.takeIf { RemoteWire.isValidSourceId(it) } ?: return null
+    val versionName = row[RemoteWire.COL_VERSION_NAME]?.let(RemoteWire::decodeText)?.ifEmpty { null }
+    val versionCode = when (val raw = row[RemoteWire.COL_VERSION_CODE] ?: "") {
+        "" -> null
+        else -> raw.toLongOrNull()?.takeIf { it > 0 } ?: return null
+    }
+    val downloadUrl = row[RemoteWire.COL_DOWNLOAD_URL]?.let(RemoteWire::decodeText)?.takeIf(::isOfferUrl)
+        ?: return null
+    val sha256 = when (val raw = row[RemoteWire.COL_SHA256] ?: "") {
+        "" -> null
+        else -> raw.takeIf { SHA256_HEX.matches(it) } ?: return null
+    }
+    val size = when (val raw = row[RemoteWire.COL_SIZE] ?: "") {
+        "" -> null
+        else -> raw.toLongOrNull()?.takeIf { it > 0 } ?: return null
+    }
+    val signers = when (val raw = row[RemoteWire.COL_SIGNERS] ?: "") {
+        "" -> emptySet()
+        else -> raw.split(";").map { it.takeIf { SHA256_HEX.matches(it) } ?: return null }.toSet()
+    }
+    val pkg = when (val raw = row[RemoteWire.COL_PKG] ?: "") {
+        "" -> null
+        else -> raw.takeIf { PackageNames.isValid(it) } ?: return null
+    }
+    return SourceOffer(
+        id = id,
+        versionName = versionName,
+        versionCode = versionCode,
+        downloadUrl = downloadUrl,
+        sha256 = sha256,
+        size = size,
+        signers = signers,
+        pkg = pkg,
+    )
+}
+
+private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
+
+/** True when [url] is a plain printable ASCII `https` address without user info. */
+private fun isOfferUrl(url: String): Boolean {
+    if (url.length > 2048 || url.any { it !in ' '..'~' }) return false
+    return try {
+        val parsed = java.net.URI(url)
+        parsed.scheme == "https" && parsed.userInfo == null && parsed.host != null
+    } catch (_: Exception) {
+        false
+    }
 }
 
 /** Parses `about` rows (head only): the launch reading and sharing switches. */

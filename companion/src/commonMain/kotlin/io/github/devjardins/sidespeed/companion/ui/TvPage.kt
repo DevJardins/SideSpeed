@@ -182,6 +182,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_reboot_caveat
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_grant_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_location_off
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_need_wifi
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_pair_first
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_pending_revoke
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_switch
@@ -198,6 +199,9 @@ import io.github.devjardins.sidespeed.companion.resources.tv_space_free_of
 import io.github.devjardins.sidespeed.companion.resources.tv_space_last_cleanup
 import io.github.devjardins.sidespeed.companion.resources.tv_space_last_freed
 import io.github.devjardins.sidespeed.companion.resources.tv_space_last_never
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_card_body
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_card_open
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_title
 import io.github.devjardins.sidespeed.companion.resources.tv_space_title
 import io.github.devjardins.sidespeed.companion.resources.tv_threshold_off
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
@@ -211,8 +215,8 @@ enum class TvTab { OVERVIEW, APPS, TOOLS }
 
 /**
  * One TV's remote page: its Check-up, Box health and Tools, then its Apps and launch settings,
- * all run through the TV app. The session opens in navigation (shared with Turn off extras and
- * the app pages) and closes on leaving the TV flow.
+ * all run through the TV app. The session opens in navigation (shared with Turn off extras,
+ * Update sources and the app pages) and closes on leaving the TV flow.
  */
 @Composable
 fun TvPage(
@@ -221,6 +225,7 @@ fun TvPage(
     controller: TvRemoteController,
     onBack: () -> Unit,
     onOpenExtras: () -> Unit,
+    onOpenSources: () -> Unit,
     onOpenApp: (String) -> Unit,
     initialTab: TvTab = TvTab.OVERVIEW,
     selectedTab: TvTab? = null,
@@ -284,12 +289,15 @@ fun TvPage(
                     if (!s.loading && (s.api ?: 0) < RemoteWire.API_LEVEL_TOOLS) {
                         SsCard { SsText(stringResource(Res.string.tv_page_needs_update), Ss.body) }
                     } else if (wide) {
-                        val cards: List<@Composable () -> Unit> = listOf(
-                            { RecoveryCard(s, controller, recoveryBring) },
-                            { SpaceCard(s, controller) },
-                            { AnimationsCard(s, controller) },
-                            { ExtrasEntryCard(onOpenExtras) },
-                        )
+                        val cards: List<@Composable () -> Unit> = buildList {
+                            add { RecoveryCard(s, controller, recoveryBring) }
+                            add { SpaceCard(s, controller) }
+                            add { AnimationsCard(s, controller) }
+                            add { ExtrasEntryCard(onOpenExtras) }
+                            if ((s.api ?: 0) >= RemoteWire.API_LEVEL_SOURCES) {
+                                add { SourcesEntryCard(onOpenSources) }
+                            }
+                        }
                         for (pair in cards.chunked(2)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 for (card in pair) Box(Modifier.weight(1f).fillMaxHeight()) { card() }
@@ -303,12 +311,28 @@ fun TvPage(
                         SpaceCard(s, controller)
                         AnimationsCard(s, controller)
                         ExtrasEntryCard(onOpenExtras)
+                        if ((s.api ?: 0) >= RemoteWire.API_LEVEL_SOURCES) SourcesEntryCard(onOpenSources)
                         HomeCard(s, controller)
                         SettingsSection(s, controller)
                     }
                 }
             }
         }
+    }
+}
+
+/** The Update sources entry card on the Tools tab, under Turn off extras. */
+@Composable
+private fun SourcesEntryCard(onOpenSources: () -> Unit) {
+    SsCard {
+        SsText(stringResource(Res.string.tv_sources_title), Ss.heading)
+        SsText(stringResource(Res.string.tv_sources_card_body), Ss.body)
+        SsButton(
+            stringResource(Res.string.tv_sources_card_open),
+            onOpenSources,
+            primary = true,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        )
     }
 }
 
@@ -341,7 +365,8 @@ internal fun noticeIsFailure(notice: UiText): Boolean = notice == UiText.Res(Res
     notice == UiText.Res(Res.string.tv_animations_refused) ||
     notice == UiText.Res(Res.string.tv_extras_protection_check_failed) ||
     notice == UiText.Res(Res.string.tv_reboot_grant_failed) ||
-    notice == UiText.Res(Res.string.tv_reboot_need_wifi)
+    notice == UiText.Res(Res.string.tv_reboot_need_wifi) ||
+    notice == UiText.Res(Res.string.tv_sources_add_refused)
 
 internal fun noticeColor(notice: UiText) = when {
     noticeIsFailure(notice) -> Ss.dangerText

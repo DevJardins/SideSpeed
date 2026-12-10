@@ -7,6 +7,9 @@ import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import io.github.devjardins.sidespeed.launch.LaunchLog
 import io.github.devjardins.sidespeed.launch.LaunchTuple
 import io.github.devjardins.sidespeed.remote.RemoteWire
+import io.github.devjardins.sidespeed.sources.AssetGlob
+import io.github.devjardins.sidespeed.sources.SourceUrl
+import io.github.devjardins.sidespeed.sources.SourceUrlResult
 
 /** Parsed output from `adb shell content call --uri .../status/now`. */
 sealed interface ContentCallResult {
@@ -277,6 +280,116 @@ object TvCommands {
         return capped("content call --uri $STATUS_URI --method keep_set --arg $pkg --extra keep:b:$flag")
     }
 
+    /** Reads the Update sources rows; items only, no head row. */
+    const val QUERY_SOURCES = "content query --uri $STATUS_BASE/sources"
+
+    /**
+     * The first Android (11) whose `content` tool splits a `--extra` binding on every `:` and
+     * reads `\` as an escape. Older ones split on the first two colons only and keep the rest as is.
+     */
+    const val SDK_ESCAPED_BINDINGS = 30
+
+    /**
+     * Adds one update source for a package. The URL must already be normalised ([SourceUrl.parse]
+     * round-trips it) with no single quote: the whole `key:type:value` token is single-quoted,
+     * because `?`, `&`, `*`, `;` and `$` are shell metacharacters on the TV's `sh`.
+     * From [SDK_ESCAPED_BINDINGS] ([tvSdk] from [PROP_SDK]) each `:` in the URL is sent as `\:`,
+     * so the TV receives the URL unchanged on every Android version.
+     */
+    fun callSourceAdd(pkg: String, url: String, tvSdk: Int): String {
+        requirePackage(pkg)
+        val parsed = SourceUrl.parse(url)
+        require(parsed is SourceUrlResult.Ok && parsed.url == url) { "source URL is not usable here: $url" }
+        require(url.length <= SourceUrl.MAX_LENGTH) { "source URL is too long" }
+        require(url.all { it in '!'..'~' }) { "source URL holds an unusable character" }
+        require('\'' !in url) { "source URL holds a single quote" }
+        require('\\' !in url) { "source URL holds a backslash" }
+        val value = if (tvSdk >= SDK_ESCAPED_BINDINGS) url.replace(":", "\\:") else url
+        return capped(
+            "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_ADD} " +
+                "--arg $pkg --extra '${RemoteWire.EXTRA_URL}:s:$value'",
+        )
+    }
+
+    /**
+     * Adds one update source for an app the TV doesn't have yet. The URL rules and quoting
+     * match [callSourceAdd]; only the method and the missing package argument differ.
+     * [pkg], when given, is the expected package the new source is pinned to, so a
+     * release that ships another app is refused later instead of linked.
+     */
+    fun callSourceAddNew(url: String, tvSdk: Int, pkg: String? = null): String {
+        val parsed = SourceUrl.parse(url)
+        require(parsed is SourceUrlResult.Ok && parsed.url == url) { "source URL is not usable here: $url" }
+        require(url.length <= SourceUrl.MAX_LENGTH) { "source URL is too long" }
+        require(url.all { it in '!'..'~' }) { "source URL holds an unusable character" }
+        require('\'' !in url) { "source URL holds a single quote" }
+        require('\\' !in url) { "source URL holds a backslash" }
+        if (pkg != null) requirePackage(pkg)
+        val value = if (tvSdk >= SDK_ESCAPED_BINDINGS) url.replace(":", "\\:") else url
+        val pkgExtra = if (pkg == null) "" else " --extra ${RemoteWire.EXTRA_PKG}:s:$pkg"
+        return capped(
+            "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_ADD_NEW} " +
+                "--extra '${RemoteWire.EXTRA_URL}:s:$value'$pkgExtra",
+        )
+    }
+
+    /**
+     * Reads one not-installed source's install offer. The id is single-quoted with the URI:
+     * `?` is a shell glob metacharacter, like the Extras variant read.
+     */
+    fun querySourceOffer(id: String): String {
+        require(RemoteWire.isValidSourceId(id)) { "invalid source id" }
+        return "content query --uri '$STATUS_BASE/${RemoteWire.TOPIC_SOURCE_OFFER}?${RemoteWire.QUERY_PARAM_ID}=$id'"
+    }
+
+    /**
+     * Links one not-installed source to its newly installed app: the TV pins the installed
+     * app's signer set. The package and version code name what the companion just installed.
+     */
+    fun callSourceLink(id: String, pkg: String, versionCode: Long): String {
+        require(RemoteWire.isValidSourceId(id)) { "invalid source id" }
+        requirePackage(pkg)
+        require(versionCode > 0) { "version code must be positive" }
+        return capped(
+            "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_LINK} " +
+                "--arg $id --extra ${RemoteWire.EXTRA_PKG}:s:$pkg --extra ${RemoteWire.EXTRA_VERSION_CODE}:l:$versionCode",
+        )
+    }
+
+    /** Stops following one update source; the app stays installed. */
+    fun callSourceRemove(id: String): String {
+        require(RemoteWire.isValidSourceId(id)) { "invalid source id" }
+        return capped("content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_REMOVE} --arg $id")
+    }
+
+    /**
+     * Sets one source's pre-release switch, file filter and/or auto-update switch;
+     * an empty filter clears it. The filter is single-quoted because globs hold `*` and `?`.
+     */
+    fun callSourceSet(id: String, prerelease: Boolean?, filter: String?, auto: Boolean? = null): String {
+        require(RemoteWire.isValidSourceId(id)) { "invalid source id" }
+        require(prerelease != null || filter != null || auto != null) { "source_set needs a change" }
+        if (filter != null) require(filter.isEmpty() || AssetGlob.isValid(filter)) { "invalid asset filter" }
+        val extras = buildList {
+            if (prerelease != null) add("${RemoteWire.EXTRA_PRERELEASE}:b:$prerelease")
+            if (filter != null) add("'${RemoteWire.EXTRA_FILTER}:s:$filter'")
+            if (auto != null) add("${RemoteWire.EXTRA_AUTO}:b:$auto")
+        }
+        return capped(
+            "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_SET} " +
+                "--arg $id --extra " + extras.joinToString(" --extra "),
+        )
+    }
+
+    /** Checks one update source now, or every due source when [id] is null. */
+    fun callSourceCheck(id: String? = null): String {
+        if (id == null) {
+            return capped("content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_CHECK}")
+        }
+        require(RemoteWire.isValidSourceId(id)) { "invalid source id" }
+        return capped("content call --uri $STATUS_URI --method ${RemoteWire.METHOD_SOURCE_CHECK} --arg $id")
+    }
+
     /** Sets the Auto-optimize mode; only the modes the TV offers are accepted. */
     fun callAutoMode(mode: String): String {
         require(mode in RemoteWire.APPS_MODES) { "unknown auto-optimize mode: $mode" }
@@ -348,10 +461,12 @@ object TvCommands {
     private val SESSION_ID = Regex("^[0-9]{1,10}$")
 
     /** Binds the install session to the package named in the inspected manifest. */
-    fun installCreateArgs(pkg: String, sizeBytes: Long): Array<String> {
+    fun installCreateArgs(pkg: String, sizeBytes: Long, refuseReplace: Boolean = false): Array<String> {
         requirePackage(pkg)
         require(sizeBytes > 0)
-        return arrayOf("install-create", "-r", "-S", sizeBytes.toString(), Tokens.ARG_PACKAGE, pkg)
+        // On Android 9 the parser can set the replacement flag while reading the first option.
+        val replaceFlag = if (refuseReplace) "-R" else "-r"
+        return arrayOf("install-create", replaceFlag, "-S", sizeBytes.toString(), Tokens.ARG_PACKAGE, pkg)
     }
 
     /** Arguments for `cmd package install-abandon`, run on a fresh session to drop a half-written install session. */
@@ -410,6 +525,9 @@ object TvCommands {
     /** One transmittable line: no single quote (the argument is single-quoted) and parseable back. */
     private fun validLaunchLine(line: String): Boolean =
         !line.contains('\'') && LaunchLog.parseTuple(line) != null
+
+    /** True when a `content query` answered with no rows ("No result found."). */
+    fun isNoResult(output: String): Boolean = NO_RESULT_PATTERN.matches(output.trim())
 
     /** Parses `adb shell content call` stdout; returns null when output is unparseable. */
     fun parseContentCallResult(output: String): ContentCallResult? {

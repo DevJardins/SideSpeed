@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.update
 
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
 import java.io.File
@@ -41,7 +42,11 @@ fun parseSha256Sums(text: String, fileName: String): String? {
  * [expectedPackage] is SideSpeed's own package for self-updates, or the updated app's package
  * for sideloaded-app updates. [expectedVersionCode] is null for self-updates (any newer version
  * is accepted) and the catalog variant's version code for app updates (the APK must match it
- * exactly, and it must be newer than the installed one).
+ * exactly, and it must be newer than the installed one). Sources the person adds often give no
+ * checksum or version code: with [checksumRequired] false a missing checksum is skipped (a given
+ * one is still checked), and with [expectedVersionCode] null any newer version is accepted, as
+ * long as the package and the exact signer set match. When [pinnedSigners] is non-empty the
+ * APK's signer set must equal it too, after the installed-set equality check.
  */
 fun verifyUpdate(
     fileSha256: String,
@@ -51,9 +56,12 @@ fun verifyUpdate(
     installedSignerSha256: Set<String>,
     expectedPackage: String,
     expectedVersionCode: Long? = null,
+    checksumRequired: Boolean = true,
+    pinnedSigners: Set<String> = emptySet(),
 ): VerifyResult {
-    if (expectedSha256 == null) return VerifyResult.Rejected(UiText.Res(R.string.update_verify_no_checksum))
-    if (!fileSha256.equals(expectedSha256, ignoreCase = true)) {
+    if (expectedSha256 == null) {
+        if (checksumRequired) return VerifyResult.Rejected(UiText.Res(R.string.update_verify_no_checksum))
+    } else if (!fileSha256.equals(expectedSha256, ignoreCase = true)) {
         return VerifyResult.Rejected(UiText.Res(R.string.update_verify_checksum_mismatch))
     }
     if (apk == null) return VerifyResult.Rejected(UiText.Res(R.string.update_verify_unreadable_apk))
@@ -71,6 +79,50 @@ fun verifyUpdate(
     }
     if (apk.signerSha256 != installedSignerSha256) {
         return VerifyResult.Rejected(UiText.Res(R.string.update_verify_signer_mismatch))
+    }
+    if (pinnedSigners.isNotEmpty() && apk.signerSha256 != pinnedSigners) {
+        return VerifyResult.Rejected(UiText.Res(R.string.update_verify_signer_mismatch))
+    }
+    return VerifyResult.Ok
+}
+
+/**
+ * Checks for a first install from a source, in order: checksum when given, readable APK, package equals
+ * [expectedPackage] when known, version equals [expectedVersionCode] when known, not already installed,
+ * not SideSpeed, signer set known, and equal to [expectedSigners] when non-empty (F-Droid gives them;
+ * forges don't, so the first install trusts the APK's own key).
+ */
+fun verifyNewInstall(
+    fileSha256: String,
+    expectedSha256: String?,
+    apk: ApkFacts?,
+    expectedPackage: String?,
+    expectedSigners: Set<String>,
+    isInstalled: (String) -> Boolean,
+    ownPackages: Set<String>,
+    expectedVersionCode: Long? = null,
+): VerifyResult {
+    if (expectedSha256 != null && !fileSha256.equals(expectedSha256, ignoreCase = true)) {
+        return VerifyResult.Rejected(UiText.Res(R.string.update_verify_checksum_mismatch))
+    }
+    if (apk == null) return VerifyResult.Rejected(UiText.Res(R.string.update_verify_unreadable_apk))
+    if (expectedPackage != null && apk.packageName != expectedPackage) {
+        return VerifyResult.Rejected(uiText(R.string.update_verify_wrong_package, UiText.Ltr(apk.packageName)))
+    }
+    if (expectedVersionCode != null && apk.versionCode != expectedVersionCode) {
+        return VerifyResult.Rejected(UiText.Res(R.string.update_verify_version_mismatch))
+    }
+    if (isInstalled(apk.packageName)) {
+        return VerifyResult.Rejected(UiText.Res(R.string.install_verify_already_installed))
+    }
+    if (apk.packageName in ownPackages || apk.packageName in SideSpeedPackages.ALL) {
+        return VerifyResult.Rejected(UiText.Res(R.string.install_verify_own_app))
+    }
+    if (apk.signerSha256.isEmpty()) {
+        return VerifyResult.Rejected(UiText.Res(R.string.update_verify_signer_unknown))
+    }
+    if (expectedSigners.isNotEmpty() && apk.signerSha256 != expectedSigners) {
+        return VerifyResult.Rejected(UiText.Res(R.string.install_verify_signer_mismatch))
     }
     return VerifyResult.Ok
 }

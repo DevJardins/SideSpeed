@@ -10,6 +10,12 @@ import io.github.devjardins.sidespeed.maintenance.JobPhase
 import io.github.devjardins.sidespeed.maintenance.JobRecord
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
+import io.github.devjardins.sidespeed.sources.ResolvedAsset
+import io.github.devjardins.sidespeed.sources.ResolvedRelease
+import io.github.devjardins.sidespeed.sources.ResolveError
+import io.github.devjardins.sidespeed.sources.AddResult
+import io.github.devjardins.sidespeed.sources.SourceKind
+import io.github.devjardins.sidespeed.sources.SourceState
 import io.github.devjardins.sidespeed.status.StatusBadge
 import io.github.devjardins.sidespeed.tools.AnimationKey
 import io.github.devjardins.sidespeed.tools.CheckupSource
@@ -641,6 +647,113 @@ class RemoteReadsTest {
         assertEquals(RemoteWire.SHARE_NONE, row[RemoteWire.COL_SHARE])
     }
 
+    @Test fun sourcesRowsServeStoreOrderStatesAndLatest() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val apk = ResolvedAsset("widget.apk", "https://example.com/widget.apk", 10L, null)
+        val releases = listOf(
+            ResolvedRelease("3.0-beta", prerelease = true, assets = listOf(apk), page = "https://example.com/beta"),
+            ResolvedRelease("2.0", versionCode = 20L, assets = listOf(apk), page = "https://example.com/stable"),
+        )
+        fixture.memSourceStore.add(SourceKind.GITHUB, "https://github.com/acme/widget", "com.example.one", 1L)
+        fixture.memSourceStore.add(
+            SourceKind.DIRECT_URL,
+            "https://example.com/app.apk?x=1&y=2#frag",
+            null,
+            2L,
+        )
+        fixture.memSourceStore.add(SourceKind.GITLAB, "https://gitlab.com/acme/lib", "com.example.two", 3L)
+        val ids = fixture.sourceList.value.map { it.id }
+        fixture.memSourceStore.putState(SourceState(ids[0], lastCheckMs = 5_000L, releases = releases))
+        fixture.memSourceStore.putState(
+            SourceState(ids[1], lastCheckMs = 6_000L, lastError = ResolveError.NETWORK),
+        )
+        fixture.reads.refreshSources()
+        val cols = RemoteWire.sourcesColumns
+        val rows = fixture.reads.sourcesRows().map { rowToMap(cols, it) }
+        assertEquals(listOf(ids[0], ids[1], ids[2]), rows.map { it[RemoteWire.COL_ID] })
+        assertEquals(listOf("github", "direct_url", "gitlab"), rows.map { it[RemoteWire.COL_SOURCE_KIND] })
+        // URLs and version names round-trip through the wire encoding. A direct
+        // URL omits its query string and fragment: a signed link's credentials
+        // stay on the TV, while every other kind sends the stored URL unchanged.
+        assertEquals("https://github.com/acme/widget", RemoteWire.decodeText(rows[0][RemoteWire.COL_URL]!!))
+        assertEquals(
+            "https://example.com/app.apk",
+            RemoteWire.decodeText(rows[1][RemoteWire.COL_URL]!!),
+        )
+        assertEquals(listOf("com.example.one", "", "com.example.two"), rows.map { it[RemoteWire.COL_PKG] })
+        assertEquals(
+            listOf(RemoteWire.SOURCE_OK, RemoteWire.SOURCE_ERROR, RemoteWire.SOURCE_UNCHECKED),
+            rows.map { it[RemoteWire.COL_STATE] },
+        )
+        assertEquals("2.0", RemoteWire.decodeText(rows[0][RemoteWire.COL_LATEST]!!))
+        assertEquals("", rows[1][RemoteWire.COL_LATEST])
+        assertEquals("", rows[2][RemoteWire.COL_LATEST])
+        assertEquals(listOf("0", "0", "0"), rows.map { it[RemoteWire.COL_PRERELEASE] })
+        assertEquals(listOf("5000", "6000", ""), rows.map { it[RemoteWire.COL_LAST_CHECK] })
+        assertEquals(
+            listOf("", ResolveError.NETWORK.code, ""),
+            rows.map { it[RemoteWire.COL_ERROR] },
+        )
+        // Including pre-releases moves the picked latest to the pre-release.
+        fixture.memSourceStore.update(ids[0]) { it.copy(includePrereleases = true) }
+        fixture.reads.refreshSources()
+        val again = fixture.reads.sourcesRows().map { rowToMap(cols, it) }
+        assertEquals("1", again[0][RemoteWire.COL_PRERELEASE])
+        assertEquals("3.0-beta", RemoteWire.decodeText(again[0][RemoteWire.COL_LATEST]!!))
+    }
+
+    @Test fun sourcesRowsEndWithAuto() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.memSourceStore.add(SourceKind.GITHUB, "https://github.com/acme/widget", "com.example.one", 1L)
+        fixture.reads.refreshSources()
+        val cols = RemoteWire.sourcesColumns
+        assertEquals(RemoteWire.COL_AUTO, cols.last())
+        fun row() = rowToMap(cols, fixture.reads.sourcesRows().single())
+        assertEquals("0", row()[RemoteWire.COL_AUTO])
+        fixture.memSourceStore.update(fixture.sourceList.value.single().id) { it.copy(autoUpdate = true) }
+        fixture.reads.refreshSources()
+        assertEquals("1", row()[RemoteWire.COL_AUTO])
+    }
+
+    @Test fun loadingSourcesRowIsAHeadWithStateLoading() {
+        // The provider serves this before the TV app has started, so it must read as loading.
+        val row = rowToMap(RemoteWire.sourcesColumns, RemoteReads.loadingSourcesRow())
+        assertEquals(RemoteWire.KIND_HEAD, row[RemoteWire.COL_KIND])
+        assertEquals(RemoteWire.STATE_LOADING, row[RemoteWire.COL_STATE])
+        assertEquals(RemoteWire.WIRE_VERSION, row[RemoteWire.COL_V])
+    }
+
+    @Test fun sourceOfferColdReadIsOneLoadingHead() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        // Before the TV has read its sources once, the offer says loading, never "nothing".
+        val row = rowToMap(RemoteWire.offerColumns, fixture.reads.sourceOfferRows("abcdef123456").single())
+        assertEquals(RemoteWire.KIND_HEAD, row[RemoteWire.COL_KIND])
+        assertEquals(RemoteWire.STATE_LOADING, row[RemoteWire.COL_STATE])
+        fixture.reads.refreshSources()
+        assertTrue(fixture.reads.sourceOfferRows("abcdef123456").isEmpty())
+    }
+
+    @Test fun loadingOfferRowIsAHeadWithStateLoading() {
+        val row = rowToMap(RemoteWire.offerColumns, RemoteReads.loadingOfferRow())
+        assertEquals(RemoteWire.KIND_HEAD, row[RemoteWire.COL_KIND])
+        assertEquals(RemoteWire.STATE_LOADING, row[RemoteWire.COL_STATE])
+        assertEquals(RemoteWire.WIRE_VERSION, row[RemoteWire.COL_V])
+    }
+
+    @Test fun sourcesRowsColdReadIsOneLoadingHead() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        // Cold read: no sample yet, so one head row with state=loading.
+        val rows = fixture.reads.sourcesRows()
+        assertEquals(1, rows.size)
+        val row = rowToMap(RemoteWire.sourcesColumns, rows.single())
+        assertEquals(RemoteWire.KIND_HEAD, row[RemoteWire.COL_KIND])
+        assertEquals(RemoteWire.STATE_LOADING, row[RemoteWire.COL_STATE])
+        // After refreshSources(), the loading head is gone and only item rows remain.
+        fixture.reads.refreshSources()
+        val after = fixture.reads.sourcesRows().map { rowToMap(RemoteWire.sourcesColumns, it) }
+        assertTrue(after.all { it[RemoteWire.COL_KIND] == RemoteWire.KIND_ITEM })
+    }
+
     @Test fun aboutRowsReflectSettings() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         val reads = fixture.reads
@@ -717,5 +830,181 @@ class RemoteReadsTest {
 
         fixture.compileTargets.setManualOverride("com.example.one", null)
         assertEquals(RemoteWire.APP_MODE_AUTO, readRow()[RemoteWire.COL_MODE_OVERRIDE])
+    }
+
+    @Test fun sourceOfferServesInstallCandidateRow() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        fixture.reads.refreshSources()
+        val id = fixture.sourceList.value.single().id
+        val row = rowToMap(RemoteWire.offerColumns, fixture.reads.sourceOfferRows(id).single())
+        assertEquals(RemoteWire.WIRE_VERSION, row[RemoteWire.COL_V])
+        assertEquals(RemoteWire.KIND_ITEM, row[RemoteWire.COL_KIND])
+        assertEquals(id, row[RemoteWire.COL_ID])
+        assertEquals("2.0", RemoteWire.decodeText(row[RemoteWire.COL_VERSION_NAME]!!))
+        assertEquals("20", row[RemoteWire.COL_VERSION_CODE])
+        assertEquals("https://example.com/w.apk", RemoteWire.decodeText(row[RemoteWire.COL_DOWNLOAD_URL]!!))
+        assertEquals("", row[RemoteWire.COL_SHA256])
+        assertEquals("10", row[RemoteWire.COL_SIZE])
+        assertEquals("", row[RemoteWire.COL_SIGNERS])
+        assertEquals("", row[RemoteWire.COL_PKG])
+    }
+
+    @Test fun sourceOfferGoneAfterSourceRemoved() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        fixture.reads.refreshSources()
+        val id = fixture.sourceList.value.single().id
+        assertEquals(1, fixture.reads.sourceOfferRows(id).size)
+        // The source is removed (from the TV screen or the Companion): the cached
+        // snapshot invalidates, so the offer never serves the removed row again.
+        assertTrue(fixture.sourceActions.remove(id))
+        runCurrent()
+        val during = fixture.reads.sourceOfferRows(id)
+        assertTrue(
+            "offer served the removed row",
+            during.isEmpty() ||
+                rowToMap(RemoteWire.offerColumns, during.single())[RemoteWire.COL_KIND] ==
+                RemoteWire.KIND_HEAD,
+        )
+        fixture.reads.refreshSources()
+        assertTrue(fixture.reads.sourceOfferRows(id).isEmpty())
+    }
+
+    @Test fun refreshThatReadBeforeARemovalDoesNotPublishTheRemovedOffer() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        val id = fixture.sourceList.value.single().id
+        reads.refreshSources()
+        fun offerKind() = reads.sourceOfferRows(id).singleOrNull()
+            ?.get(RemoteWire.offerColumns.indexOf(RemoteWire.COL_KIND))
+        assertEquals(RemoteWire.KIND_ITEM, offerKind())
+        runCurrent()
+
+        val resumeRead = CompletableDeferred<Unit>()
+        fixture.sourceStatesReadGate = resumeRead
+        fixture.memSourceStore.update(id) { it.copy(includePrereleases = true) }
+        runCurrent()
+        assertNull(fixture.sourceStatesReadGate)
+
+        assertTrue(fixture.sourceActions.remove(id))
+        fixture.sourceStates.value -= id
+        runCurrent()
+        assertEquals(RemoteWire.KIND_HEAD, offerKind())
+
+        resumeRead.complete(Unit)
+        runCurrent()
+        assertNull(offerKind())
+        assertTrue(reads.sourcesRows().isEmpty())
+    }
+
+    @Test fun sourceOfferEmptyWithoutSourceCandidateOrInstalledApp() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.reads.refreshSources()
+        assertTrue(fixture.reads.sourceOfferRows("abcdef123456").isEmpty())
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        val id = fixture.sourceList.value.single().id
+        fixture.reads.refreshSources()
+        // No check result yet: the source was added but its check has not landed.
+        assertTrue(fixture.reads.sourceOfferRows(id).isEmpty())
+        runCurrent()
+        fixture.reads.refreshSources()
+        assertEquals(1, fixture.reads.sourceOfferRows(id).size)
+        // Linked sources still installed get no offer row.
+        fixture.installedVersions["com.example.one"] = 7L
+        fixture.installedSignerSets["com.example.one"] = setOf("ab".repeat(32))
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_LINK, id,
+                mapOf(RemoteWire.EXTRA_PKG to "com.example.one", RemoteWire.EXTRA_VERSION_CODE to 7L),
+            ).ok,
+        )
+        fixture.reads.refreshSources()
+        assertTrue(fixture.reads.sourceOfferRows(id).isEmpty())
+    }
+
+    @Test fun sourcesInstallColumnTracksOfferShape() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        val id = fixture.sourceList.value.single().id
+        suspend fun installOf(): String {
+            fixture.reads.refreshSources()
+            val cols = RemoteWire.sourcesColumns
+            return fixture.reads.sourcesRows().single()[cols.indexOf(RemoteWire.COL_INSTALL)]
+        }
+        assertEquals(RemoteWire.INSTALL_READY, installOf())
+        // More than one file fits: the row asks for a file filter, with no offer row.
+        fixture.sourceStates.value += id to SourceState(
+            id = id,
+            lastCheckMs = 200_000L,
+            releases = listOf(
+                ResolvedRelease(
+                    versionName = "2.0",
+                    versionCode = 20L,
+                    assets = listOf(
+                        ResolvedAsset("a.apk", "https://example.com/a.apk", 10L, null),
+                        ResolvedAsset("b.apk", "https://example.com/b.apk", 11L, null),
+                    ),
+                    page = "https://github.com/acme/widget/releases/tag/v2.0",
+                ),
+            ),
+        )
+        assertEquals(RemoteWire.INSTALL_PICK_FILE, installOf())
+        assertTrue(fixture.reads.sourceOfferRows(id).isEmpty())
+        // A source for an installed app carries no install marker.
+        fixture.memSourceStore.add(SourceKind.GITHUB, "https://github.com/acme/other", "com.example.one", 1L)
+        // A source that names an app not installed (F-Droid pkg=) is marked like /source_offer serves it.
+        val named = (fixture.memSourceStore.add(
+            SourceKind.GITHUB, "https://github.com/acme/named", "com.example.absent", 2L,
+        ) as AddResult.Added).source.id
+        fixture.sourceStates.value += named to SourceState(
+            id = named,
+            lastCheckMs = 200_000L,
+            releases = listOf(
+                ResolvedRelease(
+                    versionName = "3.0",
+                    versionCode = 30L,
+                    assets = listOf(ResolvedAsset("c.apk", "https://example.com/c.apk", 12L, null)),
+                    page = "https://github.com/acme/named/releases/tag/v3.0",
+                ),
+            ),
+        )
+        fixture.reads.refreshSources()
+        val cols = RemoteWire.sourcesColumns
+        val rows = fixture.reads.sourcesRows()
+        assertEquals(3, rows.size)
+        assertEquals("", rows[1][cols.indexOf(RemoteWire.COL_INSTALL)])
+        assertEquals(RemoteWire.INSTALL_READY, rows[2][cols.indexOf(RemoteWire.COL_INSTALL)])
+        assertEquals(1, fixture.reads.sourceOfferRows(named).size)
     }
 }

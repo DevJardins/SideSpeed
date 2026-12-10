@@ -10,7 +10,7 @@ import io.github.devjardins.sidespeed.helper.PackageNames
  * Reads: `content query --uri content://<authority>/<topic>`. Every row of a topic has the
  * same columns ([checkupColumns], [healthColumns], [jobsColumns], [spaceColumns],
  * [animationsColumns], [homeColumns], [extrasColumns], [recoveryColumns], [appsColumns],
- * [historyColumns], [appColumns], [aboutColumns]); the first two are
+ * [historyColumns], [appColumns], [aboutColumns], [sourcesColumns]); the first two are
  * [COL_V] (always [WIRE_VERSION]) and [COL_KIND] ([KIND_HEAD] or [KIND_ITEM]). Columns a row
  * kind does not use are empty.
  *
@@ -25,7 +25,10 @@ object RemoteWire {
     const val API_LEVEL_CHECKUP = 1
     const val API_LEVEL_TOOLS = 2
     const val API_LEVEL_APPS = 3
-    const val API_LEVEL = API_LEVEL_APPS
+    const val API_LEVEL_SOURCES = 4
+    const val API_LEVEL_INSTALLS = 5
+    const val API_LEVEL_AUTO = 6
+    const val API_LEVEL = API_LEVEL_AUTO
     const val COL_API = "api"
 
     const val WIRE_VERSION = "1"
@@ -50,10 +53,15 @@ object RemoteWire {
     const val TOPIC_HISTORY = "history"
     const val TOPIC_APP = "app"
     const val TOPIC_ABOUT = "about"
+    // Update sources topic: one row per source, no parameters.
+    const val TOPIC_SOURCES = "sources"
+    // Install-offer topic: one row for `?id=<id>`, only when the source's app is not installed.
+    const val TOPIC_SOURCE_OFFER = "source_offer"
     val TOPICS: Set<String> = setOf(
         TOPIC_CHECKUP, TOPIC_HEALTH, TOPIC_JOBS,
         TOPIC_SPACE, TOPIC_ANIMATIONS, TOPIC_HOME, TOPIC_EXTRAS, TOPIC_RECOVERY,
-        TOPIC_APPS, TOPIC_HISTORY, TOPIC_APP, TOPIC_ABOUT,
+        TOPIC_APPS, TOPIC_HISTORY, TOPIC_APP, TOPIC_ABOUT, TOPIC_SOURCES,
+        TOPIC_SOURCE_OFFER,
     )
 
     /** Query parameter selecting the Extras list variant (`/extras?variant=<id>`). */
@@ -61,6 +69,9 @@ object RemoteWire {
 
     /** Query parameter selecting one app's row (`/app?pkg=<pkg>`). */
     const val QUERY_PARAM_PKG = "pkg"
+
+    /** Query parameter selecting one source's install offer (`/source_offer?id=<id>`). */
+    const val QUERY_PARAM_ID = "id"
 
     // Methods (phase 1).
     const val METHOD_CHECKUP_REFRESH = "checkup_refresh"
@@ -91,6 +102,14 @@ object RemoteWire {
     const val METHOD_LAUNCH_READING = "launch_reading"
     const val METHOD_SHARE_LAUNCHES = "share_launches"
     const val METHOD_REMOVE_SHARED = "remove_shared"
+    // Update source methods, mirroring the TV's Sources tool.
+    const val METHOD_SOURCE_ADD = "source_add"
+    const val METHOD_SOURCE_REMOVE = "source_remove"
+    const val METHOD_SOURCE_SET = "source_set"
+    const val METHOD_SOURCE_CHECK = "source_check"
+    // Install methods: a source for an app the TV doesn't have yet.
+    const val METHOD_SOURCE_ADD_NEW = "source_add_new"
+    const val METHOD_SOURCE_LINK = "source_link"
     val METHODS: Set<String> = setOf(
         METHOD_CHECKUP_REFRESH, METHOD_CHECKUP_FIX, METHOD_CHECKUP_FIX_ALL,
         METHOD_CLEANUP_NOW, METHOD_CLEANUP_THRESHOLD,
@@ -101,6 +120,8 @@ object RemoteWire {
         METHOD_KEEP_SET, METHOD_AUTO_MODE, METHOD_AUTO_LEARNED, METHOD_APP_MODE,
         METHOD_LAUNCH_MEASURE, METHOD_LAUNCH_COMPILE_TIMED, METHOD_TRY_SPEED,
         METHOD_SHARE_LAUNCH, METHOD_LAUNCH_READING, METHOD_SHARE_LAUNCHES, METHOD_REMOVE_SHARED,
+        METHOD_SOURCE_ADD, METHOD_SOURCE_REMOVE, METHOD_SOURCE_SET, METHOD_SOURCE_CHECK,
+        METHOD_SOURCE_ADD_NEW, METHOD_SOURCE_LINK,
     )
 
     /** Typed `--extra` key carrying the Extras list variant on `extras_off`/`extras_on`. */
@@ -109,6 +130,22 @@ object RemoteWire {
     /** Typed `--extra` keys on phase 3 calls: a boolean on `keep_set`, a string on `launch_compile_timed`. */
     const val EXTRA_KEEP = "keep"
     const val EXTRA_MODE = "mode"
+
+    /** Typed `--extra` keys on source calls: the URL string on `source_add`, the filter string on `source_set`. */
+    const val EXTRA_URL = "url"
+    const val EXTRA_FILTER = "filter"
+
+    /** Typed `--extra` key on `source_set`: whether pre-releases are included. */
+    const val EXTRA_PRERELEASE = "prerelease"
+
+    /** Typed `--extra` key on `source_set`: whether new releases install without asking. */
+    const val EXTRA_AUTO = "auto"
+
+    /** Typed `--extra` key on `source_link`: the installed package to link. */
+    const val EXTRA_PKG = "pkg"
+
+    /** Typed `--extra` key on `source_link`: the installed version code to link. */
+    const val EXTRA_VERSION_CODE = "version_code"
 
     /** On/off argument for `auto_learned`. */
     const val AUTO_LEARNED_ON = "on"
@@ -236,6 +273,9 @@ object RemoteWire {
     /** Job topics for the launch-timing and share sequences (effects, not queryable read topics). */
     const val JOB_TOPIC_LAUNCH = "launch"
     const val JOB_TOPIC_SHARE = "share"
+
+    /** Job action for the source-check sequence under the `sources` topic. */
+    const val ACTION_SOURCES_CHECK = "check"
 
     // Outcome codes ([COL_CODE] of a done job).
     const val CODE_OK = "ok"
@@ -512,6 +552,52 @@ object RemoteWire {
     const val COL_READING_OFF = "reading_off"
     const val COL_SHARE_LAUNCHES = "share_launches"
     val aboutColumns: List<String> = listOf(COL_V, COL_KIND, COL_READING_OFF, COL_SHARE_LAUNCHES)
+
+    // sources columns (items only: one row per source in store order; no head).
+    // `source_kind` carries the lowercase `SourceKind` name; `kind` stays the row marker.
+    const val COL_SOURCE_KIND = "source_kind"
+    const val COL_URL = "url"
+    const val COL_LATEST = "latest"
+    const val COL_PRERELEASE = "prerelease"
+    const val COL_FILTER = "filter"
+    const val COL_LAST_CHECK = "last_check"
+    const val COL_ERROR = "error"
+    /** Whether this source installs verified updates without asking (`1`/`0`). */
+    const val COL_AUTO = "auto"
+    // `install` marks sources whose app is not installed yet: `ready`, `pick_file`, or empty.
+    const val COL_INSTALL = "install"
+    const val INSTALL_READY = "ready"
+    const val INSTALL_PICK_FILE = "pick_file"
+    val sourcesColumns: List<String> = listOf(
+        COL_V, COL_KIND, COL_ID, COL_SOURCE_KIND, COL_URL, COL_PKG, COL_STATE,
+        COL_LATEST, COL_PRERELEASE, COL_FILTER, COL_LAST_CHECK, COL_ERROR,
+        COL_INSTALL, COL_AUTO,
+    )
+
+    // source_offer columns (items only: one row when the source offers an install, else none).
+    // `download_url` is the full asset URL: the Companion downloads it. `signers` joins the
+    // candidate's pinned signer set with `;` (empty when none); `pkg` is the source's F-Droid
+    // package or empty; `version_code` is empty when unknown.
+    const val COL_VERSION_NAME = "version_name"
+    const val COL_VERSION_CODE = "version_code"
+    const val COL_DOWNLOAD_URL = "download_url"
+    const val COL_SHA256 = "sha256"
+    const val COL_SIZE = "size"
+    const val COL_SIGNERS = "signers"
+    val offerColumns: List<String> = listOf(
+        COL_V, COL_KIND, COL_ID, COL_VERSION_NAME, COL_VERSION_CODE, COL_DOWNLOAD_URL,
+        COL_SHA256, COL_SIZE, COL_SIGNERS, COL_PKG, COL_STATE,
+    )
+
+    /** Per-source read state: never checked, last check good, or last check failed. */
+    const val SOURCE_UNCHECKED = "unchecked"
+    const val SOURCE_OK = "ok"
+    const val SOURCE_ERROR = "error"
+
+    private val SOURCE_ID_PATTERN = Regex("^[0-9a-f]{12}$")
+
+    /** True when [raw] is a source id: exactly 12 lowercase hex chars, made on the TV. */
+    fun isValidSourceId(raw: String): Boolean = SOURCE_ID_PATTERN.matches(raw)
 
     /** On/off argument for `launch_reading` and `share_launches`. */
     const val ARG_ON = "on"

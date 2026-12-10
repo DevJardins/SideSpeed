@@ -119,7 +119,7 @@ tag, check the draft, publish, update the site.
 - Never tell people what to install.
   No recommendations, no browse lists of apps they do not have.
 - SideSpeed installs the apps the person picks. An update must be signed
-  with the same key as the installed app. The TV's helper path installs only updates (`install-update`), Companion installs send a single `.apk` or split bundle (`.apks`/`.xapk`/`.apkm`/`.zip`) over a dedicated verified ADB session with local inspection and synthetic split names, and `README.md` and `SECURITY.md` say so.
+  with the same key as the installed app. The TV's helper path installs only updates (`install-update`); a new install from a source on the TV goes through Android's installer, which asks the person to confirm. Companion installs send a single `.apk` or split bundle (`.apks`/`.xapk`/`.apkm`/`.zip`) over a dedicated verified ADB session with local inspection and synthetic split names, and `README.md` and `SECURITY.md` say so.
 - The feature is "Trusted Network", never "home network".
   In UI labels and titles it is "Trusted Network";
   in running prose "trusted network" is fine.
@@ -224,10 +224,19 @@ Keep it true when you change anything below.
   `cmd package install -r --pkg <pkg> -S <size>` (no `-d`, `-t`, `-g` or `--user`).
   Cap is `MAX_UPDATE_BYTES` (200 MiB); SideSpeed's own package is refused here
   (self-updates keep `install-self`).
-- Update installs verify before applying (`app/.../update/UpdateVerify.kt`):
-  checksum against the release `SHA256SUMS` first, then package name,
-  then version, then exact signer-set equality with the installed app.
-- Reject on any mismatch.
+- SideSpeed self-updates check the APK against the release's `SHA256SUMS.txt`.
+  Updates from a source check the checksum only when the source supplies one,
+  such as an F-Droid hash or a GitHub asset digest.
+  Both paths then check the package name and version (`app/.../update/UpdateVerify.kt`).
+  The signing keys must exactly match the installed app's keys.
+  A mismatch stops the update.
+- `SourceUpdatesRunner` reuses the same opted-in update selection for
+  `AppUpdater`'s unattended recheck before helper handoff, with a fresh
+  installed-app list and current source settings. Stopping the daily job cancels
+  its attempt before handoff. After handoff the updater owns result recording.
+- Both Companion source-list pickers read at most `SourceListFile.MAX_FILE_BYTES + 1`
+  bytes before rejecting an oversized file. `TvRemoteController` applies an
+  import or picker result only while its original TV is shown.
 - Tools writes are conservative too: disable is only
   `pm disable-user --user 0 <pkg>` and restore is only `pm enable <pkg>`;
   there is no uninstall form in `CommandAllowlist.kt`.
@@ -281,34 +290,60 @@ Keep it true when you change anything below.
   empty path) relies on the DUMP read permission instead of that uid check.
   `insert`, `delete`, and `update` throw. Root (uid 0) is refused
   on all shell-only paths.
-- `RemoteReads` serves twelve shell-only topics from in-memory snapshots:
+- `RemoteReads` serves fourteen shell-only topics from in-memory snapshots:
   `/checkup`, `/health`, `/jobs`, `/space`, `/animations`, `/home`, `/extras`,
-  `/recovery`, `/apps`, `/history`, `/app`, and `/about`. Only `/extras` permits
+  `/recovery`, `/apps`, `/history`, `/app`, `/about`, `/sources`, and `/source_offer`.
+  Only `/extras` permits
   a single optional `?variant=<id>`, with exact ID syntax and membership in the
-  TV's effective list, and only `/app` permits a single required `?pkg=<pkg>`
-  naming an installed app in the TV's list. Unknown paths and malformed
+  TV's effective list, only `/app` permits a single required `?pkg=<pkg>`
+  naming an installed app in the TV's list, and only `/source_offer` permits a single
+  required `?id=<id>` naming an existing source. Unknown paths and malformed
   parameters return no cursor. Read failures and job outcomes use codes.
-- `RemoteCalls` accepts twenty-six methods: `checkup_refresh`, `checkup_fix`,
+  The TV reports API level 6.
+- `RemoteCalls` accepts thirty-two methods: `checkup_refresh`, `checkup_fix`,
   `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
   `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
   `extras_restore_all`, `extras_suggestion`, `recovery_on`, `recovery_off`,
   `keep_set`, `auto_mode`, `auto_learned`, `app_mode`, `launch_measure`,
   `launch_compile_timed`, `try_speed`,
-  `share_launch`, `launch_reading`, `share_launches`, and `remove_shared`.
+  `share_launch`, `launch_reading`, `share_launches`, `remove_shared`,
+  `source_add`, `source_remove`, `source_set`, `source_check`,
+  `source_add_new`, and `source_link`.
   `checkup_fix` accepts only a runnable fix currently shown on the TV. Home
   changes require an eligible installed component or the recorded original, and
   Fire OS refuses Home, Try speed and recovery changes. Extras changes check the
   current list, eligibility, and a batch of at most 100 distinct valid package
   names. App calls require a listed installed package, and SideSpeed's own
-  package is refused for keep, `app_mode`, measure, timed compile and Try speed. The `app`
+  package is refused for keep, `app_mode`, measure, timed compile and Try speed. Source
+  calls go through `SourceActions`: `source_add` requires a listed installed sideloaded
+  app (SideSpeed's own package refused, an F-Droid address's `pkg`, when given, must name that app, the raw
+  `url` extra is at most 2048 printable ASCII chars with no trimming leniency), and
+  `source_remove`, `source_set` and the single-source `source_check` require an
+  existing source id (an unknown check id fails inside the job as `invalid_arg`).
+  A check within 60 s of the source's last completed check (judged under the check
+  lock) runs no network call; the check after an add is a fire-and-forget job, one
+  pending per id until it completes, cancelled once the source is removed; a
+  request already sent finishes so a GitHub rate limit still sets the back-off.
+  A `source_check` job's `count` is the number of results stored. The `app`
   row carries the stored filters (`before_filter`/`after_filter`, known names
   only) and `share` follows the TV's own share check, with `not_showing` when
-  nothing is ready. Only `extras_off` and `extras_on` accept the typed `variant`
+  nothing is ready. The `/sources` rows carry one source each in store order with
+  the standard `v` and `kind` columns plus the source columns `id`, `source_kind`, `url`, `pkg`, `state`, `latest` (the picked release's
+  version name), `prerelease`, `filter`, `last_check`, `error`, `install`, `auto`; `direct_url` rows omit
+  the URL's query string and fragment. Before the TV has read its sources once, `/sources` returns a single `head` row
+  with `state` `loading`; the Companion keeps its previous rows and reads again. `/source_offer` answers the same way before that first read, and the Companion reads it again. Only `extras_off` and `extras_on` accept the typed `variant`
   string extra,
-  `keep_set` the typed `keep` boolean extra, and `launch_compile_timed` and `app_mode` the
-  typed `mode` string extra. Jobs share effect locks, including the space lock
-  for manual cleanup, Check-up's clean-up fix, and Fix all, and the launch and
-  home locks for launch timing and Try speed. `recovery_off` acknowledges
+  `keep_set` the typed `keep` boolean extra, `launch_compile_timed` and `app_mode` the
+  typed `mode` string extra, `source_add` the typed `url` string extra, `source_add_new`
+  the `url` string extra plus an optional typed `pkg` string extra,
+  `source_link` the typed `pkg` string and `version_code` long extras, and `source_set`
+  the typed `prerelease` and `auto` booleans and `filter` string extras; a present extra with the
+  wrong type, including an explicit null for `filter`, `prerelease`, `auto` or `pkg`, is refused.
+  Jobs share effect locks,
+  including the space lock
+  for manual cleanup, Check-up's clean-up fix, and Fix all, the launch and
+  home locks for launch timing and Try speed, and the sources lock
+  for source checks, held until the check really finishes. `recovery_off` acknowledges
   persisted Off without creating a job. `SECURITY.md` lists each method's
   argument and effects.
 - The provider also accepts the legacy methods `compile_package`, `optimize_now`,
