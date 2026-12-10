@@ -89,10 +89,18 @@ class GithubResolver(private val http: SourceHttp) : SourceResolver {
             for (i in 0 until rawAssets.length()) {
                 val a = rawAssets.opt(i) as? JSONObject ?: continue
                 val url = httpsUrlOrNull(a.opt("browser_download_url")) ?: continue
+                val digest = a.opt("digest")
+                val sha256 = if (digest == null || digest === JSONObject.NULL) {
+                    null
+                } else {
+                    if (digest !is String || !digest.startsWith("sha256:")) continue
+                    digest.removePrefix("sha256:").toSha256() ?: continue
+                }
                 assets += ResolvedAsset(
                     name = (a.opt("name") as? String).orEmpty(),
                     url = url,
                     size = positiveSizeOrNull(a.opt("size")),
+                    sha256 = sha256,
                 )
             }
         }

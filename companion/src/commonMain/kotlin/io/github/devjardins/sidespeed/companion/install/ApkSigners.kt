@@ -87,6 +87,7 @@ private fun parsePairs(pairs: ByteArray): Map<Long, ByteArray>? {
         val pairLength = u64(pairs, pos)
         if (pairLength < 4 || pos + 8 + pairLength > pairs.size) return null
         val id = u32(pairs, pos + 8)
+        if (id in found) return null
         found[id] = pairs.sliceArray(pos + 12 until pos + 8 + pairLength.toInt())
         pos += 8 + pairLength.toInt()
     }

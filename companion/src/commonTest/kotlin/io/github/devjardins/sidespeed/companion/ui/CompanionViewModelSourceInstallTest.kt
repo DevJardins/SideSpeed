@@ -119,6 +119,7 @@ class CompanionViewModelSourceInstallTest {
                     put(TvCommands.cmdline(123), "app_process\u0000--apk=$apk")
                     put(TvCommands.callCompilePackage(pkgName, keepOptimized = true), "Result: Bundle[{ok=true, queued=1, req_seq=7}]")
                     put(TvCommands.callCompilePackage(pkgName, keepOptimized = false), "Result: Bundle[{ok=true, queued=1, req_seq=7}]")
+                    put(TvCommands.callSourceLink(sourceId, pkgName, 5L), "Bundle[{ok=true, req_seq=0}]")
                     putAll(extraOutputs)
                 },
                 packageCmdHandler = { a ->
@@ -305,6 +306,66 @@ class CompanionViewModelSourceInstallTest {
         runCurrent()
         val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
         assertEquals("This app is already on the TV.", phase.message.english())
+        assertTrue(r.args.none { it[0] == "install-create" })
+        r.vm.cancelInstall()
+        runCurrent()
+        assertEquals(emptyList(), r.tmpFiles())
+    }
+
+    @Test fun sourceInstallRefusesReplacementFromApi28() = runTest(UnconfinedTestDispatcher()) {
+        val link = TvCommands.callSourceLink(sourceId, pkgName, 5L)
+        val outputs = mutableMapOf(
+            TvCommands.querySourceOffer(sourceId) to offerRow(),
+            TvCommands.PROP_SDK to "27",
+        )
+        val r = Rig(this, outputs)
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        assertTrue(r.vm.state.value.install?.phase is InstallPhase.Review)
+        outputs[TvCommands.PROP_SDK] = "28"
+
+        r.vm.confirmInstall()
+        runCurrent()
+
+        assertEquals(
+            listOf("install-create", "-R", "-S", payloadBytes.size.toString(), "--pkg", pkgName),
+            r.args.single { it[0] == "install-create" },
+        )
+        assertTrue(TvCommands.PROP_SDK in r.sessions.single { link in it.sent }.sent)
+    }
+
+    @Test fun sourceInstallKeepsReplacementFlagBelowApi28() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(
+            this,
+            mapOf(
+                TvCommands.querySourceOffer(sourceId) to offerRow(),
+                TvCommands.PROP_SDK to "27",
+            ),
+        )
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        assertTrue(r.vm.state.value.install?.phase is InstallPhase.Review)
+        r.vm.confirmInstall()
+        runCurrent()
+
+        assertEquals(
+            listOf("install-create", "-r", "-S", payloadBytes.size.toString(), "--pkg", pkgName),
+            r.args.single { it[0] == "install-create" },
+        )
+    }
+
+    @Test fun sourceInstallRefusesAnUnreadableTransferSdk() = runTest(UnconfinedTestDispatcher()) {
+        val outputs = mutableMapOf(TvCommands.querySourceOffer(sourceId) to offerRow())
+        val r = Rig(this, outputs)
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        assertTrue(r.vm.state.value.install?.phase is InstallPhase.Review)
+        outputs[TvCommands.PROP_SDK] = ""
+
+        r.vm.confirmInstall()
+        runCurrent()
+
+        assertTrue(r.vm.state.value.install?.phase is InstallPhase.Failed)
         assertTrue(r.args.none { it[0] == "install-create" })
         r.vm.cancelInstall()
         runCurrent()

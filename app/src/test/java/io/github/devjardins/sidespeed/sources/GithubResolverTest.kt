@@ -86,6 +86,39 @@ class GithubResolverTest {
         assertEquals(8000L, releases[1].assets[0].size)
     }
 
+    private suspend fun assetsWithDigest(vararg digests: Pair<String, String>): List<ResolvedAsset> {
+        val assets = digests.joinToString(",") { (name, digestField) ->
+            """{"name":"$name","browser_download_url":"https://example.com/$name","size":10$digestField}"""
+        }
+        val body = """[{"tag_name":"v1.0","html_url":"https://github.com/acme/widget/releases/tag/v1.0","assets":[$assets]}]"""
+        val out = GithubResolver(ForgeFakeHttp { _, _ -> resp(200, body) }).resolve(githubSource(), null)
+        return (out as ResolveOutcome.Releases).releases.single().assets
+    }
+
+    @Test fun normalizesValidSha256Digest() = runTest {
+        val hash = "Ab12".repeat(16)
+        val assets = assetsWithDigest("good.apk" to ",\"digest\":\"sha256:$hash\"")
+        assertEquals(hash.lowercase(), assets.single().sha256)
+    }
+
+    @Test fun retainsAssetsWithMissingOrNullDigest() = runTest {
+        val assets = assetsWithDigest("missing.apk" to "", "null.apk" to ""","digest":null""")
+        assertEquals(listOf("missing.apk", "null.apk"), assets.map { it.name })
+        assertTrue(assets.all { it.sha256 == null })
+    }
+
+    @Test fun dropsAssetsWithMalformedDigest() = runTest {
+        val assets = assetsWithDigest(
+            "prefix.apk" to ",\"digest\":\"sha512:${"a".repeat(64)}\"",
+            "length.apk" to ",\"digest\":\"sha256:${"a".repeat(63)}\"",
+            "nonhex.apk" to ",\"digest\":\"sha256:${"g".repeat(64)}\"",
+            "number.apk" to ""","digest":123""",
+            "empty.apk" to ",\"digest\":\"\"",
+            "missing.apk" to "",
+        )
+        assertEquals(listOf("missing.apk"), assets.map { it.name })
+    }
+
     @Test fun notModifiedOn304() = runTest {
         val http = ForgeFakeHttp { _, _ -> resp(304) }
         assertEquals(ResolveOutcome.NotModified, GithubResolver(http).resolve(githubSource(), "e"))
