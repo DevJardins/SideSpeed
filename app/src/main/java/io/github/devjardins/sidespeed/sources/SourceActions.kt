@@ -63,6 +63,8 @@ class SourceActions(
     private val installedSigners: (pkg: String) -> Set<String> = { emptySet() },
     /** Device ABIs for the install offer's asset pick. */
     private val supportedAbis: List<String> = emptyList(),
+    /** Runs after a source is removed, so its waiting first install can stop. */
+    private val onSourceRemoved: (sourceId: String) -> Unit = {},
 ) {
     private val runCheck = checkNow
     private val pendingLock = Any()
@@ -142,11 +144,13 @@ class SourceActions(
 
     /**
      * Removes a source, then cancels its pending fire-and-forget check, if
-     * any. A failed store write throws before the check is touched.
+     * any, and its waiting first install. A failed store write throws before
+     * either is touched.
      */
     suspend fun remove(id: String): Boolean {
         val removed = store.remove(id)
         synchronized(pendingLock) { pendingChecks.remove(id) }?.cancel()
+        if (removed) onSourceRemoved(id)
         return removed
     }
 

@@ -232,6 +232,26 @@ class SourceActionsTest {
         assertTrue(local.pendingIds().isEmpty())
     }
 
+    @Test fun removeCancelsThatSourcesPendingInstall() = runTest {
+        val cancelled = mutableListOf<String>()
+        val local = SourceActions(
+            store,
+            checkNow = { _, _ -> SourceCheckResult.CHECKED },
+            scope = bg,
+            eligible = { it == "org.example.app" },
+            ownPackage = "io.github.devjardins.sidespeed",
+            clock = { 7L },
+            onSourceRemoved = { cancelled += it },
+        )
+        val id = (local.add("github.com/a/b", "org.example.app") as SourceAddOutcome.Added).source.id
+        bg.advanceUntilIdle()
+        assertTrue(local.remove(id))
+        assertEquals(listOf(id), cancelled)
+        // Removing nothing cancels nothing.
+        assertFalse(local.remove("000000000099"))
+        assertEquals(listOf(id), cancelled)
+    }
+
     @Test fun removeCancelsPendingCheck() = runTest {
         val checking = mutableListOf<String>()
         val gate = CompletableDeferred<Unit>()

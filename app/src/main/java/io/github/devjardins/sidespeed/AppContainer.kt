@@ -474,6 +474,8 @@ class AppContainer(context: Context) {
                 runCatching { installedSignerSha256(appContext.packageManager, pkg) }.getOrDefault(emptySet())
             },
             supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            // The detail view is gone with the source: nothing can confirm it any more.
+            onSourceRemoved = { appUpdater.cancelForSource(it) },
         )
     }
 

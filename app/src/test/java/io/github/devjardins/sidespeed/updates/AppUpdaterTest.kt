@@ -74,6 +74,7 @@ class AppUpdaterTest {
         onFallback: () -> Unit = {},
         installed: (String) -> Pair<Long, Set<String>> = { 2L to signer },
         confirmTimeoutMs: Long = 200,
+        confirmWaitMs: Long = 10_000,
         confirmPollMs: Long = 5,
         disconnectTimeoutMs: Long = 200,
         throttleMs: Long = 0,
@@ -116,6 +117,7 @@ class AppUpdaterTest {
             scope = scope,
             statusResults = statusResults,
             confirmTimeoutMs = confirmTimeoutMs,
+            confirmWaitMs = confirmWaitMs,
             confirmPollMs = confirmPollMs,
             disconnectTimeoutMs = disconnectTimeoutMs,
             isInstalled = isInstalled,
@@ -1182,6 +1184,70 @@ class AppUpdaterTest {
         u.confirmInstall()
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("9"), end)
+    }
+
+    @Test fun firstInstallConfirmWaitTimesOutAndFreesSlot() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = installCandidate(bytes)
+        val u = updater(
+            apkBytes = bytes,
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            confirmWaitMs = 100,
+        )
+        u.start(installRequest(c))
+        u.awaitState { it is AppUpdateUiState.ReadyToConfirm }
+        // Nobody confirms: the wait times out and the attempt goes idle, deleting the file.
+        val end = u.awaitState { it is AppUpdateUiState.Idle }
+        assertEquals(AppUpdateUiState.Idle, end)
+        assertEquals(emptyList<String>(), updateFiles())
+        // The slot is free: a new start is accepted instead of refused as a no-op.
+        val bad = UpdateCandidate("http://example.com/b.apk", null, 10, 3, requireChecksum = false)
+        u.start(AppUpdateRequest(pkg, bad, "2"))
+        val failed = u.awaitState { it is AppUpdateUiState.Failed }
+        assertEquals("Download failed.", (failed as AppUpdateUiState.Failed).reason.english())
+    }
+
+    @Test fun cancelForSourceStopsWaitingFirstInstall() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = installCandidate(bytes)
+        val fallbackCalls = Collections.synchronizedList(mutableListOf<File>())
+        val u = updater(
+            apkBytes = bytes,
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            fallbackCalls = fallbackCalls,
+        )
+        u.start(installRequest(c, sourceId = "src1"))
+        u.awaitState { it is AppUpdateUiState.ReadyToConfirm }
+        // Another source's removal changes nothing.
+        u.cancelForSource("src2")
+        assertTrue(u.uiState is AppUpdateUiState.ReadyToConfirm)
+        u.cancelForSource("src1")
+        u.awaitState { it is AppUpdateUiState.Idle }
+        assertTrue(fallbackCalls.isEmpty())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun cancelForSourceKeepsCommittingInstall() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = installCandidate(bytes)
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        val u = updater(
+            apkBytes = bytes,
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            installed = { 3L to signer },
+            statusResults = statuses,
+        )
+        u.start(installRequest(c, sourceId = "src1"))
+        u.awaitState { it is AppUpdateUiState.ReadyToConfirm }
+        u.confirmInstall()
+        u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
+        // Past the commit point the install must finish: no cancel.
+        u.cancelForSource("src1")
+        assertTrue(u.uiState is AppUpdateUiState.AwaitingConfirmation)
+        u.reset()
     }
 
     @Test fun install_onInstalled_failure_still_done() = runBlocking {
