@@ -870,6 +870,40 @@ class RemoteReadsTest {
         assertTrue(fixture.reads.sourceOfferRows(id).isEmpty())
     }
 
+    @Test fun refreshThatReadBeforeARemovalDoesNotPublishTheRemovedOffer() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        val id = fixture.sourceList.value.single().id
+        reads.refreshSources()
+        fun offerKind() = reads.sourceOfferRows(id).singleOrNull()
+            ?.get(RemoteWire.offerColumns.indexOf(RemoteWire.COL_KIND))
+        assertEquals(RemoteWire.KIND_ITEM, offerKind())
+        runCurrent()
+
+        val resumeRead = CompletableDeferred<Unit>()
+        fixture.sourceStatesReadGate = resumeRead
+        fixture.memSourceStore.update(id) { it.copy(includePrereleases = true) }
+        runCurrent()
+        assertNull(fixture.sourceStatesReadGate)
+
+        assertTrue(fixture.sourceActions.remove(id))
+        fixture.sourceStates.value -= id
+        runCurrent()
+        assertEquals(RemoteWire.KIND_HEAD, offerKind())
+
+        resumeRead.complete(Unit)
+        runCurrent()
+        assertNull(offerKind())
+        assertTrue(reads.sourcesRows().isEmpty())
+    }
+
     @Test fun sourceOfferEmptyWithoutSourceCandidateOrInstalledApp() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         fixture.reads.refreshSources()

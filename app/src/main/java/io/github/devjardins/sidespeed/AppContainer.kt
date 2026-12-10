@@ -417,7 +417,7 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** Update sources the person added (Obtainium-like). Stored on the TV only. */
+    /** Update sources the person added. Stored on the TV only. */
     val sourceStore: io.github.devjardins.sidespeed.sources.SourceStore by lazy {
         io.github.devjardins.sidespeed.sources.DataStoreSourceStore(appContext)
     }
