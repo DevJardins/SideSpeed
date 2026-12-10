@@ -80,6 +80,17 @@ class ApkSignersTest {
         }
     }
 
+    @Test fun duplicateV2PairsAreRefused() {
+        val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x05)
+        val v2 = 0x7109871aL to signers(signer(cert))
+        val file = fakeApk(block(v2, v2))
+        try {
+            assertNull(apkSignerSha256(file, 27))
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun v3PreferredOnSdk28() {
         val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
         val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)

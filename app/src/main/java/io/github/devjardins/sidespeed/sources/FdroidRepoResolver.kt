@@ -150,8 +150,4 @@ class FdroidRepoResolver(
         }
         return !hasEntries || matches
     }
-
-    private fun String.toSha256(): String? =
-        takeIf { it.length == 64 && it.all { ch -> ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' } }
-            ?.lowercase()
 }
