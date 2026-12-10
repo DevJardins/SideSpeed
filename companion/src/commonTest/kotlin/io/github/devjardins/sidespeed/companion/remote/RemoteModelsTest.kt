@@ -875,10 +875,17 @@ class RemoteModelsTest {
         )
     }
 
+    @Test fun parseSourceOfferAcceptsBlankVersionName() {
+        val offer = parseSourceOffer(listOf(offerItem("version_name" to "")))
+        assertEquals("abcdef012345", offer?.id)
+        assertNull(offer?.versionName)
+        assertEquals(42L, offer?.versionCode)
+        assertEquals("https://example.com/app.apk", offer?.downloadUrl)
+    }
+
     @Test fun parseSourceOfferRefusesBadFields() {
         val bad = listOf(
             offerItem("id" to "bogus"),
-            offerItem("version_name" to ""),
             offerItem("version_code" to "1.5"),
             offerItem("download_url" to "http://example.com/app.apk"),
             offerItem("download_url" to "https://user:pass@example.com/app.apk"),

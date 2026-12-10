@@ -656,11 +656,12 @@ data class RemoteSource(
 
 /**
  * One not-installed source's install offer from `/source_offer`: the file the companion
- * downloads, checks and installs, then asks the TV to link. Null fields are empty columns.
+ * downloads, checks and installs, then asks the TV to link. Null fields are empty columns;
+ * [versionName] is null when the source names no version, as direct links do.
  */
 data class SourceOffer(
     val id: String,
-    val versionName: String,
+    val versionName: String?,
     val versionCode: Long?,
     val downloadUrl: String,
     val sha256: String?,
@@ -725,15 +726,15 @@ private fun parseSource(row: Map<String, String>): RemoteSource? {
 
 /**
  * Parses one `/source_offer` row (items only): the file a not-installed source offers, or null
- * when there is none. Every column is checked strictly: a bad id, version, download address,
+ * when there is none. Every column is checked strictly: a bad id, download address,
  * checksum, size, signer or package fails the whole offer, so the companion never installs
- * what the TV did not describe exactly.
+ * what the TV did not describe exactly. A blank version name reads as null, for direct
+ * links, which name no version until the file is downloaded.
  */
 fun parseSourceOffer(rows: List<Map<String, String>>): SourceOffer? {
     val row = rows.firstOrNull { it[RemoteWire.COL_KIND] == RemoteWire.KIND_ITEM } ?: return null
     val id = row[RemoteWire.COL_ID]?.takeIf { RemoteWire.isValidSourceId(it) } ?: return null
-    val versionName = row[RemoteWire.COL_VERSION_NAME]?.let(RemoteWire::decodeText)?.takeIf { it.isNotEmpty() }
-        ?: return null
+    val versionName = row[RemoteWire.COL_VERSION_NAME]?.let(RemoteWire::decodeText)?.ifEmpty { null }
     val versionCode = when (val raw = row[RemoteWire.COL_VERSION_CODE] ?: "") {
         "" -> null
         else -> raw.toLongOrNull()?.takeIf { it > 0 } ?: return null

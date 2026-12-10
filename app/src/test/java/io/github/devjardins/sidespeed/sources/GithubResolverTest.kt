@@ -27,6 +27,13 @@ private class ForgeFakeHttp(
         calls += Call("HEAD", url, headers, null)
         return handler(url, headers)
     }
+
+    override suspend fun getToFile(
+        url: String,
+        headers: Map<String, String>,
+        maxBytes: Long,
+        dest: java.io.File,
+    ): HttpFileResponse? = null
 }
 
 private fun resp(code: Int, body: String = "", headers: Map<String, String> = emptyMap()) =

@@ -131,6 +131,17 @@ internal fun sourcesBack(detailId: String?, addStep: AddStep?): SourcesBack = wh
 }
 
 /**
+ * Which row the app picker focuses: 0 is the "an app the TV doesn't have yet"
+ * row, then one per app in list order. Back from the address step lands on the
+ * picked app's row; anything unknown lands on the first row, as on first open.
+ */
+internal fun pickerFocusRow(apps: List<AppEntry>?, pickedPkg: String?): Int {
+    if (pickedPkg == null) return 0
+    val index = apps?.indexOfFirst { it.packageName == pickedPkg } ?: -1
+    return if (index < 0) 0 else index + 1
+}
+
+/**
  * The Update sources sub-screen: the person's source list, a two-step Add flow
  * (pick an app, then type its release address), and one detail view per source
  * for pre-releases, the file filter, checking, and removing.
@@ -165,6 +176,8 @@ fun SourcesScreen(
     }
 
     var addStep by remember { mutableStateOf<AddStep?>(null) }
+    // The app picked in the add flow, kept so Back from the address step lands on its row.
+    var addPickedPkg by remember { mutableStateOf<String?>(null) }
     var detailId by remember { mutableStateOf<String?>(null) }
     var urlText by remember { mutableStateOf("") }
     var addError by remember { mutableStateOf<UiText?>(null) }
@@ -221,6 +234,7 @@ fun SourcesScreen(
     fun closeToList(focusId: String?) {
         detailId = null
         addStep = null
+        addPickedPkg = null
         urlText = ""
         addError = null
         saveError = null
@@ -389,6 +403,7 @@ fun SourcesScreen(
                 addStep != null -> AddFlow(
                     step = addStep!!,
                     apps = apps?.let { eligibleApps(it, ownPackage) },
+                    pickedPkg = addPickedPkg,
                     urlText = urlText,
                     // A new address makes the last add's problem line stale.
                     onUrlText = {
@@ -400,6 +415,7 @@ fun SourcesScreen(
                     error = addError,
                     onPick = { pkg ->
                         addStep = AddStep.EnterUrl(pkg)
+                        addPickedPkg = pkg
                         urlText = ""
                         addError = null
                     },
@@ -557,6 +573,8 @@ private fun AddFlow(
     step: AddStep,
     /** The eligible apps, or null while the installed-app list loads. */
     apps: List<AppEntry>?,
+    /** The app picked before the address step, so Back lands on its row. */
+    pickedPkg: String?,
     urlText: String,
     onUrlText: (String) -> Unit,
     urlFieldFocus: FocusRequester,
@@ -573,10 +591,18 @@ private fun AddFlow(
         is AddStep.PickApp -> {
             val firstRowFocus = remember { FocusRequester() }
             val cancelFocus = remember { FocusRequester() }
-            // The "not installed yet" row is always there, so it always takes
-            // first focus; the app rows load in behind it.
-            LaunchedEffect(Unit) {
-                runCatching { firstRowFocus.requestFocus() }
+            val appRowFocus = remember { mutableMapOf<String, FocusRequester>() }
+            fun appFocuser(pkg: String): FocusRequester = appRowFocus.getOrPut(pkg) { FocusRequester() }
+            // First open lands on the first row; Back from the address step
+            // lands on the picked app's row. The screen just left releases
+            // D-pad focus a frame after it goes, so wait that out, as above.
+            LaunchedEffect(pickedPkg) {
+                withFrameNanos { }
+                withFrameNanos { }
+                val row = pickerFocusRow(apps, pickedPkg)
+                val target = apps?.getOrNull(row - 1)?.let { appFocuser(it.packageName) }
+                    ?: firstRowFocus
+                runCatching { target.requestFocus() }
             }
             Text(stringResource(R.string.sources_choose_app), style = SsType.Title, color = SsColors.TextPrimary)
             SsRow(onClick = { onPick(null) }, modifier = Modifier.fillMaxWidth().focusRequester(firstRowFocus)) {
@@ -595,7 +621,10 @@ private fun AddFlow(
                 Text(stringResource(R.string.sources_no_own_apps), style = SsType.Body, color = SsColors.TextSecondary)
             } else {
                 apps.forEach { app ->
-                    SsRow(onClick = { onPick(app.packageName) }, modifier = Modifier.fillMaxWidth()) {
+                    SsRow(
+                        onClick = { onPick(app.packageName) },
+                        modifier = Modifier.fillMaxWidth().focusRequester(appFocuser(app.packageName)),
+                    ) {
                         Text(
                             app.label,
                             style = SsType.Body,

@@ -1,9 +1,11 @@
 package io.github.devjardins.sidespeed.sources
 
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
 import java.security.cert.Certificate
+import java.util.jar.JarFile
 import java.util.jar.JarInputStream
 import java.util.zip.ZipInputStream
 
@@ -90,6 +92,108 @@ private fun indexJarWithinLimits(bytes: ByteArray): Boolean {
         true
     } catch (_: Exception) {
         false
+    }
+}
+
+/**
+ * Checks one pinned signer before passing the index stream from [file] to
+ * [read]. Same rules as the bytes form: at most 64 archive entries, 1 MiB
+ * expanded per metadata entry, 128 MiB for the index itself, 136 MiB expanded
+ * in total, and exactly one pinned signer on `index-v1.json`. Entries stream
+ * from the file, so the index never sits in memory twice.
+ */
+internal fun <T> readVerifiedIndexFile(
+    file: File,
+    fingerprint: String,
+    read: (InputStream) -> T,
+): IndexJarResult<T> {
+    // Limits walk the raw zip without verifying, so a tampered archive still
+    // reaches the signature check below and reads as BAD_SIGNATURE, as before.
+    try {
+        java.util.zip.ZipFile(file).use { zip ->
+            if (!indexZipWithinLimits(zip)) return IndexJarResult.BadResponse
+        }
+    } catch (_: Exception) {
+        return IndexJarResult.BadResponse
+    }
+    val jar = try {
+        JarFile(file, true)
+    } catch (_: Exception) {
+        return IndexJarResult.BadResponse
+    }
+    return try {
+        jar.use {
+            val indexEntry = indexFileSigner(it, fingerprint)
+                ?: return IndexJarResult.BadSignature
+            try {
+                it.getInputStream(indexEntry).use { stream -> IndexJarResult.Verified(read(stream)) }
+            } catch (_: Exception) {
+                IndexJarResult.BadResponse
+            }
+        }
+    } catch (_: Exception) {
+        IndexJarResult.BadResponse
+    }
+}
+
+private fun indexZipWithinLimits(zip: java.util.zip.ZipFile): Boolean {
+    val buffer = ByteArray(8192)
+    var total = 0L
+    var entries = 0
+    return try {
+        val names = zip.entries()
+        while (names.hasMoreElements()) {
+            val entry = names.nextElement()
+            if (++entries > MAX_ENTRIES) return false
+            val limit = if (entry.name.startsWith(META_PREFIX, ignoreCase = true)) {
+                MAX_META_ENTRY_BYTES
+            } else {
+                MAX_INDEX_JSON_BYTES
+            }
+            var expanded = 0L
+            zip.getInputStream(entry).use { stream ->
+                while (true) {
+                    val count = stream.read(buffer)
+                    if (count == -1) break
+                    expanded += count
+                    total += count
+                    if (expanded > limit || total > MAX_EXPANDED_BYTES) return false
+                }
+            }
+        }
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun indexFileSigner(jar: JarFile, fingerprint: String): java.util.jar.JarEntry? {
+    val buffer = ByteArray(8192)
+    var verified = false
+    var indexEntry: java.util.jar.JarEntry? = null
+    return try {
+        val names = jar.entries()
+        while (names.hasMoreElements()) {
+            val entry = names.nextElement()
+            if (entry.name != INDEX_NAME && !entry.name.startsWith(META_PREFIX)) return null
+            // Reading to the end triggers verification before codeSigners can be inspected.
+            jar.getInputStream(entry).use { stream ->
+                while (stream.read(buffer) != -1) {
+                    // Drain the entry without retaining it.
+                }
+            }
+            if (entry.name == INDEX_NAME) {
+                if (verified) return null
+                val signer = entry.codeSigners?.singleOrNull() ?: return null
+                val cert = signer.signerCertPath.certificates.firstOrNull() ?: return null
+                if (certSha256(cert) != fingerprint) return null
+                verified = true
+                indexEntry = entry
+            }
+        }
+        if (verified) indexEntry else null
+    } catch (_: Exception) {
+        null
     }
 }
 
