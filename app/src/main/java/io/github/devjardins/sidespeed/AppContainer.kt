@@ -414,6 +414,15 @@ class AppContainer(context: Context) {
             helperInstall = { pkg, apk -> helper.installUpdate(pkg, apk) },
             fallbackInstall = { fallback.install(it) },
             cacheDir = appContext.cacheDir,
+            // The daily job's silent installs re-read the store after downloading:
+            // a removed, un-opted, or re-resolved source no longer installs.
+            revalidateUnattended = { request ->
+                io.github.devjardins.sidespeed.sources.unattendedStillWanted(
+                    request,
+                    sourceStore.sources.first(),
+                    sourceStore.states.first(),
+                )
+            },
         )
     }
 
