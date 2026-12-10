@@ -73,7 +73,7 @@ class SourceActions(
     private val pendingChecks = mutableMapOf<String, Job>()
 
     suspend fun add(rawUrl: String, pkg: String): SourceAddOutcome {
-        if (pkg == ownPackage || !eligible(pkg)) return SourceAddOutcome.NotEligible
+        if (pkg == ownPackage || pkg in SideSpeedPackages.ALL || !eligible(pkg)) return SourceAddOutcome.NotEligible
         val parsed = when (val r = SourceUrl.parse(rawUrl)) {
             is SourceUrlResult.Invalid -> return SourceAddOutcome.Invalid(r.problem)
             is SourceUrlResult.Ok -> r

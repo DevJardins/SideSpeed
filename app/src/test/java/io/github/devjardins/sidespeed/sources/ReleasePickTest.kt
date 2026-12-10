@@ -107,12 +107,12 @@ class ReleasePickTest {
         assertNull(best(listOf(incompatible)))
     }
 
-    @Test fun bestRelease_prefersUsableApkBeforeFilterOnlyReleases() {
+    @Test fun bestRelease_picksNewestEvenWhenItNeedsAFilter() {
         val newer = release("5.0", assetNames = listOf("free-arm64.apk", "paid-arm64.apk"))
         val older = release("3.0", assetNames = listOf("free.apk", "paid.apk"))
         val usable = release("2.0")
-        assertEquals(usable, best(listOf(older, newer, usable)))
-        assertEquals(newer, best(listOf(older, newer)))
+        assertEquals(newer, best(listOf(older, newer, usable)))
+        assertEquals(older, best(listOf(older, usable)))
     }
 
     @Test fun bestRelease_stableBeatsPrereleaseWithEqualCodes() {

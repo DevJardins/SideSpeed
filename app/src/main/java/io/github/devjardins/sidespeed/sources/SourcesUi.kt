@@ -2,12 +2,13 @@ package io.github.devjardins.sidespeed.sources
 
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
+import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
 
 /** Apps that can take an update source: sideloaded, not SideSpeed itself, by label. */
 fun eligibleApps(apps: List<AppEntry>, ownPkg: String): List<AppEntry> =
-    apps.filter { it.isSideloaded && it.packageName != ownPkg }
+    apps.filter { it.isSideloaded && it.packageName != ownPkg && it.packageName !in SideSpeedPackages.ALL }
         .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
 
 /** The state pill of one source row, using the same release pick as the Companion's row. */
