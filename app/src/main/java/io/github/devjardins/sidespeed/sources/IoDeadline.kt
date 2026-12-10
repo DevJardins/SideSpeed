@@ -7,10 +7,16 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-/** Shared daemon scheduler for deadline aborts; never blocks JVM exit. */
+/** Shared daemon scheduler that only signals deadlines. */
 internal val ioDeadlineScheduler: ScheduledExecutorService by lazy {
     Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "IoDeadline").apply { isDaemon = true }
+    }
+}
+
+private val ioDeadlineWorkers by lazy {
+    Executors.newCachedThreadPool { task ->
+        Thread(task, "IoDeadlineWorker").apply { isDaemon = true }
     }
 }
 
@@ -23,72 +29,86 @@ internal val ioDeadlineScheduler: ScheduledExecutorService by lazy {
  */
 internal class IoDeadline(
     deadlineMs: Long,
-    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
     private val scheduler: ScheduledExecutorService = ioDeadlineScheduler,
 ) {
     private val targetMs = clock() + deadlineMs
     private val lock = Any()
-    private val actions = mutableListOf<() -> Unit>()
+    private val aborts = ArrayDeque<() -> Unit>()
+    private val closes = ArrayDeque<() -> Unit>()
     private var future: ScheduledFuture<*>? = null
-    private var fired = false
+    private var cancelled = false
+    private var workerRunning = false
+    @Volatile private var fired = false
+
+    fun hasExpired(): Boolean = fired || clock() >= targetMs
 
     /** Starts the countdown. */
     fun arm() {
         synchronized(lock) {
-            if (fired || future != null) return
+            if (cancelled || fired || future != null) return
             val delayMs = (targetMs - clock()).coerceAtLeast(0L)
             future = scheduler.schedule({ fire() }, delayMs, TimeUnit.MILLISECONDS)
         }
     }
 
     /** Disconnects [conn] if the deadline fires while it is live. */
-    fun watch(conn: HttpURLConnection) {
-        add {
-            runCatching { conn.disconnect() }
-        }
-    }
+    fun watch(conn: HttpURLConnection) = onFire(conn::disconnect)
 
     /** Closes [stream] if the deadline fires while it is open. */
     fun watch(stream: Closeable?) {
-        if (stream != null) {
-            add {
-                runCatching { stream.close() }
-            }
-        }
+        if (stream != null) enqueue(closes, stream::close)
     }
 
-    /** Runs [action] if the deadline fires. */
-    fun onFire(action: () -> Unit) {
-        add {
-            runCatching { action() }
-        }
-    }
+    /** Registers a connection abort. Once armed, register the abort before watching its stream. */
+    fun onFire(action: () -> Unit) = enqueue(aborts, action)
 
-    private fun add(action: () -> Unit) {
-        val runNow = synchronized(lock) {
-            if (fired) true else {
-                actions += action
-                false
-            }
+    private fun enqueue(queue: ArrayDeque<() -> Unit>, action: () -> Unit) {
+        synchronized(lock) {
+            if (cancelled) return
+            queue.addLast(action)
+            if (fired) startWorker()
         }
-        if (runNow) action()
     }
 
     private fun fire() {
-        val pending = synchronized(lock) {
+        synchronized(lock) {
+            if (cancelled || fired) return
             fired = true
             future = null
-            actions.toList().also { actions.clear() }
+            startWorker()
         }
-        pending.forEach { it() }
     }
 
-    /** Stops the countdown; a request that finished needs no abort. */
-    fun cancel() {
-        synchronized(lock) {
-            future?.cancel(false)
-            future = null
-            actions.clear()
+    /** Called with [lock] held. Each deadline has its own worker when it fires. */
+    private fun startWorker() {
+        if (workerRunning || (aborts.isEmpty() && closes.isEmpty())) return
+        workerRunning = true
+        ioDeadlineWorkers.execute(::drainActions)
+    }
+
+    private fun drainActions() {
+        while (true) {
+            val action = synchronized(lock) {
+                val next = aborts.removeFirstOrNull() ?: closes.removeFirstOrNull()
+                if (next == null) {
+                    workerRunning = false
+                    return
+                }
+                next
+            }
+            runCatching(action)
         }
+    }
+
+    /** Stops the countdown and returns whether the request finished in time. */
+    fun cancel(): Boolean = synchronized(lock) {
+        if (fired) return@synchronized false
+        cancelled = true
+        future?.cancel(false)
+        future = null
+        aborts.clear()
+        closes.clear()
+        !hasExpired()
     }
 }

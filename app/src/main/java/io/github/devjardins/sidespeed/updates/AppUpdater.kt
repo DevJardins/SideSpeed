@@ -113,6 +113,7 @@ class AppUpdater(
 
     private var attempt = 0L
     private var job: Job? = null
+    // Registered by the current attempt and detached immediately on reset.
     private var confirmGate: CompletableDeferred<Unit>? = null
 
     private val updateDir by lazy {
@@ -185,6 +186,7 @@ class AppUpdater(
         ++attempt
         val previous = job
         job = null
+        confirmGate = null
         _progress.value = null
         previous?.cancel()
     }
@@ -316,9 +318,12 @@ class AppUpdater(
             signerSha256 = apkFacts.signerSha256,
         )
         val gate = CompletableDeferred<Unit>()
-        synchronized(this) { confirmGate = gate }
-        try {
+        synchronized(this) {
+            if (token != attempt) return AppUpdateUiState.Idle
+            confirmGate = gate
             publish(token, AppUpdateUiState.ReadyToConfirm(installFacts))
+        }
+        try {
             // The detail view can go away while this waits (its source removed):
             // time out so the slot frees instead of blocking the updater.
             if (withTimeoutOrNull(confirmWaitMs) { gate.await() } == null) {

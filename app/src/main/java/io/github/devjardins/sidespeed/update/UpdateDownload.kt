@@ -11,6 +11,7 @@ import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.MalformedURLException
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.concurrent.ScheduledExecutorService
 
@@ -60,7 +61,7 @@ class UpdateDownload private constructor(
     private val open: (url: String) -> Opened,
     private val allowDebugHttp: Boolean,
     private val downloadDeadlineMs: Long = DOWNLOAD_DEADLINE_MS,
-    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
     private val scheduler: ScheduledExecutorService = ioDeadlineScheduler,
 ) {
     constructor(open: (url: String) -> Opened) : this(open, allowDebugHttp = false)
@@ -89,7 +90,7 @@ class UpdateDownload private constructor(
             return Result.failure(e)
         }
         // Coroutine cancellation cannot interrupt a thread parked in a socket
-        // read, so the deadline closes the stream and aborts the connection.
+        // read, so the deadline aborts the connection before closing the stream.
         val deadline = IoDeadline(downloadDeadlineMs, clock, scheduler)
         deadline.arm()
         val opened: Opened = try {
@@ -98,10 +99,10 @@ class UpdateDownload private constructor(
             deadline.cancel()
             return fail(e)
         }
-        deadline.watch(opened.body)
         deadline.onFire { opened.abort() }
+        deadline.watch(opened.body)
         try {
-            return downloadBody(opened, dest, part, maxBytes, onProgress, ::fail)
+            return downloadBody(opened, dest, part, maxBytes, deadline, onProgress, ::fail)
         } finally {
             deadline.cancel()
         }
@@ -112,6 +113,7 @@ class UpdateDownload private constructor(
         dest: File,
         part: File,
         maxBytes: Long,
+        deadline: IoDeadline,
         onProgress: (Int) -> Unit,
         fail: (Throwable) -> Result<File>,
     ): Result<File> {
@@ -131,6 +133,7 @@ class UpdateDownload private constructor(
                     var lastPercent = -1
                     while (true) {
                         currentCoroutineContext().ensureActive()
+                        if (deadline.hasExpired()) throw SocketTimeoutException()
                         val n = body.read(buf)
                         if (n < 0) break
                         total += n
@@ -150,6 +153,7 @@ class UpdateDownload private constructor(
                     if (lastPercent != 100) onProgress(100)
                 }
             }
+            if (!deadline.cancel()) throw SocketTimeoutException()
             if (!part.renameTo(dest)) {
                 return fail(IllegalStateException("Could not move download into place"))
             }
@@ -217,7 +221,7 @@ class UpdateDownload private constructor(
             allowDebugHttp: Boolean = false,
             connect: (URL) -> HttpURLConnection,
             openDeadlineMs: Long = DOWNLOAD_DEADLINE_MS,
-            clock: () -> Long = { System.currentTimeMillis() },
+            clock: () -> Long = { System.nanoTime() / 1_000_000L },
             scheduler: ScheduledExecutorService = ioDeadlineScheduler,
         ): Opened {
             // Bounds the connect, redirect and header phase; the body phase is

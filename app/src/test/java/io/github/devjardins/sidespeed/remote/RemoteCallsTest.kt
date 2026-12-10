@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -325,9 +326,14 @@ internal class RemoteToolsFixture(
     val sourceStates = MutableStateFlow<Map<String, SourceState>>(emptyMap())
     private var sourceSeq = 0L
     var failSourceUpdates = false
+    var sourceStatesReadGate: CompletableDeferred<Unit>? = null
     val memSourceStore = object : SourceStore {
         override val sources = sourceList
-        override val states = sourceStates
+        override val states = sourceStates.onEach {
+            val gate = sourceStatesReadGate
+            sourceStatesReadGate = null
+            gate?.await()
+        }
         private var budget = io.github.devjardins.sidespeed.sources.GithubBudget()
         override suspend fun updateGithubBudget(
             change: (io.github.devjardins.sidespeed.sources.GithubBudget) -> io.github.devjardins.sidespeed.sources.GithubBudget,
