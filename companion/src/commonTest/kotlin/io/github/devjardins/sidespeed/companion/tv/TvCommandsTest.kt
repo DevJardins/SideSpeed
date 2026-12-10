@@ -500,6 +500,19 @@ class TvCommandsTest {
         )
     }
 
+    @Test fun sourceSetAutoExtra() {
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_set --arg abcdef012345 --extra auto:b:true",
+            TvCommands.callSourceSet("abcdef012345", null, null, auto = true),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_set --arg abcdef012345 --extra prerelease:b:false --extra auto:b:false",
+            TvCommands.callSourceSet("abcdef012345", false, null, auto = false),
+        )
+    }
+
     @Test fun sourceSetEmptyFilterClears() {
         assertEquals(
             "content call --uri content://io.github.devjardins.sidespeed.status/now " +
@@ -534,6 +547,18 @@ class TvCommandsTest {
                 "--method source_add_new --extra 'url:s:$url'",
             TvCommands.callSourceAddNew(url, 29),
         )
+    }
+
+    @Test fun sourceAddNewWithPkgQuotesTheExtra() {
+        val url = "https://github.com/owner/repo"
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method source_add_new --extra 'url:s:$url' --extra pkg:s:com.example.app",
+            TvCommands.callSourceAddNew(url, tvSdk = 28, pkg = "com.example.app"),
+        )
+        assertFailsWith<IllegalArgumentException> {
+            TvCommands.callSourceAddNew(url, 34, pkg = "not a pkg")
+        }
     }
 
     @Test fun sourceAddNewRefusesUnusableUrl() {

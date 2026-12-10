@@ -687,6 +687,14 @@ class CompileStatusProviderTest {
         )
     }
 
+    @Test fun sourceSetLetsAutoExtraThrough() {
+        val provider = CompileStatusProvider().apply { callingUid = { CompileStatusProvider.SHELL_UID } }
+        assertEquals(
+            setOf(RemoteWire.EXTRA_PRERELEASE, RemoteWire.EXTRA_FILTER, RemoteWire.EXTRA_AUTO),
+            provider.allowedCallKeys(RemoteWire.METHOD_SOURCE_SET),
+        )
+    }
+
     @Test fun nowQueryStillWorksForNonShell() {
         for (uid in listOf(10123, 0)) {
             val provider = CompileStatusProvider().apply { callingUid = { uid } }
@@ -1153,5 +1161,88 @@ class CompileStatusProviderTest {
         )
         assertFalse(badMode.ok)
         assertEquals(RemoteWire.ERR_INVALID_ARG, badMode.error)
+    }
+
+    @Test fun sourceAddNewAcceptsPkgExtra() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fixture = RemoteToolsFixture(scope)
+            val provider = toolsProvider(fixture)
+            assertEquals(
+                setOf(RemoteWire.EXTRA_URL, RemoteWire.EXTRA_PKG),
+                provider.allowedCallKeys(RemoteWire.METHOD_SOURCE_ADD_NEW),
+            )
+            // The pinned package reaches RemoteCalls: it is stored on the new source.
+            val result = provider.dispatchCall(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                extras = mapOf(
+                    RemoteWire.EXTRA_URL to "github.com/acme/widget",
+                    RemoteWire.EXTRA_PKG to "com.example.nine",
+                ),
+            )
+            assertTrue(result.ok)
+            assertEquals("com.example.nine", fixture.sourceList.value.single().packageName)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun sourceAddNewRefusesUnknownExtra() {
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteCalls = { error("remote target read before validation") }
+        }
+        assertEquals(
+            setOf(RemoteWire.EXTRA_URL, RemoteWire.EXTRA_PKG),
+            provider.allowedCallKeys(RemoteWire.METHOD_SOURCE_ADD_NEW),
+        )
+        // An unknown key never reaches RemoteCalls, like the other typed extras.
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                extras = mapOf(
+                    RemoteWire.EXTRA_URL to "github.com/acme/widget",
+                    RemoteWire.EXTRA_PKG to "com.example.nine",
+                    "extra" to "bad",
+                ),
+            ).error,
+        )
+    }
+
+    @Test fun allowlistMatchesDocumentedTypedExtras() {
+        // Mirrors the extras list in AGENTS.md section 5 (plus the legacy
+        // compile_package keep extra): update both together so they can't drift.
+        val expected = mapOf(
+            CompileStatusProvider.METHOD_COMPILE_PACKAGE to setOf(CompileStatusProvider.EXTRA_KEEP),
+            RemoteWire.METHOD_EXTRAS_OFF to setOf(RemoteWire.EXTRA_VARIANT),
+            RemoteWire.METHOD_EXTRAS_ON to setOf(RemoteWire.EXTRA_VARIANT),
+            RemoteWire.METHOD_KEEP_SET to setOf(RemoteWire.EXTRA_KEEP),
+            RemoteWire.METHOD_LAUNCH_COMPILE_TIMED to setOf(RemoteWire.EXTRA_MODE),
+            RemoteWire.METHOD_APP_MODE to setOf(RemoteWire.EXTRA_MODE),
+            RemoteWire.METHOD_SOURCE_ADD to setOf(RemoteWire.EXTRA_URL),
+            RemoteWire.METHOD_SOURCE_ADD_NEW to setOf(RemoteWire.EXTRA_URL, RemoteWire.EXTRA_PKG),
+            RemoteWire.METHOD_SOURCE_LINK to setOf(RemoteWire.EXTRA_PKG, RemoteWire.EXTRA_VERSION_CODE),
+            RemoteWire.METHOD_SOURCE_SET to setOf(
+                RemoteWire.EXTRA_PRERELEASE, RemoteWire.EXTRA_FILTER, RemoteWire.EXTRA_AUTO,
+            ),
+        )
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+        }
+        for ((method, keys) in expected) {
+            assertEquals(method, keys, provider.allowedCallKeys(method))
+        }
+        // Nothing else takes extras: every other known method refuses any key.
+        val others = (RemoteWire.METHODS + setOf(
+            CompileStatusProvider.METHOD_COMPILE_PACKAGE,
+            CompileStatusProvider.METHOD_OPTIMIZE_NOW,
+            CompileStatusProvider.METHOD_RESET_PACKAGE,
+            CompileStatusProvider.METHOD_ADD_LAUNCHES,
+        )) - expected.keys
+        assertTrue(others.isNotEmpty())
+        for (method in others) {
+            assertEquals(method, emptySet<String>(), provider.allowedCallKeys(method))
+        }
     }
 }

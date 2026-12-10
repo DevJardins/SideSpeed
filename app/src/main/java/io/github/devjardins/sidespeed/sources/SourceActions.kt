@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.sources
 
+import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -93,13 +94,19 @@ class SourceActions(
      * Adds a source for an app that isn't installed yet (phase 2). The source keeps no package
      * unless its address names one (F-Droid `pkg=`), and it is linked when the app is installed.
      */
-    suspend fun addNew(rawUrl: String): SourceAddOutcome {
+    suspend fun addNew(rawUrl: String, expectedPkg: String? = null): SourceAddOutcome {
         val parsed = when (val r = SourceUrl.parse(rawUrl)) {
             is SourceUrlResult.Invalid -> return SourceAddOutcome.Invalid(r.problem)
             is SourceUrlResult.Ok -> r
         }
-        if (parsed.kind == SourceKind.FDROID_REPO && parsed.packageName == null) return SourceAddOutcome.NeedsPackage
-        val pkg = parsed.packageName
+        if (parsed.kind == SourceKind.FDROID_REPO && parsed.packageName == null && expectedPkg == null) {
+            return SourceAddOutcome.NeedsPackage
+        }
+        if (parsed.packageName != null && expectedPkg != null && parsed.packageName != expectedPkg) {
+            return SourceAddOutcome.WrongPackage
+        }
+        val pkg = expectedPkg ?: parsed.packageName
+        if (pkg != null && !PackageNames.isValid(pkg)) return SourceAddOutcome.Invalid(SourceUrlProblem.BAD_PACKAGE)
         if (pkg != null && (pkg == ownPackage || pkg in SideSpeedPackages.ALL)) return SourceAddOutcome.NotEligible
         if (pkg != null && installed(pkg)) return SourceAddOutcome.AlreadyInstalled
         return when (val added = store.add(parsed.kind, parsed.url, pkg, clock())) {
@@ -155,23 +162,52 @@ class SourceActions(
     }
 
     /**
-     * Changes one source's pre-release flag and/or asset filter in a single
-     * store write. Null [prerelease] leaves the flag alone; [filter] only
-     * applies when [setFilter] is true (null clears). An invalid glob refuses
-     * without writing, as does a missing row.
+     * Changes one source's pre-release flag, asset filter and/or auto-update
+     * switch in a single store write. Null [prerelease] leaves the flag
+     * alone; [filter] only applies when [setFilter] is true (null clears);
+     * null [auto] leaves the auto-update switch alone. An invalid glob
+     * refuses without writing, as does a missing row. Turning auto-update on
+     * is refused (nothing changes) for a direct file link and unless the source
+     * names a package that is installed and sideloaded (never SideSpeed itself);
+     * turning it off is always allowed.
      */
-    suspend fun applySettings(id: String, prerelease: Boolean?, filter: String?, setFilter: Boolean): Boolean {
+    suspend fun applySettings(
+        id: String,
+        prerelease: Boolean?,
+        filter: String?,
+        setFilter: Boolean,
+        auto: Boolean? = null,
+    ): Boolean {
         if (setFilter && filter != null && !AssetGlob.isValid(filter)) return false
+        if (auto == true) {
+            val source = store.sources.first().find { it.id == id } ?: return false
+            // The runner never auto-updates a direct file link: the version is
+            // known only after download, so the switch stays off for those.
+            if (source.kind == SourceKind.DIRECT_URL) return false
+            val pkg = source.packageName ?: return false
+            if (pkg == ownPackage || pkg in SideSpeedPackages.ALL || !eligible(pkg) || !installed(pkg)) {
+                return false
+            }
+        }
         return store.update(id) { old ->
             old.copy(
                 includePrereleases = prerelease ?: old.includePrereleases,
                 assetFilter = if (setFilter) filter else old.assetFilter,
+                autoUpdate = auto ?: old.autoUpdate,
             )
         } != null
     }
 
     suspend fun setIncludePrereleases(id: String, on: Boolean): Boolean =
         applySettings(id, prerelease = on, filter = null, setFilter = false)
+
+    /**
+     * Turns one source's auto-update switch on or off, like the TV's Sources
+     * screen. Turning it on is refused (nothing changes) for a direct file
+     * link and unless the source's app is installed and sideloaded.
+     */
+    suspend fun setAutoUpdate(id: String, on: Boolean): Boolean =
+        applySettings(id, prerelease = null, filter = null, setFilter = false, auto = on)
 
     /** Null clears the filter; anything else must pass [AssetGlob.isValid]. */
     suspend fun setAssetFilter(id: String, filter: String?): Boolean =

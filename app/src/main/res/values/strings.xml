@@ -685,6 +685,14 @@
     <!-- Switch letting pre-releases count for this source. -->
     <string name="sources_detail_prereleases">Include pre-releases</string>
     <string name="sources_prereleases_caveat">Pre-releases can be unstable.</string>
+    <!-- Switch installing this source's verified updates without asking. Shows only when the app is installed. -->
+    <string name="sources_detail_auto">Auto-update</string>
+    <!-- Caveat under the Auto-update switch. Keep: signed, developer -->
+    <string name="sources_auto_caveat">Updates install without asking. They must be signed by the same developer.</string>
+    <!-- Line above the source list when notifications are off; asks once here and only here. -->
+    <string name="sources_notify_off">Notifications are off, so SideSpeed can\'t tell you about updates.</string>
+    <!-- Button asking for notification permission from the Sources screen. -->
+    <string name="sources_notify_turn_on">Turn on notifications</string>
     <!-- A glob over release file names; translators: "file filter" is a pattern like *.apk. -->
     <string name="sources_filter_label">File filter</string>
     <!-- Shown when a source has no file filter. -->
@@ -1143,4 +1151,22 @@
     <string name="install_verify_own_app">SideSpeed can\'t install itself from a source.</string>
     <!-- A new install from an F-Droid source: the file's signing key isn't the one the repo lists. -->
     <string name="install_verify_signer_mismatch">The file isn\'t signed with the key the source lists.</string>
+
+    <!-- Notifications -->
+    <!-- Android notification channel name for app update notifications. -->
+    <string name="notify_channel_updates">App updates</string>
+    <!-- Notification title when a followed source offers a new version. %1$s is an app's name. -->
+    <string name="notify_update_title">Update for %1$s</string>
+    <!-- Notification text when a followed source offers a new version. %1$s is a version name. Keep: SideSpeed -->
+    <string name="notify_update_text">Version %1$s is ready. Open SideSpeed to install it.</string>
+    <!-- Notification title when an auto-update installs. %1$s is an app's name. -->
+    <string name="notify_auto_updated_title">Updated %1$s</string>
+    <!-- Notification text when an auto-update installs. %1$s is a version name. -->
+    <string name="notify_auto_updated_text">Now on version %1$s.</string>
+    <!-- Notification title when an auto-update fails. %1$s is an app's name. -->
+    <string name="notify_auto_failed_title">Couldn\'t update %1$s</string>
+    <!-- Notification text when an auto-update fails. Keep: SideSpeed -->
+    <string name="notify_auto_failed_text">Open SideSpeed for details.</string>
+    <!-- Failure reason when an unattended update cannot run because the helper is down. -->
+    <string name="auto_update_needs_person">The helper isn\'t running, so this update needs you. Open the app\'s page to install it.</string>
 </resources>

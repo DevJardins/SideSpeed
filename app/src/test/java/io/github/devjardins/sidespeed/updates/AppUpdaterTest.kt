@@ -1,8 +1,19 @@
 package io.github.devjardins.sidespeed.updates
 
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.helper.CommandAllowlist
 import io.github.devjardins.sidespeed.helper.InstallOutcome
+import io.github.devjardins.sidespeed.sources.AppSource
+import io.github.devjardins.sidespeed.sources.AutoResult
+import io.github.devjardins.sidespeed.sources.FakeNoticePrefs
+import io.github.devjardins.sidespeed.sources.ResolvedAsset
+import io.github.devjardins.sidespeed.sources.ResolvedRelease
+import io.github.devjardins.sidespeed.sources.SourceKind
+import io.github.devjardins.sidespeed.sources.SourceNotices
+import io.github.devjardins.sidespeed.sources.SourceState
+import io.github.devjardins.sidespeed.sources.SourceUpdatesRunner
+import io.github.devjardins.sidespeed.sources.unattendedStillWanted
 import io.github.devjardins.sidespeed.testing.english
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.update.ApkFacts
@@ -16,11 +27,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
@@ -73,6 +87,7 @@ class AppUpdaterTest {
         freeBytes: Long = Long.MAX_VALUE,
         helperUp: Boolean = true,
         helperResult: InstallOutcome = InstallOutcome.Started,
+        onHelperInstall: suspend () -> Unit = {},
         fallbackResult: FallbackInstallOutcome = FallbackInstallOutcome.Committed(sessionId),
         onFallback: () -> Unit = {},
         installed: (String) -> Pair<Long, Set<String>> = { 2L to signer },
@@ -91,12 +106,15 @@ class AppUpdaterTest {
         isInstalled: (String) -> Boolean = { false },
         ownPackages: Set<String> = emptySet(),
         onInstalled: suspend (String, String, Set<String>) -> Unit = { _, _, _ -> },
+        downloadGate: CountDownLatch? = null,
+        revalidateUnattended: (suspend (AppUpdateRequest) -> Boolean)? = null,
     ): AppUpdater {
         val bytes = apkBytes
         val c = candidate ?: (variant ?: testVariant(bytes)).toCandidate()
         val facts = apkFacts ?: ApkFacts(pkg, c.versionCode ?: 3L, signer)
         val dl = UpdateDownload(open = { url ->
             requestedUrls?.add(url)
+            downloadGate?.await(10, TimeUnit.SECONDS)
             val body: InputStream = fakeBody
                 ?: if (throttleMs > 0) ThrottledInputStream(bytes, throttleMs) else bytes.inputStream()
             UpdateDownload.Opened(url, fakeLength ?: bytes.size.toLong(), body)
@@ -108,6 +126,7 @@ class AppUpdaterTest {
             helperUp = { helperUp },
             helperInstall = { p, _ ->
                 helperCalls += p
+                onHelperInstall()
                 helperResult
             },
             fallbackInstall = { apk ->
@@ -126,6 +145,7 @@ class AppUpdaterTest {
             isInstalled = isInstalled,
             ownPackages = ownPackages,
             onInstalled = onInstalled,
+            revalidateUnattended = revalidateUnattended,
         )
     }
 
@@ -1311,5 +1331,497 @@ class AppUpdaterTest {
         statuses.value = mapOf(sessionId to FallbackResult.Success)
         val end = u.awaitState { it is AppUpdateUiState.Done }
         assertEquals(AppUpdateUiState.Done("9"), end)
+    }
+
+    private fun unattendedRequest(candidate: UpdateCandidate, version: String = "2") =
+        AppUpdateRequest(pkg, candidate, version, unattended = true)
+
+    @Test fun unattended_update_with_helper_up_installs_and_ends_done() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val reads = AtomicInteger()
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
+            helperCalls = helperCalls,
+        )
+        val end = u.runUnattended(unattendedRequest(v.toCandidate()))
+        assertEquals(AppUpdateUiState.Done("2"), end)
+        assertEquals(listOf(pkg), helperCalls)
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun unattended_with_helper_down_fails_without_fallback() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val fallbackCalls = Collections.synchronizedList(mutableListOf<File>())
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            helperUp = false,
+            helperCalls = helperCalls,
+            fallbackCalls = fallbackCalls,
+        )
+        val end = u.runUnattended(unattendedRequest(v.toCandidate()))
+        assertEquals(
+            "The helper isn\'t running, so this update needs you. Open the app\'s page to install it.",
+            (end as AppUpdateUiState.Failed).reason.english(),
+        )
+        assertTrue(helperCalls.isEmpty())
+        assertTrue(fallbackCalls.isEmpty())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun unattended_install_fails_without_downloading() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = installCandidate(bytes)
+        val requested = Collections.synchronizedList(mutableListOf<String>())
+        val u = updater(apkBytes = bytes, candidate = c, requestedUrls = requested)
+        val end = u.runUnattended(AppUpdateRequest(pkg, c, "9", install = true, unattended = true))
+        assertEquals("Update failed.", (end as AppUpdateUiState.Failed).reason.english())
+        assertTrue(requested.isEmpty())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun runUnattended_returns_null_while_busy_and_does_not_download() {
+        runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val requested = Collections.synchronizedList(mutableListOf<String>())
+        val u = AppUpdater(
+            download = UpdateDownload(open = { url ->
+                requested += url
+                UpdateDownload.Opened(url, bytes.size.toLong(), bytes.inputStream())
+            }),
+            readApkFacts = { ApkFacts(pkg, v.versionCode, signer) },
+            installed = { 2L to signer },
+            helperUp = { true },
+            helperInstall = { _, _ ->
+                entered.complete(Unit)
+                release.await()
+                InstallOutcome.Started
+            },
+            fallbackInstall = { FallbackInstallOutcome.Committed(sessionId) },
+            cacheDir = tmp.root,
+            freeSpace = { Long.MAX_VALUE },
+            confirmTimeoutMs = 2_000,
+            confirmPollMs = 5,
+        )
+        u.start(pkg, v.toCandidate(), "2")
+        withTimeout(5_000) { entered.await() }
+        val second = u.runUnattended(unattendedRequest(v.toCandidate()))
+        assertEquals(null, second)
+        assertEquals(1, requested.size)
+        u.cancel()
+        release.complete(Unit)
+        u.awaitState { it is AppUpdateUiState.Idle }
+        }
+    }
+
+    @Test fun unattended_verify_failure_never_calls_helper() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            apkFacts = ApkFacts(pkg, v.versionCode, setOf("0".repeat(64))),
+            helperCalls = helperCalls,
+        )
+        val end = u.runUnattended(unattendedRequest(v.toCandidate()))
+        val reason = (end as AppUpdateUiState.Failed).reason.english()
+        assertTrue(reason, reason.contains("Signer"))
+        assertTrue(helperCalls.isEmpty())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    private class UnattendedStore(
+        var sources: List<AppSource>,
+        var states: Map<String, SourceState>,
+    )
+
+    private fun unattendedStore(candidate: UpdateCandidate, versionCode: Long? = 3L): UnattendedStore {
+        val source = AppSource(
+            id = "a1b2c3d4e5f6",
+            kind = SourceKind.GITHUB,
+            url = "https://github.com/example/app",
+            packageName = pkg,
+            autoUpdate = true,
+            addedAtMs = 1L,
+        )
+        val release = ResolvedRelease(
+            versionName = "2",
+            versionCode = versionCode,
+            page = "https://github.com/example/app/releases",
+            assets = listOf(ResolvedAsset("app.apk", candidate.url, sha256 = candidate.sha256, size = candidate.size)),
+        )
+        return UnattendedStore(listOf(source), mapOf(source.id to SourceState(source.id, releases = listOf(release))))
+    }
+
+    private suspend fun awaitDownload(urls: List<String>) {
+        withTimeout(5_000) {
+            while (synchronized(urls) { urls.isEmpty() }) delay(10)
+        }
+    }
+
+    @Test fun unattendedStopsWhenSourceRemovedDuringDownload() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val store = unattendedStore(v.sourceCandidate())
+        val gate = CountDownLatch(1)
+        val requested = Collections.synchronizedList(mutableListOf<String>())
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val reads = AtomicInteger()
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
+            helperCalls = helperCalls,
+            requestedUrls = requested,
+            downloadGate = gate,
+            revalidateUnattended = { request -> stillWanted(request, store.sources, store.states) },
+        )
+        val deferred = async {
+            u.runUnattended(AppUpdateRequest(pkg, v.sourceCandidate(), "2", unattended = true, sourceId = "a1b2c3d4e5f6"))
+        }
+        awaitDownload(requested)
+        store.sources = emptyList()
+        gate.countDown()
+        assertEquals(AppUpdateUiState.Idle, deferred.await())
+        assertTrue(helperCalls.isEmpty())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun unattendedStopsWhenAutoTurnedOffDuringDownload() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val store = unattendedStore(v.sourceCandidate())
+        val gate = CountDownLatch(1)
+        val requested = Collections.synchronizedList(mutableListOf<String>())
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val reads = AtomicInteger()
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
+            helperCalls = helperCalls,
+            requestedUrls = requested,
+            downloadGate = gate,
+            revalidateUnattended = { request -> stillWanted(request, store.sources, store.states) },
+        )
+        val deferred = async {
+            u.runUnattended(AppUpdateRequest(pkg, v.sourceCandidate(), "2", unattended = true, sourceId = "a1b2c3d4e5f6"))
+        }
+        awaitDownload(requested)
+        store.sources = listOf(store.sources.single().copy(autoUpdate = false))
+        gate.countDown()
+        assertEquals(AppUpdateUiState.Idle, deferred.await())
+        assertTrue(helperCalls.isEmpty())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun unattendedStopsWhenPickChangedDuringDownload() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val store = unattendedStore(v.sourceCandidate())
+        val gate = CountDownLatch(1)
+        val requested = Collections.synchronizedList(mutableListOf<String>())
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val reads = AtomicInteger()
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
+            helperCalls = helperCalls,
+            requestedUrls = requested,
+            downloadGate = gate,
+            revalidateUnattended = { request -> stillWanted(request, store.sources, store.states) },
+        )
+        val deferred = async {
+            u.runUnattended(AppUpdateRequest(pkg, v.sourceCandidate(), "2", unattended = true, sourceId = "a1b2c3d4e5f6"))
+        }
+        awaitDownload(requested)
+        // A re-check resolved a newer release: the downloaded pick is stale.
+        val id = "a1b2c3d4e5f6"
+        val newer = ResolvedRelease(
+            versionName = "3",
+            versionCode = 4L,
+            page = "https://github.com/example/app/releases",
+            assets = listOf(ResolvedAsset("app.apk", "https://example.com/3/app.apk")),
+        )
+        store.states = mapOf(id to SourceState(id, releases = listOf(newer)))
+        gate.countDown()
+        assertEquals(AppUpdateUiState.Idle, deferred.await())
+        assertTrue(helperCalls.isEmpty())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    private fun installedApp() = AppEntry(pkg, "Example", null, 0L, versionName = "1", versionCode = 2L)
+
+    private fun ApkVariant.sourceCandidate() = toCandidate().copy(requireChecksum = false)
+
+    private fun stillWanted(
+        request: AppUpdateRequest,
+        sources: List<AppSource>,
+        states: Map<String, SourceState>,
+    ) = unattendedStillWanted(request, listOf(installedApp()), sources, states, listOf("arm64-v8a"))
+
+    @Test fun unattendedRejectsPickWhenFilterChanges() {
+        val candidate = testVariant("apk-bytes".toByteArray()).sourceCandidate()
+        val store = unattendedStore(candidate)
+        val source = store.sources.single()
+        val state = store.states.getValue(source.id)
+        val release = state.releases.single()
+        val other = ResolvedAsset("other.apk", "https://example.com/other.apk")
+        val states = mapOf(source.id to state.copy(releases = listOf(release.copy(assets = release.assets + other))))
+        val request = AppUpdateRequest(pkg, candidate, "2", unattended = true, sourceId = source.id)
+        assertTrue(stillWanted(request, listOf(source.copy(assetFilter = "app.apk")), states))
+        assertFalse(stillWanted(request, listOf(source.copy(assetFilter = "other.apk")), states))
+    }
+
+    @Test fun unattendedKeepsOlderPickWhenNewestHasNoCompatibleApk() {
+        val candidate = testVariant("apk-bytes".toByteArray()).sourceCandidate()
+        val store = unattendedStore(candidate)
+        val source = store.sources.single()
+        val state = store.states.getValue(source.id)
+        val newer = state.releases.single().copy(
+            versionName = "3",
+            versionCode = 4L,
+            assets = listOf(ResolvedAsset("app-x86.apk", "https://example.com/3/app-x86.apk")),
+        )
+        val request = AppUpdateRequest(pkg, candidate, "2", unattended = true, sourceId = source.id)
+        assertTrue(stillWanted(request, store.sources, mapOf(source.id to state.copy(releases = listOf(newer) + state.releases))))
+    }
+
+    private fun unattendedRunner(
+        updater: AppUpdater,
+        store: UnattendedStore,
+        notices: SourceNotices,
+        results: MutableList<AutoResult>,
+    ) = SourceUpdatesRunner(
+        check = { 0 },
+        apps = { listOf(installedApp()) },
+        sources = { store.sources },
+        states = { store.states },
+        supportedAbis = listOf("arm64-v8a"),
+        notices = notices,
+        canNotify = { true },
+        post = { _, _ -> error("The stopped runner should not post a pending update") },
+        runUnattended = updater::runUnattended,
+        postResult = { result, _, _, _ -> results += result },
+    )
+
+    @Test fun stoppingRunnerDuringDownloadCancelsAttemptWithoutRecording() = runBlocking {
+        val variant = testVariant("apk-bytes".toByteArray())
+        val gate = CountDownLatch(1)
+        val requested = Collections.synchronizedList(mutableListOf<String>())
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val reads = AtomicInteger()
+        val updater = updater(
+            variant = variant,
+            installed = { (if (reads.incrementAndGet() == 1) 2L else 3L) to signer },
+            requestedUrls = requested,
+            helperCalls = helperCalls,
+            downloadGate = gate,
+        )
+        val notices = SourceNotices(FakeNoticePrefs())
+        val results = mutableListOf<AutoResult>()
+        val runner = unattendedRunner(updater, unattendedStore(variant.toCandidate()), notices, results)
+
+        val daily = launch { runner.runDaily() }
+        try {
+            awaitDownload(requested)
+            daily.cancelAndJoin()
+        } finally {
+            gate.countDown()
+        }
+        val end = updater.awaitState { it is AppUpdateUiState.Done || it is AppUpdateUiState.Failed || it == AppUpdateUiState.Idle }
+        assertEquals(AppUpdateUiState.Idle, end)
+        assertTrue(helperCalls.isEmpty())
+        assertTrue(notices.notified().isEmpty())
+        assertTrue(notices.autoFailed().isEmpty())
+        assertTrue(results.isEmpty())
+        assertTrue(updateFiles().isEmpty())
+    }
+
+    @Test fun stoppingRunnerAfterHelperHandoffStillRecordsResultOnce() = runBlocking {
+        val variant = testVariant("apk-bytes".toByteArray())
+        val handedOff = CompletableDeferred<Unit>()
+        val finishInstall = CompletableDeferred<Unit>()
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val reads = AtomicInteger()
+        val updater = updater(
+            variant = variant,
+            installed = { (if (reads.incrementAndGet() == 1) 2L else 3L) to signer },
+            helperCalls = helperCalls,
+            onHelperInstall = {
+                handedOff.complete(Unit)
+                finishInstall.await()
+            },
+        )
+        val notices = SourceNotices(FakeNoticePrefs())
+        val results = mutableListOf<AutoResult>()
+        val runner = unattendedRunner(updater, unattendedStore(variant.toCandidate()), notices, results)
+
+        val daily = launch { runner.runDaily() }
+        try {
+            withTimeout(5_000) { handedOff.await() }
+            daily.cancelAndJoin()
+        } finally {
+            finishInstall.complete(Unit)
+        }
+        assertEquals(AppUpdateUiState.Done("2"), updater.awaitState { it is AppUpdateUiState.Done })
+        assertEquals(listOf(pkg), helperCalls)
+        assertEquals(mapOf(pkg to "2"), notices.notified())
+        assertEquals(listOf(AutoResult.UPDATED), results)
+    }
+
+    @Test fun unattendedOnlyWantsTheCurrentPick() {
+        val bytes = "apk-bytes".toByteArray()
+        val candidate = testVariant(bytes).sourceCandidate()
+        val base = unattendedStore(candidate)
+        val id = "a1b2c3d4e5f6"
+        val pre = ResolvedRelease(
+            versionName = "3-beta",
+            versionCode = 3L,
+            prerelease = true,
+            page = "https://github.com/example/app/releases",
+            assets = listOf(ResolvedAsset("app.apk", candidate.url, sha256 = candidate.sha256, size = candidate.size)),
+        )
+        val stable = ResolvedRelease(
+            versionName = "1",
+            versionCode = 1L,
+            page = "https://github.com/example/app/releases",
+            assets = listOf(ResolvedAsset("app.apk", "https://example.com/1/app.apk")),
+        )
+        val states = mapOf(id to SourceState(id, releases = listOf(pre, stable)))
+        val request = AppUpdateRequest(pkg, candidate, "3-beta", unattended = true, sourceId = id)
+        val withPre = base.sources.map { it.copy(includePrereleases = true) }
+        assertTrue(stillWanted(request, withPre, states))
+        // Pre-releases turned off while it downloaded: the pick is now the stable release.
+        assertFalse(stillWanted(request, base.sources, states))
+    }
+
+    @Test fun unattendedStillInstallsWithNullVersionCodeWhenAssetMatches() = runBlocking {
+        // Forges usually give no version code. The release name and asset still identify the pick.
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val candidate = v.sourceCandidate().copy(versionCode = null)
+        val store = unattendedStore(candidate, versionCode = null)
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val reads = AtomicInteger()
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            candidate = candidate,
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
+            helperCalls = helperCalls,
+            revalidateUnattended = { request -> stillWanted(request, store.sources, store.states) },
+        )
+        val end = u.runUnattended(AppUpdateRequest(pkg, candidate, "2", unattended = true, sourceId = "a1b2c3d4e5f6"))
+        assertEquals(AppUpdateUiState.Done("2"), end)
+        assertEquals(listOf(pkg), helperCalls)
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun unattendedStopsWhenAssetChangedWithNullVersionCode() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val candidate = v.sourceCandidate().copy(versionCode = null)
+        val store = unattendedStore(candidate, versionCode = null)
+        val gate = CountDownLatch(1)
+        val requested = Collections.synchronizedList(mutableListOf<String>())
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val reads = AtomicInteger()
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            candidate = candidate,
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
+            helperCalls = helperCalls,
+            requestedUrls = requested,
+            downloadGate = gate,
+            revalidateUnattended = { request -> stillWanted(request, store.sources, store.states) },
+        )
+        val deferred = async {
+            u.runUnattended(AppUpdateRequest(pkg, candidate, "2", unattended = true, sourceId = "a1b2c3d4e5f6"))
+        }
+        awaitDownload(requested)
+        // A re-check resolved another file for the same release: the download is stale.
+        val id = "a1b2c3d4e5f6"
+        val other = ResolvedRelease(
+            versionName = "2",
+            versionCode = null,
+            page = "https://github.com/example/app/releases",
+            assets = listOf(ResolvedAsset("app.apk", "https://example.com/2/other.apk")),
+        )
+        store.states = mapOf(id to SourceState(id, releases = listOf(other)))
+        gate.countDown()
+        assertEquals(AppUpdateUiState.Idle, deferred.await())
+        assertTrue(helperCalls.isEmpty())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun unattendedStillInstallsWhenNothingChanged() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val store = unattendedStore(v.sourceCandidate())
+        val requested = Collections.synchronizedList(mutableListOf<String>())
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val reads = AtomicInteger()
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            installed = { (if (reads.incrementAndGet() <= 1) 2L else 3L) to signer },
+            helperCalls = helperCalls,
+            requestedUrls = requested,
+            revalidateUnattended = { request -> stillWanted(request, store.sources, store.states) },
+        )
+        val end = u.runUnattended(AppUpdateRequest(pkg, v.sourceCandidate(), "2", unattended = true, sourceId = "a1b2c3d4e5f6"))
+        assertEquals(AppUpdateUiState.Done("2"), end)
+        assertEquals(listOf(pkg), helperCalls)
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun cancelForSourceCancelsUnattendedRun() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val gate = CountDownLatch(1)
+        val requested = Collections.synchronizedList(mutableListOf<String>())
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            helperCalls = helperCalls,
+            requestedUrls = requested,
+            downloadGate = gate,
+        )
+        u.start(AppUpdateRequest(pkg, v.toCandidate(), "2", unattended = true, sourceId = "a1b2c3d4e5f6"))
+        awaitDownload(requested)
+        // Another source's removal changes nothing.
+        u.cancelForSource("other-source")
+        assertTrue(u.uiState is AppUpdateUiState.Downloading)
+        u.cancelForSource("a1b2c3d4e5f6")
+        gate.countDown()
+        u.awaitState { it is AppUpdateUiState.Idle }
+        assertTrue(helperCalls.isEmpty())
+        assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    @Test fun unattended_pinned_signer_mismatch_is_refused() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes)
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val pinned = v.toCandidate().copy(pinnedSigners = setOf("1".repeat(64)))
+        val u = updater(apkBytes = bytes, candidate = pinned, helperCalls = helperCalls)
+        val end = u.runUnattended(unattendedRequest(pinned))
+        assertTrue((end as AppUpdateUiState.Failed).reason.english(), end is AppUpdateUiState.Failed)
+        assertTrue(helperCalls.isEmpty())
+        assertEquals(emptyList<String>(), updateFiles())
     }
 }

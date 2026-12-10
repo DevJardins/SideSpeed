@@ -26,6 +26,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.compile.CompileMode
+import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.launch.Pick
 import io.github.devjardins.sidespeed.launch.answerShareQuestion
 import androidx.lifecycle.lifecycleScope
@@ -101,6 +102,11 @@ private const val SUB_REBOOT_CONFIRM = "REBOOT_CONFIRM"
 private const val SUB_REBOOT_PAIRING = "REBOOT_PAIRING"
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** Notification tap extra: the package whose Compile screen to open. Validated, navigation only. */
+        const val EXTRA_OPEN_APP = "open_app_pkg"
+    }
+
     private val setupVm: SetupViewModel by lazy {
         val c = (application as SideSpeedApp).container
         ViewModelProvider(this, object : ViewModelProvider.Factory {
@@ -180,6 +186,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // singleTask delivery: a tap while alive arrives here, then ON_RESUME consumes it.
+        addOnNewIntentListener { setIntent(it) }
         // Self-compile and complete any deferred permission revokes only while SideSpeed is in the background.
         lifecycle.addObserver(LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
@@ -204,6 +212,14 @@ class MainActivity : ComponentActivity() {
                 // Not saveable: after process death HelperClient has no verified port, so always re-check
                 // through Setup (a fast ping when the helper is alive).
                 var ready by remember { mutableStateOf(false) }
+                // A notification tap names the package whose Compile screen to open.
+                // Read once, then drop it so it never fires twice.
+                fun consumeOpenAppExtra(): String? {
+                    val extra = intent.getStringExtra(EXTRA_OPEN_APP)
+                    if (extra != null) intent.removeExtra(EXTRA_OPEN_APP)
+                    return extra
+                }
+                var pendingOpenPkg by remember { mutableStateOf(consumeOpenAppExtra()) }
                 var selectedPkg by rememberSaveable { mutableStateOf<String?>(null) }
                 // The rail section and the full-focus sub-screen on top of it. Sections
                 // render inside TvRailShell; sub-screens render full-width with Back
@@ -270,6 +286,19 @@ class MainActivity : ComponentActivity() {
                 }
                 var selectedMode by rememberSaveable { mutableStateOf(CompileMode.SPEED) }
                 var selected by remember { mutableStateOf<AppEntry?>(null) }
+                // A notification tap opens that app's Compile screen: validated, navigation only.
+                LaunchedEffect(pendingOpenPkg) {
+                    val raw = pendingOpenPkg ?: return@LaunchedEffect
+                    pendingOpenPkg = null
+                    val pkg = withContext(Dispatchers.IO) {
+                        openAppTarget(raw) { candidate -> appsVm.findApp(candidate) != null }
+                    } ?: return@LaunchedEffect
+                    val entry = withContext(Dispatchers.IO) { appsVm.findApp(pkg) } ?: return@LaunchedEffect
+                    selected = entry
+                    selectedPkg = pkg
+                    lastAppsPkg = pkg
+                    subRouteName = SUB_COMPILE
+                }
                 val app = selected ?: selectedPkg?.let { p -> remember(p) { appsVm.findApp(p) } }
                 // The header's address line follows the network: recomputed off the main thread on
                 // every resume and whenever the default network's link properties change or drop.
@@ -293,6 +322,7 @@ class MainActivity : ComponentActivity() {
                     }
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
+                            pendingOpenPkg = consumeOpenAppExtra() ?: pendingOpenPkg
                             refreshTvAddress()
                             if (ready) {
                                 refreshScope.launch {
@@ -807,4 +837,13 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/**
+ * Validates a notification deep-link extra: a valid, installed package opens its
+ * Compile screen; anything else is ignored silently. Navigation only, never an action.
+ */
+fun openAppTarget(extra: String?, installed: (String) -> Boolean): String? {
+    val pkg = extra?.takeIf { PackageNames.isValid(it) } ?: return null
+    return pkg.takeIf(installed)
 }

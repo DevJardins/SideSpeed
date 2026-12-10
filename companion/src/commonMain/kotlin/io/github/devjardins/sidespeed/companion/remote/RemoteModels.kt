@@ -87,6 +87,8 @@ data class TvPageState(
     val sources: List<RemoteSource>? = null,
     /** Counts sources the TV accepted from this page, so the add form clears after each one. */
     val sourcesAdded: Int = 0,
+    /** The last source list import's result on this page, or null. */
+    val sourcesImport: SourcesImportSummary? = null,
     val history: List<RemoteHistoryItem> = emptyList(),
     /** The open app page's package, or null on the per-TV page. */
     val openApp: String? = null,
@@ -622,6 +624,15 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
 /** Whether a not-installed source offers an install: none, one file, or needs a file filter first. */
 enum class SourceInstall { NONE, READY, PICK_FILE }
 
+/** One source list import's result: added, already followed, and everything skipped or refused. */
+data class SourcesImportSummary(
+    val added: Int,
+    val alreadyFollowed: Int,
+    /** File skips plus TV refusals plus entries that didn't fit or failed. */
+    val skipped: Int,
+    val filtersDropped: Int,
+)
+
 /** One Update sources row from the TV: which release address it checks for one app. */
 data class RemoteSource(
     val id: String,
@@ -639,6 +650,8 @@ data class RemoteSource(
     val error: String?,
     /** What `/sources` says about installing this source's app; `NONE` on older TVs. */
     val install: SourceInstall = SourceInstall.NONE,
+    /** Whether this source installs verified updates without asking; false on TVs below api 6. */
+    val auto: Boolean = false,
 )
 
 /**
@@ -680,6 +693,12 @@ private fun parseSource(row: Map<String, String>): RemoteSource? {
         "0" -> false
         else -> return null
     }
+    // TVs below api 6 send no `auto` column: that reads as off, never as a bad row.
+    val auto = when (row[RemoteWire.COL_AUTO]) {
+        "1" -> true
+        "0", null, "" -> false
+        else -> return null
+    }
     val lastCheckRaw = row[RemoteWire.COL_LAST_CHECK] ?: ""
     val lastCheckMs = when {
         lastCheckRaw.isEmpty() -> null
@@ -701,6 +720,7 @@ private fun parseSource(row: Map<String, String>): RemoteSource? {
             RemoteWire.INSTALL_PICK_FILE -> SourceInstall.PICK_FILE
             else -> SourceInstall.NONE
         },
+        auto = auto,
     )
 }
 

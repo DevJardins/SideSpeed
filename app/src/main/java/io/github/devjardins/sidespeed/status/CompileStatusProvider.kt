@@ -230,20 +230,25 @@ class CompileStatusProvider : ContentProvider() {
         }
     }
 
+    /** The typed extra keys `call()` lets through for each method; anything else is refused. */
+    internal fun allowedCallKeys(method: String): Set<String> = when (method) {
+        METHOD_COMPILE_PACKAGE -> setOf(RemoteWire.EXTRA_KEEP)
+        RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON -> setOf(RemoteWire.EXTRA_VARIANT)
+        RemoteWire.METHOD_KEEP_SET -> setOf(RemoteWire.EXTRA_KEEP)
+        RemoteWire.METHOD_LAUNCH_COMPILE_TIMED, RemoteWire.METHOD_APP_MODE -> setOf(RemoteWire.EXTRA_MODE)
+        RemoteWire.METHOD_SOURCE_ADD -> setOf(RemoteWire.EXTRA_URL)
+        RemoteWire.METHOD_SOURCE_ADD_NEW -> setOf(RemoteWire.EXTRA_URL, RemoteWire.EXTRA_PKG)
+        RemoteWire.METHOD_SOURCE_LINK -> setOf(RemoteWire.EXTRA_PKG, RemoteWire.EXTRA_VERSION_CODE)
+        RemoteWire.METHOD_SOURCE_SET -> setOf(
+            RemoteWire.EXTRA_PRERELEASE, RemoteWire.EXTRA_FILTER, RemoteWire.EXTRA_AUTO,
+        )
+        else -> emptySet()
+    }
+
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         if (callingUid() != SHELL_UID) throw SecurityException("Shell only")
         val parsed = try {
-            val allowedKeys = when (method) {
-                METHOD_COMPILE_PACKAGE -> setOf(RemoteWire.EXTRA_KEEP)
-                RemoteWire.METHOD_EXTRAS_OFF, RemoteWire.METHOD_EXTRAS_ON -> setOf(RemoteWire.EXTRA_VARIANT)
-                RemoteWire.METHOD_KEEP_SET -> setOf(RemoteWire.EXTRA_KEEP)
-                RemoteWire.METHOD_LAUNCH_COMPILE_TIMED, RemoteWire.METHOD_APP_MODE -> setOf(RemoteWire.EXTRA_MODE)
-                RemoteWire.METHOD_SOURCE_ADD -> setOf(RemoteWire.EXTRA_URL)
-                RemoteWire.METHOD_SOURCE_ADD_NEW -> setOf(RemoteWire.EXTRA_URL)
-                RemoteWire.METHOD_SOURCE_LINK -> setOf(RemoteWire.EXTRA_PKG, RemoteWire.EXTRA_VERSION_CODE)
-                RemoteWire.METHOD_SOURCE_SET -> setOf(RemoteWire.EXTRA_PRERELEASE, RemoteWire.EXTRA_FILTER)
-                else -> emptySet()
-            }
+            val allowedKeys = allowedCallKeys(method)
             @Suppress("DEPRECATION")
             extras?.let { bundle ->
                 val keys = bundle.keySet()

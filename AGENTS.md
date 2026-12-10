@@ -119,7 +119,7 @@ tag, check the draft, publish, update the site.
 - Never tell people what to install.
   No recommendations, no browse lists of apps they do not have.
 - SideSpeed installs the apps the person picks. An update must be signed
-  with the same key as the installed app. The TV's helper path installs only updates (`install-update`), Companion installs send a single `.apk` or split bundle (`.apks`/`.xapk`/`.apkm`/`.zip`) over a dedicated verified ADB session with local inspection and synthetic split names, and `README.md` and `SECURITY.md` say so.
+  with the same key as the installed app. The TV's helper path installs only updates (`install-update`); a new install from a source on the TV goes through Android's installer, which asks the person to confirm. Companion installs send a single `.apk` or split bundle (`.apks`/`.xapk`/`.apkm`/`.zip`) over a dedicated verified ADB session with local inspection and synthetic split names, and `README.md` and `SECURITY.md` say so.
 - The feature is "Trusted Network", never "home network".
   In UI labels and titles it is "Trusted Network";
   in running prose "trusted network" is fine.
@@ -230,6 +230,13 @@ Keep it true when you change anything below.
   Both paths then check the package name and version (`app/.../update/UpdateVerify.kt`).
   The signing keys must exactly match the installed app's keys.
   A mismatch stops the update.
+- `SourceUpdatesRunner` reuses the same opted-in update selection for
+  `AppUpdater`'s unattended recheck before helper handoff, with a fresh
+  installed-app list and current source settings. Stopping the daily job cancels
+  its attempt before handoff. After handoff the updater owns result recording.
+- Both Companion source-list pickers read at most `SourceListFile.MAX_FILE_BYTES + 1`
+  bytes before rejecting an oversized file. `TvRemoteController` applies an
+  import or picker result only while its original TV is shown.
 - Tools writes are conservative too: disable is only
   `pm disable-user --user 0 <pkg>` and restore is only `pm enable <pkg>`;
   there is no uninstall form in `CommandAllowlist.kt`.
@@ -292,7 +299,7 @@ Keep it true when you change anything below.
   naming an installed app in the TV's list, and only `/source_offer` permits a single
   required `?id=<id>` naming an existing source. Unknown paths and malformed
   parameters return no cursor. Read failures and job outcomes use codes.
-  The TV reports API level 5.
+  The TV reports API level 6.
 - `RemoteCalls` accepts thirty-two methods: `checkup_refresh`, `checkup_fix`,
   `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
   `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
@@ -322,15 +329,16 @@ Keep it true when you change anything below.
   only) and `share` follows the TV's own share check, with `not_showing` when
   nothing is ready. The `/sources` rows carry one source each in store order with
   the standard `v` and `kind` columns plus the source columns `id`, `source_kind`, `url`, `pkg`, `state`, `latest` (the picked release's
-  version name), `prerelease`, `filter`, `last_check`, `error`, `install`; `direct_url` rows omit
+  version name), `prerelease`, `filter`, `last_check`, `error`, `install`, `auto`; `direct_url` rows omit
   the URL's query string and fragment. Before the TV has read its sources once, `/sources` returns a single `head` row
   with `state` `loading`; the Companion keeps its previous rows and reads again. `/source_offer` answers the same way before that first read, and the Companion reads it again. Only `extras_off` and `extras_on` accept the typed `variant`
   string extra,
   `keep_set` the typed `keep` boolean extra, `launch_compile_timed` and `app_mode` the
-  typed `mode` string extra, `source_add` and `source_add_new` the typed `url` string extra,
+  typed `mode` string extra, `source_add` the typed `url` string extra, `source_add_new`
+  the `url` string extra plus an optional typed `pkg` string extra,
   `source_link` the typed `pkg` string and `version_code` long extras, and `source_set`
-  the typed `prerelease` boolean and `filter` string extras; a present extra with the
-  wrong type, including an explicit null for `filter` or `prerelease`, is refused.
+  the typed `prerelease` and `auto` booleans and `filter` string extras; a present extra with the
+  wrong type, including an explicit null for `filter`, `prerelease`, `auto` or `pkg`, is refused.
   Jobs share effect locks,
   including the space lock
   for manual cleanup, Check-up's clean-up fix, and Fix all, the launch and

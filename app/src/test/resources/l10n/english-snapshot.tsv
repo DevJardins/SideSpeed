@@ -48,6 +48,7 @@ apps_pill_update	Update: %1$s
 apps_pill_waiting	Waiting
 apps_row_compiled	compiled %1$s
 apps_title	My Apps
+auto_update_needs_person	The helper isn\\'t running, so this update needs you. Open the app\\'s page to install it.
 checkup_all_good	Nothing needs attention.
 checkup_apps_more	%1$s and %2$s more
 checkup_autostart_helper_title	Auto-start helper isn\\'t working
@@ -358,6 +359,13 @@ maint_notif_watching	Watching for apps to optimize
 maint_smart_mode_title	Smart Mode
 nav_overview	Overview
 nav_settings	Settings
+notify_auto_failed_text	Open SideSpeed for details.
+notify_auto_failed_title	Couldn\\'t update %1$s
+notify_auto_updated_text	Now on version %1$s.
+notify_auto_updated_title	Updated %1$s
+notify_channel_updates	App updates
+notify_update_text	Version %1$s is ready. Open SideSpeed to install it.
+notify_update_title	Update for %1$s
 setup_adb_warning	ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access. SideSpeed uses ADB to start its helper. The helper compiles apps, installs updates, and applies changes in Tools. It stops when the TV restarts.
 setup_checking	Checking…
 setup_fire_os_companion_hint	Open SideSpeed Companion on your phone or computer. It starts the helper for you. Get it from %1$s
@@ -414,6 +422,7 @@ setup_warning_ack	I understand
 setup_warning_title	Before you start
 setup_windows_note	On Windows use PowerShell or Terminal, not Command Prompt.
 sources_add	Add source
+sources_auto_caveat	Updates install without asking. They must be signed by the same developer.
 sources_body	Follow an app\\'s own releases to get update badges for it.
 sources_card_open	Open
 sources_caveat_sites	SideSpeed checks each address from your TV. Those sites can see which apps you follow.
@@ -422,6 +431,7 @@ sources_check_now	Check now
 sources_check_skipped	Couldn\\'t check now. Try again later.
 sources_checking	Checking…
 sources_choose_app	Choose an app to follow.
+sources_detail_auto	Auto-update
 sources_detail_prereleases	Include pre-releases
 sources_empty	No sources yet.
 sources_error_already_installed	This app is already on your TV. Choose it from the list instead.
@@ -454,6 +464,8 @@ sources_install_signer	Signed by: %1$s
 sources_install_version	Version: %1$s (%2$s)
 sources_new_hint	For an F-Droid address, add &pkg= and the app\\'s package name.
 sources_no_own_apps	There are no apps you installed yourself to follow yet.
+sources_notify_off	Notifications are off, so SideSpeed can\\'t tell you about updates.
+sources_notify_turn_on	Turn on notifications
 sources_pick_new	An app you don\\'t have yet
 sources_pill_check_failed	Couldn\\'t check
 sources_pill_file_link	File link

@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.devjardins.sidespeed.companion.remote.RemoteAppRow
+import io.github.devjardins.sidespeed.companion.remote.SourceListExportFile
 import io.github.devjardins.sidespeed.companion.remote.RemoteApps
 import io.github.devjardins.sidespeed.companion.remote.RemoteSource
 import io.github.devjardins.sidespeed.companion.remote.SourceInstall
@@ -39,16 +40,23 @@ import io.github.devjardins.sidespeed.companion.resources.tv_checkup_loading
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_add
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_new
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_auto
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_auto_caveat
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_address
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_caveat
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_all
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_now
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_choose_app
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_empty
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_list
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_error
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_none
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_save
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_list
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_list_filters
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_running
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_summary
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_caveat
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_pick_file
@@ -64,6 +72,7 @@ import io.github.devjardins.sidespeed.companion.ui.text.resolve
 import io.github.devjardins.sidespeed.remote.RemoteWire
 import io.github.devjardins.sidespeed.sources.AssetGlob
 import io.github.devjardins.sidespeed.sources.ResolveError
+import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceUrl
 import io.github.devjardins.sidespeed.sources.SourceUrlResult
 import io.github.devjardins.sidespeed.theme.SsButtonStyle
@@ -85,6 +94,8 @@ fun TvSourcesPage(
     controller: TvRemoteController,
     onBack: () -> Unit,
     onInstallFromSource: (tvId: String, sourceId: String) -> Unit,
+    onImportSourceList: (tvId: String) -> Unit,
+    onExportSourceList: (tvId: String, file: SourceListExportFile) -> Unit,
 ) {
     val state by controller.state.collectAsState()
     val s = state
@@ -127,6 +138,7 @@ fun TvSourcesPage(
         }
         SsText(stringResource(Res.string.tv_sources_caveat), Ss.body)
         SourcesAddCard(s, controller)
+        SourceListRow(s, controller, onImportSourceList, onExportSourceList)
         if (sources.isEmpty()) {
             SsCard { SsText(stringResource(Res.string.tv_sources_empty), Ss.body) }
         } else {
@@ -223,6 +235,61 @@ private fun ColumnScope.SourcesAddCard(s: TvPageState, controller: TvRemoteContr
     }
 }
 
+/** Import a source list file and export the TV's sources as one, below the add card. */
+@Composable
+private fun ColumnScope.SourceListRow(
+    s: TvPageState,
+    controller: TvRemoteController,
+    onImportSourceList: (tvId: String) -> Unit,
+    onExportSourceList: (tvId: String, file: SourceListExportFile) -> Unit,
+) {
+    val importKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_SOURCE_LIST_IMPORT)
+    val exportKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_SOURCE_LIST_EXPORT)
+    val exportSkippedKey =
+        remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_SOURCE_LIST_EXPORT_SKIPPED)
+    val importing = importKey in s.running
+    val file = controller.sourceListExport()
+    SsCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SsButton(
+                stringResource(Res.string.tv_sources_import_list),
+                onClick = { onImportSourceList(s.tvId) },
+                enabled = !importing,
+                modifier = Modifier.weight(1f),
+            )
+            SsButton(
+                stringResource(Res.string.tv_sources_export_list),
+                onClick = { file?.let { onExportSourceList(s.tvId, it) } },
+                enabled = file != null && file.saved > 0,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (importing) {
+            SsText(stringResource(Res.string.tv_sources_import_running), Ss.body)
+        }
+        s.sourcesImport?.let { summary ->
+            SsText(
+                stringResource(
+                    Res.string.tv_sources_import_summary,
+                    summary.added,
+                    summary.alreadyFollowed,
+                    summary.skipped,
+                ),
+                Ss.body,
+            )
+            if (summary.filtersDropped > 0) {
+                SsText(
+                    stringResource(Res.string.tv_sources_import_list_filters, summary.filtersDropped),
+                    Ss.body,
+                )
+            }
+        }
+        s.notices[importKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+        s.notices[exportKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+        s.notices[exportSkippedKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+    }
+}
+
 /** One followed source: its app, address, state pill, pre-releases, filter, check and remove. */
 @Composable
 private fun ColumnScope.SourceCard(
@@ -273,6 +340,17 @@ private fun ColumnScope.SourceCard(
             onChange = { controller.setSourcePrerelease(source.id, it) },
         )
         SsText(stringResource(Res.string.tv_sources_prereleases_caveat), Ss.caption)
+        // Auto-update only applies to an installed app, never to a direct file
+        // link; either one without has nothing to update.
+        if (showAutoUpdateSwitch(source, s.api ?: 0, installedLabel(source, s))) {
+            SsSwitchRow(
+                stringResource(Res.string.tv_sources_auto),
+                checked = source.auto,
+                enabled = !setting && !removing,
+                onChange = { controller.setSourceAuto(source.id, it) },
+            )
+            SsText(stringResource(Res.string.tv_sources_auto_caveat), Ss.caption)
+        }
         SsText(stringResource(Res.string.tv_sources_filter), Ss.caption)
         SsTextField(filterDraft, { filterDraft = it }, stringResource(Res.string.tv_sources_filter_none), ltr = true)
         if (!filterValid) {
@@ -325,6 +403,15 @@ private fun ColumnScope.SourceCard(
     }
 }
 
+/**
+ * True when the source's card shows the Auto-update switch: the TV reports
+ * remote-control level 6, the source is not a direct file link (the runner
+ * never auto-updates those), and its app is installed and sideloaded.
+ */
+internal fun showAutoUpdateSwitch(source: RemoteSource, api: Int, installedLabel: String?): Boolean =
+    api >= RemoteWire.API_LEVEL_AUTO && installedLabel != null &&
+        !source.sourceKind.equals(SourceKind.DIRECT_URL.name, ignoreCase = true)
+
 /** The pill tone of one source row: green for a found release, red for a failed check. */
 private fun sourcePillTone(source: RemoteSource): SsSignalTone = when {
     source.state == RemoteWire.SOURCE_ERROR && source.error == ResolveError.RATE_LIMITED.code ->
@@ -335,6 +422,14 @@ private fun sourcePillTone(source: RemoteSource): SsSignalTone = when {
 }
 
 /** One source's app label: its TV label, else its package, else its address host and path. */
+/**
+ * The installed sideloaded app's label for this source, or null when the app isn't installed or
+ * came from a store: the TV refuses auto-update for those, so the switch never shows.
+ */
+private fun installedLabel(source: RemoteSource, s: TvPageState): String? =
+    source.pkg?.let { pkg -> s.apps?.rows?.firstOrNull { it.pkg == pkg && it.sideloaded }?.label }
+        ?.takeIf { it.isNotEmpty() }
+
 private fun sourceAppLabel(source: RemoteSource, apps: RemoteApps?): UiText {
     val label = source.pkg?.let { pkg -> apps?.rows?.firstOrNull { it.pkg == pkg }?.label }
         ?.takeIf { it.isNotEmpty() }

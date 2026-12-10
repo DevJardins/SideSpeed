@@ -1,7 +1,10 @@
 package io.github.devjardins.sidespeed.ui.tools
 
+import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,6 +45,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -51,6 +56,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
@@ -58,10 +66,12 @@ import io.github.devjardins.sidespeed.apps.AppSource as InstalledAppSource
 import io.github.devjardins.sidespeed.sources.AppSource
 import io.github.devjardins.sidespeed.sources.InstallOffer
 import io.github.devjardins.sidespeed.sources.ResolveError
+import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceActions
 import io.github.devjardins.sidespeed.sources.SourceAddOutcome
 import io.github.devjardins.sidespeed.sources.SourceState
 import io.github.devjardins.sidespeed.sources.SourceStore
+import io.github.devjardins.sidespeed.sources.UpdateNotifier
 import io.github.devjardins.sidespeed.sources.addOutcomeMessage
 import io.github.devjardins.sidespeed.sources.assetFilterMessage
 import io.github.devjardins.sidespeed.sources.eligibleApps
@@ -132,6 +142,20 @@ internal fun pickerFocusRow(apps: List<AppEntry>?, pickedPkg: String?): Int {
 }
 
 /**
+ * The file-filter field's next text: an outside change (a Companion `source_set`
+ * or an import) replaces the draft while the person is not typing; typing wins.
+ */
+internal fun nextFilterDraft(current: String, external: String, focused: Boolean): String =
+    if (focused) current else external
+
+/**
+ * Whether the detail view shows the Auto-update switch: only for an installed app
+ * from a versioned source, never for a direct file link.
+ */
+internal fun showAutoUpdateSwitch(installedNow: Boolean, kind: SourceKind): Boolean =
+    installedNow && kind != SourceKind.DIRECT_URL
+
+/**
  * The Update sources sub-screen: the person's source list, a two-step Add flow
  * (pick an app, then type its release address), and one detail view per source
  * for pre-releases, the file filter, checking, and removing.
@@ -183,6 +207,7 @@ fun SourcesScreen(
     val urlFieldFocus = remember { FocusRequester() }
     var urlFieldFocused by remember { mutableStateOf(false) }
     val detailPreFocus = remember { FocusRequester() }
+    val autoFocus = remember { FocusRequester() }
     val filterFieldFocus = remember { FocusRequester() }
     var filterFieldFocused by remember { mutableStateOf(false) }
     val checkNowFocus = remember { FocusRequester() }
@@ -274,6 +299,8 @@ fun SourcesScreen(
     val detail = detailId?.let { id -> sources.find { it.id == id } }
     // The open source's app is installed when its package is in the loaded list.
     val detailInstalledNow = detail?.packageName?.let { labels.containsKey(it) } ?: false
+    // The Auto-update switch shows only for an installed app from a versioned source.
+    val detailShowAuto = detail?.let { showAutoUpdateSwitch(detailInstalledNow, it.kind) } ?: false
     val detailOffer = detail?.let { installOfferFor(it, states[it.id], Build.SUPPORTED_ABIS.toList()) }
     // The section the detail view shows above Check now (only the Installed line once installed).
     val detailSection = detail?.let { detailInstallSection(it.id, detailInstalledNow, detailOffer, updateProgress) }
@@ -305,7 +332,10 @@ fun SourcesScreen(
                             else -> false
                         }
                         detailId != null && filterFieldFocused -> when (it.key) {
-                            Key.DirectionUp -> runCatching { detailPreFocus.requestFocus() }.getOrDefault(false)
+                            // The auto switch sits between the pre-release switch and the field when shown.
+                            Key.DirectionUp -> runCatching {
+                                (if (detailShowAuto) autoFocus else detailPreFocus).requestFocus()
+                            }.getOrDefault(false)
                             // The install section sits between the field and Check now.
                             Key.DirectionDown -> runCatching {
                                 (firstInstallButton(detailSection, installFocus, cancelInstallFocus, retryInstallFocus) ?: checkNowFocus).requestFocus()
@@ -342,6 +372,7 @@ fun SourcesScreen(
                     checking = checkingId == detail.id,
                     checkNotice = checkNotice?.takeIf { it.first == detail.id }?.second,
                     prereleasesFocus = detailPreFocus,
+                    autoFocus = autoFocus,
                     filterFieldFocus = filterFieldFocus,
                     onFilterFocused = { filterFieldFocused = it },
                     filterFieldFocused = filterFieldFocused,
@@ -367,6 +398,7 @@ fun SourcesScreen(
                         }
                     },
                     onPrereleases = { on -> launchSaving { actions.setIncludePrereleases(detail.id, on) } },
+                    onAuto = { on -> launchSaving { actions.setAutoUpdate(detail.id, on) } },
                     onFilter = { filter -> launchSaving { actions.setAssetFilter(detail.id, filter) } },
                     onRemove = {
                         val id = detail.id
@@ -452,6 +484,26 @@ private fun SourceList(
     onOpen: (String) -> Unit,
     onAdd: () -> Unit,
 ) {
+    // The only place SideSpeed asks for notification permission: a line above
+    // the list, only while there is something to be told about. The grant is
+    // re-read on resume, so the line goes away once the person allows it.
+    val context = LocalContext.current
+    var notifyGranted by remember { mutableStateOf(UpdateNotifier.canNotify(context)) }
+    val notifyLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notifyGranted = granted || UpdateNotifier.canNotify(context)
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notifyGranted = UpdateNotifier.canNotify(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     SsButton(
         stringResource(R.string.sources_add),
         style = SsButtonStyle.PRIMARY,
@@ -463,6 +515,17 @@ private fun SourceList(
         style = SsType.Caption,
         color = SsColors.TextSecondary,
     )
+    if (Build.VERSION.SDK_INT >= 33 && !notifyGranted && sources.isNotEmpty()) {
+        Text(
+            stringResource(R.string.sources_notify_off),
+            style = SsType.Body,
+            color = SsColors.TextSecondary,
+        )
+        SsButton(
+            stringResource(R.string.sources_notify_turn_on),
+            onClick = { notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+        )
+    }
     if (sources.isEmpty()) {
         Text(stringResource(R.string.sources_empty), style = SsType.Body, color = SsColors.TextSecondary)
     } else {
@@ -645,6 +708,7 @@ private fun SourceDetail(
     checking: Boolean,
     checkNotice: UiText?,
     prereleasesFocus: FocusRequester,
+    autoFocus: FocusRequester,
     filterFieldFocus: FocusRequester,
     onFilterFocused: (Boolean) -> Unit,
     /** True while the person is typing in the file-filter field. */
@@ -659,6 +723,7 @@ private fun SourceDetail(
     retryInstallFocus: FocusRequester,
     onCheck: () -> Unit,
     onPrereleases: (Boolean) -> Unit,
+    onAuto: (Boolean) -> Unit,
     onFilter: (String?) -> Unit,
     onRemove: () -> Unit,
     onInstall: () -> Unit,
@@ -668,6 +733,12 @@ private fun SourceDetail(
 ) {
     var confirmRemove by remember(source.id) { mutableStateOf(false) }
     var filterDraft by remember(source.id) { mutableStateOf(source.assetFilter.orEmpty()) }
+    // An outside change (a Companion edit, an import) replaces the draft while
+    // the field is not focused; while the person types, their text wins.
+    val externalFilter = source.assetFilter.orEmpty()
+    LaunchedEffect(externalFilter, filterFieldFocused) {
+        filterDraft = nextFilterDraft(filterDraft, externalFilter, filterFieldFocused)
+    }
     val confirmFocus = remember(source.id) { FocusRequester() }
     val removeFocus = remember(source.id) { FocusRequester() }
     // False until the person first asks to remove, so opening the view
@@ -715,6 +786,8 @@ private fun SourceDetail(
         style = SsType.Caption,
         color = SsColors.TextSecondary,
     )
+    // The Auto-update switch shows only for an installed app from a versioned source.
+    val showAuto = showAutoUpdateSwitch(installedNow, source.kind)
     SsSwitchRow(
         label = stringResource(R.string.sources_detail_prereleases),
         checked = source.includePrereleases,
@@ -723,7 +796,7 @@ private fun SourceDetail(
         offLabel = stringResource(R.string.tools_reboot_state_off),
         // Default search skips the text field, so the switch names its way down.
         modifier = Modifier.fillMaxWidth().focusRequester(prereleasesFocus).focusProperties {
-            down = filterFieldFocus
+            down = if (showAuto) autoFocus else filterFieldFocus
         },
     )
     Text(
@@ -731,6 +804,26 @@ private fun SourceDetail(
         style = SsType.Caption,
         color = SsColors.TextSecondary,
     )
+    // Auto-update only applies to an installed app, never to a direct file
+    // link; either one without has nothing to update.
+    if (showAuto) {
+        SsSwitchRow(
+            label = stringResource(R.string.sources_detail_auto),
+            checked = source.autoUpdate,
+            onChange = onAuto,
+            onLabel = stringResource(R.string.tools_reboot_state_on),
+            offLabel = stringResource(R.string.tools_reboot_state_off),
+            modifier = Modifier.fillMaxWidth().focusRequester(autoFocus).focusProperties {
+                up = prereleasesFocus
+                down = filterFieldFocus
+            },
+        )
+        Text(
+            stringResource(R.string.sources_auto_caveat),
+            style = SsType.Caption,
+            color = SsColors.TextSecondary,
+        )
+    }
     Text(stringResource(R.string.sources_filter_label), style = SsType.Body, color = SsColors.TextBody)
     val filterError = assetFilterMessage(filterDraft)
     SsTextField(

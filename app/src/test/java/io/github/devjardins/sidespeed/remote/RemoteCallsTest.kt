@@ -1313,6 +1313,54 @@ class RemoteCallsTest {
         assertTrue(fixture.sourceList.value.isEmpty())
     }
 
+    @Test fun addNewRefusesWrongTypeOrNullPkg() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val good = mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget")
+        // A present pkg extra keeps its exact type: wrongly typed or explicit
+        // null is refused, like the other typed extras.
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null, good + (RemoteWire.EXTRA_PKG to 42),
+            ).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null, good + (RemoteWire.EXTRA_PKG to null),
+            ).error,
+        )
+        // An invalid package name and one that differs from the F-Droid
+        // address are refused too.
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null, good + (RemoteWire.EXTRA_PKG to "not a pkg"),
+            ).error,
+        )
+        val fp = "aa".repeat(32)
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                mapOf(
+                    RemoteWire.EXTRA_URL to "https://fdroid.example.com/repo?fingerprint=$fp&pkg=com.example.one",
+                    RemoteWire.EXTRA_PKG to "com.example.two",
+                ),
+            ).error,
+        )
+        assertTrue(fixture.sourceList.value.isEmpty())
+        // A valid expected package is stored on the new source, so the offer
+        // pkg column, the wrong-app check and source_link enforce it.
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD_NEW, null,
+                good + (RemoteWire.EXTRA_PKG to "com.example.nine"),
+            ).ok,
+        )
+        assertEquals("com.example.nine", fixture.sourceList.value.single().packageName)
+    }
+
     @Test fun sourceAddNewRefusesFdroidUrlWithoutPkg() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         val fp = "aa".repeat(32)
@@ -1479,6 +1527,88 @@ class RemoteCallsTest {
         assertTrue(
             fixture.calls.call(
                 RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_PRERELEASE to true),
+            ).ok,
+        )
+    }
+
+    @Test fun sourceSetAutoOkAndRefused() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_ADD,
+                "com.example.one",
+                mapOf(RemoteWire.EXTRA_URL to "github.com/acme/widget"),
+            ).ok,
+        )
+        runCurrent()
+        val id = fixture.sourceList.value.single().id
+        runCurrent()
+        fixture.reads.refreshSources()
+        val cols = RemoteWire.sourcesColumns
+        fun auto() = fixture.reads.sourcesRows().single()[cols.indexOf(RemoteWire.COL_AUTO)]
+        // Auto-update starts off on the wire.
+        assertEquals("0", auto())
+        // A wrongly typed or explicitly null auto extra is refused, like prerelease and filter.
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to "yes")).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to null)).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, id,
+                mapOf(RemoteWire.EXTRA_AUTO to true, "extra" to 1),
+            ).error,
+        )
+        // Switching on works for the installed sideloaded app.
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to true),
+            ).ok,
+        )
+        fixture.reads.refreshSources()
+        assertEquals("1", auto())
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to false),
+            ).ok,
+        )
+        fixture.reads.refreshSources()
+        assertEquals("0", auto())
+        // A store app can never switch on: the refusal reads as invalid_arg, like a missing row.
+        // (The TV screen refuses the add too, so the row is seeded straight into the store.)
+        fixture.memSourceStore.add(SourceKind.GITHUB, "https://github.com/acme/store", "com.example.two", 1L)
+        runCurrent()
+        val storeId = fixture.sourceList.value.single { it.packageName == "com.example.two" }.id
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, storeId, mapOf(RemoteWire.EXTRA_AUTO to true),
+            ).error,
+        )
+    }
+
+    @Test fun autoUpdateRefusedForDirectLink() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.memSourceStore.add(
+            SourceKind.DIRECT_URL, "https://example.com/app.apk", "com.example.one", 1L,
+        )
+        runCurrent()
+        val id = fixture.sourceList.value.single().id
+        // The runner never auto-updates a direct file link, even for an installed app.
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to true),
+            ).error,
+        )
+        assertTrue(
+            fixture.calls.call(
+                RemoteWire.METHOD_SOURCE_SET, id, mapOf(RemoteWire.EXTRA_AUTO to false),
             ).ok,
         )
     }

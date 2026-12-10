@@ -112,7 +112,7 @@ class RemoteWireTest {
     @Test fun phaseThreeTopicsUseFixedColumns() {
         assertEquals(3, RemoteWire.API_LEVEL_APPS)
         assertEquals(4, RemoteWire.API_LEVEL_SOURCES)
-        assertEquals(5, RemoteWire.API_LEVEL)
+        assertEquals(6, RemoteWire.API_LEVEL)
         assertEquals(
             setOf(
                 RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_JOBS,
@@ -179,7 +179,8 @@ class RemoteWireTest {
 
     @Test fun installLevelTopicsUseFixedColumns() {
         assertEquals(5, RemoteWire.API_LEVEL_INSTALLS)
-        assertEquals(5, RemoteWire.API_LEVEL)
+        assertEquals(6, RemoteWire.API_LEVEL_AUTO)
+        assertEquals(6, RemoteWire.API_LEVEL)
         assertEquals(14, RemoteWire.TOPICS.size)
         assertTrue(RemoteWire.TOPIC_SOURCE_OFFER in RemoteWire.TOPICS)
         assertEquals("id", RemoteWire.QUERY_PARAM_ID)
@@ -207,7 +208,9 @@ class RemoteWireTest {
             RemoteWire.METHODS,
         )
         assertEquals(32, RemoteWire.METHODS.size)
-        assertEquals(RemoteWire.COL_INSTALL, RemoteWire.sourcesColumns.last())
+        assertEquals(RemoteWire.COL_AUTO, RemoteWire.sourcesColumns.last())
+        assertEquals("auto", RemoteWire.EXTRA_AUTO)
+        assertEquals("auto", RemoteWire.COL_AUTO)
         assertEquals("ready", RemoteWire.INSTALL_READY)
         assertEquals("pick_file", RemoteWire.INSTALL_PICK_FILE)
         assertEquals(

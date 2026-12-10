@@ -27,7 +27,8 @@ object RemoteWire {
     const val API_LEVEL_APPS = 3
     const val API_LEVEL_SOURCES = 4
     const val API_LEVEL_INSTALLS = 5
-    const val API_LEVEL = API_LEVEL_INSTALLS
+    const val API_LEVEL_AUTO = 6
+    const val API_LEVEL = API_LEVEL_AUTO
     const val COL_API = "api"
 
     const val WIRE_VERSION = "1"
@@ -136,6 +137,9 @@ object RemoteWire {
 
     /** Typed `--extra` key on `source_set`: whether pre-releases are included. */
     const val EXTRA_PRERELEASE = "prerelease"
+
+    /** Typed `--extra` key on `source_set`: whether new releases install without asking. */
+    const val EXTRA_AUTO = "auto"
 
     /** Typed `--extra` key on `source_link`: the installed package to link. */
     const val EXTRA_PKG = "pkg"
@@ -558,6 +562,8 @@ object RemoteWire {
     const val COL_FILTER = "filter"
     const val COL_LAST_CHECK = "last_check"
     const val COL_ERROR = "error"
+    /** Whether this source installs verified updates without asking (`1`/`0`). */
+    const val COL_AUTO = "auto"
     // `install` marks sources whose app is not installed yet: `ready`, `pick_file`, or empty.
     const val COL_INSTALL = "install"
     const val INSTALL_READY = "ready"
@@ -565,7 +571,7 @@ object RemoteWire {
     val sourcesColumns: List<String> = listOf(
         COL_V, COL_KIND, COL_ID, COL_SOURCE_KIND, COL_URL, COL_PKG, COL_STATE,
         COL_LATEST, COL_PRERELEASE, COL_FILTER, COL_LAST_CHECK, COL_ERROR,
-        COL_INSTALL,
+        COL_INSTALL, COL_AUTO,
     )
 
     // source_offer columns (items only: one row when the source offers an install, else none).

@@ -41,6 +41,11 @@ import io.github.devjardins.sidespeed.companion.resources.tv_remove_shared_faile
 import io.github.devjardins.sidespeed.companion.resources.tv_share_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_added
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_done
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_failed
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_list_skipped
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_list_bad_file
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_too_big
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_link_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_none
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_checked
@@ -50,7 +55,10 @@ import io.github.devjardins.sidespeed.companion.tv.TvCommands
 import io.github.devjardins.sidespeed.companion.tv.TvSession
 import io.github.devjardins.sidespeed.companion.tv.parseActivityRow
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
+import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.remote.RemoteWire
+import io.github.devjardins.sidespeed.sources.MAX_SOURCES
+import io.github.devjardins.sidespeed.sources.SourceKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -189,6 +197,11 @@ class TvRemoteController(
         /** Notice keys for the synchronous legacy app calls, which start no remote job. */
         const val ACTION_COMPILE = "compile"
         const val ACTION_RESET = "reset"
+
+        /** Notice keys for the source list file import and export, which run outside remote jobs. */
+        const val ACTION_SOURCE_LIST_IMPORT = "import"
+        const val ACTION_SOURCE_LIST_EXPORT = "export"
+        const val ACTION_SOURCE_LIST_EXPORT_SKIPPED = "export_skipped"
 
         private const val NEVER = Long.MIN_VALUE
     }
@@ -523,11 +536,249 @@ class TvRemoteController(
         )
     }
 
+    /**
+     * Turns one source's auto-update switch on or off. Never sent to a TV
+     * below api 6, which has no auto-update switch.
+     */
+    fun setSourceAuto(id: String, on: Boolean) {
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_AUTO) return
+        runJob(
+            RemoteWire.TOPIC_SOURCES,
+            TvCommands.callSourceSet(id, prerelease = null, filter = null, auto = on),
+            RemoteWire.METHOD_SOURCE_SET,
+            key = sourceJobKey(RemoteWire.METHOD_SOURCE_SET, id),
+        )
+    }
+
     /** Checks one update source now, or every due source when [id] is null. */
     fun checkSource(id: String?) {
         if (session == null) return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
         runJob(RemoteWire.TOPIC_SOURCES, TvCommands.callSourceCheck(id), RemoteWire.ACTION_SOURCES_CHECK)
+    }
+
+    /**
+     * Imports a source list file into this TV's sources, one call at a time. Installed
+     * sideloaded apps are followed with `source_add`, everything else with `source_add_new`
+     * on a TV new enough to install from a source; a remembered pre-release choice is
+     * applied with `source_set` after the adds.
+     */
+    fun importSourceList(tvId: String, bytes: ByteArray) {
+        if (!isCurrent(generation, tvId)) return
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_IMPORT)
+        if (key in (_state.value?.running ?: emptySet())) return
+        updateFor(tvId) { it.copy(running = it.running + key, sourcesImport = null) }
+        val gen = generation
+        active += scope.launch {
+            try {
+                importSourceListOnce(bytes, key, gen, tvId)
+            } finally {
+                if (isCurrent(gen, tvId)) {
+                    updateFor(tvId) { it.copy(running = it.running - key) }
+                }
+            }
+        }
+    }
+
+    private suspend fun importSourceListOnce(bytes: ByteArray, key: String, gen: Long, tvId: String) {
+        val peer = session ?: return
+        val api = _state.value?.api ?: 0
+        val file = SourceListFile.parse(bytes)
+        if (file == null) {
+            showNotice(key, UiText.Res(Res.string.tv_sources_import_list_bad_file), gen, tvId)
+            return
+        }
+        val sources = readSources()
+        val apps = readTool(peer, TvCommands.QUERY_APPS, ::parseApps)
+        if (sources == null || apps == null) {
+            showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+            return
+        }
+        val followed = sources.map { importIdentityKey(rowKind(it), it.url, it.pkg) }.toSet()
+        val sdk = try {
+            withContext(io) { TvCommands.parseSdkLevel(peer.run(TvCommands.PROP_SDK)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (sdk == null) {
+            showNotice(key, UiText.Res(Res.string.tv_page_failed), gen, tvId)
+            return
+        }
+        var added = 0
+        var alreadyFollowed = 0
+        var skipped = 0
+        val wantPrerelease = ArrayList<String>()
+        for (entry in file.entries) {
+            if (!isCurrent(gen, tvId)) return
+            if (isFollowedEntry(entry.kind, entry.url, entry.pkg, followed)) {
+                alreadyFollowed++
+                continue
+            }
+            if (sources.size + added >= MAX_SOURCES) {
+                skipped++
+                continue
+            }
+            val appRow = entry.pkg?.let { pkg -> apps.rows.firstOrNull { it.pkg == pkg } }
+            val command = when {
+                appRow != null && appRow.sideloaded -> importAddCommand(entry, sdk)
+                appRow != null -> null
+                api >= RemoteWire.API_LEVEL_INSTALLS -> importAddNewCommand(entry, sdk)
+                else -> null
+            }
+            if (command == null) {
+                skipped++
+                continue
+            }
+            val result = try {
+                withContext(io) { TvCommands.parseContentCallResult(peer.runAction(command)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: TvNoLongerTrusted) {
+                return
+            } catch (_: Exception) {
+                null
+            }
+            if (result is ContentCallResult.Ok) {
+                added++
+                if (entry.prerelease) wantPrerelease += importIdentityKey(entry.kind, entry.url, entry.pkg)
+            } else {
+                skipped++
+            }
+        }
+        if (wantPrerelease.isNotEmpty()) {
+            applyImportPrereleases(peer, readSources(), wantPrerelease)
+            if (!isCurrent(gen, tvId)) return
+        }
+        if (!isCurrent(gen, tvId)) return
+        updateFor(tvId) {
+            it.copy(
+                sourcesImport = SourcesImportSummary(
+                    added = added,
+                    alreadyFollowed = alreadyFollowed,
+                    skipped = file.skipped + skipped,
+                    filtersDropped = file.filtersDropped,
+                ),
+                sourcesAdded = it.sourcesAdded + added,
+            )
+        }
+        val parsed = readSources()
+        if (!isCurrent(gen, tvId)) return
+        updateFor(tvId) { it.copy(sources = parsed ?: it.sources) }
+    }
+
+    /** `source_add` for an entry that names an installed sideloaded app; null when it can't be built. */
+    private fun importAddCommand(entry: SourceListEntry, sdk: Int): String? {
+        val pkg = entry.pkg ?: return null
+        return try {
+            TvCommands.callSourceAdd(pkg, entry.url, sdk)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    /**
+     * `source_add_new` for an entry that names no installed app; null when it can't be built.
+     * The entry's package travels as the expected package when it is a valid
+     * package name, so a release that ships another app is refused later
+     * instead of linked. Anything else keeps the old behavior: no package.
+     */
+    private fun importAddNewCommand(entry: SourceListEntry, sdk: Int): String? {
+        return try {
+            TvCommands.callSourceAddNew(entry.url, sdk, entry.pkg?.takeIf { PackageNames.isValid(it) })
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    /** A followed row's kind, or null when this Companion doesn't know it yet (a newer TV). */
+    private fun rowKind(row: RemoteSource): SourceKind? =
+        SourceKind.entries.firstOrNull { it.name.equals(row.sourceKind, ignoreCase = true) }
+
+    /**
+     * True when [url]/[pkg] names an already followed source: F-Droid rows share one
+     * URL across apps, so the package joins the comparison there. Direct links compare
+     * without query and fragment, like the TV's rows.
+     */
+    private fun isFollowedEntry(kind: SourceKind?, url: String, pkg: String?, followed: Set<String>): Boolean {
+        if (importIdentityKey(kind, url, pkg) in followed) return true
+        if (kind != SourceKind.DIRECT_URL) return false
+        val bare = url.substringBefore('?').substringBefore('#')
+        return followed.any { it.substringBefore('?').substringBefore('#') == bare }
+    }
+
+    /** Applies a remembered pre-release choice to every re-read row that was just added. */
+    private suspend fun applyImportPrereleases(
+        peer: TrustGatedSession,
+        sources: List<RemoteSource>?,
+        keys: List<String>,
+    ) {
+        if (sources == null) return
+        val wanted = keys.toSet()
+        for (row in sources) {
+            // A kind this Companion doesn't know yet (a newer TV) is left alone, never a crash.
+            val kind = rowKind(row) ?: continue
+            if (!isFollowedEntry(kind, row.url, row.pkg, wanted)) continue
+            val command = try {
+                TvCommands.callSourceSet(row.id, prerelease = true, filter = null)
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            try {
+                withContext(io) { peer.runAction(command) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: TvNoLongerTrusted) {
+                return
+            } catch (_: Exception) {
+                // A failed pre-release switch changes no counts.
+            }
+        }
+    }
+
+    /** The TV's sources as a source list file, from the rows already shown; null before they are read. */
+    fun sourceListExport(): SourceListExportFile? {
+        val sources = _state.value?.sources ?: return null
+        val labels = _state.value?.apps?.rows?.associate { it.pkg to it.label } ?: emptyMap()
+        return SourceListFile.export(sources, labels)
+    }
+
+    /** Reports a file the page can't import: too big to read. */
+    fun sourceListFileTooBig(tvId: String) {
+        showNotice(
+            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_IMPORT),
+            UiText.Res(Res.string.tv_sources_import_too_big),
+            tvId = tvId,
+        )
+    }
+
+    /** Reports a finished export: how many sources were saved, and how many were left out. */
+    fun sourceListSaved(tvId: String, saved: Int, skipped: Int) {
+        showNotice(
+            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_EXPORT),
+            UiText.Res(Res.string.tv_sources_export_done, listOf(saved)),
+            tvId = tvId,
+        )
+        if (skipped > 0) {
+            showNotice(
+                remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_EXPORT_SKIPPED),
+                UiText.Res(Res.string.tv_sources_export_list_skipped, listOf(skipped)),
+                tvId = tvId,
+            )
+        }
+    }
+
+    /** Reports an export whose file couldn't be written. */
+    fun sourceListSaveFailed(tvId: String) {
+        showNotice(
+            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_EXPORT),
+            UiText.Res(Res.string.tv_sources_export_failed),
+            tvId = tvId,
+        )
     }
 
     /** Turns Auto-start helper on. */

@@ -783,6 +783,10 @@
     <string name="tv_sources_prereleases">Include pre-releases</string>
     <!-- Pre-releases switch note. -->
     <string name="tv_sources_prereleases_caveat">Pre-releases can be unstable.</string>
+    <!-- Switch installing this source's verified updates without asking. Shows only when the app is installed. -->
+    <string name="tv_sources_auto">Auto-update</string>
+    <!-- Caveat under the Auto-update switch. Keep: signed, developer -->
+    <string name="tv_sources_auto_caveat">Updates install without asking. They must be signed by the same developer.</string>
     <!-- A pattern over release file names, like *.apk. -->
     <string name="tv_sources_filter">File filter</string>
     <!-- Shown in the empty file filter field. -->
@@ -846,6 +850,26 @@
     <string name="tv_sources_error_bad_package">The app name in this address isn't valid.</string>
     <!-- Address error when its F-Droid repo names another app. Keep: F-Droid -->
     <string name="tv_sources_error_wrong_package">This F-Droid address is for a different app.</string>
+    <!-- Button importing a source list file into the TV's sources. -->
+    <string name="tv_sources_import_list">Import source list</string>
+    <!-- Button writing the TV's sources as a source list file. -->
+    <string name="tv_sources_export_list">Export source list</string>
+    <!-- Shown while a source list file is being imported. -->
+    <string name="tv_sources_import_running">Importing…</string>
+    <!-- Source list import result. %1$d is added, %2$d already followed, %3$d skipped. Keep: SideSpeed -->
+    <string name="tv_sources_import_summary">Added: %1$d. Already followed: %2$d. Skipped: %3$d.</string>
+    <!-- Source list import note when file filters were dropped. %1$d is how many. Keep: SideSpeed -->
+    <string name="tv_sources_import_list_filters">File filters left out: %1$d. SideSpeed uses simple name patterns.</string>
+    <!-- Shown when the picked file is not a source list file. -->
+    <string name="tv_sources_import_list_bad_file">This isn't a source list SideSpeed can read.</string>
+    <!-- Shown when the picked file is over the import cap. -->
+    <string name="tv_sources_import_too_big">This file is too big. The limit is 256 KB.</string>
+    <!-- Shown after the TV's sources were saved as a file. %1$d is how many sources were saved. -->
+    <string name="tv_sources_export_done">Saved %1$d sources.</string>
+    <!-- Shown with the saved notice when some sources can't be exported. %1$d is how many were left out. -->
+    <string name="tv_sources_export_list_skipped">Left out: %1$d. A source list can't hold them.</string>
+    <!-- Shown when the export file couldn't be saved. -->
+    <string name="tv_sources_export_failed">Couldn't save the file.</string>
     <!-- Turn off extras banner when the helper is not running. -->
     <string name="tv_tools_helper_down">Helper not running. Start the helper, then try again.</string>
 

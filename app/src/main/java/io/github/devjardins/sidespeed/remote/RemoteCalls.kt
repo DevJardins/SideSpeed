@@ -129,9 +129,13 @@ class RemoteCalls(
                 arg!!,
                 extras[RemoteWire.EXTRA_PRERELEASE] as? Boolean,
                 extras[RemoteWire.EXTRA_FILTER] as? String,
+                extras[RemoteWire.EXTRA_AUTO] as? Boolean,
             )
             RemoteWire.METHOD_SOURCE_CHECK -> checkSources(arg)
-            RemoteWire.METHOD_SOURCE_ADD_NEW -> addSourceNew(extras[RemoteWire.EXTRA_URL] as String)
+            RemoteWire.METHOD_SOURCE_ADD_NEW -> addSourceNew(
+                extras[RemoteWire.EXTRA_URL] as String,
+                extras[RemoteWire.EXTRA_PKG] as? String,
+            )
             RemoteWire.METHOD_SOURCE_LINK -> linkSource(
                 arg!!,
                 extras[RemoteWire.EXTRA_PKG] as String,
@@ -527,11 +531,12 @@ class RemoteCalls(
     }
 
     /** Adds an update source for an app that isn't installed yet. Quick. */
-    private suspend fun addSourceNew(url: String): RemoteCallResult {
+    private suspend fun addSourceNew(url: String, pkg: String?): RemoteCallResult {
         val actions = sourceActions ?: return refuse(RemoteWire.ERR_NOT_READY)
-        // Every non-added outcome (bad URL, named app known, duplicate,
-        // full) reads as invalid_arg: the wire carries no reason beyond the code.
-        val added = actions.addNew(url) is SourceAddOutcome.Added
+        // Every non-added outcome (bad URL, expected package known, refused
+        // package, duplicate, full) reads as invalid_arg: the wire carries no
+        // reason beyond the code.
+        val added = actions.addNew(url, pkg) is SourceAddOutcome.Added
         if (!added) return refuse(RemoteWire.ERR_INVALID_ARG)
         sampleAfterAction { reads?.refreshSources() }
         return RemoteCallResult(ok = true)
@@ -558,15 +563,21 @@ class RemoteCalls(
     }
 
     /**
-     * Changes one source's pre-release flag and/or asset filter in one store
-     * write, like the TV's Sources screen. Quick. A missing row (including one
-     * removed after the existence check above) reads as invalid_arg.
+     * Changes one source's pre-release flag, asset filter and/or auto-update
+     * switch in one store write, like the TV's Sources screen. Quick. A
+     * missing row (including one removed after the existence check above)
+     * reads as invalid_arg, as does a refused auto-update switch-on.
      */
-    private suspend fun setSource(id: String, prerelease: Boolean?, filter: String?): RemoteCallResult {
+    private suspend fun setSource(
+        id: String,
+        prerelease: Boolean?,
+        filter: String?,
+        auto: Boolean?,
+    ): RemoteCallResult {
         val actions = sourceActions ?: return refuse(RemoteWire.ERR_NOT_READY)
         if (sourceStore == null) return refuse(RemoteWire.ERR_NOT_READY)
         if (!knownSource(id)) return refuse(RemoteWire.ERR_INVALID_ARG)
-        if (!actions.applySettings(id, prerelease, filter?.ifEmpty { null }, setFilter = filter != null)) {
+        if (!actions.applySettings(id, prerelease, filter?.ifEmpty { null }, setFilter = filter != null, auto = auto)) {
             return refuse(RemoteWire.ERR_INVALID_ARG)
         }
         sampleAfterAction { reads?.refreshSources() }
@@ -744,8 +755,17 @@ class RemoteCalls(
                     }
                 }
                 RemoteWire.METHOD_SOURCE_ADD_NEW -> {
+                    if (!extras.keys.all { it == RemoteWire.EXTRA_URL || it == RemoteWire.EXTRA_PKG }) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
+                    // A present pkg extra keeps its exact type: an explicit
+                    // null or a wrongly typed value is refused, not read as absent.
+                    if (extras.containsKey(RemoteWire.EXTRA_PKG) && extras[RemoteWire.EXTRA_PKG] !is String) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
                     val url = extras[RemoteWire.EXTRA_URL] as? String
-                    if (extras.size != 1 || url == null || !(arg == null || arg.isEmpty())) {
+                    val pkg = extras[RemoteWire.EXTRA_PKG] as? String
+                    if (url == null || !(arg == null || arg.isEmpty())) {
                         return RemoteWire.ERR_INVALID_ARG
                     }
                     // The raw extra travels as-is: no trimming leniency, so a
@@ -756,8 +776,10 @@ class RemoteCalls(
                     when (val parsed = SourceUrl.parse(url)) {
                         is SourceUrlResult.Ok -> {
                             val named = parsed.packageName
-                            (parsed.kind != SourceKind.FDROID_REPO || named != null) &&
-                                (named == null || PackageNames.isValid(named))
+                            (parsed.kind != SourceKind.FDROID_REPO || named != null || pkg != null) &&
+                                (named == null || PackageNames.isValid(named)) &&
+                                (pkg == null || PackageNames.isValid(pkg)) &&
+                                (named == null || pkg == null || named == pkg)
                         }
                         is SourceUrlResult.Invalid -> false
                     }
@@ -775,11 +797,15 @@ class RemoteCalls(
                     arg != null && RemoteWire.isValidSourceId(arg)
                 RemoteWire.METHOD_SOURCE_SET -> {
                     if (arg == null || !RemoteWire.isValidSourceId(arg)) return RemoteWire.ERR_INVALID_ARG
-                    if (!extras.keys.all { it == RemoteWire.EXTRA_PRERELEASE || it == RemoteWire.EXTRA_FILTER }) {
+                    if (!extras.keys.all {
+                            it == RemoteWire.EXTRA_PRERELEASE || it == RemoteWire.EXTRA_FILTER ||
+                                it == RemoteWire.EXTRA_AUTO
+                        }
+                    ) {
                         return RemoteWire.ERR_INVALID_ARG
                     }
                     // Every present extra keeps its exact type: an explicit
-                    // null for either key is refused, not read as absent.
+                    // null for any key is refused, not read as absent.
                     if (extras.containsKey(RemoteWire.EXTRA_PRERELEASE) &&
                         extras[RemoteWire.EXTRA_PRERELEASE] !is Boolean
                     ) {
@@ -790,9 +816,16 @@ class RemoteCalls(
                     ) {
                         return RemoteWire.ERR_INVALID_ARG
                     }
+                    if (extras.containsKey(RemoteWire.EXTRA_AUTO) &&
+                        extras[RemoteWire.EXTRA_AUTO] !is Boolean
+                    ) {
+                        return RemoteWire.ERR_INVALID_ARG
+                    }
                     // Checked above: a present extra has its exact type.
                     val filter = extras[RemoteWire.EXTRA_FILTER] as? String
-                    if (extras[RemoteWire.EXTRA_PRERELEASE] == null && filter == null) {
+                    if (extras[RemoteWire.EXTRA_PRERELEASE] == null && filter == null &&
+                        extras[RemoteWire.EXTRA_AUTO] == null
+                    ) {
                         return RemoteWire.ERR_INVALID_ARG
                     }
                     filter == null || filter.isEmpty() || AssetGlob.isValid(filter)

@@ -3,11 +3,14 @@ package io.github.devjardins.sidespeed.ui.tools
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.sources.SourceCheckResult
+import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.checkResultNotice
 import io.github.devjardins.sidespeed.sources.sourceHostPath
 import io.github.devjardins.sidespeed.ui.text.UiText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourcesScreenTest {
@@ -43,6 +46,24 @@ class SourcesScreenTest {
 
     @Test fun backFromPickerReturnsToAdd() {
         assertEquals(SourcesBack.ToList(null), sourcesBack(null, AddStep.PickApp))
+    }
+
+    @Test fun filterDraftFollowsExternalChangeWhenNotFocused() {
+        assertEquals("*.arm64", nextFilterDraft("*.old", "*.arm64", focused = false))
+        assertEquals("", nextFilterDraft("*.old", "", focused = false))
+        assertEquals("*.same", nextFilterDraft("*.same", "*.same", focused = false))
+    }
+
+    @Test fun filterDraftKeptWhileFocused() {
+        assertEquals("*.typing", nextFilterDraft("*.typing", "*.arm64", focused = true))
+    }
+
+    @Test fun upFromFilterSkipsHiddenAutoSwitch() {
+        // The Auto-update switch shows only for an installed app from a
+        // versioned source: Up from the filter reaches it only then.
+        assertTrue(showAutoUpdateSwitch(installedNow = true, kind = SourceKind.GITHUB))
+        assertFalse(showAutoUpdateSwitch(installedNow = true, kind = SourceKind.DIRECT_URL))
+        assertFalse(showAutoUpdateSwitch(installedNow = false, kind = SourceKind.GITHUB))
     }
 
     private fun pickerApps() = listOf(

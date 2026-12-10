@@ -21,9 +21,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -31,7 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
@@ -67,6 +69,8 @@ data class AppUpdateRequest(
     val pageLink: String? = null,
     val install: Boolean = false,
     val sourceId: String? = null,
+    /** True for the daily job's silent installs: no prompt, no fallback, no new apps. */
+    val unattended: Boolean = false,
 )
 
 data class AppUpdateProgress(val request: AppUpdateRequest, val state: AppUpdateUiState) {
@@ -107,12 +111,18 @@ class AppUpdater(
     private val isInstalled: (pkg: String) -> Boolean = { false },
     private val ownPackages: Set<String> = emptySet(),
     private val onInstalled: suspend (sourceId: String, pkg: String, signers: Set<String>) -> Unit = { _, _, _ -> },
+    /**
+     * Re-reads the store before an unattended helper handoff; a false answer (or a
+     * throw) skips the install quietly. Null skips the check.
+     */
+    private val revalidateUnattended: (suspend (AppUpdateRequest) -> Boolean)? = null,
 ) {
     private val _progress = MutableStateFlow<AppUpdateProgress?>(null)
     val progress: StateFlow<AppUpdateProgress?> = _progress.asStateFlow()
 
     private var attempt = 0L
     private var job: Job? = null
+    private var handedOffAttempt: Long? = null
     // Registered by the current attempt and detached immediately on reset.
     private var confirmGate: CompletableDeferred<Unit>? = null
 
@@ -127,18 +137,63 @@ class AppUpdater(
     /** Starts the update unless the current job still owns the attempt. */
     @Synchronized
     fun start(request: AppUpdateRequest) {
-        if (job?.isCompleted == false) return
+        launchAttempt(request)
+    }
+
+    /**
+     * Runs [request] (unattended) to its end, or returns null without starting when the slot is busy.
+     * Cancellation stops the attempt until helper handoff. [onResult] runs in the updater's
+     * scope, so a handed-off attempt still reports if the caller stops waiting.
+     */
+    suspend fun runUnattended(
+        request: AppUpdateRequest,
+        onResult: (AppUpdateUiState) -> Unit = {},
+    ): AppUpdateUiState? {
+        require(request.unattended)
+        val caller = currentCoroutineContext()
+        caller.ensureActive()
+        val (launched, token) = launchAttempt(request, caller[Job], onResult) ?: return null
+        return try {
+            launched.await()
+        } catch (e: CancellationException) {
+            if (caller.isActive) return AppUpdateUiState.Idle
+            synchronized(this) {
+                if (token == attempt && handedOffAttempt != token) launched.cancel()
+            }
+            throw e
+        }
+    }
+
+    /**
+     * Starts [request] unless the current job still owns the attempt. One code path for
+     * [start] and [runUnattended]. The caller can await the result of its own attempt.
+     */
+    @Synchronized
+    private fun launchAttempt(
+        request: AppUpdateRequest,
+        caller: Job? = null,
+        onResult: (AppUpdateUiState) -> Unit = {},
+    ): Pair<Deferred<AppUpdateUiState>, Long>? {
+        if (job?.isCompleted == false) return null
         val token = ++attempt
-        val next = scope.launch(start = CoroutineStart.LAZY) {
+        val next = scope.async(start = CoroutineStart.LAZY) {
             val result = try {
-                execute(token, request)
+                execute(token, request, caller)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 failed(R.string.update_error_failed)
             }
             currentCoroutineContext().ensureActive()
-            finish(token, result)
+            synchronized(this@AppUpdater) {
+                if (handedOffAttempt != token) caller?.ensureActive()
+            }
+            try {
+                onResult(result)
+            } finally {
+                finish(token, result)
+            }
+            result
         }
         job = next
         _progress.value = AppUpdateProgress(request, AppUpdateUiState.Downloading(0))
@@ -146,6 +201,7 @@ class AppUpdater(
             if (cause is CancellationException) finish(token, AppUpdateUiState.Idle)
         }
         next.start()
+        return next to token
     }
 
     /** Cancels the waiter or download. An installer that already owns the APK can finish. */
@@ -216,10 +272,22 @@ class AppUpdater(
         if (state == AppUpdateUiState.Idle) _progress.value = null else publish(token, state)
     }
 
-    private suspend fun execute(token: Long, request: AppUpdateRequest): AppUpdateUiState {
+    /** Marks the handoff under the same lock used to cancel the waiting caller's attempt. */
+    @Synchronized
+    private fun beginHelperHandoff(token: Long, caller: Job?): Boolean {
+        if (token != attempt) return false
+        job?.ensureActive()
+        caller?.ensureActive()
+        handedOffAttempt = token
+        return true
+    }
+
+    private suspend fun execute(token: Long, request: AppUpdateRequest, caller: Job?): AppUpdateUiState {
         val pkg = request.pkg
         val candidate = request.candidate
         val versionName = request.versionName
+        // Unattended never installs a new app: fail before downloading anything.
+        if (request.unattended && request.install) return failed(R.string.update_error_failed)
         if (!candidate.url.startsWith("https://")) {
             return failed(R.string.update_error_download_failed)
         }
@@ -261,10 +329,35 @@ class AppUpdater(
             publish(token, AppUpdateUiState.Installing)
             val useHelper = helperUp()
             currentCoroutineContext().ensureActive()
-            val outcome = if (useHelper) helperInstall(pkg, apk) else InstallOutcome.HelperDown
+            // The source may have been removed, un-opted, or re-resolved while the
+            // APK downloaded: one last store read before the helper handoff, and a
+            // quiet skip when it no longer wants this install.
+            if (useHelper && request.unattended && request.sourceId != null) {
+                val revalidate = revalidateUnattended
+                if (revalidate != null) {
+                    val stillWanted = try {
+                        revalidate(request)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (!stillWanted) return AppUpdateUiState.Idle
+                }
+            }
+            val outcome = if (useHelper) {
+                if (request.unattended && !beginHelperHandoff(token, caller)) return AppUpdateUiState.Idle
+                helperInstall(pkg, apk)
+            } else {
+                InstallOutcome.HelperDown
+            }
             return when (outcome) {
                 // HelperDown guarantees no APK body was sent. A disconnected install may still land.
-                InstallOutcome.HelperDown -> finishFallback(token, apk, request, targetVersion)
+                // Unattended never falls back and never waits for a person: it just reports.
+                InstallOutcome.HelperDown ->
+                    if (request.unattended) failed(R.string.auto_update_needs_person)
+                    else finishFallback(token, apk, request, targetVersion)
                 InstallOutcome.Disconnected -> {
                     if (awaitVersionRise(pkg, targetVersion, disconnectTimeoutMs)) AppUpdateUiState.Done(versionName)
                     else failed(R.string.update_error_confirm_timeout)

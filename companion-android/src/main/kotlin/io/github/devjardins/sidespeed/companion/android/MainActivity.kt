@@ -16,9 +16,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
+import io.github.devjardins.sidespeed.companion.remote.SourceListFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import io.github.devjardins.sidespeed.companion.android.update.AndroidUpdateAction
 import io.github.devjardins.sidespeed.companion.android.l10n.AndroidLanguage
 import io.github.devjardins.sidespeed.companion.android.l10n.AndroidLanguageController
@@ -66,6 +71,56 @@ class MainActivity : ComponentActivity() {
                     vm.beginInstall(tvId, AndroidInstallSource.fromUri(contentResolver, uri, cacheDir))
                 }
             }
+            val uiScope = rememberCoroutineScope()
+            // Which TV a source list file is imported for, and the pending export's content.
+            var pickingSourceListForTvId by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingSourceListTvId by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingSourceListText by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingSourceListSaved by rememberSaveable { mutableStateOf(0) }
+            var pendingSourceListSkipped by rememberSaveable { mutableStateOf(0) }
+            val pickSourceList = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                val tvId = pickingSourceListForTvId
+                pickingSourceListForTvId = null
+                if (uri != null && tvId != null && vm.tvRemote.state.value?.tvId == tvId) {
+                    uiScope.launch {
+                        val bytes = withContext(Dispatchers.IO) {
+                            runCatching {
+                                contentResolver.openInputStream(uri)?.use(SourceListFile::read)
+                            }.getOrNull() ?: ByteArray(0)
+                        }
+                        if (bytes.size > SourceListFile.MAX_FILE_BYTES) {
+                            vm.tvRemote.sourceListFileTooBig(tvId)
+                        } else {
+                            vm.tvRemote.importSourceList(tvId, bytes)
+                        }
+                    }
+                }
+            }
+            val saveSourceList = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/json"),
+            ) { uri ->
+                val tvId = pendingSourceListTvId
+                val text = pendingSourceListText
+                val saved = pendingSourceListSaved
+                val skipped = pendingSourceListSkipped
+                pendingSourceListTvId = null
+                pendingSourceListText = null
+                if (uri != null && tvId != null && text != null && vm.tvRemote.state.value?.tvId == tvId) {
+                    uiScope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val stream = contentResolver.openOutputStream(uri) ?: error("No save stream")
+                                stream.use { it.write(text.toByteArray()) }
+                            }.isSuccess
+                        }
+                        if (ok) {
+                            vm.tvRemote.sourceListSaved(tvId, saved, skipped)
+                        } else {
+                            vm.tvRemote.sourceListSaveFailed(tvId)
+                        }
+                    }
+                }
+            }
             val interval = state.settings.intervalMinutes
             val first = remember { booleanArrayOf(true) }
             LaunchedEffect(interval, state.loaded) {
@@ -94,6 +149,19 @@ class MainActivity : ComponentActivity() {
                         pickingForTvId = tvId
                         pickInstall.launch(arrayOf("application/vnd.android.package-archive", "application/zip", "application/octet-stream", "*/*"))
                     },
+                    onPickSourceListFile = { tvId ->
+                        pickingSourceListForTvId = tvId
+                        pickSourceList.launch(
+                            arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"),
+                        )
+                    },
+                    onSaveSourceListFile = { tvId, file ->
+                        pendingSourceListTvId = tvId
+                        pendingSourceListText = file.text
+                        pendingSourceListSaved = file.saved
+                        pendingSourceListSkipped = file.skipped
+                        saveSourceList.launch(SOURCE_LIST_FILE_NAME)
+                    },
                 )
             }
         }
@@ -115,5 +183,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Ask only when the user turns notifications on (off to on), never because they are already on. */
         fun shouldAskForNotifications(was: Boolean?, now: Boolean): Boolean = was == false && now
+
+        /** The file name offered when the TV's sources are exported as a source list file. */
+        const val SOURCE_LIST_FILE_NAME = "sidespeed-sources.json"
     }
 }

@@ -8,6 +8,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_page_busy
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_added
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_none
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_list_bad_file
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_link_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_page_cant_reach
 import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
@@ -1400,6 +1401,22 @@ class TvRemoteControllerTest {
         ) + extra,
     )
 
+    private fun fullFakeApi6(extra: Map<String, String> = emptyMap()) = FakeTvSession(
+        mapOf(
+            TvCommands.STATUS_QUERY to statusRow("6"),
+            TvCommands.QUERY_CHECKUP to "${checkupHead("findings")}\n${checkupStorageItem()}",
+            TvCommands.QUERY_HEALTH to healthRow(),
+            TvCommands.QUERY_SPACE to spaceRows(),
+            TvCommands.QUERY_ANIMATIONS to animationsRows(),
+            TvCommands.QUERY_HOME to homeOutput(),
+            TvCommands.QUERY_RECOVERY to recoveryRows(),
+            TvCommands.QUERY_APPS to appsRows(),
+            TvCommands.QUERY_HISTORY to historyRows(),
+            TvCommands.QUERY_ABOUT to aboutRows(),
+            TvCommands.QUERY_SOURCES to sourcesRow(),
+        ) + extra,
+    )
+
     private fun offerRow() =
         "Row: 0 v=1, kind=item, id=abcdef012345, version_name=1.5, version_code=42, " +
             "download_url=https://example.com/app.apk, sha256=${"ab12".repeat(16)}, size=123456, " +
@@ -1659,6 +1676,312 @@ class TvRemoteControllerTest {
         assertFalse(setAOff in fake.sent)
         hold.complete(Unit)
         runCurrent()
+    }
+
+    private fun importBytes(vararg apps: String): ByteArray =
+        ("[" + apps.joinToString(",") + "]").encodeToByteArray()
+
+    private fun importApp(
+        id: String,
+        url: String,
+        prerelease: Boolean = false,
+    ): String = "{\"id\":\"$id\",\"url\":\"$url\",\"author\":\"o\",\"name\":\"N\"," +
+        "\"additionalSettings\":\"{\\\"includePrereleases\\\":$prerelease}\"}"
+
+    private fun sourceItemRow(index: Int, id: String, url: String, pkg: String = "com.example.app") =
+        "Row: $index v=1, kind=item, id=$id, source_kind=github, url=$url, " +
+            "pkg=$pkg, state=ok, latest=, prerelease=0, filter=, last_check=, error="
+
+    private fun fullFakeImport(extra: Map<String, String> = emptyMap()) = FakeTvSession(
+        mapOf(
+            TvCommands.STATUS_QUERY to statusRow("5"),
+            TvCommands.QUERY_CHECKUP to "${checkupHead("findings")}\n${checkupStorageItem()}",
+            TvCommands.QUERY_HEALTH to healthRow(),
+            TvCommands.QUERY_SPACE to spaceRows(),
+            TvCommands.QUERY_ANIMATIONS to animationsRows(),
+            TvCommands.QUERY_HOME to homeOutput(),
+            TvCommands.QUERY_RECOVERY to recoveryRows(),
+            TvCommands.QUERY_APPS to appsRows(),
+            TvCommands.QUERY_HISTORY to historyRows(),
+            TvCommands.QUERY_ABOUT to aboutRows(),
+            TvCommands.QUERY_SOURCES to "",
+            TvCommands.PROP_SDK to "34",
+        ) + extra,
+    )
+
+    @Test fun importForAnotherTvSendsNoCalls() = runTest(UnconfinedTestDispatcher()) {
+        val add = TvCommands.callSourceAddNew("https://github.com/other/app", 34, "com.other")
+        val fake = fullFakeImport(mapOf(add to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-2", "Bedroom")
+        runCurrent()
+        val before = fake.sent.toList()
+
+        ctrl.importSourceList("tv-1", importBytes(importApp("com.other", "https://github.com/other/app")))
+        runCurrent()
+
+        assertEquals(before, fake.sent)
+        assertEquals(null, ctrl.state.value!!.sourcesImport)
+    }
+
+    @Test fun sourceListPickerResultsForAnotherTvAreIgnored() = runTest(UnconfinedTestDispatcher()) {
+        val ctrl = sourcesController(fullFakeImport())
+        ctrl.show("tv-2", "Bedroom")
+        runCurrent()
+        val before = ctrl.state.value!!.notices
+
+        ctrl.sourceListFileTooBig("tv-1")
+        ctrl.sourceListSaved("tv-1", saved = 1, skipped = 2)
+        ctrl.sourceListSaveFailed("tv-1")
+
+        assertEquals(before, ctrl.state.value!!.notices)
+    }
+
+    @Test fun importAddsInstalledSideloadedWithSourceAddAndOthersWithSourceAddNew() = runTest(UnconfinedTestDispatcher()) {
+        val add = TvCommands.callSourceAdd("com.example.one", "https://github.com/owner/repo", 34)
+        val addNew = TvCommands.callSourceAddNew("https://github.com/other/app", 34, "com.other")
+        val fake = fullFakeImport(mapOf(add to "Bundle[{ok=true, req_seq=0}]", addNew to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importSourceList(
+            "tv-1",
+            importBytes(
+                importApp("com.example.one", "https://github.com/owner/repo"),
+                importApp("com.other", "https://github.com/other/app"),
+            ),
+        )
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == add })
+        assertEquals(1, fake.sent.count { it == addNew })
+        val summary = ctrl.state.value!!.sourcesImport!!
+        assertEquals(2, summary.added)
+        assertEquals(0, summary.alreadyFollowed)
+        assertEquals(0, summary.skipped)
+        assertEquals(2, ctrl.state.value!!.sourcesAdded)
+    }
+
+    @Test fun importSkipsStoreAppsAndAlreadyFollowed() = runTest(UnconfinedTestDispatcher()) {
+        val storeApps = "Row: 0 v=1, kind=head, mode=selected, pkg=, label=, sideloaded=, box=, phase=, last_ms=, last_mode=, badge=\n" +
+            "Row: 1 v=1, kind=item, mode=, pkg=com.example.store, label=Store, sideloaded=0, box=0, " +
+            "phase=waiting, last_ms=, last_mode=, badge="
+        val fake = fullFakeImport(
+            mapOf(
+                TvCommands.QUERY_APPS to storeApps,
+                TvCommands.QUERY_SOURCES to sourceItemRow(0, "abcdef012345", "https://github.com/owner/repo"),
+            ),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importSourceList(
+            "tv-1",
+            importBytes(
+                importApp("com.example.any", "https://github.com/owner/repo"),
+                importApp("com.example.store", "https://github.com/store/app"),
+            ),
+        )
+        runCurrent()
+        assertTrue(fake.sent.none { RemoteWire.METHOD_SOURCE_ADD in it })
+        val summary = ctrl.state.value!!.sourcesImport!!
+        assertEquals(0, summary.added)
+        assertEquals(1, summary.alreadyFollowed)
+        assertEquals(1, summary.skipped)
+    }
+
+    @Test fun importKeepsPackageForAppNotOnTv() = runTest(UnconfinedTestDispatcher()) {
+        val addNew = TvCommands.callSourceAddNew("https://github.com/other/app", 34, "com.other")
+        val fake = fullFakeImport(mapOf(addNew to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importSourceList("tv-1", importBytes(importApp("com.other", "https://github.com/other/app")))
+        runCurrent()
+        // The entry's package travels as the expected package, so a later
+        // release that ships another app is refused instead of linked.
+        assertEquals(1, fake.sent.count { it == addNew })
+        val summary = ctrl.state.value!!.sourcesImport!!
+        assertEquals(1, summary.added)
+        assertEquals(0, summary.skipped)
+    }
+
+    @Test fun importSetsPrereleaseAfterAdding() = runTest(UnconfinedTestDispatcher()) {
+        val addNew = TvCommands.callSourceAddNew("https://github.com/other/app", 34, "com.other")
+        val set = TvCommands.callSourceSet("abcdef012345", prerelease = true, filter = null)
+        val fake = fullFakeImport(mapOf(addNew to "Bundle[{ok=true, req_seq=0}]", set to "Bundle[{ok=true, req_seq=0}]"))
+        fake.nextAnswers[TvCommands.QUERY_SOURCES] = ArrayDeque(
+            listOf(
+                "",
+                sourceItemRow(0, "abcdef012345", "https://github.com/other/app", pkg = "com.other"),
+            ),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importSourceList("tv-1", importBytes(importApp("com.other", "https://github.com/other/app", prerelease = true)))
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == set })
+        assertEquals(1, ctrl.state.value!!.sourcesImport!!.added)
+    }
+
+    @Test fun importFollowsSecondFdroidAppFromSameRepo() = runTest(UnconfinedTestDispatcher()) {
+        val fp = "ab12".repeat(16)
+        val repo = "https://f-droid.org/repo?fingerprint=$fp"
+        val followedRow =
+            "Row: 0 v=1, kind=item, id=abcdef012345, source_kind=fdroid_repo, url=$repo, " +
+                "pkg=com.followed, state=ok, latest=, prerelease=0, filter=, last_check=, error="
+        val addNew = TvCommands.callSourceAddNew(repo, 34, "com.added")
+        val fake = fullFakeImport(mapOf(TvCommands.QUERY_SOURCES to followedRow, addNew to "Bundle[{ok=true, req_seq=0}]"))
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importSourceList("tv-1", importBytes(importApp("com.followed", repo), importApp("com.added", repo)))
+        runCurrent()
+        // The first entry is already followed; the same repo with another package is new.
+        assertEquals(1, fake.sent.count { it == addNew })
+        val summary = ctrl.state.value!!.sourcesImport!!
+        assertEquals(1, summary.added)
+        assertEquals(1, summary.alreadyFollowed)
+        assertEquals(0, summary.skipped)
+    }
+
+    @Test fun prereleaseAppliedToTheMatchingFdroidRowOnly() = runTest(UnconfinedTestDispatcher()) {
+        val fp = "ab12".repeat(16)
+        val repo = "https://f-droid.org/repo?fingerprint=$fp"
+        val addA = TvCommands.callSourceAddNew(repo, 34, "com.a")
+        val addB = TvCommands.callSourceAddNew(repo, 34, "com.b")
+        val setB = TvCommands.callSourceSet("0123456789ab", prerelease = true, filter = null)
+        val fake = fullFakeImport(
+            mapOf(addA to "Bundle[{ok=true, req_seq=0}]", addB to "Bundle[{ok=true, req_seq=0}]", setB to "Bundle[{ok=true, req_seq=0}]"),
+        )
+        fake.nextAnswers[TvCommands.QUERY_SOURCES] = ArrayDeque(
+            listOf(
+                "",
+                "Row: 0 v=1, kind=item, id=abcdef012345, source_kind=fdroid_repo, url=$repo, " +
+                    "pkg=com.a, state=ok, latest=, prerelease=0, filter=, last_check=, error=\n" +
+                    "Row: 1 v=1, kind=item, id=0123456789ab, source_kind=fdroid_repo, url=$repo, " +
+                    "pkg=com.b, state=ok, latest=, prerelease=0, filter=, last_check=, error=",
+            ),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importSourceList("tv-1", importBytes(importApp("com.a", repo), importApp("com.b", repo, prerelease = true)))
+        runCurrent()
+        // Only the row for the entry that asked for pre-releases gets the setting.
+        assertEquals(1, fake.sent.count { it == setB })
+        val setA = TvCommands.callSourceSet("abcdef012345", prerelease = true, filter = null)
+        assertTrue(fake.sent.none { it == setA })
+        assertEquals(2, ctrl.state.value!!.sourcesImport!!.added)
+    }
+
+    @Test fun importCountsTvRefusalsAsSkipped() = runTest(UnconfinedTestDispatcher()) {
+        val bad = TvCommands.callSourceAddNew("https://github.com/bad/app", 34, "com.bad")
+        val good = TvCommands.callSourceAddNew("https://github.com/other/app", 34, "com.other")
+        val fake = fullFakeImport(
+            mapOf(bad to "Bundle[{ok=false, error=invalid_arg}]", good to "Bundle[{ok=true, req_seq=0}]"),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importSourceList(
+            "tv-1",
+            importBytes(
+                importApp("com.bad", "https://github.com/bad/app"),
+                importApp("com.other", "https://github.com/other/app"),
+            ),
+        )
+        runCurrent()
+        val summary = ctrl.state.value!!.sourcesImport!!
+        assertEquals(1, summary.added)
+        assertEquals(1, summary.skipped)
+    }
+
+    @Test fun importBelowApiFiveSkipsNotInstalledEntries() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi4(
+            mapOf(
+                TvCommands.QUERY_APPS to appsRows(),
+                TvCommands.QUERY_SOURCES to "",
+                TvCommands.PROP_SDK to "34",
+            ),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importSourceList("tv-1", importBytes(importApp("com.other", "https://github.com/other/app")))
+        runCurrent()
+        assertTrue(fake.sent.none { RemoteWire.METHOD_SOURCE_ADD_NEW in it })
+        val summary = ctrl.state.value!!.sourcesImport!!
+        assertEquals(0, summary.added)
+        assertEquals(1, summary.skipped)
+    }
+
+    @Test fun importStopsWhenListWouldBeFull() = runTest(UnconfinedTestDispatcher()) {
+        val rows = (0 until 199).joinToString("\n") { i ->
+            sourceItemRow(i, "%012x".format(i), "https://github.com/owner/repo$i")
+        }
+        val pkgs = listOf("com.a", "com.b", "com.c")
+        val adds = (0 until 3).associate { i ->
+            TvCommands.callSourceAddNew("https://github.com/new/app$i", 34, pkgs[i]) to "Bundle[{ok=true, req_seq=0}]"
+        }
+        val fake = fullFakeImport(mapOf(TvCommands.QUERY_SOURCES to rows) + adds)
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importSourceList(
+            "tv-1",
+            importBytes(
+                importApp("com.a", "https://github.com/new/app0"),
+                importApp("com.b", "https://github.com/new/app1"),
+                importApp("com.c", "https://github.com/new/app2"),
+            ),
+        )
+        runCurrent()
+        val summary = ctrl.state.value!!.sourcesImport!!
+        assertEquals(1, summary.added)
+        assertEquals(2, summary.skipped)
+    }
+
+    @Test fun importBadFileShowsNotice() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeImport()
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.importSourceList("tv-1", "{".encodeToByteArray())
+        runCurrent()
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, "import")
+        assertEquals(UiText.Res(Res.string.tv_sources_import_list_bad_file), ctrl.state.value!!.notices[key])
+        assertTrue(fake.sent.none { RemoteWire.METHOD_SOURCE_ADD in it })
+    }
+
+    @Test fun setSourceAutoGatedOnApiSix() = runTest(UnconfinedTestDispatcher()) {
+        val a = "abcdef012345"
+        val setOn = TvCommands.callSourceSet(a, prerelease = null, filter = null, auto = true)
+        // Below api 6 nothing is sent.
+        val old = fullFakeApi5()
+        val oldCtrl = sourcesController(old)
+        oldCtrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertEquals(5, oldCtrl.state.value!!.api)
+        oldCtrl.setSourceAuto(a, true)
+        runCurrent()
+        assertFalse(setOn in old.sent)
+        // On api 6 the call goes out under the source's set key.
+        val fake = fullFakeApi6(
+            mapOf(
+                TvCommands.QUERY_SOURCES to sourcesRows2(),
+                setOn to "Bundle[{ok=true, req_seq=0}]",
+            ),
+        )
+        val ctrl = sourcesController(fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.showSources()
+        runCurrent()
+        ctrl.setSourceAuto(a, true)
+        runCurrent()
+        assertTrue(setOn in fake.sent)
+        assertTrue(sourceJobKey(RemoteWire.METHOD_SOURCE_SET, a) !in ctrl.state.value!!.running)
     }
 
     @Test fun setAutoLearnedWorksEvenWhenLearnedAvailableIsNo() = runTest(UnconfinedTestDispatcher()) {

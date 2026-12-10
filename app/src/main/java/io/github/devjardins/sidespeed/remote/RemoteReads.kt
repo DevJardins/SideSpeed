@@ -758,6 +758,7 @@ class RemoteReads(
             RemoteWire.COL_LAST_CHECK to state?.lastCheckMs?.toString().orEmpty(),
             RemoteWire.COL_ERROR to state?.lastError?.code.orEmpty(),
             RemoteWire.COL_INSTALL to installMarker(source, state),
+            RemoteWire.COL_AUTO to source.autoUpdate.toBit(),
             kind = RemoteWire.KIND_ITEM,
         )
     }
