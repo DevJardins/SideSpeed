@@ -1512,6 +1512,32 @@ class AppUpdaterTest {
         assertEquals(emptyList<String>(), updateFiles())
     }
 
+    @Test fun unattendedOnlyWantsTheCurrentPick() {
+        val bytes = "apk-bytes".toByteArray()
+        val candidate = testVariant(bytes).toCandidate()
+        val base = unattendedStore(candidate)
+        val id = "a1b2c3d4e5f6"
+        val pre = ResolvedRelease(
+            versionName = "3-beta",
+            versionCode = 3L,
+            prerelease = true,
+            page = "https://github.com/example/app/releases",
+            assets = listOf(ResolvedAsset("app.apk", candidate.url)),
+        )
+        val stable = ResolvedRelease(
+            versionName = "1",
+            versionCode = 1L,
+            page = "https://github.com/example/app/releases",
+            assets = listOf(ResolvedAsset("app.apk", "https://example.com/1/app.apk")),
+        )
+        val states = mapOf(id to SourceState(id, releases = listOf(pre, stable)))
+        val request = AppUpdateRequest(pkg, candidate, "3-beta", unattended = true, sourceId = id)
+        val withPre = base.sources.map { it.copy(includePrereleases = true) }
+        assertTrue(unattendedStillWanted(request, withPre, states))
+        // Pre-releases turned off while it downloaded: the pick is now the stable release.
+        assertFalse(unattendedStillWanted(request, base.sources, states))
+    }
+
     @Test fun unattendedStillInstallsWithNullVersionCodeWhenAssetMatches() = runBlocking {
         // Forges usually give no version code: the asset alone identifies the pick.
         val bytes = "apk-bytes".toByteArray()

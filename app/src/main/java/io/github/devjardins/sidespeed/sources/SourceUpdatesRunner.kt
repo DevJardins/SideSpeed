@@ -32,12 +32,12 @@ internal fun unattendedStillWanted(
     val id = request.sourceId ?: return true
     val source = sources.firstOrNull { it.id == id } ?: return false
     if (!source.autoUpdate || source.kind == SourceKind.DIRECT_URL) return false
-    // Forges usually give no version code: then the asset alone identifies the
-    // pick, and a re-resolved pick has a different asset address.
-    return states[id]?.releases.orEmpty().any { release ->
-        release.versionCode == request.candidate.versionCode &&
-            release.assets.any { it.url == request.candidate.url }
-    }
+    // Only the release the source picks now counts: turning pre-releases off, or a
+    // re-check that resolved a newer release, makes the downloaded file stale.
+    // Forges usually give no version code: then the asset alone identifies the pick.
+    val picked = pickRelease(states[id]?.releases.orEmpty(), source.includePrereleases) ?: return false
+    return picked.versionCode == request.candidate.versionCode &&
+        picked.assets.any { it.url == request.candidate.url }
 }
 
 /**
