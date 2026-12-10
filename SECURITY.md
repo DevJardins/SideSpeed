@@ -27,6 +27,12 @@ and the release files on GitHub.
   Your app list never leaves the TV.
 - The Companion talks to your local network, to find and check your TVs,
   and to GitHub, for its own updates. Nothing else.
+- **Send from a phone** on the TV's Sources page uses SideSpeed's server at `api.sidespeed.app`.
+  The TV asks it for a one-time code. That request carries no data, but like any web request it shows the server the TV's IP address.
+  The phone sends one address to that code, and the TV reads it back with a secret only the TV has.
+  The whole address passes through the server, including anything after `?` or `#`.
+  The server deletes it when the TV reads it, or after 10 minutes.
+  The TV accepts only an `https` address, and only while the code is still valid.
 - The Companion never asks for location.
   The Trusted Network is recognised by its router, not by the Wi-Fi name.
 - The TV app asks for location only when you turn on "Auto-start helper",

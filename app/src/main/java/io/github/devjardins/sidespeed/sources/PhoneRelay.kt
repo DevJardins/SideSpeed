@@ -5,9 +5,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
@@ -165,39 +169,72 @@ class RelayCodeRun(
 }
 
 /** One request to the relay; exactly one [RelayResponse] back. HTTPS only, no redirects. */
-internal suspend fun relayHttp(method: String, url: String, bearer: String?, timeoutMs: Int = 10_000): RelayResponse =
-    withContext(Dispatchers.IO) {
-        require(url.startsWith("https://")) { "Non-https URL: $url" }
-        val conn = URL(url).openConnection() as HttpURLConnection
+internal suspend fun relayHttp(method: String, url: String, bearer: String?, timeoutMs: Int = 10_000): RelayResponse {
+    require(url.startsWith("https://")) { "Non-https URL: $url" }
+    val conn = withContext(Dispatchers.IO) { URL(url).openConnection() as HttpURLConnection }
+    return relayExchange(conn, method, bearer, timeoutMs)
+}
+
+/**
+ * Runs one request on [conn] within [timeoutMs] in total. Connect and read timeouts each
+ * restart, so a reply that trickles in could otherwise outlive the code; disconnecting
+ * aborts whatever call is blocked, at the deadline or when the caller is cancelled.
+ */
+internal suspend fun relayExchange(
+    conn: HttpURLConnection,
+    method: String,
+    bearer: String?,
+    timeoutMs: Int,
+): RelayResponse = coroutineScope {
+    val watchdog = launch {
         try {
-            conn.instanceFollowRedirects = false
-            conn.connectTimeout = timeoutMs
-            conn.readTimeout = timeoutMs
-            conn.requestMethod = method
-            if (bearer != null) conn.setRequestProperty("Authorization", "Bearer $bearer")
-            conn.setRequestProperty("Cache-Control", "no-store")
-            if (method == "POST") {
-                // An explicit empty body, so proxies that need a length never answer 411.
-                conn.doOutput = true
-                conn.setFixedLengthStreamingMode(0)
-                conn.outputStream.close()
-            }
-            val code = conn.responseCode
-            var body: String? = null
-            if (code in 200..299 && code != HttpURLConnection.HTTP_NO_CONTENT) {
-                body = conn.inputStream.use { input ->
-                    val bytes = ByteArray(4_096)
-                    var total = 0
-                    while (total < bytes.size) {
-                        val n = input.read(bytes, total, bytes.size - total)
-                        if (n <= 0) break
-                        total += n
-                    }
-                    String(bytes, 0, total, Charsets.UTF_8)
-                }
-            }
-            RelayResponse(code, body)
+            delay(timeoutMs.toLong())
         } finally {
             conn.disconnect()
         }
     }
+    try {
+        withContext(Dispatchers.IO) {
+            try {
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = timeoutMs
+                conn.readTimeout = timeoutMs
+                conn.requestMethod = method
+                if (bearer != null) conn.setRequestProperty("Authorization", "Bearer $bearer")
+                conn.setRequestProperty("Cache-Control", "no-store")
+                if (method == "POST") {
+                    // An explicit empty body, so proxies that need a length never answer 411.
+                    conn.doOutput = true
+                    conn.setFixedLengthStreamingMode(0)
+                    conn.outputStream.close()
+                }
+                val code = conn.responseCode
+                var body: String? = null
+                if (code in 200..299 && code != HttpURLConnection.HTTP_NO_CONTENT) {
+                    body = conn.inputStream.use { input ->
+                        val bytes = ByteArray(4_096)
+                        var total = 0
+                        while (total < bytes.size) {
+                            val n = input.read(bytes, total, bytes.size - total)
+                            if (n <= 0) break
+                            total += n
+                        }
+                        String(bytes, 0, total, Charsets.UTF_8)
+                    }
+                }
+                RelayResponse(code, body)
+            } finally {
+                conn.disconnect()
+            }
+        }.also {
+            // An answer that only completed because the deadline passed is not accepted.
+            if (watchdog.isCompleted) throw IOException("relay request ran past its deadline")
+        }
+    } catch (e: IOException) {
+        // Aborted because the caller left: report the cancellation, not the closed socket.
+        ensureActive()
+        throw e
+    } finally {
+        watchdog.cancel()
+    }
+}
