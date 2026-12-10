@@ -14,6 +14,8 @@ class NavigationTvTest {
 
     @Test fun tvExtrasUpIsTv() = assertEquals(Page.TV, Page.TV_EXTRAS.up())
 
+    @Test fun tvSourcesUpIsTv() = assertEquals(Page.TV, Page.TV_SOURCES.up())
+
     @Test fun saverRoundTripsTvExtras() {
         val nav = CompanionNav(Page.TV_EXTRAS, tvId = "tv-1")
         val saved = with(CompanionNav.Saver) { testSaverScope.save(nav) }!!
@@ -55,6 +57,27 @@ class NavigationTvTest {
         val nav = CompanionNav(Page.TV, tvId = "tv-9")
         nav.openTvExtras()
         assertEquals(Page.TV_EXTRAS, nav.page)
+        assertEquals("tv-9", nav.tvId)
+        nav.goUp()
+        assertEquals(Page.TV, nav.page)
+        assertEquals("tv-9", nav.tvId)
+    }
+
+    @Test fun saverRoundTripsTvSources() {
+        val nav = CompanionNav(Page.TV_SOURCES, tvId = "tv-1")
+        val saved = with(CompanionNav.Saver) { testSaverScope.save(nav) }!!
+        assertEquals(listOf("TV_SOURCES", false, false, "tv-1", null, "OVERVIEW"), saved)
+        val restored = CompanionNav.Saver.restore(saved)!!
+        assertEquals(Page.TV_SOURCES, restored.page)
+        assertEquals("tv-1", restored.tvId)
+        assertEquals(null, restored.appPkg)
+        assertEquals(TvTab.OVERVIEW, restored.tvTab)
+    }
+
+    @Test fun openTvSourcesKeepsTvId() {
+        val nav = CompanionNav(Page.TV, tvId = "tv-9")
+        nav.openTvSources()
+        assertEquals(Page.TV_SOURCES, nav.page)
         assertEquals("tv-9", nav.tvId)
         nav.goUp()
         assertEquals(Page.TV, nav.page)

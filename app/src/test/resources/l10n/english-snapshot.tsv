@@ -48,6 +48,7 @@ apps_pill_update	Update: %1$s
 apps_pill_waiting	Waiting
 apps_row_compiled	compiled %1$s
 apps_title	My Apps
+auto_update_needs_person	The helper isn\\'t running, so this update needs you. Open the app\\'s page to install it.
 checkup_all_good	Nothing needs attention.
 checkup_apps_more	%1$s and %2$s more
 checkup_autostart_helper_title	Auto-start helper isn\\'t working
@@ -220,6 +221,8 @@ compile_success_took	Took %1$s
 compile_success_took_confirmed	Took %1$s · status confirmed %2$s
 compile_success_took_shows	Took %1$s · status shows %2$s
 compile_update_available	Update available
+compile_update_cancel	Cancel
+compile_update_cancel_note	If you still confirm on the TV, the update installs anyway.
 compile_update_checking	Checking the download…
 compile_update_confirm	Your TV will ask you to confirm the install.
 compile_update_done	Updated to %1$s.
@@ -310,6 +313,9 @@ home_tile_tools	Tools
 home_tv_address	This TV: %1$s
 home_updates_count#one	%1$d update
 home_updates_count#other	%1$d updates
+install_verify_already_installed	This app is already on your TV.
+install_verify_own_app	SideSpeed can\\'t install itself from a source.
+install_verify_signer_mismatch	The file isn\\'t signed with the key the source lists.
 launch_read_start	Read launch times
 launch_read_stop	Stop reading launch times
 launch_share_ask_no	Don\\'t share
@@ -353,6 +359,13 @@ maint_notif_watching	Watching for apps to optimize
 maint_smart_mode_title	Smart Mode
 nav_overview	Overview
 nav_settings	Settings
+notify_auto_failed_text	Open SideSpeed for details.
+notify_auto_failed_title	Couldn\\'t update %1$s
+notify_auto_updated_text	Now on version %1$s.
+notify_auto_updated_title	Updated %1$s
+notify_channel_updates	App updates
+notify_update_text	Version %1$s is ready. Open SideSpeed to install it.
+notify_update_title	Update for %1$s
 setup_adb_warning	ADB debugging must stay on for SideSpeed to work. Anyone on your network could ask your TV for access. SideSpeed uses ADB to start its helper. The helper compiles apps, installs updates, and applies changes in Tools. It stops when the TV restarts.
 setup_checking	Checking…
 setup_fire_os_companion_hint	Open SideSpeed Companion on your phone or computer. It starts the helper for you. Get it from %1$s
@@ -408,6 +421,73 @@ setup_step_wireless_debugging_path	Settings > System > Developer options
 setup_warning_ack	I understand
 setup_warning_title	Before you start
 setup_windows_note	On Windows use PowerShell or Terminal, not Command Prompt.
+sources_add	Add source
+sources_auto_caveat	Updates install without asking. They must be signed by the same developer.
+sources_body	Follow an app\\'s own releases to get update badges for it.
+sources_card_open	Open
+sources_caveat_sites	SideSpeed checks each address from your TV. Those sites can see which apps you follow.
+sources_check_fresh	Checked less than a minute ago.
+sources_check_now	Check now
+sources_check_skipped	Couldn\\'t check now. Try again later.
+sources_checking	Checking…
+sources_choose_app	Choose an app to follow.
+sources_detail_auto	Auto-update
+sources_detail_prereleases	Include pre-releases
+sources_empty	No sources yet.
+sources_error_already_installed	This app is already on your TV. Choose it from the list instead.
+sources_error_bad_fingerprint	The F-Droid fingerprint must be 64 letters and numbers.
+sources_error_bad_package	The app name in this address isn\\'t valid.
+sources_error_credentials	Remove the user name and password from the address.
+sources_error_duplicate	You already follow this address.
+sources_error_empty	Type an address.
+sources_error_full#one	You can follow up to %1$d sources.
+sources_error_full#other	You can follow up to %1$d sources.
+sources_error_needs_package	For an app you don\\'t have yet, add &pkg= and the app\\'s name to this F-Droid address.
+sources_error_not_ascii	Use only plain letters, numbers and symbols.
+sources_error_not_eligible	SideSpeed can only follow apps you installed yourself.
+sources_error_not_https	The address must start with https://.
+sources_error_too_long	That address is too long.
+sources_error_unsupported	SideSpeed can\\'t follow this address.
+sources_error_wrong_package	This F-Droid address is for a different app.
+sources_filter_error	Use letters, numbers, dots, dashes, * and ? only.
+sources_filter_label	File filter
+sources_filter_none	None
+sources_install	Install
+sources_install_caveat	SideSpeed checks the file matches the address you added. It can\\'t check who made the app.
+sources_install_confirm_title	Install this app?
+sources_install_done	Installed %1$s.
+sources_install_none	Nothing to install yet. Check now to look again.
+sources_install_package	App: %1$s
+sources_install_pick_file	More than one file fits. Set a file filter to choose one.
+sources_install_ready	Version %1$s is ready to install.
+sources_install_signer	Signed by: %1$s
+sources_install_version	Version: %1$s (%2$s)
+sources_new_hint	For an F-Droid address, add &pkg= and the app\\'s package name.
+sources_no_own_apps	There are no apps you installed yourself to follow yet.
+sources_notify_off	Notifications are off, so SideSpeed can\\'t tell you about updates.
+sources_notify_turn_on	Turn on notifications
+sources_phone_body	Scan the code, or open %1$s and enter this code.
+sources_phone_button	Send from a phone
+sources_phone_caveat	The address passes through SideSpeed\\'s server. It is deleted when your TV reads it, or after 10 minutes.
+sources_phone_error	Could not reach SideSpeed\\'s server. Check the TV\\'s internet connection.
+sources_phone_expired	This code has expired.
+sources_phone_new_code	New code
+sources_phone_title	Send an address from your phone
+sources_phone_waiting	Waiting for your phone…
+sources_pick_new	An app you don\\'t have yet
+sources_pill_check_failed	Couldn\\'t check
+sources_pill_file_link	File link
+sources_pill_latest	Latest: %1$s
+sources_pill_not_checked	Not checked yet
+sources_pill_not_installed	Not installed
+sources_pill_rate_limited	Checked too often. Trying later.
+sources_prereleases_caveat	Pre-releases can be unstable.
+sources_remove	Remove
+sources_remove_confirm	Stop following this source?
+sources_save_failed	Couldn\\'t save that change. Try again.
+sources_supported_kinds	GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.
+sources_title	Update sources
+sources_type_address	Type the address of the app\\'s releases.
 tools_animations_body	Makes menus and screen changes move faster. It does not make apps load faster. Off removes animations completely; a few apps may look odd.
 tools_animations_faster	Faster (0.5×)
 tools_animations_fire_tv_note	On Fire TV, app animations stay at normal speed so the Settings menu keeps working.
@@ -501,6 +581,9 @@ update_banner_out	SideSpeed %1$s is out
 update_banner_retry	Retry
 update_banner_update_now	Update now
 update_card_title	%1$s %2$s is out. You have %3$s.
+update_card_title_file	Updates for this app come from a file link.
+update_check_and_update	Check and update
+update_done_file	Update installed.
 update_error_checksums_download	Could not download the checksums.
 update_error_confirm_timeout	Couldn\\'t confirm the update. Check the app\\'s version, then try again.
 update_error_didnt_install	The update didn\\'t install.
@@ -512,8 +595,11 @@ update_error_invalid_version	Not a valid release version.
 update_error_no_checksum_for_file	No checksum found for %1$s.
 update_error_no_space	Not enough free space on the TV.
 update_error_read_installed	Could not read the installed app.
+update_heading_file	File link
+update_needs_filter	This release has more than one file. Set a file filter for this source in Tools.
 update_source_fdroid	From F-Droid.
 update_source_github	From GitHub.
+update_source_host	From %1$s.
 update_source_izzy	From IzzyOnDroid.
 update_unknown_sources	Allow SideSpeed to install apps, then press %1$s.
 update_verify_checksum_mismatch	Checksum mismatch.

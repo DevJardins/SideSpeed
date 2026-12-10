@@ -140,6 +140,7 @@ class MaintenanceService : Service() {
                 runCatching { container.homeCompileRunner.restorePending() }
                 runCatching { container.rebootRecoveryController.runPendingRevokesIfNeeded(allowKill = true) }
                 runCatching { withContext(Dispatchers.IO) { container.appUpdateCheck.checkIfDue() } }
+                runCatching { withContext(Dispatchers.IO) { container.sourceCheck.checkDue() } }
                 delay(6.hours)
             }
         }

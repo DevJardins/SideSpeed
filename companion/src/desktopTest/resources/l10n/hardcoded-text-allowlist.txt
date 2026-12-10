@@ -135,3 +135,20 @@ companion-android/src/main/kotlin/io/github/devjardins/sidespeed/companion/andro
 
 # Never user-visible: dbus-send reply text matched when asking whether a Linux tray host is running.
 companion-desktop/src/main/kotlin/io/github/devjardins/sidespeed/companion/desktop/DesktopTray.kt|"boolean true"
+
+# never user-visible: source download refusal reasons (mapped to install notices) and HTTP details
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Offer size ${offer.size} exceeds cap $cap"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Content length ${opened.contentLength} exceeds cap $cap"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Content length ${opened.contentLength} differs from offer size ${offer.size}"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Download exceeded its deadline"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Download exceeds cap $cap"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Short body: got $total of ${opened.contentLength}"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Short body: got $total of ${offer.size}"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Checksum mismatch"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Location"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Redirect without Location from $current"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"HTTP $code from $current"
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/SourceDownload.kt|"Too many redirects from $url"
+
+# never user-visible: APK Signing Block magic bytes
+companion/src/commonMain/kotlin/io/github/devjardins/sidespeed/companion/install/ApkSigners.kt|"APK Sig Block 42"

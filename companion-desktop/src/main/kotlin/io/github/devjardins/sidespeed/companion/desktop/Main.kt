@@ -47,6 +47,7 @@ import io.github.devjardins.sidespeed.companion.tv.TvIdentity
 import io.github.devjardins.sidespeed.companion.tv.kadbPairer
 import io.github.devjardins.sidespeed.companion.net.OverlayTrustMatcher
 import io.github.devjardins.sidespeed.companion.discovery.TailscaleStatus
+import io.github.devjardins.sidespeed.companion.remote.SourceListFile
 import io.github.devjardins.sidespeed.companion.upkeep.OverlayAccess
 import io.github.devjardins.sidespeed.companion.upkeep.ProbeScanner
 import io.github.devjardins.sidespeed.companion.upkeep.JoinPoll
@@ -363,6 +364,40 @@ fun main() {
                         language = languageController,
                         onPickInstallFile = { id ->
                             DesktopInstallPicker.pickFile(window)?.let { vm.beginInstall(id, FileInstallSource(it)) }
+                        },
+                        onPickSourceListFile = { id ->
+                            val picked = DesktopSourceListFiles.pickJson(window)
+                            if (picked != null) {
+                                scope.launch {
+                                    if (vm.tvRemote.state.value?.tvId != id) return@launch
+                                    val bytes = withContext(Dispatchers.IO) {
+                                        runCatching { picked.inputStream().use(SourceListFile::read) }.getOrNull()
+                                    } ?: return@launch
+                                    if (bytes.size > SourceListFile.MAX_FILE_BYTES) {
+                                        vm.tvRemote.sourceListFileTooBig(id)
+                                    } else {
+                                        vm.tvRemote.importSourceList(id, bytes)
+                                    }
+                                }
+                            }
+                        },
+                        onSaveSourceListFile = { id, file ->
+                            val target = DesktopSourceListFiles.saveJson(
+                                window,
+                                DesktopSourceListFiles.SOURCE_LIST_FILE_NAME,
+                            )
+                            if (target != null) {
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        runCatching { target.writeText(file.text) }.isSuccess
+                                    }
+                                    if (ok) {
+                                        vm.tvRemote.sourceListSaved(id, file.saved, file.skipped)
+                                    } else {
+                                        vm.tvRemote.sourceListSaveFailed(id)
+                                    }
+                                }
+                            }
                         },
                         dropHighlightTvId = installDrop.highlightTvId,
                         dropHintVisible = installDrop.hintVisible,

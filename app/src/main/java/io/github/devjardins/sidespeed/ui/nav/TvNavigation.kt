@@ -58,7 +58,7 @@ enum class TvSection {
     }
 }
 
-/** The eight tools shown in the Tools Master-Detail workspace. */
+/** The nine tools shown in the Tools Master-Detail workspace. */
 enum class ToolCategory {
     CHECKUP,
     AUTO_OPTIMIZE,
@@ -68,6 +68,7 @@ enum class ToolCategory {
     ANIMATIONS,
     EXTRAS,
     HOME,
+    SOURCES,
     ;
 
     companion object {
@@ -84,6 +85,7 @@ sealed interface TvRoute {
     data class Section(val section: TvSection) : TvRoute
     data class Compile(val pkg: String) : TvRoute
     data object Extras : TvRoute
+    data object Sources : TvRoute
     data object Language : TvRoute
     data object RebootConfirm : TvRoute
     data object RebootPairing : TvRoute
@@ -99,6 +101,7 @@ fun TvRoute.backTarget(lastSection: TvSection): TvRoute? = when (this) {
     is TvRoute.Section -> null
     is TvRoute.Compile -> TvRoute.Section(lastSection)
     is TvRoute.Extras -> TvRoute.Section(TvSection.TOOLS)
+    is TvRoute.Sources -> TvRoute.Section(TvSection.TOOLS)
     is TvRoute.Language -> TvRoute.Section(TvSection.SETTINGS)
     is TvRoute.RebootConfirm -> TvRoute.Section(TvSection.TOOLS)
     is TvRoute.RebootPairing -> TvRoute.Section(TvSection.TOOLS)

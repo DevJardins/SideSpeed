@@ -37,11 +37,14 @@ import io.github.devjardins.sidespeed.launch.runLaunchLogcat
 import kotlin.coroutines.cancellation.CancellationException
 import io.github.devjardins.sidespeed.data.DataStorePrefs
 import io.github.devjardins.sidespeed.data.Prefs
+import io.github.devjardins.sidespeed.helper.InstallOutcome
 import io.github.devjardins.sidespeed.helper.HelperClient
 import io.github.devjardins.sidespeed.helper.HelperPaths
 import java.io.File
+import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.apps.AppIcons
 import io.github.devjardins.sidespeed.apps.InstalledApps
+import io.github.devjardins.sidespeed.apps.packageChanges
 import io.github.devjardins.sidespeed.BuildConfig
 import io.github.devjardins.sidespeed.tools.readBenchmarkConditions
 import io.github.devjardins.sidespeed.tools.readRamGb
@@ -64,6 +67,7 @@ import io.github.devjardins.sidespeed.tools.DeviceMatch
 import io.github.devjardins.sidespeed.tools.HomeCompileRunner
 import io.github.devjardins.sidespeed.tools.LaunchRunner
 import io.github.devjardins.sidespeed.maintenance.JobPhase
+import io.github.devjardins.sidespeed.update.FallbackInstallOutcome
 import io.github.devjardins.sidespeed.update.FallbackInstaller
 import io.github.devjardins.sidespeed.tools.ToolResult
 import io.github.devjardins.sidespeed.tools.ToolsCommands
@@ -76,6 +80,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -134,6 +140,8 @@ import io.github.devjardins.sidespeed.updates.httpAppUpdateFetch
 import io.github.devjardins.sidespeed.updates.parseAppUpdates
 import io.github.devjardins.sidespeed.net.LanCandidate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import io.github.devjardins.sidespeed.net.pickLanIpv4
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -299,7 +307,18 @@ class AppContainer(context: Context) {
             badgesReadable = badges != null,
             gaveUpApps = state.gaveUp.map { installedApps.find(it)?.label ?: it },
             restorePendingLabel = restoreLabel,
-            updateCount = myAppsUpdatesCount(apps, appUpdateCatalog.first()),
+            // From this run's app list, not the shared flows: those start empty until the
+            // installed list first loads, so an early Check-up would miss every update.
+            updateCount = run {
+                val sources = sourceStore.sources.first()
+                myAppsUpdatesCount(
+                    apps,
+                    catalogUpdates(appUpdateStore.json.first(), sourcedPackagesOf(sources), apps),
+                    io.github.devjardins.sidespeed.sources.buildSourceUpdates(
+                        apps, sources, sourceStore.states.first(), Build.SUPPORTED_ABIS.toList(),
+                    ),
+                )
+            },
             recoveryFailed = recoveryFailed,
         )
     }
@@ -326,14 +345,19 @@ class AppContainer(context: Context) {
     val selfUpdater: SelfUpdater by lazy {
         val fallback = FallbackInstaller(appContext)
         SelfUpdater(
-            download = UpdateDownload(UpdateDownload::httpOpen),
+            download = UpdateDownload.forSelfUpdate(),
             readApkFacts = { readApkFacts(appContext.packageManager, it) },
             installed = {
                 selfBuild.versionCode to installedSignerSha256(appContext.packageManager, appContext.packageName)
             },
             helperUp = { helper.ping() != null },
             helperInstall = { helper.installSelf(it) },
-            fallbackInstall = { fallback.install(it) },
+            fallbackInstall = { apk ->
+                when (val outcome = fallback.install(apk)) {
+                    is FallbackInstallOutcome.Committed -> InstallOutcome.Started
+                    is FallbackInstallOutcome.Failed -> InstallOutcome.Failed(0, outcome.message)
+                }
+            },
             cacheDir = appContext.cacheDir,
             busy = updateBusy,
             ownPackage = ownPackage,
@@ -351,11 +375,33 @@ class AppContainer(context: Context) {
     /**
      * Per-app update flow ("Update now" on the Compile screen): downloads the picked variant and
      * installs it through the helper, or the system installer when the helper is down.
+     * New installs from a followed source never use the helper: only the system installer.
      */
     val appUpdater: AppUpdater by lazy {
         // The Compile screen's retry button says "Try again", so the fallback names that.
         val fallback = FallbackInstaller(appContext, R.string.compile_update_try_again)
         AppUpdater(
+            isInstalled = { pkg ->
+                runCatching {
+                    val pm = appContext.packageManager
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageInfo(pkg, 0)
+                    }
+                    true
+                }.getOrDefault(false)
+            },
+            ownPackages = io.github.devjardins.sidespeed.helper.SideSpeedPackages.ALL,
+            onInstalled = { id, pkg, signers ->
+                // Pins only an unpinned source whose package is unset or the same app.
+                sourceStore.update(id) {
+                    if (it.pinnedSigners.isEmpty() && (it.packageName == null || it.packageName == pkg)) {
+                        it.copy(packageName = pkg, pinnedSigners = signers)
+                    } else it
+                }
+            },
             download = UpdateDownload(UpdateDownload::httpOpen),
             readApkFacts = { readApkFacts(appContext.packageManager, it) },
             installed = { pkg ->
@@ -379,24 +425,194 @@ class AppContainer(context: Context) {
             helperInstall = { pkg, apk -> helper.installUpdate(pkg, apk) },
             fallbackInstall = { fallback.install(it) },
             cacheDir = appContext.cacheDir,
+            // Rebuild the daily job's pick from the installed apps and saved sources after downloading.
+            revalidateUnattended = { request ->
+                io.github.devjardins.sidespeed.sources.unattendedStillWanted(
+                    request,
+                    withContext(Dispatchers.IO) { installedApps.list() },
+                    sourceStore.sources.first(),
+                    sourceStore.states.first(),
+                    Build.SUPPORTED_ABIS.toList(),
+                )
+            },
         )
+    }
+
+    /** Update sources the person added. Stored on the TV only. */
+    val sourceStore: io.github.devjardins.sidespeed.sources.SourceStore by lazy {
+        io.github.devjardins.sidespeed.sources.DataStoreSourceStore(appContext)
+    }
+
+    /** Daily source checks, straight from the TV to each source's host. */
+    val sourceCheck: io.github.devjardins.sidespeed.sources.SourceCheck by lazy {
+        val http = io.github.devjardins.sidespeed.sources.UrlConnectionSourceHttp()
+        val resolvers = listOf(
+            io.github.devjardins.sidespeed.sources.GithubResolver(http),
+            io.github.devjardins.sidespeed.sources.GitlabResolver(http),
+            io.github.devjardins.sidespeed.sources.ForgejoResolver(http),
+            io.github.devjardins.sidespeed.sources.FdroidRepoResolver(
+                http, Build.SUPPORTED_ABIS.toList(), Build.VERSION.SDK_INT, appContext.cacheDir,
+            ),
+            io.github.devjardins.sidespeed.sources.DirectUrlResolver(http),
+        ).associateBy { it.kind }
+        io.github.devjardins.sidespeed.sources.SourceCheck(resolvers, sourceStore, System::currentTimeMillis)
+    }
+
+    /** Adds, removes and changes sources; shared by the TV screen and the Companion calls. */
+    val sourceActions: io.github.devjardins.sidespeed.sources.SourceActions by lazy {
+        io.github.devjardins.sidespeed.sources.SourceActions(
+            store = sourceStore,
+            checkNow = { id, minAgeMs -> sourceCheck.checkOneNow(id, minAgeMs) },
+            scope = appScope,
+            eligible = { pkg ->
+                runCatching { installedApps.list().any { it.packageName == pkg && it.isSideloaded } }
+                    .getOrDefault(false)
+            },
+            installed = { pkg ->
+                runCatching { appContext.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+            },
+            ownPackage = ownPackage,
+            clock = System::currentTimeMillis,
+            installedVersionCode = { pkg ->
+                runCatching {
+                    val pm = appContext.packageManager
+                    val info = if (Build.VERSION.SDK_INT >= 33) {
+                        pm.getPackageInfo(
+                            pkg,
+                            PackageManager.PackageInfoFlags.of(0),
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageInfo(pkg, 0)
+                    }
+                    if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else {
+                        @Suppress("DEPRECATION")
+                        info.versionCode.toLong()
+                    }
+                }.getOrNull()
+            },
+            installedSigners = { pkg ->
+                runCatching { installedSignerSha256(appContext.packageManager, pkg) }.getOrDefault(emptySet())
+            },
+            supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            // The detail view is gone with the source: nothing can confirm it any more.
+            onSourceRemoved = { appUpdater.cancelForSource(it) },
+        )
+    }
+
+    /** Last notified update version per package, so each version notifies once. */
+    val sourceNotices by lazy {
+        io.github.devjardins.sidespeed.sources.SourceNotices(
+            appContext.getSharedPreferences("source_notices", Context.MODE_PRIVATE),
+        )
+    }
+
+    /** Daily background run: rechecks, auto-installs auto-update sources, then notifies. */
+    val sourceUpdatesRunner by lazy {
+        io.github.devjardins.sidespeed.sources.SourceUpdatesRunner(
+            check = { sourceCheck.checkDue() },
+            apps = { withContext(Dispatchers.IO) { installedApps.list() } },
+            sources = { sourceStore.sources.first() },
+            states = { sourceStore.states.first() },
+            supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            notices = sourceNotices,
+            canNotify = { io.github.devjardins.sidespeed.sources.UpdateNotifier.canNotify(appContext) },
+            post = { update, label ->
+                io.github.devjardins.sidespeed.sources.UpdateNotifier(appContext).post(update, label)
+            },
+            helperUp = { helper.ping() != null },
+            runUnattended = appUpdater::runUnattended,
+            postResult = { kind, pkg, label, versionName ->
+                io.github.devjardins.sidespeed.sources.UpdateNotifier(appContext)
+                    .postResult(kind, pkg, label, versionName)
+            },
+        )
+    }
+
+    /** Keeps the daily source check scheduled while at least one source exists. */
+    fun startSourceJobScheduling() {
+        appScope.launch {
+            sourceStore.sources.map { it.isNotEmpty() }.distinctUntilChanged().collect { hasSources ->
+                if (hasSources) {
+                    io.github.devjardins.sidespeed.maintenance.SourceCheckJob.ensureScheduled(appContext)
+                } else {
+                    io.github.devjardins.sidespeed.maintenance.SourceCheckJob.cancel(appContext)
+                }
+            }
+        }
+    }
+
+    /** Lets the person send a source address to this TV from their phone. */
+    val phoneRelay: io.github.devjardins.sidespeed.sources.PhoneRelay by lazy {
+        io.github.devjardins.sidespeed.sources.PhoneRelay()
+    }
+
+    /**
+     * Ticks on start and when any package is added, replaced or removed, so
+     * the update maps below re-read the installed list after an install. A
+     * replacing uninstall and its reinstall arrive as one burst: coalesce it
+     * so one snapshot serves both maps, and start eagerly so the first
+     * collectors never wait for a package event.
+     */
+    private val installedChanges: Flow<Unit> by lazy {
+        appContext.packageChanges()
+            .debounce(500)
+            .onStart { emit(Unit) }
+            .shareIn(appScope, SharingStarted.Eagerly, replay = 1)
+    }
+
+    /**
+     * One installed-apps read per package burst, shared by both update maps
+     * below instead of one PackageManager read each.
+     */
+    private val installedSnapshot: Flow<List<AppEntry>> by lazy {
+        installedChanges.map {
+            runCatching { installedApps.list() }.getOrDefault(emptyList())
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(appScope, SharingStarted.Eagerly, emptyList())
     }
 
     /**
      * The last good catalog, parsed for badges; empty until the first successful fetch.
      * Parsed once per new body on a background thread, filtered to installed
      * packages so the in-memory map stays small, and shared so every collector
-     * (Home, My Apps, Compile) sees the same parse.
+     * (Home, My Apps, Compile) sees the same parse. A package with any source
+     * never uses the curated feed: sourced packages are dropped here, so every
+     * consumer gets the precedence for free. Only a changed sourced-package
+     * set reparses the catalog: check-result and budget writes leave it alone.
      */
     val appUpdateCatalog: Flow<Map<String, UpdateEntry>> by lazy {
-        appUpdateStore.json
-            .map { raw ->
-                if (raw == null) return@map emptyMap<String, UpdateEntry>()
-                val installed = runCatching {
-                    installedApps.list().map { it.packageName }.toSet()
-                }.getOrDefault(emptySet())
-                parseAppUpdates(raw, installed) ?: emptyMap()
-            }
+        combine(
+            appUpdateStore.json,
+            sourceStore.sources.map { sourcedPackagesOf(it) }
+                .distinctUntilChanged(),
+            installedSnapshot,
+        ) { raw, sourced, apps -> catalogUpdates(raw, sourced, apps) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(appScope, SharingStarted.Eagerly, emptyMap())
+    }
+
+    private fun sourcedPackagesOf(sources: List<io.github.devjardins.sidespeed.sources.AppSource>) =
+        io.github.devjardins.sidespeed.sources.sourcedPackages(sources)
+
+    /** Catalog updates for the installed [apps], minus the packages a source already follows. */
+    private fun catalogUpdates(raw: String?, sourced: Set<String>, apps: List<AppEntry>): Map<String, UpdateEntry> {
+        if (raw == null) return emptyMap()
+        val parsed = parseAppUpdates(raw, apps.map { it.packageName }.toSet()) ?: emptyMap()
+        return if (sourced.isEmpty()) parsed else parsed - sourced
+    }
+
+    /**
+     * One source update per installed app with a newer release (or a direct
+     * file link to check). Recomputed when sources, their check results, or
+     * the installed packages change.
+     */
+    val sourceUpdates: Flow<Map<String, io.github.devjardins.sidespeed.sources.SourceUpdate>> by lazy {
+        combine(sourceStore.sources, sourceStore.states, installedSnapshot) { sources, states, apps ->
+            val abis = Build.SUPPORTED_ABIS.toList()
+            io.github.devjardins.sidespeed.sources.buildSourceUpdates(apps, sources, states, abis)
+        }
             .flowOn(Dispatchers.Default)
             .stateIn(appScope, SharingStarted.Eagerly, emptyMap())
     }
@@ -537,6 +753,9 @@ class AppContainer(context: Context) {
             socModel = socModel,
             ramGb = ramGb,
             compileTargets = compileTargets,
+            sourceStore = sourceStore,
+            isInstalled = { pkg -> installedApps.find(pkg) != null },
+            supportedAbis = Build.SUPPORTED_ABIS.toList(),
         )
     }
 
@@ -575,6 +794,9 @@ class AppContainer(context: Context) {
             appVersion = BuildConfig.VERSION_NAME,
             socModel = socModel,
             ramGb = ramGb,
+            sourceActions = sourceActions,
+            sourceCheck = sourceCheck,
+            sourceStore = sourceStore,
         )
     }
 

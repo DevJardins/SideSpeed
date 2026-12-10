@@ -59,7 +59,7 @@ fun AddTvScreen(
         }
         SsText(Copy.ALLOW_STEP.resolve(), Ss.caption)
         SsTextField(address, { address = it }, "192.168.1.50", ltr = true)
-        if (state.addErrors.isEmpty()) state.error?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
+        typedAddError(state, address)?.let { SsText(it.resolve(), Ss.body.copy(color = Ss.dangerText)) }
         val typedAck = state.classicAck?.takeIf { it.address == address.trim() }
         if (typedAck != null) ClassicAckBlock(typedAck, onClassicCheck)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -167,6 +167,13 @@ private val googlePairingSteps = listOf(
     Res.string.pair_google_step_wireless,
     Res.string.pair_google_step_pair,
 )
+
+/**
+ * The error under the typed address: that address's own failed add, else the screen's
+ * general error. A failure for a found TV shows under that TV instead, so it is not repeated here.
+ */
+internal fun typedAddError(state: CompanionUiState, typed: String): UiText? =
+    state.addErrors[typed.trim()] ?: state.error?.takeIf { state.addErrors.isEmpty() }
 
 internal fun nextPortText(current: String, lastFilled: String?, suggested: Int?): String =
     if (suggested != null && (current.isEmpty() || current == lastFilled)) suggested.toString() else current
