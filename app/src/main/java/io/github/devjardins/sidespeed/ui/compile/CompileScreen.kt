@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -584,23 +585,27 @@ private fun UpdateAvailableCard(
     }
     SsCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(updateCardHeading(fileLink).resolve(), style = SsType.Title, color = SsColors.TextPrimary)
-            if (fileLink || (currentRequest == null && sourceUpdate != null && versionName.isBlank())) {
-                Text(
-                    stringResource(R.string.update_card_title_file),
-                    style = SsType.Body,
-                    color = SsColors.TextBody,
-                )
-            } else {
-                Text(
-                    updateCardTitle(
-                        (if (currentRequest == null) update?.name else null) ?: app.label,
-                        versionName,
-                        installedVersion,
-                    ).resolve(),
-                    style = SsType.Body,
-                    color = SsColors.TextBody,
-                )
+            // Once the update is in, "is out. You have <old>" is no longer true; the done line says what happened.
+            val updated = currentUpdate?.state is AppUpdateUiState.Done
+            if (!updated) {
+                Text(updateCardHeading(fileLink).resolve(), style = SsType.Title, color = SsColors.TextPrimary)
+                if (fileLink || (currentRequest == null && sourceUpdate != null && versionName.isBlank())) {
+                    Text(
+                        stringResource(R.string.update_card_title_file),
+                        style = SsType.Body,
+                        color = SsColors.TextBody,
+                    )
+                } else {
+                    Text(
+                        updateCardTitle(
+                            (if (currentRequest == null) update?.name else null) ?: app.label,
+                            versionName,
+                            installedVersion,
+                        ).resolve(),
+                        style = SsType.Body,
+                        color = SsColors.TextBody,
+                    )
+                }
             }
             sourceLabel?.let { Text(it.resolve(), style = SsType.Body, color = SsColors.TextBody) }
             if (elsewhereRunning) {
@@ -696,7 +701,7 @@ private fun UpdateNowSection(
         is AppUpdateUiState.Downloading, AppUpdateUiState.Checking,
         AppUpdateUiState.Installing, AppUpdateUiState.AwaitingConfirmation,
         is AppUpdateUiState.ReadyToConfirm -> {
-            SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(progressFocus)) {
+            UpdateLine(progressFocus) {
                 when (updateState) {
                     is AppUpdateUiState.ReadyToConfirm -> Unit // Confirm screen is a later task.
                     is AppUpdateUiState.Downloading -> Row(
@@ -739,7 +744,7 @@ private fun UpdateNowSection(
             }
         }
         is AppUpdateUiState.Done -> {
-            SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(doneFocus)) {
+            UpdateLine(doneFocus) {
                 Text(
                     updateDoneText(updateState.versionName).resolve(),
                     style = SsType.Title,
@@ -755,6 +760,14 @@ private fun UpdateNowSection(
                 modifier = Modifier.focusRequester(retryFocus),
             )
         }
+    }
+}
+
+/** A focusable progress or result line in the update card, padded like the other rows. */
+@Composable
+private fun UpdateLine(focus: FocusRequester, content: @Composable () -> Unit) {
+    SsRow(onClick = {}, modifier = Modifier.fillMaxWidth().focusRequester(focus)) {
+        Box(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) { content() }
     }
 }
 

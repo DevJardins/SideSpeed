@@ -307,7 +307,18 @@ class AppContainer(context: Context) {
             badgesReadable = badges != null,
             gaveUpApps = state.gaveUp.map { installedApps.find(it)?.label ?: it },
             restorePendingLabel = restoreLabel,
-            updateCount = myAppsUpdatesCount(apps, appUpdateCatalog.first(), sourceUpdates.first()),
+            // From this run's app list, not the shared flows: those start empty until the
+            // installed list first loads, so an early Check-up would miss every update.
+            updateCount = run {
+                val sources = sourceStore.sources.first()
+                myAppsUpdatesCount(
+                    apps,
+                    catalogUpdates(appUpdateStore.json.first(), sourcedPackagesOf(sources), apps),
+                    io.github.devjardins.sidespeed.sources.buildSourceUpdates(
+                        apps, sources, sourceStore.states.first(), Build.SUPPORTED_ABIS.toList(),
+                    ),
+                )
+            },
             recoveryFailed = recoveryFailed,
         )
     }
@@ -574,16 +585,22 @@ class AppContainer(context: Context) {
     val appUpdateCatalog: Flow<Map<String, UpdateEntry>> by lazy {
         combine(
             appUpdateStore.json,
-            sourceStore.sources.map { io.github.devjardins.sidespeed.sources.sourcedPackages(it) }
+            sourceStore.sources.map { sourcedPackagesOf(it) }
                 .distinctUntilChanged(),
             installedSnapshot,
-        ) { raw, sourced, apps ->
-            if (raw == null) return@combine emptyMap<String, UpdateEntry>()
-            val parsed = parseAppUpdates(raw, apps.map { it.packageName }.toSet()) ?: emptyMap()
-            if (sourced.isEmpty()) parsed else parsed - sourced
-        }
+        ) { raw, sourced, apps -> catalogUpdates(raw, sourced, apps) }
             .flowOn(Dispatchers.Default)
             .stateIn(appScope, SharingStarted.Eagerly, emptyMap())
+    }
+
+    private fun sourcedPackagesOf(sources: List<io.github.devjardins.sidespeed.sources.AppSource>) =
+        io.github.devjardins.sidespeed.sources.sourcedPackages(sources)
+
+    /** Catalog updates for the installed [apps], minus the packages a source already follows. */
+    private fun catalogUpdates(raw: String?, sourced: Set<String>, apps: List<AppEntry>): Map<String, UpdateEntry> {
+        if (raw == null) return emptyMap()
+        val parsed = parseAppUpdates(raw, apps.map { it.packageName }.toSet()) ?: emptyMap()
+        return if (sourced.isEmpty()) parsed else parsed - sourced
     }
 
     /**
