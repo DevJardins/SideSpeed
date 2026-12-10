@@ -31,6 +31,16 @@ class ApkSignersTest {
         return framed(framed(signedData) + framed(ByteArray(0)) + framed(byteArrayOf(1, 2, 3)))
     }
 
+    /**
+     * One length-prefixed v3/v3.1 signer: framed signed data, then the min/max SDK range as two
+     * uint32, then framed signatures and a framed public key.
+     */
+    private fun rangedSigner(cert: ByteArray, minSdk: Int, maxSdk: Int): ByteArray {
+        val digestsField = framed(ByteArray(0))
+        val signedData = framed(digestsField + framed(framed(cert)))
+        return framed(signedData + u32(minSdk) + u32(maxSdk) + framed(ByteArray(0)) + framed(byteArrayOf(1, 2, 3)))
+    }
+
     /** A scheme block value: a length-prefixed sequence of signers. */
     private fun signers(vararg each: ByteArray): ByteArray = framed(each.fold(ByteArray(0)) { acc, s -> acc + s })
 
@@ -73,9 +83,92 @@ class ApkSignersTest {
     @Test fun v3PreferredOnSdk28() {
         val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
         val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
-        val file = fakeApk(block(0x7109871aL to signers(signer(v2cert)), 0xf05368c0L to signers(signer(v3cert))))
+        val file = fakeApk(block(0x7109871aL to signers(signer(v2cert)), 0xf05368c0L to signers(rangedSigner(v3cert, 21, 10_000))))
         try {
             assertEquals(setOf(shaOf(v3cert)), apkSignerSha256(file, 28))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun v31UsedOnSdk33WhenInRange() {
+        val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
+        val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
+        val v31cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x04)
+        val file = fakeApk(
+            block(
+                0x7109871aL to signers(signer(v2cert)),
+                0xf05368c0L to signers(rangedSigner(v3cert, 28, 32)),
+                0x1b93ad61L to signers(rangedSigner(v31cert, 33, 10_000)),
+            ),
+        )
+        try {
+            assertEquals(setOf(shaOf(v31cert)), apkSignerSha256(file, 33))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun v3UsedOnSdk32EvenWhenV31Exists() {
+        val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
+        val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
+        val v31cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x04)
+        val file = fakeApk(
+            block(
+                0x7109871aL to signers(signer(v2cert)),
+                0xf05368c0L to signers(rangedSigner(v3cert, 28, 32)),
+                0x1b93ad61L to signers(rangedSigner(v31cert, 33, 10_000)),
+            ),
+        )
+        try {
+            assertEquals(setOf(shaOf(v3cert)), apkSignerSha256(file, 32))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun v3SignerOutOfRangeFallsBackToV2() {
+        val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
+        val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
+        val file = fakeApk(
+            block(
+                0x7109871aL to signers(signer(v2cert)),
+                0xf05368c0L to signers(rangedSigner(v3cert, 28, 30)),
+            ),
+        )
+        try {
+            assertEquals(setOf(shaOf(v2cert)), apkSignerSha256(file, 34))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun v3PicksTheSignerWhoseRangeCoversTheSdk() {
+        val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
+        val oldCert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
+        val rotatedCert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x04)
+        val v3 = signers(rangedSigner(oldCert, 28, 30), rangedSigner(rotatedCert, 31, 10_000))
+        val file = fakeApk(block(0x7109871aL to signers(signer(v2cert)), 0xf05368c0L to v3))
+        try {
+            assertEquals(setOf(shaOf(rotatedCert)), apkSignerSha256(file, 33))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun malformedRangeIsNull() {
+        val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
+        val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
+        // Signed data followed by only the range minimum: the maximum is missing.
+        val bad = framed(framed(framed(ByteArray(0)) + framed(framed(cert))) + u32(28))
+        val file = fakeApk(
+            block(
+                0x7109871aL to signers(signer(v2cert)),
+                0xf05368c0L to signers(bad),
+            ),
+        )
+        try {
+            assertNull(apkSignerSha256(file, 28))
         } finally {
             file.delete()
         }

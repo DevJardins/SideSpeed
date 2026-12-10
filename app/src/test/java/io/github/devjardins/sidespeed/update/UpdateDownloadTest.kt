@@ -10,6 +10,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.net.SocketTimeoutException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** A body that blocks until it is closed, like a trickling socket read. */
 private class BlockingDownloadStream : java.io.InputStream() {
@@ -159,6 +163,27 @@ class UpdateDownloadTest {
         val dest = tmp.root.resolve("SideSpeed.apk")
         assertTrue(dl.downloadTo("https://example.com/SideSpeed.apk", dest).isSuccess)
         assertEquals(data.toList(), dest.readBytes().toList())
+    }
+
+    @Test fun resultAfterTheDeadlineIsAFailure() = runBlocking {
+        val aborted = CountDownLatch(1)
+        val stream = object : InputStream() {
+            override fun read(): Int {
+                check(aborted.await(5, TimeUnit.SECONDS))
+                return -1
+            }
+        }
+        val url = "https://example.com/SideSpeed.apk"
+        val download = UpdateDownload(
+            open = { UpdateDownload.Opened(url, 0L, stream, aborted::countDown) },
+            downloadDeadlineMs = 250L,
+        )
+        val dest = tmp.root.resolve("SideSpeed.apk")
+
+        assertTrue(download.downloadTo(url, dest).exceptionOrNull() is SocketTimeoutException)
+        assertEquals(0L, aborted.count)
+        assertFalse(dest.exists())
+        assertFalse(tmp.root.resolve("SideSpeed.apk.tmp").exists())
     }
 
     @Test fun ordinaryOpenerRefusesCleartextBeforeFollowingTheRedirect() {
