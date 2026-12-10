@@ -117,6 +117,20 @@ class UrlConnectionSourceHttpTest {
         assertEquals("bytes=0-0", requests[2].getRequestProperty("Range"))
     }
 
+    @Test fun validatorsAreDroppedWhenARedirectFromNoPortAddsOne() = kotlinx.coroutines.runBlocking {
+        // A URL with no port must not match a redirect to another port on the same host.
+        val requests = mutableListOf<InMemoryHttpConnection>()
+        val transport = UrlConnectionSourceHttp("SideSpeed", connect = { url ->
+            when (url.path) {
+                "/original" -> InMemoryHttpConnection(url, 302, mapOf("Location" to "https://example.com:8443/final"))
+                else -> InMemoryHttpConnection(url, 200)
+            }.also(requests::add)
+        })
+        transport.get("https://example.com/original", mapOf("If-None-Match" to "v1"), 1)
+        assertEquals(listOf("/original", "/final"), requests.map { it.url.path })
+        assertNull(requests[1].getRequestProperty("If-None-Match"))
+    }
+
     @Test fun slowBodyPastTheDeadlineIsRefused() = kotlinx.coroutines.runBlocking {
         var now = 0L
         // Each read hands back one byte and advances the clock 1 s: never silent, never done in time.

@@ -42,7 +42,7 @@ private fun sameOrigin(from: URL, to: URL): Boolean =
     from.protocol == to.protocol &&
         from.host.equals(to.host, ignoreCase = true) &&
         (if (from.port == -1) from.defaultPort else from.port) ==
-        (if (from.port == -1) to.defaultPort else to.port)
+        (if (to.port == -1) to.defaultPort else to.port)
 
 private fun isHttpsUrl(url: String): Boolean {
     if (!url.startsWith("https://") || url.length <= "https://".length) return false
