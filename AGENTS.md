@@ -224,10 +224,12 @@ Keep it true when you change anything below.
   `cmd package install -r --pkg <pkg> -S <size>` (no `-d`, `-t`, `-g` or `--user`).
   Cap is `MAX_UPDATE_BYTES` (200 MiB); SideSpeed's own package is refused here
   (self-updates keep `install-self`).
-- Update installs verify before applying (`app/.../update/UpdateVerify.kt`):
-  checksum against the release `SHA256SUMS` first, then package name,
-  then version, then exact signer-set equality with the installed app.
-- Reject on any mismatch.
+- SideSpeed self-updates check the APK against the release's `SHA256SUMS.txt`.
+  Updates from a source check the checksum only when the source supplies one,
+  such as an F-Droid hash or a GitHub asset digest.
+  Both paths then check the package name and version (`app/.../update/UpdateVerify.kt`).
+  The signing keys must exactly match the installed app's keys.
+  A mismatch stops the update.
 - Tools writes are conservative too: disable is only
   `pm disable-user --user 0 <pkg>` and restore is only `pm enable <pkg>`;
   there is no uninstall form in `CommandAllowlist.kt`.

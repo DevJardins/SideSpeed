@@ -221,6 +221,7 @@ class AdbPackageInstaller(
         keepOptimized: Boolean,
         onPhase: (InstallTransferPhase) -> Unit,
         abandonOnFreshSession: suspend (String) -> Unit,
+        refuseReplace: Boolean = false,
     ): Result<InstallOutcome> {
         if (!PackageNames.isValid(pkg.packageName)) return InstallError.NotAnApk.asFailure()
         // Never install from an unresolved multi-variant file: the caller must pick one
@@ -325,7 +326,8 @@ class AdbPackageInstaller(
 
                     val createOut = withContext(ioDispatcher) {
                         val ctx = currentCoroutineContext()
-                        val stream = session.openPackageCmd(*TvCommands.installCreateArgs(pkg.packageName, selection.totalBytes))
+                        val args = TvCommands.installCreateArgs(pkg.packageName, selection.totalBytes, refuseReplace)
+                        val stream = session.openPackageCmd(*args)
                         withTrackedStream(ctx, stream) { readNonBlankResponse(it) }
                     }
 

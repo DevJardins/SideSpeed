@@ -38,14 +38,48 @@ fun sourcedPackages(sources: List<AppSource>): Set<String> =
 /**
  * Compares two version names for a source check. Without opt-in this is the
  * curated [compareVersionNames] (null for pre-releases). With opt-in the
- * numeric runs of the text before the first pre-release marker decide, and a
- * tied pre-release against an installed stable release is not newer.
+ * numeric runs before the first pre-release marker decide first. If those
+ * tie, a stable release wins over a pre-release, and two pre-releases are
+ * ordered by their suffix identifiers.
  */
 fun compareSourceVersions(latest: String, installed: String, includePrereleases: Boolean): Int? {
     if (!includePrereleases) return compareVersionNames(latest, installed)
     val numeric = compareSourceVersionNumbers(latest, installed) ?: return null
     if (numeric != 0) return numeric
-    return isPrereleaseName(installed).compareTo(isPrereleaseName(latest))
+    val latestPrerelease = isPrereleaseName(latest)
+    val installedPrerelease = isPrereleaseName(installed)
+    if (latestPrerelease && installedPrerelease) return comparePrereleaseSuffixes(latest, installed)
+    return installedPrerelease.compareTo(latestPrerelease)
+}
+
+private val prereleaseSeparators = Regex("[.-]|(?<=[a-zA-Z])(?=[0-9])|(?<=[0-9])(?=[a-zA-Z])")
+
+private fun prereleaseIdentifiers(version: String): List<String> {
+    val start = PRERELEASE_RE.find(version)?.range?.first ?: return emptyList()
+    return version.substring(start).split(prereleaseSeparators).filter { it.isNotEmpty() }
+}
+
+internal fun comparePrereleaseSuffixes(left: String, right: String): Int {
+    val a = prereleaseIdentifiers(left)
+    val b = prereleaseIdentifiers(right)
+    for (i in 0 until minOf(a.size, b.size)) {
+        val diff = comparePrereleaseIdentifiers(a[i], b[i])
+        if (diff != 0) return diff
+    }
+    return a.size.compareTo(b.size)
+}
+
+private fun comparePrereleaseIdentifiers(left: String, right: String): Int {
+    val leftNumeric = left.all { it in '0'..'9' }
+    val rightNumeric = right.all { it in '0'..'9' }
+    if (leftNumeric != rightNumeric) return rightNumeric.compareTo(leftNumeric)
+    if (!leftNumeric) return left.lowercase().compareTo(right.lowercase())
+
+    // Compare digit strings without a fixed-width integer limit.
+    val a = left.trimStart('0')
+    val b = right.trimStart('0')
+    val length = a.length.compareTo(b.length)
+    return if (length != 0) length else a.compareTo(b)
 }
 
 internal fun compareSourceVersionNumbers(left: String, right: String): Int? {

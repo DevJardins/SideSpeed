@@ -11,7 +11,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import java.io.File
@@ -141,6 +143,59 @@ class SourceDownloadTest {
         val dest = tmpFile()
         assertTrue(dl.download(offer(size = null), dest) {}.isFailure)
         assertFalse(dest.exists())
+    }
+
+    @Test fun eofAfterDeadlineFailsAndDeletesDest() = runTest {
+        val data = bytes(100)
+        var now = 0L
+        val deadline = 10_000L
+        val body = object : ByteArrayInputStream(data) {
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                val count = super.read(bytes, offset, length)
+                if (count < 0) now = deadline + 1
+                return count
+            }
+        }
+        val dl = SourceDownload(
+            open = { SourceDownload.Opened("https://example.com/app.apk", data.size.toLong(), body) },
+            nowMs = { now },
+            deadlineMs = deadline,
+        )
+        val dest = tmpFile()
+        try {
+            val result = dl.download(offer(sha256 = shaOf(data)), dest) {}
+            assertEquals("Download exceeded its deadline", result.exceptionOrNull()?.message)
+            assertFalse(dest.exists())
+        } finally {
+            dest.delete()
+        }
+    }
+
+    @Test fun cancellationAtEofDeletesDestAndPropagates() = runTest {
+        val data = bytes(100)
+        val dest = tmpFile()
+        var returned = false
+        try {
+            launch {
+                val job = currentCoroutineContext().job
+                val body = object : ByteArrayInputStream(data) {
+                    override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                        val count = super.read(bytes, offset, length)
+                        if (count < 0) job.cancel()
+                        return count
+                    }
+                }
+                val dl = SourceDownload(open = {
+                    SourceDownload.Opened("https://example.com/app.apk", data.size.toLong(), body)
+                })
+                dl.download(offer(), dest) {}
+                returned = true
+            }.join()
+            assertFalse(returned)
+            assertFalse(dest.exists())
+        } finally {
+            dest.delete()
+        }
     }
 
     private class FakeConnection(url: URL, private val code: Int, private val location: String?) : HttpURLConnection(url) {

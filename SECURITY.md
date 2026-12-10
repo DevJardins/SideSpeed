@@ -25,8 +25,10 @@ and the release files on GitHub.
   and one update list from `sidespeed.app/updates.json`.
   An app update downloads from the address that list gives.
   Your app list never leaves the TV.
-- The Companion talks to your local network, to find and check your TVs,
-  and to GitHub, for its own updates. Nothing else.
+- The Companion uses your local network to find and check your TVs.
+  It contacts GitHub for its own updates. When you install from an update source,
+  it downloads the app from the address that source gives. Sources include GitHub,
+  GitLab, Codeberg, F-Droid repositories, and direct file links you add.
 - The Companion never asks for location.
   The Trusted Network is recognised by its router, not by the Wi-Fi name.
 - The TV app asks for location only when you turn on "Auto-start helper",
@@ -111,11 +113,16 @@ It is kept small on purpose.
 
 - SideSpeed on the TV installs updates of apps already installed, and, from a source the person added, apps they don't have yet. A new install never uses the helper: Android's own installer asks the person to confirm.
   Companion can also install a single `.apk` or a split bundle (`.apks`, `.xapk`, `.apkm`, `.zip`) onto any saved TV over ADB.
-- Before any TV-side update is installed, `app/.../update/UpdateVerify.kt` checks, in order:
-  the checksum, the package name, the version,
-  and that the signing keys are exactly the same as the installed app's.
-  Any mismatch stops the update.
-  Updates from a source the person added require the installed package name, a higher version, and exact signer-set equality with the installed app and any pinned signers. SideSpeed also verifies the checksum when the source supplies one. These updates use the same `install-update` path.
+- The TV checks the checksum for SideSpeed's own updates and updates from its built-in list.
+  For updates from a source you added, the TV checks the checksum when the source supplies one.
+  It then checks the package name, the version and the exact set of signing keys
+  (`app/.../update/UpdateVerify.kt`). A source update must match the installed app's keys
+  and any keys saved for that source. A mismatch stops the update.
+- When you start a source update on the TV, SideSpeed uses the helper's `install-update` command
+  if the helper is available. If the helper is down before any APK bytes are sent,
+  SideSpeed hands the verified APK to Android's installer for you to confirm.
+  If Android requires permission to install apps, SideSpeed opens the permission settings
+  so you can grant it and retry. SideSpeed checks the installed version before reporting success.
 - Before a new install, `verifyNewInstall` checks the checksum when the source gives one, the package (when the source names it), that the app isn't installed yet and isn't SideSpeed, and the signer against the F-Droid repo's listed signer. Sources without a listed signer are trusted on first use. After a confirmed install the source pins the app's signer set, and every later update must match it.
 - App updates accept declared sizes from 1 byte through 200 MiB. Downloads are capped at 200 MiB even when the size is unknown and time out after 15 minutes. The deadline aborts the connection before closing the stream, and SideSpeed discards late downloads. Each request and redirect uses HTTPS. SideSpeed's own updater can use the emulator host over HTTP in debug builds.
 - Source metadata requests use HTTPS and strip conditional request headers when a redirect changes origin. Each source request, redirects and body included, is cut off after 60 seconds the same abortive way. F-Droid indexes are limited to 64 archive entries, 1 MiB expanded per metadata entry, 128 MiB for the index itself, and 136 MiB expanded in total. The index streams to a temporary file in the app's cache dir, deleted afterwards, instead of sitting in memory twice; SideSpeed checks the pinned signer before reading the tracked package's entries from that file.
@@ -127,11 +134,22 @@ It is kept small on purpose.
   Companion uses fixed arguments for `package install-create -r -S <size> --pkg <package>`,
   `package install-write -S <size> <sessionId> <synthetic> -`, and `package install-commit <sessionId>`.
   The create command binds the session to the validated name from inspection, so the TV refuses a different package.
+  For a source install, Companion reads the Android version on that same connection.
+  On Android 9 and later it sends `-R` as the first option to refuse replacement.
+  Older versions keep using `-r`. If Companion cannot read the version, the install stops.
   Companion copies each reviewed APK into a private temporary file and checks its size and SHA-256 against the inspection before it opens an install session: the whole file for a single APK, and each inner APK for a bundle. The copy stays open on the same file handle, and that handle is what gets streamed. The digest is checked again before committing. A mismatch refuses the install. If a session was already opened, it is abandoned.
   Companion re-checks the current Trusted Network before opening a new session to abandon an interrupted install.
   There is no `-d` downgrade flag, no `-t`, `-g` or `--user`. The TV package manager still refuses incompatible signatures or version downgrades.
 - If the app on the TV came from Google Play or Amazon Appstore, that store can still replace the version Companion installed later. Companion shows that before you confirm.
-- Source installs download over HTTPS, check the checksum, version and F-Droid signers on the Companion before anything is sent, then use the same install session; the TV links and pins. The download's ten-minute deadline starts before the first connection and covers the connect, redirect and header phase: passing it, or cancelling the wait, disconnects the live connection first and then closes the stream, and a result after the deadline fails. The signer check reads the block the TV's release verifies (the v3.1 signer covering the SDK on 33 and later, else the covering v3 signer on 28 and later, else the v2 signers), and refuses when the TV SDK or the signers can't be read. The app's absence is re-checked on the install session just before sending — an unreadable presence reads as installed and refuses — and a retry owns the temp file's cleanup again.
+- Source installs download over HTTPS. Companion checks any checksum, version code and signing keys the source supplies.
+  After a successful install, Companion asks the TV to link the app to the source and save its signing keys.
+  The download's ten-minute deadline covers the whole request, from the first connection through the last read.
+  A timeout or cancellation disconnects the live connection before closing the stream.
+  The signer check reads the block Android verifies. It tries v3.1 on SDK 33 and later, then v3 on SDK 28 and later, then v2.
+  The v3.1 or v3 signer must cover the TV's SDK.
+  It refuses duplicate block IDs and stops if it cannot read the TV's SDK or the signing keys.
+  The install session checks again that the app is absent and stops if it cannot confirm that.
+  A retry downloads a fresh file.
 - The helper caps installs at 64 MiB for SideSpeed itself and 200 MiB for other apps.
   It updates only installed sideloaded apps, never store or system apps.
 

@@ -23,7 +23,7 @@ internal val sourceDeadlineScheduler: ScheduledExecutorService by lazy {
  */
 internal class SourceIoDeadline(
     deadlineMs: Long,
-    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val clock: () -> Long,
     private val scheduler: ScheduledExecutorService = sourceDeadlineScheduler,
 ) {
     private val targetMs = clock() + deadlineMs
