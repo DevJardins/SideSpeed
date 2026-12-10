@@ -586,7 +586,7 @@ object RemoteWire {
     const val COL_SIGNERS = "signers"
     val offerColumns: List<String> = listOf(
         COL_V, COL_KIND, COL_ID, COL_VERSION_NAME, COL_VERSION_CODE, COL_DOWNLOAD_URL,
-        COL_SHA256, COL_SIZE, COL_SIGNERS, COL_PKG,
+        COL_SHA256, COL_SIZE, COL_SIGNERS, COL_PKG, COL_STATE,
     )
 
     /** Per-source read state: never checked, last check good, or last check failed. */

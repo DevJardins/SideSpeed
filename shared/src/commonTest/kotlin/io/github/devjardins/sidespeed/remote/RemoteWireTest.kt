@@ -218,6 +218,7 @@ class RemoteWireTest {
                 RemoteWire.COL_V, RemoteWire.COL_KIND, RemoteWire.COL_ID,
                 RemoteWire.COL_VERSION_NAME, RemoteWire.COL_VERSION_CODE, RemoteWire.COL_DOWNLOAD_URL,
                 RemoteWire.COL_SHA256, RemoteWire.COL_SIZE, RemoteWire.COL_SIGNERS, RemoteWire.COL_PKG,
+                RemoteWire.COL_STATE,
             ),
             RemoteWire.offerColumns,
         )

@@ -935,6 +935,7 @@ class CompileStatusProviderTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         val provider = toolsProvider(fixture)
         assertNull(provider.dispatchQuery(RemoteWire.TOPIC_SOURCE_OFFER))
+        fixture.reads.refreshSources()
         val table = provider.dispatchQuery(
             RemoteWire.TOPIC_SOURCE_OFFER,
             listOf(RemoteWire.QUERY_PARAM_ID to "abcdef123456"),
