@@ -28,6 +28,19 @@ class FakeSourceHttp(
         return handler("HEAD", url, headers)
     }
 
+    override suspend fun getToFile(
+        url: String,
+        headers: Map<String, String>,
+        maxBytes: Long,
+        dest: java.io.File,
+    ): HttpFileResponse? {
+        requests += Triple("GET", url, headers)
+        val response = handler("GET", url, headers) ?: return null
+        if (response.body.size > maxBytes) return null
+        dest.writeBytes(response.body)
+        return HttpFileResponse(response.code, response.headers, response.body.size.toLong())
+    }
+
     companion object {
         fun ok(code: Int = 200, headers: Map<String, String> = emptyMap(), body: ByteArray = ByteArray(0)) =
             HttpResponse(code, headers, body)

@@ -241,6 +241,23 @@ class RemoteReads(
         maintenanceStore?.let { store ->
             scope.launch { store.history.collect { cachedHistory = it } }
         }
+        // A removed or changed source must not keep serving its old rows: any
+        // store change drops the cached snapshot and sample, so reads in
+        // between return the loading head rows (which the Companion retries)
+        // until the refresh below samples the store again.
+        sourceStore?.let { store ->
+            scope.launch {
+                combine(store.sources, store.states) { sources, states -> sources to states }
+                    .collect { (sources, states) ->
+                        val snapshot = sourceSnapshot
+                        if (snapshot == null || snapshot.first != sources || snapshot.second != states) {
+                            sourceSnapshot = null
+                            sourceRows = null
+                            launchRefresh(RemoteWire.TOPIC_SOURCES) { refreshSources() }
+                        }
+                    }
+            }
+        }
         readingStore?.let { store ->
             scope.launch { store.readingOff.collect { cachedReadingOff = it } }
         }

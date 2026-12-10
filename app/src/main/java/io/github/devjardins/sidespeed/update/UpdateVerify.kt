@@ -88,9 +88,9 @@ fun verifyUpdate(
 
 /**
  * Checks for a first install from a source, in order: checksum when given, readable APK, package equals
- * [expectedPackage] when known, not already installed, not SideSpeed, signer set known, and equal to
- * [expectedSigners] when non-empty (F-Droid gives them; forges don't, so the first install trusts the
- * APK's own key). Version is not compared: nothing is installed.
+ * [expectedPackage] when known, version equals [expectedVersionCode] when known, not already installed,
+ * not SideSpeed, signer set known, and equal to [expectedSigners] when non-empty (F-Droid gives them;
+ * forges don't, so the first install trusts the APK's own key).
  */
 fun verifyNewInstall(
     fileSha256: String,
@@ -100,6 +100,7 @@ fun verifyNewInstall(
     expectedSigners: Set<String>,
     isInstalled: (String) -> Boolean,
     ownPackages: Set<String>,
+    expectedVersionCode: Long? = null,
 ): VerifyResult {
     if (expectedSha256 != null && !fileSha256.equals(expectedSha256, ignoreCase = true)) {
         return VerifyResult.Rejected(UiText.Res(R.string.update_verify_checksum_mismatch))
@@ -107,6 +108,9 @@ fun verifyNewInstall(
     if (apk == null) return VerifyResult.Rejected(UiText.Res(R.string.update_verify_unreadable_apk))
     if (expectedPackage != null && apk.packageName != expectedPackage) {
         return VerifyResult.Rejected(uiText(R.string.update_verify_wrong_package, UiText.Ltr(apk.packageName)))
+    }
+    if (expectedVersionCode != null && apk.versionCode != expectedVersionCode) {
+        return VerifyResult.Rejected(UiText.Res(R.string.update_verify_version_mismatch))
     }
     if (isInstalled(apk.packageName)) {
         return VerifyResult.Rejected(UiText.Res(R.string.install_verify_already_installed))

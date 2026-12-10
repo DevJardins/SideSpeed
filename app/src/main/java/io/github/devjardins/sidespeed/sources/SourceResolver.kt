@@ -20,6 +20,13 @@ interface SourceHttp {
 
     /** HEAD [url] under the same rules; the body is empty. */
     suspend fun head(url: String, headers: Map<String, String>): HttpResponse?
+
+    /**
+     * GET [url] streamed straight to [dest]. Same redirect, status and header
+     * handling as [get]; the body is written to [dest] instead of memory and
+     * refused past [maxBytes]. Returns null on the same failures as [get].
+     */
+    suspend fun getToFile(url: String, headers: Map<String, String>, maxBytes: Long, dest: java.io.File): HttpFileResponse?
 }
 
 /** Header names are lowercase. */
@@ -27,4 +34,11 @@ class HttpResponse(
     val code: Int,
     val headers: Map<String, String>,
     val body: ByteArray,
+)
+
+/** Header names are lowercase; [bytes] is the number of body bytes written. */
+class HttpFileResponse(
+    val code: Int,
+    val headers: Map<String, String>,
+    val bytes: Long,
 )
