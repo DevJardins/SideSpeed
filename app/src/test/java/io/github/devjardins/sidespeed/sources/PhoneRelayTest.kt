@@ -1,5 +1,8 @@
 package io.github.devjardins.sidespeed.sources
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -22,7 +25,7 @@ class PhoneRelayTest {
         calls: MutableList<Call> = mutableListOf(),
     ): Pair<PhoneRelay, MutableList<Call>> {
         var next = 0
-        val http: suspend (String, String, String?) -> RelayResponse = { method, url, bearer ->
+        val http: suspend (String, String, String?, Int) -> RelayResponse = { method, url, bearer, _ ->
             calls += Call(method, url, bearer)
             responses[next++] ?: error("no more fake relay answers")
         }
@@ -133,7 +136,7 @@ class PhoneRelayTest {
     }
 
     @Test fun close_ioException_isSwallowed() = runTest {
-        val http: suspend (String, String, String?) -> RelayResponse = { _, _, _ -> throw IOException("offline") }
+        val http: suspend (String, String, String?, Int) -> RelayResponse = { _, _, _, _ -> throw IOException("offline") }
         val relay = PhoneRelay(baseUrl = base, http = http)
         relay.close(slot()) // must not throw
     }
@@ -151,5 +154,96 @@ class PhoneRelayTest {
         // A poll that started just before expiry and finished after it must not fill the field.
         val url = RelayPoll.Url("https://github.com/a/b")
         assertEquals(RelayPoll.Gone, acceptPoll(url, openedAtMs = 1_000, nowMs = 1_000 + RELAY_CODE_LIFETIME_MS))
+    }
+
+    // --- RelayCodeRun: one code's life, cleaned up exactly once. ---
+
+    @Test fun closeWhileOpenInFlightClosesTheNewSlot() = runTest {
+        val calls = mutableListOf<Call>()
+        val gate = CompletableDeferred<Unit>()
+        val http: suspend (String, String, String?, Int) -> RelayResponse = { method, url, bearer, _ ->
+            calls += Call(method, url, bearer)
+            if (method == "POST") gate.await()
+            when (method) {
+                "POST" -> RelayResponse(201, openBody())
+                else -> RelayResponse(204, null)
+            }
+        }
+        val relay = PhoneRelay(baseUrl = base, http = http)
+        var t = 0L
+        val run = RelayCodeRun(relay, this, { t })
+        val caller = launch { run.open() }
+        advanceUntilIdle() // open starts and suspends inside the fake.
+        caller.cancel()    // the panel leaves while the open is still running.
+        run.close()        // no slot registered yet: nothing to delete here.
+        gate.complete(Unit)
+        advanceUntilIdle() // the async block registers the slot, sees close(), deletes it.
+        assertEquals(
+            listOf(Call("POST", "$base/new", null), Call("DELETE", "$base/$code", token)),
+            calls,
+        )
+    }
+
+    @Test fun closeTwiceDeletesOnce() = runTest {
+        val (relay, calls) = relay(listOf(RelayResponse(201, openBody()), RelayResponse(204, null)))
+        var t = 0L
+        val run = RelayCodeRun(relay, this, { t })
+        assertEquals(slot(), run.open())
+        run.close()
+        run.close()
+        advanceUntilIdle()
+        assertEquals(listOf(Call("POST", "$base/new", null), Call("DELETE", "$base/$code", token)), calls)
+    }
+
+    @Test fun pollTimeoutIsBoundedByRemainingLife() = runTest {
+        val timeouts = mutableListOf<Int>()
+        val http: suspend (String, String, String?, Int) -> RelayResponse = { method, _, _, timeoutMs ->
+            timeouts += timeoutMs
+            if (method == "POST") RelayResponse(201, openBody()) else RelayResponse(204, null)
+        }
+        val relay = PhoneRelay(baseUrl = base, http = http)
+        var t = 0L
+        val run = RelayCodeRun(relay, this, { t })
+        run.open() // opened at t = 0 with the full 10 s timeout.
+        t = RELAY_CODE_LIFETIME_MS - 4_000
+        assertEquals(RelayPoll.Empty, run.poll())
+        assertEquals(listOf(10_000, 4_000), timeouts)
+    }
+
+    @Test fun pollAfterLifetimeMakesNoRequest() = runTest {
+        val calls = mutableListOf<Call>()
+        val (relay, _) = relay(listOf(RelayResponse(201, openBody())), calls)
+        var t = 0L
+        val run = RelayCodeRun(relay, this, { t })
+        run.open()
+        t = RELAY_CODE_LIFETIME_MS
+        assertEquals(RelayPoll.Gone, run.poll())
+        assertEquals(emptyList<Call>(), calls.filter { it.method == "GET" })
+    }
+
+    @Test fun addressArrivingAfterLifetimeIsDropped() = runTest {
+        var t = 0L
+        val http: suspend (String, String, String?, Int) -> RelayResponse = { method, _, _, _ ->
+            if (method == "POST") {
+                RelayResponse(201, openBody())
+            } else {
+                // The answer lands after the code's whole life is up.
+                t = RELAY_CODE_LIFETIME_MS + 1_000
+                RelayResponse(200, pollBody("https://github.com/owner/app"))
+            }
+        }
+        val relay = PhoneRelay(baseUrl = base, http = http)
+        val run = RelayCodeRun(relay, this, { t })
+        run.open()
+        assertEquals(RelayPoll.Gone, run.poll())
+    }
+
+    @Test fun pollWithoutSlotIsGone() = runTest {
+        val calls = mutableListOf<Call>()
+        val (relay, _) = relay(emptyList(), calls)
+        var t = 0L
+        val run = RelayCodeRun(relay, this, { t })
+        assertEquals(RelayPoll.Gone, run.poll())
+        assertEquals(emptyList<Call>(), calls)
     }
 }

@@ -1,12 +1,18 @@
 package io.github.devjardins.sidespeed.sources
 
 import io.github.devjardins.sidespeed.BuildConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** A relay slot: the code shown to the person and the bearer token that keeps it private. */
 data class RelaySlot(val code: String, val token: String)
@@ -43,11 +49,11 @@ private val TOKEN = Regex("^[A-Za-z0-9_-]{43}$")
  */
 class PhoneRelay(
     private val baseUrl: String = BuildConfig.RELAY_URL,
-    private val http: suspend (method: String, url: String, bearer: String?) -> RelayResponse = ::relayHttp,
+    private val http: suspend (method: String, url: String, bearer: String?, timeoutMs: Int) -> RelayResponse = ::relayHttp,
 ) {
     /** Asks the relay for a fresh slot; null when it cannot be opened. */
     suspend fun open(): RelaySlot? = try {
-        val r = http("POST", "$baseUrl/new", null)
+        val r = http("POST", "$baseUrl/new", null, 10_000)
         if (r.code != HttpURLConnection.HTTP_CREATED) return null
         val json = r.body?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
         val code = json.opt("code") as? String ?: return null
@@ -61,8 +67,8 @@ class PhoneRelay(
     }
 
     /** Reads the slot once. 204 means still waiting; a bad or missing address reads as [RelayPoll.Gone]. */
-    suspend fun poll(slot: RelaySlot): RelayPoll = try {
-        val r = http("GET", "$baseUrl/${slot.code}", slot.token)
+    suspend fun poll(slot: RelaySlot, timeoutMs: Int = 10_000): RelayPoll = try {
+        val r = http("GET", "$baseUrl/${slot.code}", slot.token, timeoutMs)
         when (r.code) {
             HttpURLConnection.HTTP_NO_CONTENT -> RelayPoll.Empty
             HttpURLConnection.HTTP_OK -> {
@@ -81,7 +87,7 @@ class PhoneRelay(
     /** Deletes the slot so its address is gone; errors are ignored. */
     suspend fun close(slot: RelaySlot) {
         try {
-            http("DELETE", "$baseUrl/${slot.code}", slot.token)
+            http("DELETE", "$baseUrl/${slot.code}", slot.token, 10_000)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -106,15 +112,66 @@ class PhoneRelay(
     }
 }
 
+/** One code's life: open, poll within the code's remaining life, close exactly once. */
+class RelayCodeRun(
+    private val relay: PhoneRelay,
+    private val scope: CoroutineScope, // the app scope: outlives the screen
+    private val now: () -> Long,       // SystemClock::elapsedRealtime in the app
+) {
+    private val slotRef = AtomicReference<RelaySlot?>(null)
+    private val openedAtMs = AtomicLong(0)
+    private val closed = AtomicBoolean(false)
+
+    /**
+     * Opens a code on [scope], so cancelling the caller cannot lose the new slot: if [close]
+     * was already called by the time the open answers, the slot is deleted here and null comes back.
+     */
+    suspend fun open(): RelaySlot? {
+        val pending = scope.async {
+            val s = relay.open() ?: return@async null
+            // Recorded before the slot, so a poll never sees a slot with no opening time.
+            openedAtMs.set(now())
+            slotRef.set(s)
+            if (closed.get() && slotRef.compareAndSet(s, null)) {
+                // The panel left while this open was in flight: close the new slot here.
+                relay.close(s)
+                null
+            } else {
+                s
+            }
+        }
+        return pending.await()
+    }
+
+    /** Reads once within the code's remaining life; a late answer reads as [RelayPoll.Gone]. */
+    suspend fun poll(): RelayPoll {
+        val s = slotRef.get() ?: return RelayPoll.Gone
+        val openedAt = openedAtMs.get()
+        val remaining = RELAY_CODE_LIFETIME_MS - (now() - openedAt)
+        if (remaining <= 0) return RelayPoll.Gone
+        // The request never runs past the code's life, so no I/O outlives it.
+        val result = relay.poll(s, timeoutMs = minOf(10_000L, remaining).toInt())
+        return acceptPoll(result, openedAt, now())
+    }
+
+    /** Ends this code's life: closes its slot exactly once, wherever the panel is. */
+    fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        // Takes the slot so a late open cannot also close it; each slot is closed once.
+        val s = slotRef.getAndSet(null) ?: return
+        scope.launch { relay.close(s) }
+    }
+}
+
 /** One request to the relay; exactly one [RelayResponse] back. HTTPS only, no redirects. */
-internal suspend fun relayHttp(method: String, url: String, bearer: String?): RelayResponse =
+internal suspend fun relayHttp(method: String, url: String, bearer: String?, timeoutMs: Int = 10_000): RelayResponse =
     withContext(Dispatchers.IO) {
         require(url.startsWith("https://")) { "Non-https URL: $url" }
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.instanceFollowRedirects = false
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 10_000
+            conn.connectTimeout = timeoutMs
+            conn.readTimeout = timeoutMs
             conn.requestMethod = method
             if (bearer != null) conn.setRequestProperty("Authorization", "Bearer $bearer")
             conn.setRequestProperty("Cache-Control", "no-store")
