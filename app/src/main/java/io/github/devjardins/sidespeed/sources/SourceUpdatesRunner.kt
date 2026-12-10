@@ -19,25 +19,22 @@ private val RETRYABLE = setOf(
 enum class AutoResult { UPDATED, FAILED }
 
 /**
- * Re-reads the store right before an unattended helper handoff: the source may have
- * been removed, un-opted, or re-resolved while the APK downloaded. True only when the
- * source still exists, is still opted in to Auto-update, is not a direct link, and its
- * current pick still has the request's version code and asset.
+ * Checks whether the same source and update are still selected for the installed app,
+ * using the same rules as the daily run.
  */
 internal fun unattendedStillWanted(
     request: AppUpdateRequest,
+    apps: List<AppEntry>,
     sources: List<AppSource>,
     states: Map<String, SourceState>,
+    supportedAbis: List<String>,
 ): Boolean {
     val id = request.sourceId ?: return true
     val source = sources.firstOrNull { it.id == id } ?: return false
     if (!source.autoUpdate || source.kind == SourceKind.DIRECT_URL) return false
-    // Only the release the source picks now counts: turning pre-releases off, or a
-    // re-check that resolved a newer release, makes the downloaded file stale.
-    // Forges usually give no version code: then the asset alone identifies the pick.
-    val picked = pickRelease(states[id]?.releases.orEmpty(), source.includePrereleases) ?: return false
-    return picked.versionCode == request.candidate.versionCode &&
-        picked.assets.any { it.url == request.candidate.url }
+    val update = buildSourceUpdates(apps, sources.filter { it.autoUpdate }, states, supportedAbis)[request.pkg]
+        ?: return false
+    return update.sourceId == id && update.versionName == request.versionName && update.candidate == request.candidate
 }
 
 /**
@@ -59,7 +56,8 @@ class SourceUpdatesRunner(
     private val canNotify: () -> Boolean,
     private val post: (SourceUpdate, label: String) -> Unit,
     private val helperUp: suspend () -> Boolean = { true },
-    private val runUnattended: suspend (AppUpdateRequest) -> AppUpdateUiState? = { null },
+    private val runUnattended: suspend (AppUpdateRequest, (AppUpdateUiState) -> Unit) -> AppUpdateUiState? =
+        { _, _ -> null },
     private val postResult: (kind: AutoResult, pkg: String, label: String, versionName: String) -> Unit =
         { _, _, _, _ -> },
     private val maxAutoPerRun: Int = 3,
@@ -80,7 +78,6 @@ class SourceUpdatesRunner(
             val sources = sources()
             val states = states()
             val listed = apps()
-            var updates = buildSourceUpdates(listed, sources, states, supportedAbis)
             notices.prune(sourcedPackages(sources))
             val canPost = canNotify()
             val autoLabels = listed.associate { it.packageName to it.label }
@@ -93,7 +90,7 @@ class SourceUpdatesRunner(
             // Rebuild from a fresh app list: installs above changed what is installed,
             // and versions recorded above must not notify.
             val freshApps = apps()
-            updates = buildSourceUpdates(freshApps, sources, states, supportedAbis)
+            val updates = buildSourceUpdates(freshApps, sources, states, supportedAbis)
             // Without permission nothing posts and nothing records, so the version
             // still notifies once permission is given.
             if (!canPost) return true
@@ -146,7 +143,7 @@ class SourceUpdatesRunner(
             }
             val releases = this.states()[update.sourceId]?.releases.orEmpty()
             if (releases.none { release -> release.assets.any { it.url == candidate.url } }) continue
-            val end = runUnattended(
+            runUnattended(
                 AppUpdateRequest(
                     update.packageName,
                     candidate,
@@ -154,34 +151,28 @@ class SourceUpdatesRunner(
                     unattended = true,
                     sourceId = update.sourceId,
                 ),
-            ) ?: break
-            when (end) {
-                is AppUpdateUiState.Done -> {
-                    if (canPost) {
-                        postResult(
-                            AutoResult.UPDATED,
-                            update.packageName,
-                            labels[update.packageName] ?: update.packageName,
-                            update.versionName,
-                        )
-                    }
-                    notices.record(update.packageName, update.versionName)
-                }
-                // A dropped download or a helper that went away says nothing about this
-                // version: try again next run instead of skipping it for good.
-                is AppUpdateUiState.Failed -> if (end.reason !in RETRYABLE) {
-                    if (canPost) {
-                        postResult(
-                            AutoResult.FAILED,
-                            update.packageName,
-                            labels[update.packageName] ?: update.packageName,
-                            update.versionName,
-                        )
-                    }
-                    notices.recordAutoFailed(update.packageName, update.versionName)
-                }
-                else -> Unit
-            }
+            ) { end ->
+                recordAutoResult(end, update, labels[update.packageName] ?: update.packageName, canPost)
+            } ?: break
         }
+    }
+
+    /** Runs in the updater's scope, including when the daily job stops after handoff. */
+    private fun recordAutoResult(end: AppUpdateUiState, update: SourceUpdate, label: String, canPost: Boolean) {
+        val pkg = update.packageName
+        val version = update.versionName
+        val result = when (end) {
+            is AppUpdateUiState.Done -> {
+                notices.record(pkg, version)
+                AutoResult.UPDATED
+            }
+            is AppUpdateUiState.Failed -> {
+                if (end.reason in RETRYABLE) return
+                notices.recordAutoFailed(pkg, version)
+                AutoResult.FAILED
+            }
+            else -> return
+        }
+        if (canPost) postResult(result, pkg, label, version)
     }
 }

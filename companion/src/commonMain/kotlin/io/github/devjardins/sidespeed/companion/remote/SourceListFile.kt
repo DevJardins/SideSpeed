@@ -5,6 +5,7 @@ import io.github.devjardins.sidespeed.sources.MAX_SOURCES
 import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceUrl
 import io.github.devjardins.sidespeed.sources.SourceUrlResult
+import java.io.InputStream
 
 /** One usable entry from a source list export. [url] is SourceUrl's normal form. */
 data class SourceListEntry(val pkg: String?, val url: String, val kind: SourceKind, val prerelease: Boolean)
@@ -29,6 +30,18 @@ data class SourceListExportFile(val text: String, val saved: Int, val skipped: I
 
 object SourceListFile {
     const val MAX_FILE_BYTES = 256 * 1024
+
+    /** Reads at most one extra byte so the caller can detect an oversized file. */
+    fun read(input: InputStream): ByteArray {
+        val bytes = ByteArray(MAX_FILE_BYTES + 1)
+        var total = 0
+        while (total < bytes.size) {
+            val count = input.read(bytes, total, bytes.size - total)
+            if (count < 0) return bytes.copyOf(total)
+            total += count
+        }
+        return bytes
+    }
 
     /** Null when [bytes] is over MAX_FILE_BYTES, not UTF-8 JSON, or not one of the three shapes above. */
     fun parse(bytes: ByteArray): SourceListImportFile? {

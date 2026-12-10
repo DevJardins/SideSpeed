@@ -228,6 +228,13 @@ Keep it true when you change anything below.
   checksum against the release `SHA256SUMS` first, then package name,
   then version, then exact signer-set equality with the installed app.
 - Reject on any mismatch.
+- `SourceUpdatesRunner` reuses the same opted-in update selection for
+  `AppUpdater`'s unattended recheck before helper handoff, with a fresh
+  installed-app list and current source settings. Stopping the daily job cancels
+  its attempt before handoff. After handoff the updater owns result recording.
+- Both Companion source-list pickers read at most `SourceListFile.MAX_FILE_BYTES + 1`
+  bytes before rejecting an oversized file. `TvRemoteController` applies an
+  import or picker result only while its original TV is shown.
 - Tools writes are conservative too: disable is only
   `pm disable-user --user 0 <pkg>` and restore is only `pm enable <pkg>`;
   there is no uninstall form in `CommandAllowlist.kt`.
