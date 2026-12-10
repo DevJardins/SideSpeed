@@ -531,6 +531,11 @@ class AppContainer(context: Context) {
         }
     }
 
+    /** Lets the person send a source address to this TV from their phone. */
+    val phoneRelay: io.github.devjardins.sidespeed.sources.PhoneRelay by lazy {
+        io.github.devjardins.sidespeed.sources.PhoneRelay()
+    }
+
     /**
      * Ticks on start and when any package is added, replaced or removed, so
      * the update maps below re-read the installed list after an install. A
