@@ -188,6 +188,20 @@ class CompanionViewModelSourceInstallTest {
         runCurrent()
     }
 
+    @Test fun offerIsReadAfterTheTvPageCloses() = runTest(UnconfinedTestDispatcher()) {
+        // Opening the install screen leaves the TV flow, which hides the page and closes its session.
+        val r = Rig(this, mapOf(TvCommands.querySourceOffer(sourceId) to offerRow(pkg = "com.other.app")))
+        r.showSources()
+        r.vm.tvRemote.hide()
+        r.vm.installFromSource("tv-1", sourceId)
+        runCurrent()
+        val phase = r.vm.state.value.install?.phase as InstallPhase.Failed
+        // The offer was read: the run got past it to the package check.
+        assertEquals("The file is a different app than this source names.", phase.message.english())
+        r.vm.cancelInstall()
+        runCurrent()
+    }
+
     @Test fun wrongAppRefuses() = runTest(UnconfinedTestDispatcher()) {
         val r = Rig(this, mapOf(TvCommands.querySourceOffer(sourceId) to offerRow(pkg = "com.other.app")))
         r.showSources()
@@ -259,6 +273,8 @@ class CompanionViewModelSourceInstallTest {
             ),
         )
         r.showSources()
+        // Opening the install screen leaves the TV flow, which hides the page and closes its session.
+        r.vm.tvRemote.hide()
         r.vm.installFromSource("tv-1", sourceId)
         runCurrent()
         assertTrue(r.vm.state.value.install?.phase is InstallPhase.Review)
@@ -268,8 +284,7 @@ class CompanionViewModelSourceInstallTest {
         val notice = r.vm.state.value.installNotice["tv-1"]
         assertTrue(notice != null)
         assertEquals(1, r.sessions.flatMap { it.sent }.count { it == link })
-        val linkKey = io.github.devjardins.sidespeed.companion.remote.sourceJobKey(RemoteWire.METHOD_SOURCE_LINK, sourceId)
-        assertNull(r.vm.tvRemote.state.value!!.notices[linkKey])
+        assertTrue(notice.english() != "Installed, but the TV couldn't link it to this source.")
         assertEquals(emptyList(), r.tmpFiles())
     }
 
@@ -283,15 +298,14 @@ class CompanionViewModelSourceInstallTest {
             ),
         )
         r.showSources()
+        r.vm.tvRemote.hide()
         r.vm.installFromSource("tv-1", sourceId)
         runCurrent()
         r.vm.confirmInstall()
         runCurrent()
-        assertTrue(r.vm.state.value.installNotice["tv-1"] != null)
-        val linkKey = io.github.devjardins.sidespeed.companion.remote.sourceJobKey(RemoteWire.METHOD_SOURCE_LINK, sourceId)
-        val notice = r.vm.tvRemote.state.value!!.notices[linkKey]
-        assertTrue(notice != null)
-        assertEquals("Installed, but the TV couldn't link it to this source.", notice.english())
+        assertEquals(1, r.args.count { it[0] == "install-commit" })
+        val notice = r.vm.state.value.installNotice["tv-1"]
+        assertEquals("Installed, but the TV couldn't link it to this source.", notice?.english())
         assertEquals(emptyList(), r.tmpFiles())
     }
 }

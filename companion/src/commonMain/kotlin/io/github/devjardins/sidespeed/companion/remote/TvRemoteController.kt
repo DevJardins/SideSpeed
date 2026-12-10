@@ -451,16 +451,20 @@ class TvRemoteController(
     }
 
     /**
-     * Reads one not-installed source's install offer. Null when the TV has none, when this
-     * TV is too old to offer installs, or when there is no page session.
+     * Reads one not-installed source's install offer over [peer], a verified session the
+     * caller owns: the install screen leaves the TV page, which closes the page session.
+     * Null when the TV has none; a TV too old to offer installs answers no cursor. A TV app
+     * still starting answers one loading head row; that read is repeated, a few times at most.
      */
-    suspend fun sourceOffer(id: String): SourceOffer? {
-        val peer = session ?: return null
-        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_INSTALLS) return null
+    suspend fun sourceOffer(peer: TvSession, id: String): SourceOffer? {
         return try {
-            val rows = parseRemoteRows(withContext(io) { peer.run(TvCommands.querySourceOffer(id)) })
-                ?: return null
-            parseSourceOffer(rows)
+            repeat(MAX_LOADING_RETRIES + 1) { attempt ->
+                val rows = parseRemoteRows(withContext(io) { peer.run(TvCommands.querySourceOffer(id)) })
+                    ?: return null
+                if (!isLoadingHead(rows)) return parseSourceOffer(rows)
+                if (attempt < MAX_LOADING_RETRIES) delay(LOADING_RETRY_MS)
+            }
+            null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -1557,9 +1561,12 @@ class TvRemoteController(
         if (output.isBlank() || TvCommands.isNoResult(output)) return emptyList()
         val rows = parseRemoteRows(output) ?: return null
         // Cold TV: one head row with state=loading means the snapshot is not ready yet.
-        if (rows.size == 1 && rows[0][RemoteWire.COL_KIND] == RemoteWire.KIND_HEAD &&
-            rows[0][RemoteWire.COL_STATE] == RemoteWire.STATE_LOADING
-        ) return null
+        if (isLoadingHead(rows)) return null
         return rows
     }
+
+    /** True for a cold TV's answer: one head row with state=loading. */
+    private fun isLoadingHead(rows: List<Map<String, String>>): Boolean =
+        rows.size == 1 && rows[0][RemoteWire.COL_KIND] == RemoteWire.KIND_HEAD &&
+            rows[0][RemoteWire.COL_STATE] == RemoteWire.STATE_LOADING
 }

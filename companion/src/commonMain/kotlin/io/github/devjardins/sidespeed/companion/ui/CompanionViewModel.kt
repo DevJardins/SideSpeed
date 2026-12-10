@@ -74,6 +74,7 @@ import io.github.devjardins.sidespeed.companion.resources.install_err_too_large
 import io.github.devjardins.sidespeed.companion.resources.install_err_wrong_key
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_already_installed
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_no_offer
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_link_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_signer_mismatch
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_single_apk_only
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install_wrong_app
@@ -1451,7 +1452,14 @@ class CompanionViewModel(
                 return
             }
             updateOrPublish(r, saved)
-            val offer = tvRemote.sourceOffer(sourceId)
+            // Its own verified session: the TV page's session closes when this screen opens.
+            val offer = withContext(ioDispatcher) {
+                runCatching { openChecked(saved, forInstall = false).use { tvRemote.sourceOffer(it, sourceId) } }
+            }.getOrElse {
+                r.closeSource()
+                val error = it.installErrorOrNull()
+                return failRun(r, error?.let(Copy::installError) ?: openFailure(it), canRetry(error ?: InstallError.TvUnavailable))
+            }
             if (offer == null) {
                 r.closeSource()
                 return failRun(r, UiText.Res(Res.string.tv_sources_install_no_offer), canRetry = true)
@@ -1540,6 +1548,7 @@ class CompanionViewModel(
                 val message = installGateMessage(r.tvId)
                 return failRun(r, message, canRetry = message != Copy.TV_UNPROVEN)
             }
+            var linkRefused = false
             val result = withTimeoutOrNull(INSTALL_TRANSFER_TIMEOUT_MS) {
                 val transfer = currentCoroutineContext().job
                 transfer.ensureActive()
@@ -1556,17 +1565,18 @@ class CompanionViewModel(
                             keepOptimized = ui.showKeepToggle && ui.keepOptimized,
                             onPhase = { onInstallPhase(r, transferId, it) },
                             abandonOnFreshSession = { id -> abandonSession(saved, id) },
-                        )
+                        ).also { installed ->
+                            // Same verified session: the TV page's session closed when this screen opened.
+                            val id = r.linkSourceId
+                            if (id != null && installed.isSuccess) linkRefused = !linkInstalledSource(session, id, pkg)
+                        }
                     }
                 }
             } ?: return failRun(r, Copy.INSTALL_FAILED, canRetry = true)
             val outcome = result.getOrNull()
             if (outcome != null) {
-                r.linkSourceId?.let { id ->
-                    tvRemote.linkSource(id, pkg.packageName, pkg.versionCode)
-                    tvRemote.refreshSources()
-                }
-                return finishRun(r, Copy.installed(outcome))
+                if (r.linkSourceId != null) tvRemote.refreshSources()
+                return finishRun(r, if (linkRefused) UiText.Res(Res.string.tv_sources_link_refused) else Copy.installed(outcome))
             }
             val error = result.installErrorOrNull()
             failRun(r, error?.let(Copy::installError) ?: Copy.INSTALL_FAILED, canRetry(error))
@@ -1580,6 +1590,16 @@ class CompanionViewModel(
         } finally {
             if (hostStarted) transferHost.onEnd(transferId)
         }
+    }
+
+    /** Links source [id] to the app just installed; false when the TV refuses or cannot be asked. */
+    private suspend fun linkInstalledSource(session: TvSession, id: String, pkg: InspectedPackage): Boolean = try {
+        val command = TvCommands.callSourceLink(id, pkg.packageName, pkg.versionCode)
+        TvCommands.parseContentCallResult(session.run(command)) is ContentCallResult.Ok
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 
     private fun onInstallPhase(r: InstallRun, transferId: Long, phase: InstallTransferPhase) {
