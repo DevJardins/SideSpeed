@@ -5,12 +5,17 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ScheduledExecutorService
 
 private const val CONNECT_TIMEOUT_MS = 15_000
 private const val READ_TIMEOUT_MS = 15_000
 
-/** Wall-clock cap on one request, redirects and body included; the read timeout only bounds silence. */
-internal const val REQUEST_DEADLINE_MS = 120_000L
+/**
+ * Wall-clock cap on one request, redirects and body included.
+ * The read timeout only bounds silence; this deadline also aborts a
+ * connection that trickles bytes forever, via [IoDeadline].
+ */
+internal const val REQUEST_DEADLINE_MS = 60_000L
 
 /** How many redirects are followed before giving up. */
 internal const val MAX_REDIRECTS = 5
@@ -49,10 +54,18 @@ private fun isHttpsUrl(url: String): Boolean {
     }
 }
 
+private fun HttpURLConnection.lowerHeaders(): Map<String, String> =
+    headerFields
+        .filterKeys { it != null }
+        .mapKeys { it.key.lowercase() }
+        .mapValues { it.value.firstOrNull().orEmpty() }
+
 class UrlConnectionSourceHttp internal constructor(
     private val userAgent: String,
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val connect: (URL) -> HttpURLConnection,
+    private val requestDeadlineMs: Long = REQUEST_DEADLINE_MS,
+    private val scheduler: ScheduledExecutorService = ioDeadlineScheduler,
 ) : SourceHttp {
     constructor(userAgent: String = "SideSpeed") : this(userAgent, connect = { it.openConnection() as HttpURLConnection })
 
@@ -62,22 +75,32 @@ class UrlConnectionSourceHttp internal constructor(
     override suspend fun head(url: String, headers: Map<String, String>): HttpResponse? =
         withContext(Dispatchers.IO) { request(url, headers, 0L, readBody = false) }
 
+    override suspend fun getToFile(
+        url: String,
+        headers: Map<String, String>,
+        maxBytes: Long,
+        dest: java.io.File,
+    ): HttpFileResponse? = withContext(Dispatchers.IO) { requestToFile(url, headers, maxBytes, dest) }
+
     private fun request(
         url: String,
         headers: Map<String, String>,
         maxBytes: Long,
         readBody: Boolean,
     ): HttpResponse? {
+        val deadline = IoDeadline(requestDeadlineMs, nowMs, scheduler)
+        deadline.arm()
         try {
             if (!isHttpsUrl(url)) return null
             var current = url
             var redirects = 0
             var requestHeaders = headers
-            val deadline = nowMs() + REQUEST_DEADLINE_MS
+            val wallClockEnd = nowMs() + requestDeadlineMs
             while (true) {
-                if (nowMs() > deadline) return null
+                if (nowMs() > wallClockEnd) return null
                 val currentUrl = URL(current)
                 val conn = connect(currentUrl)
+                deadline.watch(conn)
                 try {
                     conn.instanceFollowRedirects = false
                     conn.connectTimeout = CONNECT_TIMEOUT_MS
@@ -97,12 +120,9 @@ class UrlConnectionSourceHttp internal constructor(
                         current = next
                         continue
                     }
-                    val outHeaders = conn.headerFields
-                        .filterKeys { it != null }
-                        .mapKeys { it.key.lowercase() }
-                        .mapValues { it.value.firstOrNull().orEmpty() }
+                    val outHeaders = conn.lowerHeaders()
                     val body = if (readBody && code !in 300..399) {
-                        readCapped(conn, code, maxBytes, deadline) ?: return null
+                        readCapped(conn, code, maxBytes, wallClockEnd, deadline) ?: return null
                     } else {
                         ByteArray(0)
                     }
@@ -115,11 +135,77 @@ class UrlConnectionSourceHttp internal constructor(
             // IOException, and also IllegalArgumentException from a header value with a line
             // break (a stored etag comes from the server): every failure is a null, never a throw.
             return null
+        } finally {
+            deadline.cancel()
         }
     }
 
-    private fun readCapped(conn: HttpURLConnection, code: Int, maxBytes: Long, deadline: Long): ByteArray? {
+    private fun requestToFile(
+        url: String,
+        headers: Map<String, String>,
+        maxBytes: Long,
+        dest: java.io.File,
+    ): HttpFileResponse? {
+        val deadline = IoDeadline(requestDeadlineMs, nowMs, scheduler)
+        deadline.arm()
+        try {
+            if (!isHttpsUrl(url)) return null
+            var current = url
+            var redirects = 0
+            var requestHeaders = headers
+            val wallClockEnd = nowMs() + requestDeadlineMs
+            while (true) {
+                if (nowMs() > wallClockEnd) return null
+                val currentUrl = URL(current)
+                val conn = connect(currentUrl)
+                deadline.watch(conn)
+                try {
+                    conn.instanceFollowRedirects = false
+                    conn.connectTimeout = CONNECT_TIMEOUT_MS
+                    conn.readTimeout = READ_TIMEOUT_MS
+                    conn.setRequestProperty("User-Agent", userAgent)
+                    for ((name, value) in requestHeaders) conn.setRequestProperty(name, value)
+                    conn.requestMethod = "GET"
+                    val code = conn.responseCode
+                    val location = conn.getHeaderField("Location")
+                    if (code in redirectStatuses && location != null) {
+                        if (!mayFollowRedirect(redirects)) return null
+                        val next = resolveRedirect(current, location) ?: return null
+                        if (!sameOrigin(currentUrl, URL(next))) {
+                            requestHeaders = requestHeaders.filterKeys { !it.startsWith("if-", ignoreCase = true) }
+                        }
+                        redirects++
+                        current = next
+                        continue
+                    }
+                    val outHeaders = conn.lowerHeaders()
+                    if (code in 300..399) return HttpFileResponse(code, outHeaders, 0L)
+                    val written = copyCapped(conn, code, maxBytes, wallClockEnd, deadline, dest) ?: run {
+                        dest.delete()
+                        return null
+                    }
+                    return HttpFileResponse(code, outHeaders, written)
+                } finally {
+                    conn.disconnect()
+                }
+            }
+        } catch (_: Exception) {
+            dest.delete()
+            return null
+        } finally {
+            deadline.cancel()
+        }
+    }
+
+    private fun readCapped(
+        conn: HttpURLConnection,
+        code: Int,
+        maxBytes: Long,
+        wallClockEnd: Long,
+        deadline: IoDeadline,
+    ): ByteArray? {
         val stream = if (code >= 400) conn.errorStream ?: return ByteArray(0) else conn.inputStream
+        deadline.watch(stream)
         stream.use {
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(8192)
@@ -128,9 +214,36 @@ class UrlConnectionSourceHttp internal constructor(
                 if (n < 0) break
                 out.write(buf, 0, n)
                 if (out.size() > maxBytes) return null
-                if (nowMs() > deadline) return null
+                if (nowMs() > wallClockEnd) return null
             }
             return out.toByteArray()
+        }
+    }
+
+    private fun copyCapped(
+        conn: HttpURLConnection,
+        code: Int,
+        maxBytes: Long,
+        wallClockEnd: Long,
+        deadline: IoDeadline,
+        dest: java.io.File,
+    ): Long? {
+        val stream = if (code >= 400) conn.errorStream ?: return 0L else conn.inputStream
+        deadline.watch(stream)
+        stream.use { input ->
+            dest.outputStream().use { out ->
+                val buf = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) return null
+                    if (nowMs() > wallClockEnd) return null
+                    out.write(buf, 0, n)
+                }
+                return total
+            }
         }
     }
 }
