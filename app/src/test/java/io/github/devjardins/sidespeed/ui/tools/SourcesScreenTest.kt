@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.ui.tools
 
 import io.github.devjardins.sidespeed.R
+import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.sources.SourceCheckResult
 import io.github.devjardins.sidespeed.sources.checkResultNotice
 import io.github.devjardins.sidespeed.sources.sourceHostPath
@@ -42,6 +43,26 @@ class SourcesScreenTest {
 
     @Test fun backFromPickerReturnsToAdd() {
         assertEquals(SourcesBack.ToList(null), sourcesBack(null, AddStep.PickApp))
+    }
+
+    private fun pickerApps() = listOf(
+        AppEntry("com.example.one", "One", installer = null, lastUpdateTime = 1_000L),
+        AppEntry("com.example.two", "Two", installer = null, lastUpdateTime = 2_000L),
+    )
+
+    @Test fun pickerFocusRowLandsOnFirstRowWithoutPick() {
+        assertEquals(0, pickerFocusRow(pickerApps(), null))
+    }
+
+    @Test fun pickerFocusRowLandsOnPickedApp() {
+        assertEquals(1, pickerFocusRow(pickerApps(), "com.example.one"))
+        assertEquals(2, pickerFocusRow(pickerApps(), "com.example.two"))
+    }
+
+    @Test fun pickerFocusRowFallsBackToFirstRow() {
+        assertEquals(0, pickerFocusRow(pickerApps(), "com.example.unknown"))
+        assertEquals(0, pickerFocusRow(null, "com.example.one"))
+        assertEquals(0, pickerFocusRow(emptyList(), "com.example.one"))
     }
 
     @Test fun backFromListLeaves() {
