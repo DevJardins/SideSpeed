@@ -302,6 +302,7 @@ class AppUpdater(
                 candidate.pinnedSigners,
                 isInstalled,
                 ownPackages,
+                expectedVersionCode = candidate.versionCode,
             )
         ) {
             is VerifyResult.Ok -> Unit

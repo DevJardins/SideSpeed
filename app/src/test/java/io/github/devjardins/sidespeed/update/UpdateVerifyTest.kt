@@ -356,6 +356,41 @@ class UpdateVerifyTest {
         )
     }
 
+    @Test fun newInstallRejectsWrongVersionCode() {
+        val hash = "d".repeat(64)
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(packageName = "com.nuvio.tv", versionCode = 5, signerSha256 = signer)
+        val result = verifyNewInstall(
+            hash, null, apk, "com.nuvio.tv", emptySet(), { false }, emptySet(),
+            expectedVersionCode = 6,
+        )
+        assertTrue(result is VerifyResult.Rejected)
+        assertEquals("Version does not match the update.", (result as VerifyResult.Rejected).reason.english())
+    }
+
+    @Test fun newInstallAcceptsMatchingVersionCode() {
+        val hash = "d".repeat(64)
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(packageName = "com.nuvio.tv", versionCode = 5, signerSha256 = signer)
+        assertEquals(
+            VerifyResult.Ok,
+            verifyNewInstall(
+                hash, null, apk, "com.nuvio.tv", emptySet(), { false }, emptySet(),
+                expectedVersionCode = 5,
+            ),
+        )
+    }
+
+    @Test fun newInstallWithoutExpectedVersionCodeSkipsTheCheck() {
+        val hash = "d".repeat(64)
+        val signer = setOf("e".repeat(64))
+        val apk = ApkFacts(packageName = "com.nuvio.tv", versionCode = 5, signerSha256 = signer)
+        assertEquals(
+            VerifyResult.Ok,
+            verifyNewInstall(hash, null, apk, "com.nuvio.tv", emptySet(), { false }, emptySet()),
+        )
+    }
+
     @Test fun newInstallNoExpectedSignersTrustsApk() {
         val hash = "d".repeat(64)
         val signer = setOf("e".repeat(64))
