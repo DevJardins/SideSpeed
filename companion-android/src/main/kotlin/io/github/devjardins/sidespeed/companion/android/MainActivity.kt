@@ -20,7 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
-import io.github.devjardins.sidespeed.companion.remote.ObtainiumFile
+import io.github.devjardins.sidespeed.companion.remote.SourceListFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,41 +74,41 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val uiScope = rememberCoroutineScope()
-            // Which TV an Obtainium file is imported for, and the pending export's content.
-            var pickingObtainiumForTvId by rememberSaveable { mutableStateOf<String?>(null) }
-            var pendingObtainiumTvId by rememberSaveable { mutableStateOf<String?>(null) }
-            var pendingObtainiumText by rememberSaveable { mutableStateOf<String?>(null) }
-            var pendingObtainiumSaved by rememberSaveable { mutableStateOf(0) }
-            var pendingObtainiumSkipped by rememberSaveable { mutableStateOf(0) }
-            val pickObtainium = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                val tvId = pickingObtainiumForTvId
-                pickingObtainiumForTvId = null
+            // Which TV a source list file is imported for, and the pending export's content.
+            var pickingSourceListForTvId by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingSourceListTvId by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingSourceListText by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingSourceListSaved by rememberSaveable { mutableStateOf(0) }
+            var pendingSourceListSkipped by rememberSaveable { mutableStateOf(0) }
+            val pickSourceList = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                val tvId = pickingSourceListForTvId
+                pickingSourceListForTvId = null
                 if (uri != null && tvId != null && vm.tvRemote.state.value?.tvId == tvId) {
                     uiScope.launch {
                         val bytes = withContext(Dispatchers.IO) {
                             runCatching {
                                 contentResolver.openInputStream(uri)?.use {
-                                    readUpToBytes(it, ObtainiumFile.MAX_FILE_BYTES + 1)
+                                    readUpToBytes(it, SourceListFile.MAX_FILE_BYTES + 1)
                                 }
                             }.getOrNull() ?: ByteArray(0)
                         }
-                        if (bytes.size > ObtainiumFile.MAX_FILE_BYTES) {
-                            vm.tvRemote.obtainiumFileTooBig()
+                        if (bytes.size > SourceListFile.MAX_FILE_BYTES) {
+                            vm.tvRemote.sourceListFileTooBig()
                         } else {
-                            vm.tvRemote.importObtainium(bytes)
+                            vm.tvRemote.importSourceList(bytes)
                         }
                     }
                 }
             }
-            val saveObtainium = rememberLauncherForActivityResult(
+            val saveSourceList = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument("application/json"),
             ) { uri ->
-                val tvId = pendingObtainiumTvId
-                val text = pendingObtainiumText
-                val saved = pendingObtainiumSaved
-                val skipped = pendingObtainiumSkipped
-                pendingObtainiumTvId = null
-                pendingObtainiumText = null
+                val tvId = pendingSourceListTvId
+                val text = pendingSourceListText
+                val saved = pendingSourceListSaved
+                val skipped = pendingSourceListSkipped
+                pendingSourceListTvId = null
+                pendingSourceListText = null
                 if (uri != null && tvId != null && text != null && vm.tvRemote.state.value?.tvId == tvId) {
                     uiScope.launch {
                         val ok = withContext(Dispatchers.IO) {
@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
                             }.isSuccess
                         }
                         if (vm.tvRemote.state.value?.tvId != tvId) return@launch
-                        if (ok) vm.tvRemote.obtainiumSaved(saved, skipped) else vm.tvRemote.obtainiumSaveFailed()
+                        if (ok) vm.tvRemote.sourceListSaved(saved, skipped) else vm.tvRemote.sourceListSaveFailed()
                     }
                 }
             }
@@ -150,18 +150,18 @@ class MainActivity : ComponentActivity() {
                         pickingForTvId = tvId
                         pickInstall.launch(arrayOf("application/vnd.android.package-archive", "application/zip", "application/octet-stream", "*/*"))
                     },
-                    onPickObtainiumFile = { tvId ->
-                        pickingObtainiumForTvId = tvId
-                        pickObtainium.launch(
+                    onPickSourceListFile = { tvId ->
+                        pickingSourceListForTvId = tvId
+                        pickSourceList.launch(
                             arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"),
                         )
                     },
-                    onSaveObtainiumFile = { tvId, file ->
-                        pendingObtainiumTvId = tvId
-                        pendingObtainiumText = file.text
-                        pendingObtainiumSaved = file.saved
-                        pendingObtainiumSkipped = file.skipped
-                        saveObtainium.launch(OBTAINIUM_FILE_NAME)
+                    onSaveSourceListFile = { tvId, file ->
+                        pendingSourceListTvId = tvId
+                        pendingSourceListText = file.text
+                        pendingSourceListSaved = file.saved
+                        pendingSourceListSkipped = file.skipped
+                        saveSourceList.launch(SOURCE_LIST_FILE_NAME)
                     },
                 )
             }
@@ -185,8 +185,8 @@ class MainActivity : ComponentActivity() {
         /** Ask only when the user turns notifications on (off to on), never because they are already on. */
         fun shouldAskForNotifications(was: Boolean?, now: Boolean): Boolean = was == false && now
 
-        /** The file name offered when the TV's sources are exported as an Obtainium file. */
-        const val OBTAINIUM_FILE_NAME = "sidespeed-sources.json"
+        /** The file name offered when the TV's sources are exported as a source list file. */
+        const val SOURCE_LIST_FILE_NAME = "sidespeed-sources.json"
     }
 }
 

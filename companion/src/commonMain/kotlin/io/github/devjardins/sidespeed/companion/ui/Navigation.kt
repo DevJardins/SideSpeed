@@ -57,7 +57,7 @@ import io.github.devjardins.sidespeed.companion.resources.nav_settings
 import io.github.devjardins.sidespeed.companion.store.TvStatus
 import io.github.devjardins.sidespeed.theme.SsButtonStyle
 import io.github.devjardins.sidespeed.companion.l10n.LanguageController
-import io.github.devjardins.sidespeed.companion.remote.ObtainiumExportFile
+import io.github.devjardins.sidespeed.companion.remote.SourceListExportFile
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.companion.update.CompanionUpdateState
 import org.jetbrains.compose.resources.stringResource
@@ -172,8 +172,8 @@ fun CompanionApp(
     language: LanguageController? = null,
     nav: CompanionNav = rememberCompanionNav(),
     onPickInstallFile: (tvId: String) -> Unit = {},
-    onPickObtainiumFile: (tvId: String) -> Unit = {},
-    onSaveObtainiumFile: (tvId: String, file: ObtainiumExportFile) -> Unit = { _, _ -> },
+    onPickSourceListFile: (tvId: String) -> Unit = {},
+    onSaveSourceListFile: (tvId: String, file: SourceListExportFile) -> Unit = { _, _ -> },
     dropHighlightTvId: String? = null,
     dropHintVisible: Boolean = false,
     installDrop: InstallDropHook? = null,
@@ -396,8 +396,8 @@ fun CompanionApp(
                         vm.tvRemote,
                         onBack = goUp,
                         onInstallFromSource = vm::installFromSource,
-                        onImportObtainium = onPickObtainiumFile,
-                        onExportObtainium = onSaveObtainiumFile,
+                        onImportSourceList = onPickSourceListFile,
+                        onExportSourceList = onSaveSourceListFile,
                     )
                 }
             }

@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ObtainiumFileTest {
+class SourceListFileTest {
     private val fingerprint = "ab12".repeat(16)
 
     private fun appJson(
@@ -21,7 +21,7 @@ class ObtainiumFileTest {
         val obj = "{\"apps\":[$app]}".encodeToByteArray()
         val schema = "{\"schemaVersion\":1,\"apps\":[$app]}".encodeToByteArray()
         for (bytes in listOf(list, obj, schema)) {
-            val file = ObtainiumFile.parse(bytes)!!
+            val file = SourceListFile.parse(bytes)!!
             assertEquals(1, file.entries.size)
             assertEquals("https://github.com/owner/repo", file.entries[0].url)
             assertEquals("com.example.app", file.entries[0].pkg)
@@ -31,33 +31,33 @@ class ObtainiumFileTest {
     }
 
     @Test fun refusesOtherShapesBadJsonAndTooBig() {
-        assertNull(ObtainiumFile.parse("{\"x\":1}".encodeToByteArray()))
-        assertNull(ObtainiumFile.parse("\"str\"".encodeToByteArray()))
-        assertNull(ObtainiumFile.parse("{".encodeToByteArray()))
-        assertNull(ObtainiumFile.parse(byteArrayOf(0xFF.toByte(), 0xFE.toByte())))
-        assertNull(ObtainiumFile.parse(ByteArray(ObtainiumFile.MAX_FILE_BYTES + 1)))
+        assertNull(SourceListFile.parse("{\"x\":1}".encodeToByteArray()))
+        assertNull(SourceListFile.parse("\"str\"".encodeToByteArray()))
+        assertNull(SourceListFile.parse("{".encodeToByteArray()))
+        assertNull(SourceListFile.parse(byteArrayOf(0xFF.toByte(), 0xFE.toByte())))
+        assertNull(SourceListFile.parse(ByteArray(SourceListFile.MAX_FILE_BYTES + 1)))
     }
 
     @Test fun readsIncludePrereleasesFromStringOrObjectSettings() {
-        val fromString = ObtainiumFile.parse(
+        val fromString = SourceListFile.parse(
             "[${appJson(extra = "\"additionalSettings\":\"{\\\"includePrereleases\\\":true}\"")}]".encodeToByteArray(),
         )!!
         assertTrue(fromString.entries.single().prerelease)
-        val fromObject = ObtainiumFile.parse(
+        val fromObject = SourceListFile.parse(
             "[${appJson(extra = "\"additionalSettings\":{\"includePrereleases\":true}")}]".encodeToByteArray(),
         )!!
         assertTrue(fromObject.entries.single().prerelease)
-        val absent = ObtainiumFile.parse("[${appJson()}]".encodeToByteArray())!!
+        val absent = SourceListFile.parse("[${appJson()}]".encodeToByteArray())!!
         assertEquals(false, absent.entries.single().prerelease)
     }
 
     @Test fun countsRegexFiltersAsDropped() {
-        val withRegex = ObtainiumFile.parse(
+        val withRegex = SourceListFile.parse(
             "[${appJson(extra = "\"additionalSettings\":\"{\\\"apkFilterRegEx\\\":\\\".*arm64.*\\\"}\"")}]".encodeToByteArray(),
         )!!
         assertEquals(1, withRegex.entries.size)
         assertEquals(1, withRegex.filtersDropped)
-        val emptyRegex = ObtainiumFile.parse(
+        val emptyRegex = SourceListFile.parse(
             "[${appJson(extra = "\"additionalSettings\":\"{\\\"apkFilterRegEx\\\":\\\"\\\"}\"")}]".encodeToByteArray(),
         )!!
         assertEquals(1, emptyRegex.entries.size)
@@ -70,17 +70,17 @@ class ObtainiumFileTest {
             "42," +
             "{\"id\":\"com.example.app\"}" +
             "]").encodeToByteArray()
-        val file = ObtainiumFile.parse(bytes)!!
+        val file = SourceListFile.parse(bytes)!!
         assertEquals(0, file.entries.size)
         assertEquals(4, file.skipped)
     }
 
     @Test fun skipsRepeatsAndEntriesPastTheLimit() {
         val apps = (0 until 201).joinToString(",") { i -> appJson(url = "https://github.com/owner/repo$i") }
-        val file = ObtainiumFile.parse("[$apps]".encodeToByteArray())!!
+        val file = SourceListFile.parse("[$apps]".encodeToByteArray())!!
         assertEquals(200, file.entries.size)
         assertEquals(1, file.skipped)
-        val repeat = ObtainiumFile.parse(
+        val repeat = SourceListFile.parse(
             "[${appJson()},${appJson()}]".encodeToByteArray(),
         )!!
         assertEquals(1, repeat.entries.size)
@@ -89,25 +89,25 @@ class ObtainiumFileTest {
 
     @Test fun fdroidPackageMismatchIsSkipped() {
         val url = "https://f-droid.org/repo?fingerprint=$fingerprint&pkg=a.b"
-        val mismatch = ObtainiumFile.parse("[${appJson(id = "c.d", url = url)}]".encodeToByteArray())!!
+        val mismatch = SourceListFile.parse("[${appJson(id = "c.d", url = url)}]".encodeToByteArray())!!
         assertEquals(0, mismatch.entries.size)
         assertEquals(1, mismatch.skipped)
-        val match = ObtainiumFile.parse("[${appJson(id = "a.b", url = url)}]".encodeToByteArray())!!
+        val match = SourceListFile.parse("[${appJson(id = "a.b", url = url)}]".encodeToByteArray())!!
         assertEquals(1, match.entries.size)
         assertEquals("a.b", match.entries.single().pkg)
     }
 
     @Test fun ignoresSettingsBlock() {
         val app = appJson()
-        val withSettings = ObtainiumFile.parse(
+        val withSettings = SourceListFile.parse(
             "{\"settings\":{},\"apps\":[$app]}".encodeToByteArray(),
         )!!
-        val without = ObtainiumFile.parse("{\"apps\":[$app]}".encodeToByteArray())!!
+        val without = SourceListFile.parse("{\"apps\":[$app]}".encodeToByteArray())!!
         assertEquals(without.entries, withSettings.entries)
         assertEquals(without.skipped, withSettings.skipped)
     }
 
-    @Test fun exportWritesObtainiumFieldsAndNoSettings() {
+    @Test fun exportWritesSourceListFieldsAndNoSettings() {
         val sources = listOf(
             RemoteSource(
                 id = "abcdef012345", sourceKind = "github", url = "https://github.com/owner/repo",
@@ -115,7 +115,7 @@ class ObtainiumFileTest {
                 filter = null, lastCheckMs = null, error = null,
             ),
         )
-        val out = ObtainiumFile.export(sources, mapOf("com.example.app" to "Example"))
+        val out = SourceListFile.export(sources, mapOf("com.example.app" to "Example"))
         assertEquals(1, out.saved)
         assertEquals(0, out.skipped)
         val root = MiniJson.parse(out.text) as Map<*, *>
@@ -145,7 +145,7 @@ class ObtainiumFileTest {
                 filter = null, lastCheckMs = null, error = null,
             ),
         )
-        val out = ObtainiumFile.export(sources, emptyMap())
+        val out = SourceListFile.export(sources, emptyMap())
         assertEquals(0, out.saved)
         assertEquals(2, out.skipped)
     }
@@ -153,7 +153,7 @@ class ObtainiumFileTest {
     @Test fun fdroidEntriesSameRepoDifferentPackagesAreKept() {
         val repo = "https://f-droid.org/repo?fingerprint=$fingerprint"
         val bytes = "[${appJson(id = "a.one", url = repo)},${appJson(id = "b.two", url = repo)}]".encodeToByteArray()
-        val file = ObtainiumFile.parse(bytes)!!
+        val file = SourceListFile.parse(bytes)!!
         // One F-Droid repo serves many apps: the package is part of the identity.
         assertEquals(2, file.entries.size)
         assertEquals(listOf("a.one", "b.two"), file.entries.map { it.pkg })
@@ -162,7 +162,7 @@ class ObtainiumFileTest {
 
     @Test fun githubDuplicateUrlStillDeduped() {
         val bytes = "[${appJson()},${appJson()}]".encodeToByteArray()
-        val file = ObtainiumFile.parse(bytes)!!
+        val file = SourceListFile.parse(bytes)!!
         assertEquals(1, file.entries.size)
         assertEquals(1, file.skipped)
     }
@@ -180,8 +180,8 @@ class ObtainiumFileTest {
                 filter = null, lastCheckMs = null, error = null,
             ),
         )
-        val out = ObtainiumFile.export(sources, mapOf("com.example.app" to "One"))
-        val back = ObtainiumFile.parse(out.text.encodeToByteArray())!!
+        val out = SourceListFile.export(sources, mapOf("com.example.app" to "One"))
+        val back = SourceListFile.parse(out.text.encodeToByteArray())!!
         assertEquals(2, back.entries.size)
         assertEquals(
             listOf("https://github.com/owner/repo", "https://gitlab.com/owner/app"),

@@ -43,8 +43,8 @@ import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_added
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_done
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_failed
-import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_skipped
-import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_bad_file
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_list_skipped
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_list_bad_file
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_too_big
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_link_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_none
@@ -198,10 +198,10 @@ class TvRemoteController(
         const val ACTION_COMPILE = "compile"
         const val ACTION_RESET = "reset"
 
-        /** Notice keys for the Obtainium file import and export, which run outside remote jobs. */
-        const val ACTION_OBTAINIUM_IMPORT = "import"
-        const val ACTION_OBTAINIUM_EXPORT = "export"
-        const val ACTION_OBTAINIUM_EXPORT_SKIPPED = "export_skipped"
+        /** Notice keys for the source list file import and export, which run outside remote jobs. */
+        const val ACTION_SOURCE_LIST_IMPORT = "import"
+        const val ACTION_SOURCE_LIST_EXPORT = "export"
+        const val ACTION_SOURCE_LIST_EXPORT_SKIPPED = "export_skipped"
 
         private const val NEVER = Long.MIN_VALUE
     }
@@ -559,22 +559,22 @@ class TvRemoteController(
     }
 
     /**
-     * Imports an Obtainium file into this TV's sources, one call at a time. Installed
+     * Imports a source list file into this TV's sources, one call at a time. Installed
      * sideloaded apps are followed with `source_add`, everything else with `source_add_new`
      * on a TV new enough to install from a source; a remembered pre-release choice is
      * applied with `source_set` after the adds.
      */
-    fun importObtainium(bytes: ByteArray) {
+    fun importSourceList(bytes: ByteArray) {
         val tvId = shown?.first ?: return
         if (session == null) return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
-        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_OBTAINIUM_IMPORT)
+        val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_IMPORT)
         if (key in (_state.value?.running ?: emptySet())) return
         updateFor(tvId) { it.copy(running = it.running + key, sourcesImport = null) }
         val gen = generation
         active += scope.launch {
             try {
-                importObtainiumOnce(bytes, key, gen, tvId)
+                importSourceListOnce(bytes, key, gen, tvId)
             } finally {
                 if (isCurrent(gen, tvId)) {
                     updateFor(tvId) { it.copy(running = it.running - key) }
@@ -583,12 +583,12 @@ class TvRemoteController(
         }
     }
 
-    private suspend fun importObtainiumOnce(bytes: ByteArray, key: String, gen: Long, tvId: String) {
+    private suspend fun importSourceListOnce(bytes: ByteArray, key: String, gen: Long, tvId: String) {
         val peer = session ?: return
         val api = _state.value?.api ?: 0
-        val file = ObtainiumFile.parse(bytes)
+        val file = SourceListFile.parse(bytes)
         if (file == null) {
-            showNotice(key, UiText.Res(Res.string.tv_sources_import_bad_file), gen, tvId)
+            showNotice(key, UiText.Res(Res.string.tv_sources_import_list_bad_file), gen, tvId)
             return
         }
         val sources = readSources()
@@ -672,7 +672,7 @@ class TvRemoteController(
     }
 
     /** `source_add` for an entry that names an installed sideloaded app; null when it can't be built. */
-    private fun importAddCommand(entry: ObtainiumEntry, sdk: Int): String? {
+    private fun importAddCommand(entry: SourceListEntry, sdk: Int): String? {
         val pkg = entry.pkg ?: return null
         return try {
             TvCommands.callSourceAdd(pkg, entry.url, sdk)
@@ -687,7 +687,7 @@ class TvRemoteController(
      * package name, so a release that ships another app is refused later
      * instead of linked. Anything else keeps the old behavior: no package.
      */
-    private fun importAddNewCommand(entry: ObtainiumEntry, sdk: Int): String? {
+    private fun importAddNewCommand(entry: SourceListEntry, sdk: Int): String? {
         return try {
             TvCommands.callSourceAddNew(entry.url, sdk, entry.pkg?.takeIf { PackageNames.isValid(it) })
         } catch (_: IllegalArgumentException) {
@@ -740,39 +740,39 @@ class TvRemoteController(
         }
     }
 
-    /** The TV's sources as an Obtainium file, from the rows already shown; null before they are read. */
-    fun obtainiumExport(): ObtainiumExportFile? {
+    /** The TV's sources as a source list file, from the rows already shown; null before they are read. */
+    fun sourceListExport(): SourceListExportFile? {
         val sources = _state.value?.sources ?: return null
         val labels = _state.value?.apps?.rows?.associate { it.pkg to it.label } ?: emptyMap()
-        return ObtainiumFile.export(sources, labels)
+        return SourceListFile.export(sources, labels)
     }
 
     /** Reports a file the page can't import: too big to read. */
-    fun obtainiumFileTooBig() {
+    fun sourceListFileTooBig() {
         showNotice(
-            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_OBTAINIUM_IMPORT),
+            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_IMPORT),
             UiText.Res(Res.string.tv_sources_import_too_big),
         )
     }
 
     /** Reports a finished export: how many sources were saved, and how many were left out. */
-    fun obtainiumSaved(saved: Int, skipped: Int) {
+    fun sourceListSaved(saved: Int, skipped: Int) {
         showNotice(
-            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_OBTAINIUM_EXPORT),
+            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_EXPORT),
             UiText.Res(Res.string.tv_sources_export_done, listOf(saved)),
         )
         if (skipped > 0) {
             showNotice(
-                remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_OBTAINIUM_EXPORT_SKIPPED),
-                UiText.Res(Res.string.tv_sources_export_skipped, listOf(skipped)),
+                remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_EXPORT_SKIPPED),
+                UiText.Res(Res.string.tv_sources_export_list_skipped, listOf(skipped)),
             )
         }
     }
 
     /** Reports an export whose file couldn't be written. */
-    fun obtainiumSaveFailed() {
+    fun sourceListSaveFailed() {
         showNotice(
-            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_OBTAINIUM_EXPORT),
+            remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_EXPORT),
             UiText.Res(Res.string.tv_sources_export_failed),
         )
     }
