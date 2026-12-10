@@ -21,7 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.devjardins.sidespeed.companion.remote.ObtainiumExportFile
+import io.github.devjardins.sidespeed.companion.remote.SourceListExportFile
 import io.github.devjardins.sidespeed.companion.remote.RemoteApps
 import io.github.devjardins.sidespeed.companion.remote.RemoteSource
 import io.github.devjardins.sidespeed.companion.remote.SourceInstall
@@ -46,13 +46,13 @@ import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_all
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_now
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_choose_app
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_empty
-import io.github.devjardins.sidespeed.companion.resources.tv_sources_export
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_export_list
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_error
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_none
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_filter_save
-import io.github.devjardins.sidespeed.companion.resources.tv_sources_import
-import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_filters
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_list
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_list_filters
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_running
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_summary
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_install
@@ -92,8 +92,8 @@ fun TvSourcesPage(
     controller: TvRemoteController,
     onBack: () -> Unit,
     onInstallFromSource: (tvId: String, sourceId: String) -> Unit,
-    onImportObtainium: (tvId: String) -> Unit,
-    onExportObtainium: (tvId: String, file: ObtainiumExportFile) -> Unit,
+    onImportSourceList: (tvId: String) -> Unit,
+    onExportSourceList: (tvId: String, file: SourceListExportFile) -> Unit,
 ) {
     val state by controller.state.collectAsState()
     val s = state
@@ -136,7 +136,7 @@ fun TvSourcesPage(
         }
         SsText(stringResource(Res.string.tv_sources_caveat), Ss.body)
         SourcesAddCard(s, controller)
-        ObtainiumRow(s, controller, onImportObtainium, onExportObtainium)
+        SourceListRow(s, controller, onImportSourceList, onExportSourceList)
         if (sources.isEmpty()) {
             SsCard { SsText(stringResource(Res.string.tv_sources_empty), Ss.body) }
         } else {
@@ -229,31 +229,31 @@ private fun ColumnScope.SourcesAddCard(s: TvPageState, controller: TvRemoteContr
     }
 }
 
-/** Import an Obtainium file and export the TV's sources as one, below the add card. */
+/** Import a source list file and export the TV's sources as one, below the add card. */
 @Composable
-private fun ColumnScope.ObtainiumRow(
+private fun ColumnScope.SourceListRow(
     s: TvPageState,
     controller: TvRemoteController,
-    onImportObtainium: (tvId: String) -> Unit,
-    onExportObtainium: (tvId: String, file: ObtainiumExportFile) -> Unit,
+    onImportSourceList: (tvId: String) -> Unit,
+    onExportSourceList: (tvId: String, file: SourceListExportFile) -> Unit,
 ) {
-    val importKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_OBTAINIUM_IMPORT)
-    val exportKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_OBTAINIUM_EXPORT)
+    val importKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_SOURCE_LIST_IMPORT)
+    val exportKey = remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_SOURCE_LIST_EXPORT)
     val exportSkippedKey =
-        remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_OBTAINIUM_EXPORT_SKIPPED)
+        remoteJobKey(RemoteWire.TOPIC_SOURCES, TvRemoteController.ACTION_SOURCE_LIST_EXPORT_SKIPPED)
     val importing = importKey in s.running
-    val file = controller.obtainiumExport()
+    val file = controller.sourceListExport()
     SsCard {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SsButton(
-                stringResource(Res.string.tv_sources_import),
-                onClick = { onImportObtainium(s.tvId) },
+                stringResource(Res.string.tv_sources_import_list),
+                onClick = { onImportSourceList(s.tvId) },
                 enabled = !importing,
                 modifier = Modifier.weight(1f),
             )
             SsButton(
-                stringResource(Res.string.tv_sources_export),
-                onClick = { file?.let { onExportObtainium(s.tvId, it) } },
+                stringResource(Res.string.tv_sources_export_list),
+                onClick = { file?.let { onExportSourceList(s.tvId, it) } },
                 enabled = file != null && file.saved > 0,
                 modifier = Modifier.weight(1f),
             )
@@ -273,7 +273,7 @@ private fun ColumnScope.ObtainiumRow(
             )
             if (summary.filtersDropped > 0) {
                 SsText(
-                    stringResource(Res.string.tv_sources_import_filters, summary.filtersDropped),
+                    stringResource(Res.string.tv_sources_import_list_filters, summary.filtersDropped),
                     Ss.body,
                 )
             }

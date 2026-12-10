@@ -8,7 +8,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_page_busy
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_add_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_added
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_check_none
-import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_bad_file
+import io.github.devjardins.sidespeed.companion.resources.tv_sources_import_list_bad_file
 import io.github.devjardins.sidespeed.companion.resources.tv_sources_link_refused
 import io.github.devjardins.sidespeed.companion.resources.tv_page_cant_reach
 import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
@@ -1716,7 +1716,7 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        ctrl.importObtainium(
+        ctrl.importSourceList(
             importBytes(
                 importApp("com.example.one", "https://github.com/owner/repo"),
                 importApp("com.other", "https://github.com/other/app"),
@@ -1745,7 +1745,7 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        ctrl.importObtainium(
+        ctrl.importSourceList(
             importBytes(
                 importApp("com.example.any", "https://github.com/owner/repo"),
                 importApp("com.example.store", "https://github.com/store/app"),
@@ -1765,7 +1765,7 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        ctrl.importObtainium(importBytes(importApp("com.other", "https://github.com/other/app")))
+        ctrl.importSourceList(importBytes(importApp("com.other", "https://github.com/other/app")))
         runCurrent()
         // The entry's package travels as the expected package, so a later
         // release that ships another app is refused instead of linked.
@@ -1788,7 +1788,7 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        ctrl.importObtainium(importBytes(importApp("com.other", "https://github.com/other/app", prerelease = true)))
+        ctrl.importSourceList(importBytes(importApp("com.other", "https://github.com/other/app", prerelease = true)))
         runCurrent()
         assertEquals(1, fake.sent.count { it == set })
         assertEquals(1, ctrl.state.value!!.sourcesImport!!.added)
@@ -1805,7 +1805,7 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        ctrl.importObtainium(importBytes(importApp("com.followed", repo), importApp("com.added", repo)))
+        ctrl.importSourceList(importBytes(importApp("com.followed", repo), importApp("com.added", repo)))
         runCurrent()
         // The first entry is already followed; the same repo with another package is new.
         assertEquals(1, fake.sent.count { it == addNew })
@@ -1836,7 +1836,7 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        ctrl.importObtainium(importBytes(importApp("com.a", repo), importApp("com.b", repo, prerelease = true)))
+        ctrl.importSourceList(importBytes(importApp("com.a", repo), importApp("com.b", repo, prerelease = true)))
         runCurrent()
         // Only the row for the entry that asked for pre-releases gets the setting.
         assertEquals(1, fake.sent.count { it == setB })
@@ -1854,7 +1854,7 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        ctrl.importObtainium(
+        ctrl.importSourceList(
             importBytes(
                 importApp("com.bad", "https://github.com/bad/app"),
                 importApp("com.other", "https://github.com/other/app"),
@@ -1877,7 +1877,7 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        ctrl.importObtainium(importBytes(importApp("com.other", "https://github.com/other/app")))
+        ctrl.importSourceList(importBytes(importApp("com.other", "https://github.com/other/app")))
         runCurrent()
         assertTrue(fake.sent.none { RemoteWire.METHOD_SOURCE_ADD_NEW in it })
         val summary = ctrl.state.value!!.sourcesImport!!
@@ -1897,7 +1897,7 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        ctrl.importObtainium(
+        ctrl.importSourceList(
             importBytes(
                 importApp("com.a", "https://github.com/new/app0"),
                 importApp("com.b", "https://github.com/new/app1"),
@@ -1915,10 +1915,10 @@ class TvRemoteControllerTest {
         val ctrl = sourcesController(fake)
         ctrl.show("tv-1", "Living Room")
         runCurrent()
-        ctrl.importObtainium("{".encodeToByteArray())
+        ctrl.importSourceList("{".encodeToByteArray())
         runCurrent()
         val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, "import")
-        assertEquals(UiText.Res(Res.string.tv_sources_import_bad_file), ctrl.state.value!!.notices[key])
+        assertEquals(UiText.Res(Res.string.tv_sources_import_list_bad_file), ctrl.state.value!!.notices[key])
         assertTrue(fake.sent.none { RemoteWire.METHOD_SOURCE_ADD in it })
     }
 

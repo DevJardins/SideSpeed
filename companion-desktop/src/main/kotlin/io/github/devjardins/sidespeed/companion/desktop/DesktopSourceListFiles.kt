@@ -7,13 +7,13 @@ import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
 /**
- * Picks or saves the JSON file an Obtainium import or export uses. Built like
+ * Picks or saves the JSON file a source list import or export uses. Built like
  * [DesktopInstallPicker.pickFile]: a Swing chooser on Linux, a `FileDialog` elsewhere,
  * with no dialog title text and a `*.json` filter.
  */
-object DesktopObtainiumFiles {
+object DesktopSourceListFiles {
     /** The file name offered when the TV's sources are exported. */
-    const val OBTAINIUM_FILE_NAME = "sidespeed-sources.json"
+    const val SOURCE_LIST_FILE_NAME = "sidespeed-sources.json"
 
     /** Shows the system file picker. Returns the chosen file, or null if cancelled. */
     fun pickJson(parent: Frame?): File? {

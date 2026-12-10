@@ -44,7 +44,7 @@ import io.github.devjardins.sidespeed.companion.tv.TvIdentity
 import io.github.devjardins.sidespeed.companion.tv.kadbPairer
 import io.github.devjardins.sidespeed.companion.net.OverlayTrustMatcher
 import io.github.devjardins.sidespeed.companion.discovery.TailscaleStatus
-import io.github.devjardins.sidespeed.companion.remote.ObtainiumFile
+import io.github.devjardins.sidespeed.companion.remote.SourceListFile
 import io.github.devjardins.sidespeed.companion.upkeep.OverlayAccess
 import io.github.devjardins.sidespeed.companion.upkeep.ProbeScanner
 import io.github.devjardins.sidespeed.companion.upkeep.JoinPoll
@@ -306,26 +306,26 @@ fun main() {
                         onPickInstallFile = { id ->
                             DesktopInstallPicker.pickFile(window)?.let { vm.beginInstall(id, FileInstallSource(it)) }
                         },
-                        onPickObtainiumFile = { id ->
-                            val picked = DesktopObtainiumFiles.pickJson(window)
+                        onPickSourceListFile = { id ->
+                            val picked = DesktopSourceListFiles.pickJson(window)
                             if (picked != null) {
                                 scope.launch {
                                     if (vm.tvRemote.state.value?.tvId != id) return@launch
                                     val bytes = withContext(Dispatchers.IO) {
                                         runCatching { picked.readBytes() }.getOrNull()
                                     } ?: return@launch
-                                    if (bytes.size > ObtainiumFile.MAX_FILE_BYTES) {
-                                        vm.tvRemote.obtainiumFileTooBig()
+                                    if (bytes.size > SourceListFile.MAX_FILE_BYTES) {
+                                        vm.tvRemote.sourceListFileTooBig()
                                     } else {
-                                        vm.tvRemote.importObtainium(bytes)
+                                        vm.tvRemote.importSourceList(bytes)
                                     }
                                 }
                             }
                         },
-                        onSaveObtainiumFile = { id, file ->
-                            val target = DesktopObtainiumFiles.saveJson(
+                        onSaveSourceListFile = { id, file ->
+                            val target = DesktopSourceListFiles.saveJson(
                                 window,
-                                DesktopObtainiumFiles.OBTAINIUM_FILE_NAME,
+                                DesktopSourceListFiles.SOURCE_LIST_FILE_NAME,
                             )
                             if (target != null) {
                                 scope.launch {
@@ -334,9 +334,9 @@ fun main() {
                                     }
                                     if (vm.tvRemote.state.value?.tvId != id) return@launch
                                     if (ok) {
-                                        vm.tvRemote.obtainiumSaved(file.saved, file.skipped)
+                                        vm.tvRemote.sourceListSaved(file.saved, file.skipped)
                                     } else {
-                                        vm.tvRemote.obtainiumSaveFailed()
+                                        vm.tvRemote.sourceListSaveFailed()
                                     }
                                 }
                             }

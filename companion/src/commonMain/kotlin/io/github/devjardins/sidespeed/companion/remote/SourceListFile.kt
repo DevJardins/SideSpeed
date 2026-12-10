@@ -6,8 +6,8 @@ import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceUrl
 import io.github.devjardins.sidespeed.sources.SourceUrlResult
 
-/** One usable entry from an Obtainium export. [url] is SourceUrl's normal form. */
-data class ObtainiumEntry(val pkg: String?, val url: String, val kind: SourceKind, val prerelease: Boolean)
+/** One usable entry from a source list export. [url] is SourceUrl's normal form. */
+data class SourceListEntry(val pkg: String?, val url: String, val kind: SourceKind, val prerelease: Boolean)
 
 /**
  * Identity of one importable entry or followed source: F-Droid repos share one
@@ -16,22 +16,22 @@ data class ObtainiumEntry(val pkg: String?, val url: String, val kind: SourceKin
 internal fun importIdentityKey(kind: SourceKind?, url: String, pkg: String?): String =
     if (kind == SourceKind.FDROID_REPO) url + "\n" + pkg.orEmpty() else url
 
-/** What an Obtainium file holds that SideSpeed can use, and how many entries it can't. */
-data class ObtainiumImportFile(
-    val entries: List<ObtainiumEntry>,
+/** What a source list file holds that SideSpeed can use, and how many entries it can't. */
+data class SourceListImportFile(
+    val entries: List<SourceListEntry>,
     /** Entries that weren't objects, had no usable `url`, a kind SideSpeed doesn't follow, repeats or past the limit. */
     val skipped: Int,
     /** Entries whose `apkFilterRegEx` was not empty; SideSpeed filters are simple patterns, so it is dropped. */
     val filtersDropped: Int,
 )
 
-data class ObtainiumExportFile(val text: String, val saved: Int, val skipped: Int)
+data class SourceListExportFile(val text: String, val saved: Int, val skipped: Int)
 
-object ObtainiumFile {
+object SourceListFile {
     const val MAX_FILE_BYTES = 256 * 1024
 
     /** Null when [bytes] is over MAX_FILE_BYTES, not UTF-8 JSON, or not one of the three shapes above. */
-    fun parse(bytes: ByteArray): ObtainiumImportFile? {
+    fun parse(bytes: ByteArray): SourceListImportFile? {
         if (bytes.size > MAX_FILE_BYTES) return null
         val text = try {
             bytes.decodeToString(throwOnInvalidSequence = true)
@@ -48,7 +48,7 @@ object ObtainiumFile {
             is Map<*, *> -> root["apps"] as? List<*> ?: return null
             else -> return null
         }
-        val entries = ArrayList<ObtainiumEntry>()
+        val entries = ArrayList<SourceListEntry>()
         val seenKeys = HashSet<String>()
         var skipped = 0
         var filtersDropped = 0
@@ -85,9 +85,9 @@ object ObtainiumFile {
                 skipped++
                 continue
             }
-            entries += ObtainiumEntry(pkg = pkg, url = parsed.url, kind = parsed.kind, prerelease = prerelease)
+            entries += SourceListEntry(pkg = pkg, url = parsed.url, kind = parsed.kind, prerelease = prerelease)
         }
-        return ObtainiumImportFile(entries = entries, skipped = skipped, filtersDropped = filtersDropped)
+        return SourceListImportFile(entries = entries, skipped = skipped, filtersDropped = filtersDropped)
     }
 
     private fun settingsOf(raw: Any?): Map<*, *> {
@@ -103,7 +103,7 @@ object ObtainiumFile {
     }
 
     /** Writes [sources] (the TV's `/sources` rows) as `{"apps":[...]}`; [labels] maps package to app label. */
-    fun export(sources: List<RemoteSource>, labels: Map<String, String>): ObtainiumExportFile {
+    fun export(sources: List<RemoteSource>, labels: Map<String, String>): SourceListExportFile {
         val apps = ArrayList<Map<String, Any?>>()
         var skipped = 0
         for (source in sources) {
@@ -120,7 +120,7 @@ object ObtainiumFile {
                 "additionalSettings" to MiniJson.write(mapOf("includePrereleases" to source.prerelease)),
             )
         }
-        return ObtainiumExportFile(text = MiniJson.write(mapOf("apps" to apps)), saved = apps.size, skipped = skipped)
+        return SourceListExportFile(text = MiniJson.write(mapOf("apps" to apps)), saved = apps.size, skipped = skipped)
     }
 
     private fun authorOf(url: String): String {
