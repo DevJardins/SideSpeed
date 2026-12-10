@@ -18,20 +18,23 @@ private val FOOTER_MAGIC = "APK Sig Block 42".toByteArray(Charsets.US_ASCII)
 private const val MAX_BLOCK_BYTES = 16L * 1024 * 1024
 
 /**
- * SHA-256 (lowercase hex) of each signer certificate in the APK Signing Block (v3 scheme,
- * else v2), or null when the APK has no v2/v3 block or it can't be parsed. Reads only;
- * Android verifies the signatures at install. Every length is bounds-checked against the
- * block; any inconsistency reads as null.
+ * SHA-256 (lowercase hex) of each signer certificate in the APK Signing Block, or null when
+ * the APK has no usable block or it can't be parsed. Reads only; Android verifies the
+ * signatures at install. The block read is the one the TV's release checks: Android 8
+ * ([tvSdk] 28) and later prefer the v3 block when one exists, while older releases ignore
+ * v3 and install under v2 — so below 28 only the v2 signers are read, and without a v2
+ * block the result is null even when a v3 block exists. Every length is bounds-checked
+ * against the block; any inconsistency reads as null.
  */
-fun apkSignerSha256(file: File): Set<String>? {
+fun apkSignerSha256(file: File, tvSdk: Int): Set<String>? {
     return try {
-        RandomAccessFile(file, "r").use(::parseSigningBlock)
+        RandomAccessFile(file, "r").use { parseSigningBlock(it, tvSdk) }
     } catch (_: Exception) {
         null
     }
 }
 
-private fun parseSigningBlock(raf: RandomAccessFile): Set<String>? {
+private fun parseSigningBlock(raf: RandomAccessFile, tvSdk: Int): Set<String>? {
     val length = raf.length()
     if (length < EOCD_SIZE + FOOTER_SIZE) return null
     val tailLength = minOf(length, (MAX_COMMENT + EOCD_SIZE).toLong()).toInt()
@@ -58,7 +61,7 @@ private fun parseSigningBlock(raf: RandomAccessFile): Set<String>? {
     val pairsLength = (blockSize - FOOTER_SIZE).toInt()
     val pairs = ByteArray(pairsLength)
     raf.readFully(pairs)
-    return parsePairs(pairs)?.let(::signersOf)
+    return parsePairs(pairs)?.let { signersOf(it, tvSdk) }
 }
 
 private fun findEocd(tail: ByteArray): Int? {
@@ -87,9 +90,16 @@ private fun parsePairs(pairs: ByteArray): Map<Long, ByteArray>? {
     return found
 }
 
-/** The v3 signers when present, else the v2 signers; null when neither parses. */
-private fun signersOf(pairs: Map<Long, ByteArray>): Set<String>? {
-    val block = pairs[ID_V3] ?: pairs[ID_V2] ?: return null
+/**
+ * The signers the TV checks: the v3 block on releases that read it, else the v2 block.
+ * Null when the needed block is missing or neither parses.
+ */
+private fun signersOf(pairs: Map<Long, ByteArray>, tvSdk: Int): Set<String>? {
+    val block: ByteArray = if (tvSdk >= 28) {
+        pairs[ID_V3] ?: pairs[ID_V2] ?: return null
+    } else {
+        pairs[ID_V2] ?: return null
+    }
     // The scheme block is a length-prefixed sequence of length-prefixed signers.
     if (block.size < 4) return null
     val sequenceLength = u32(block, 0)

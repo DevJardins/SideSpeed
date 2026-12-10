@@ -1,5 +1,6 @@
 package io.github.devjardins.sidespeed.sources
 
+import java.io.File
 import java.io.InputStream
 
 private const val MAX_INDEX_BYTES = 48L * 1024 * 1024
@@ -14,6 +15,7 @@ class FdroidRepoResolver(
     private val http: SourceHttp,
     private val supportedAbis: List<String>,
     private val sdkInt: Int,
+    private val cacheDir: File,
 ) : SourceResolver {
     override val kind = SourceKind.FDROID_REPO
 
@@ -27,23 +29,29 @@ class FdroidRepoResolver(
         val repoBase = parsed.url.substringBefore('?')
         val fingerprint = parsed.url.substringAfter("?fingerprint=").substringBefore('&')
         val headers = if (etag != null) mapOf("if-none-match" to etag) else emptyMap()
-        val response = http.get("$repoBase/index-v1.jar", headers, MAX_INDEX_BYTES)
-            ?: return ResolveOutcome.Failed(ResolveError.NETWORK)
-        when (response.code) {
-            304 -> return ResolveOutcome.NotModified
-            404 -> return ResolveOutcome.Failed(ResolveError.NOT_FOUND)
-            200 -> Unit
-            else -> return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
+        // The index streams to a temp file so it never sits in memory twice.
+        val tmp = File.createTempFile("index-", ".jar", cacheDir)
+        try {
+            val response = http.getToFile("$repoBase/index-v1.jar", headers, MAX_INDEX_BYTES, tmp)
+                ?: return ResolveOutcome.Failed(ResolveError.NETWORK)
+            when (response.code) {
+                304 -> return ResolveOutcome.NotModified
+                404 -> return ResolveOutcome.Failed(ResolveError.NOT_FOUND)
+                200 -> Unit
+                else -> return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
+            }
+            val releases = when (
+                val index = readVerifiedIndexFile(tmp, fingerprint) { parseIndex(it, repoBase, pkg) }
+            ) {
+                IndexJarResult.BadResponse -> return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
+                IndexJarResult.BadSignature -> return ResolveOutcome.Failed(ResolveError.BAD_SIGNATURE)
+                is IndexJarResult.Verified -> index.index ?: return ResolveOutcome.Failed(ResolveError.NOT_FOUND)
+            }
+            if (releases.isEmpty()) return ResolveOutcome.Failed(ResolveError.NO_RELEASE)
+            return ResolveOutcome.Releases(releases, response.headers["etag"])
+        } finally {
+            tmp.delete()
         }
-        val releases = when (
-            val index = readVerifiedIndex(response.body, fingerprint) { parseIndex(it, repoBase, pkg) }
-        ) {
-            IndexJarResult.BadResponse -> return ResolveOutcome.Failed(ResolveError.BAD_RESPONSE)
-            IndexJarResult.BadSignature -> return ResolveOutcome.Failed(ResolveError.BAD_SIGNATURE)
-            is IndexJarResult.Verified -> index.index ?: return ResolveOutcome.Failed(ResolveError.NOT_FOUND)
-        }
-        if (releases.isEmpty()) return ResolveOutcome.Failed(ResolveError.NO_RELEASE)
-        return ResolveOutcome.Releases(releases, response.headers["etag"])
     }
 
     private fun parseIndex(input: InputStream, repoBase: String, pkg: String): List<ResolvedRelease>? {

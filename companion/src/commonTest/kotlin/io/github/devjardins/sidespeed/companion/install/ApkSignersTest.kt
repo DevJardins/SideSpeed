@@ -64,18 +64,39 @@ class ApkSignersTest {
         val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x05)
         val file = fakeApk(block(0x7109871aL to signers(signer(cert))))
         try {
-            assertEquals(setOf(shaOf(cert)), apkSignerSha256(file))
+            assertEquals(setOf(shaOf(cert)), apkSignerSha256(file, 27))
         } finally {
             file.delete()
         }
     }
 
-    @Test fun v3PreferredOverV2() {
+    @Test fun v3PreferredOnSdk28() {
         val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
         val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
         val file = fakeApk(block(0x7109871aL to signers(signer(v2cert)), 0xf05368c0L to signers(signer(v3cert))))
         try {
-            assertEquals(setOf(shaOf(v3cert)), apkSignerSha256(file))
+            assertEquals(setOf(shaOf(v3cert)), apkSignerSha256(file, 28))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun v2UsedBelowSdk28EvenWhenV3Differs() {
+        val v2cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
+        val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
+        val file = fakeApk(block(0x7109871aL to signers(signer(v2cert)), 0xf05368c0L to signers(signer(v3cert))))
+        try {
+            assertEquals(setOf(shaOf(v2cert)), apkSignerSha256(file, 27))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun noV2BelowSdk28IsNull() {
+        val v3cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x03)
+        val file = fakeApk(block(0xf05368c0L to signers(signer(v3cert))))
+        try {
+            assertNull(apkSignerSha256(file, 27))
         } finally {
             file.delete()
         }
@@ -88,7 +109,7 @@ class ApkSignersTest {
         val two = signers(signer(first, extra), signer(second))
         val file = fakeApk(block(0x7109871aL to two))
         try {
-            assertEquals(setOf(shaOf(first), shaOf(second)), apkSignerSha256(file))
+            assertEquals(setOf(shaOf(first), shaOf(second)), apkSignerSha256(file, 28))
         } finally {
             file.delete()
         }
@@ -101,7 +122,7 @@ class ApkSignersTest {
         val bad = framed(u32(10_000_000) + good.drop(4))
         val file = fakeApk(block(0x7109871aL to bad))
         try {
-            assertNull(apkSignerSha256(file))
+            assertNull(apkSignerSha256(file, 28))
         } finally {
             file.delete()
         }
@@ -112,7 +133,7 @@ class ApkSignersTest {
         val cert = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x05)
         val file = fakeApk(block(0x7109871aL to framed(u32(10_000_000))))
         try {
-            assertNull(apkSignerSha256(file))
+            assertNull(apkSignerSha256(file, 28))
         } finally {
             file.delete()
         }
@@ -125,7 +146,7 @@ class ApkSignersTest {
         val file = Files.createTempFile("sidespeed-signers-test-", ".apk").toFile()
         try {
             file.writeBytes(zip)
-            assertNull(apkSignerSha256(file))
+            assertNull(apkSignerSha256(file, 28))
         } finally {
             file.delete()
         }
@@ -139,7 +160,7 @@ class ApkSignersTest {
             // Flip a byte in the footer's magic (16 bytes before the central directory).
             bytes[bytes.size - 54 + 3] = 'X'.code.toByte()
             good.writeBytes(bytes)
-            assertNull(apkSignerSha256(good))
+            assertNull(apkSignerSha256(good, 28))
         } finally {
             good.delete()
         }
@@ -158,7 +179,7 @@ class ApkSignersTest {
                 .putShort(0)
                 .array()
             file.writeBytes(ByteArray(100) + size + "APK Sig Block 42".toByteArray(Charsets.US_ASCII) + centralDir + eocd)
-            assertNull(apkSignerSha256(file))
+            assertNull(apkSignerSha256(file, 28))
         } finally {
             file.delete()
         }
