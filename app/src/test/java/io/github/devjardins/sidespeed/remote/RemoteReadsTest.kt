@@ -710,6 +710,23 @@ class RemoteReadsTest {
         assertEquals(RemoteWire.WIRE_VERSION, row[RemoteWire.COL_V])
     }
 
+    @Test fun sourceOfferColdReadIsOneLoadingHead() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        // Before the TV has read its sources once, the offer says loading, never "nothing".
+        val row = rowToMap(RemoteWire.offerColumns, fixture.reads.sourceOfferRows("abcdef123456").single())
+        assertEquals(RemoteWire.KIND_HEAD, row[RemoteWire.COL_KIND])
+        assertEquals(RemoteWire.STATE_LOADING, row[RemoteWire.COL_STATE])
+        fixture.reads.refreshSources()
+        assertTrue(fixture.reads.sourceOfferRows("abcdef123456").isEmpty())
+    }
+
+    @Test fun loadingOfferRowIsAHeadWithStateLoading() {
+        val row = rowToMap(RemoteWire.offerColumns, RemoteReads.loadingOfferRow())
+        assertEquals(RemoteWire.KIND_HEAD, row[RemoteWire.COL_KIND])
+        assertEquals(RemoteWire.STATE_LOADING, row[RemoteWire.COL_STATE])
+        assertEquals(RemoteWire.WIRE_VERSION, row[RemoteWire.COL_V])
+    }
+
     @Test fun sourcesRowsColdReadIsOneLoadingHead() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         // Cold read: no sample yet, so one head row with state=loading.
@@ -828,6 +845,7 @@ class RemoteReadsTest {
 
     @Test fun sourceOfferEmptyWithoutSourceCandidateOrInstalledApp() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.reads.refreshSources()
         assertTrue(fixture.reads.sourceOfferRows("abcdef123456").isEmpty())
         assertTrue(
             fixture.calls.call(
