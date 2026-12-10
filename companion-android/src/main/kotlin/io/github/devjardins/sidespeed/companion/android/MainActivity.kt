@@ -24,8 +24,6 @@ import io.github.devjardins.sidespeed.companion.remote.SourceListFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import io.github.devjardins.sidespeed.companion.android.update.AndroidUpdateAction
 import io.github.devjardins.sidespeed.companion.android.l10n.AndroidLanguage
 import io.github.devjardins.sidespeed.companion.android.l10n.AndroidLanguageController
@@ -87,15 +85,13 @@ class MainActivity : ComponentActivity() {
                     uiScope.launch {
                         val bytes = withContext(Dispatchers.IO) {
                             runCatching {
-                                contentResolver.openInputStream(uri)?.use {
-                                    readUpToBytes(it, SourceListFile.MAX_FILE_BYTES + 1)
-                                }
+                                contentResolver.openInputStream(uri)?.use(SourceListFile::read)
                             }.getOrNull() ?: ByteArray(0)
                         }
                         if (bytes.size > SourceListFile.MAX_FILE_BYTES) {
-                            vm.tvRemote.sourceListFileTooBig()
+                            vm.tvRemote.sourceListFileTooBig(tvId)
                         } else {
-                            vm.tvRemote.importSourceList(bytes)
+                            vm.tvRemote.importSourceList(tvId, bytes)
                         }
                     }
                 }
@@ -117,8 +113,11 @@ class MainActivity : ComponentActivity() {
                                 stream.use { it.write(text.toByteArray()) }
                             }.isSuccess
                         }
-                        if (vm.tvRemote.state.value?.tvId != tvId) return@launch
-                        if (ok) vm.tvRemote.sourceListSaved(saved, skipped) else vm.tvRemote.sourceListSaveFailed()
+                        if (ok) {
+                            vm.tvRemote.sourceListSaved(tvId, saved, skipped)
+                        } else {
+                            vm.tvRemote.sourceListSaveFailed(tvId)
+                        }
                     }
                 }
             }
@@ -188,20 +187,4 @@ class MainActivity : ComponentActivity() {
         /** The file name offered when the TV's sources are exported as a source list file. */
         const val SOURCE_LIST_FILE_NAME = "sidespeed-sources.json"
     }
-}
-
-/** Reads [input] up to [cap] bytes, stopping there so an oversized file is detected by its length. */
-private fun readUpToBytes(input: InputStream, cap: Int): ByteArray {
-    val out = ByteArrayOutputStream()
-    val buf = ByteArray(8192)
-    var total = 0
-    while (total < cap) {
-        val n = input.read(buf, 0, minOf(buf.size, cap - total))
-        if (n < 0) break
-        out.write(buf, 0, n)
-        total += n
-    }
-    // One more byte tells an exactly-capped file apart from a longer one.
-    if (total == cap && input.read() >= 0) out.write(0)
-    return out.toByteArray()
 }

@@ -21,9 +21,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -31,7 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
@@ -120,6 +122,7 @@ class AppUpdater(
 
     private var attempt = 0L
     private var job: Job? = null
+    private var handedOffAttempt: Long? = null
     // Registered by the current attempt and detached immediately on reset.
     private var confirmGate: CompletableDeferred<Unit>? = null
 
@@ -139,37 +142,58 @@ class AppUpdater(
 
     /**
      * Runs [request] (unattended) to its end, or returns null without starting when the slot is busy.
-     * The Compile screen shows the published progress like any update.
+     * Cancellation stops the attempt until helper handoff. [onResult] runs in the updater's
+     * scope, so a handed-off attempt still reports if the caller stops waiting.
      */
-    suspend fun runUnattended(request: AppUpdateRequest): AppUpdateUiState? {
+    suspend fun runUnattended(
+        request: AppUpdateRequest,
+        onResult: (AppUpdateUiState) -> Unit = {},
+    ): AppUpdateUiState? {
         require(request.unattended)
-        val (launched, token) = launchAttempt(request) ?: return null
-        launched.join()
-        return synchronized(this) {
-            if (token != attempt) AppUpdateUiState.Idle
-            else _progress.value?.state ?: AppUpdateUiState.Idle
+        val caller = currentCoroutineContext()
+        caller.ensureActive()
+        val (launched, token) = launchAttempt(request, caller[Job], onResult) ?: return null
+        return try {
+            launched.await()
+        } catch (e: CancellationException) {
+            if (caller.isActive) return AppUpdateUiState.Idle
+            synchronized(this) {
+                if (token == attempt && handedOffAttempt != token) launched.cancel()
+            }
+            throw e
         }
     }
 
     /**
      * Starts [request] unless the current job still owns the attempt. One code path for
-     * [start] and [runUnattended]: the returned job and token let the caller wait for the
-     * terminal state the token published.
+     * [start] and [runUnattended]. The caller can await the result of its own attempt.
      */
     @Synchronized
-    private fun launchAttempt(request: AppUpdateRequest): Pair<Job, Long>? {
+    private fun launchAttempt(
+        request: AppUpdateRequest,
+        caller: Job? = null,
+        onResult: (AppUpdateUiState) -> Unit = {},
+    ): Pair<Deferred<AppUpdateUiState>, Long>? {
         if (job?.isCompleted == false) return null
         val token = ++attempt
-        val next = scope.launch(start = CoroutineStart.LAZY) {
+        val next = scope.async(start = CoroutineStart.LAZY) {
             val result = try {
-                execute(token, request)
+                execute(token, request, caller)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 failed(R.string.update_error_failed)
             }
             currentCoroutineContext().ensureActive()
-            finish(token, result)
+            synchronized(this@AppUpdater) {
+                if (handedOffAttempt != token) caller?.ensureActive()
+            }
+            try {
+                onResult(result)
+            } finally {
+                finish(token, result)
+            }
+            result
         }
         job = next
         _progress.value = AppUpdateProgress(request, AppUpdateUiState.Downloading(0))
@@ -248,7 +272,17 @@ class AppUpdater(
         if (state == AppUpdateUiState.Idle) _progress.value = null else publish(token, state)
     }
 
-    private suspend fun execute(token: Long, request: AppUpdateRequest): AppUpdateUiState {
+    /** Marks the handoff under the same lock used to cancel the waiting caller's attempt. */
+    @Synchronized
+    private fun beginHelperHandoff(token: Long, caller: Job?): Boolean {
+        if (token != attempt) return false
+        job?.ensureActive()
+        caller?.ensureActive()
+        handedOffAttempt = token
+        return true
+    }
+
+    private suspend fun execute(token: Long, request: AppUpdateRequest, caller: Job?): AppUpdateUiState {
         val pkg = request.pkg
         val candidate = request.candidate
         val versionName = request.versionName
@@ -312,7 +346,12 @@ class AppUpdater(
                     if (!stillWanted) return AppUpdateUiState.Idle
                 }
             }
-            val outcome = if (useHelper) helperInstall(pkg, apk) else InstallOutcome.HelperDown
+            val outcome = if (useHelper) {
+                if (request.unattended && !beginHelperHandoff(token, caller)) return AppUpdateUiState.Idle
+                helperInstall(pkg, apk)
+            } else {
+                InstallOutcome.HelperDown
+            }
             return when (outcome) {
                 // HelperDown guarantees no APK body was sent. A disconnected install may still land.
                 // Unattended never falls back and never waits for a person: it just reports.

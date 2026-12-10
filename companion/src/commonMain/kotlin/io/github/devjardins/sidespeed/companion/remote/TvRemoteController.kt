@@ -564,8 +564,8 @@ class TvRemoteController(
      * on a TV new enough to install from a source; a remembered pre-release choice is
      * applied with `source_set` after the adds.
      */
-    fun importSourceList(bytes: ByteArray) {
-        val tvId = shown?.first ?: return
+    fun importSourceList(tvId: String, bytes: ByteArray) {
+        if (!isCurrent(generation, tvId)) return
         if (session == null) return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_SOURCES) return
         val key = remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_IMPORT)
@@ -748,32 +748,36 @@ class TvRemoteController(
     }
 
     /** Reports a file the page can't import: too big to read. */
-    fun sourceListFileTooBig() {
+    fun sourceListFileTooBig(tvId: String) {
         showNotice(
             remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_IMPORT),
             UiText.Res(Res.string.tv_sources_import_too_big),
+            tvId = tvId,
         )
     }
 
     /** Reports a finished export: how many sources were saved, and how many were left out. */
-    fun sourceListSaved(saved: Int, skipped: Int) {
+    fun sourceListSaved(tvId: String, saved: Int, skipped: Int) {
         showNotice(
             remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_EXPORT),
             UiText.Res(Res.string.tv_sources_export_done, listOf(saved)),
+            tvId = tvId,
         )
         if (skipped > 0) {
             showNotice(
                 remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_EXPORT_SKIPPED),
                 UiText.Res(Res.string.tv_sources_export_list_skipped, listOf(skipped)),
+                tvId = tvId,
             )
         }
     }
 
     /** Reports an export whose file couldn't be written. */
-    fun sourceListSaveFailed() {
+    fun sourceListSaveFailed(tvId: String) {
         showNotice(
             remoteJobKey(RemoteWire.TOPIC_SOURCES, ACTION_SOURCE_LIST_EXPORT),
             UiText.Res(Res.string.tv_sources_export_failed),
+            tvId = tvId,
         )
     }
 

@@ -312,12 +312,12 @@ fun main() {
                                 scope.launch {
                                     if (vm.tvRemote.state.value?.tvId != id) return@launch
                                     val bytes = withContext(Dispatchers.IO) {
-                                        runCatching { picked.readBytes() }.getOrNull()
+                                        runCatching { picked.inputStream().use(SourceListFile::read) }.getOrNull()
                                     } ?: return@launch
                                     if (bytes.size > SourceListFile.MAX_FILE_BYTES) {
-                                        vm.tvRemote.sourceListFileTooBig()
+                                        vm.tvRemote.sourceListFileTooBig(id)
                                     } else {
-                                        vm.tvRemote.importSourceList(bytes)
+                                        vm.tvRemote.importSourceList(id, bytes)
                                     }
                                 }
                             }
@@ -332,11 +332,10 @@ fun main() {
                                     val ok = withContext(Dispatchers.IO) {
                                         runCatching { target.writeText(file.text) }.isSuccess
                                     }
-                                    if (vm.tvRemote.state.value?.tvId != id) return@launch
                                     if (ok) {
-                                        vm.tvRemote.sourceListSaved(file.saved, file.skipped)
+                                        vm.tvRemote.sourceListSaved(id, file.saved, file.skipped)
                                     } else {
-                                        vm.tvRemote.sourceListSaveFailed()
+                                        vm.tvRemote.sourceListSaveFailed(id)
                                     }
                                 }
                             }

@@ -72,7 +72,10 @@ private class RunnerHarness(
         canNotify = { canNotify },
         post = { update, label -> posts += update to label },
         helperUp = { helperUp },
-        runUnattended = { request -> runCalls += request; runBehavior(request) },
+        runUnattended = { request, onResult ->
+            runCalls += request
+            runBehavior(request)?.also(onResult)
+        },
         postResult = { kind, pkg, label, versionName -> results += AutoPost(kind, pkg, label, versionName) },
         maxAutoPerRun = maxAutoPerRun,
     )

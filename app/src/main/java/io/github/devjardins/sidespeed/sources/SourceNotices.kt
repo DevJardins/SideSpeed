@@ -19,6 +19,7 @@ class SourceNotices(private val prefs: SharedPreferences) {
     /** The last notified version per package; empty when nothing was recorded yet. */
     fun notified(): Map<String, String> = decode(prefs.getString(NOTICES_KEY, null))
 
+    @Synchronized
     fun record(pkg: String, versionName: String) {
         val next = notified() + (pkg to versionName)
         prefs.edit().putString(NOTICES_KEY, JSONObject(next).toString()).apply()
@@ -27,12 +28,14 @@ class SourceNotices(private val prefs: SharedPreferences) {
     /** The last auto-update version that failed per package; empty when nothing failed yet. */
     fun autoFailed(): Map<String, String> = decode(prefs.getString(AUTO_FAILED_KEY, null))
 
+    @Synchronized
     fun recordAutoFailed(pkg: String, versionName: String) {
         val next = autoFailed() + (pkg to versionName)
         prefs.edit().putString(AUTO_FAILED_KEY, JSONObject(next).toString()).apply()
     }
 
     /** Drops packages no longer followed, keeping the store bounded. */
+    @Synchronized
     fun prune(keep: Set<String>) {
         val pruned = notified().filterKeys { it in keep }
             .toList().sortedBy { it.first }.take(MAX_SOURCES).toMap()

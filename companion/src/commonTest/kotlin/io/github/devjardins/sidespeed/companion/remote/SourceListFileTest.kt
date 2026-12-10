@@ -2,11 +2,27 @@ package io.github.devjardins.sidespeed.companion.remote
 
 import io.github.devjardins.sidespeed.companion.store.MiniJson
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SourceListFileTest {
+    @Test fun readsOnlyOneByteBeyondTheLimit() {
+        val limit = SourceListFile.MAX_FILE_BYTES
+        val input = ByteArray(limit + 10) { 42 }.inputStream()
+
+        val bytes = SourceListFile.read(input)
+
+        assertEquals(limit + 1, bytes.size)
+        assertEquals(9, input.available())
+    }
+
+    @Test fun preservesFilesExactlyAtTheLimit() {
+        val bytes = ByteArray(SourceListFile.MAX_FILE_BYTES) { (it % 127).toByte() }
+        assertContentEquals(bytes, SourceListFile.read(bytes.inputStream()))
+    }
+
     private val fingerprint = "ab12".repeat(16)
 
     private fun appJson(
