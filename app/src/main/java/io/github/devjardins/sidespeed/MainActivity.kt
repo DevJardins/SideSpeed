@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 import io.github.devjardins.sidespeed.status.TvAddress
 import io.github.devjardins.sidespeed.tools.UpdateCheck
 import io.github.devjardins.sidespeed.tools.githubReleaseFetch
@@ -598,7 +599,17 @@ class MainActivity : ComponentActivity() {
                                         },
                                         history = c.maintenanceStore.history,
                                         compileFloor = c.maintenanceStore.compileFloor,
-                                        onCompileFloor = { f -> lifecycleScope.launch { c.maintenanceStore.setCompileFloor(f) } },
+                                        onCompileFloor = { f ->
+                                            lifecycleScope.launch {
+                                                try {
+                                                    c.maintenanceStore.setCompileFloor(f)
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (_: Exception) {
+                                                    // The picker reads the stored floor back from its flow, so it keeps showing the truth.
+                                                }
+                                            }
+                                        },
                                     )
                                 },
                                 onBack = {

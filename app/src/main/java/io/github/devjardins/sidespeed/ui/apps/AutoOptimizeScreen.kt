@@ -287,9 +287,9 @@ private fun HistoryRecordPill(r: JobRecord) {
     }
 }
 
-/** Short choice label for the free-space floor, e.g. "512 MB". */
+/** Short choice label for the free-space floor, e.g. "500 MB". */
 internal fun CompileFloor.shortLabel(): UiText = when (this) {
-    CompileFloor.MB_512 -> uiText(R.string.tools_bytes_mb, UiText.Integer(512))
+    CompileFloor.MB_500 -> uiText(R.string.tools_bytes_mb, UiText.Integer(500))
     CompileFloor.GB_1 -> uiText(R.string.tools_bytes_gb, UiText.Integer(1))
     CompileFloor.GB_2 -> uiText(R.string.tools_bytes_gb, UiText.Integer(2))
 }

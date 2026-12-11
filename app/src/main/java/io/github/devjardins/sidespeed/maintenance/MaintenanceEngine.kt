@@ -75,7 +75,7 @@ class MaintenanceEngine(
     private val readFilter: suspend (String) -> String? = { null },
     private val freeBytes: () -> Long? = { null },
     /** Free bytes below which a speed compile is skipped (the person's floor; read on every check). */
-    private val spaceFloor: suspend () -> Long = { LOW_STORAGE_BYTES },
+    private val spaceFloor: suspend () -> Long = { CompileFloor.DEFAULT.bytes },
     /** Tags real launch times with the pre-compile filter; a failed poll never blocks a compile. */
     private val beforeCompile: suspend () -> Unit = {},
     /** The compile setting picked for each app (from real launch times, or the person's own choice). */
@@ -283,13 +283,13 @@ class MaintenanceEngine(
         return enqueued
     }
 
-    /** The floor, or the built-in [LOW_STORAGE_BYTES] when it can't be read. */
+    /** The floor, or [CompileFloor.DEFAULT] when it can't be read. */
     private suspend fun floorBytes(): Long = try {
         spaceFloor()
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        LOW_STORAGE_BYTES
+        CompileFloor.DEFAULT.bytes
     }
 
     private suspend fun fetchBadges(names: Set<String>): Map<String, StatusBadge> =

@@ -31,16 +31,16 @@ enum class AutoOptimizeMode {
 
 /**
  * The least free space Auto-optimize keeps: below it, a speed compile is skipped and its history
- * says "Skipped: not enough free space". 512 MiB by default.
+ * says "Skipped: not enough free space". 500 MB by default.
  */
 enum class CompileFloor(val bytes: Long) {
-    MB_512(512L * 1024 * 1024),
-    GB_1(1024L * 1024 * 1024),
-    GB_2(2048L * 1024 * 1024),
+    MB_500(500_000_000L),
+    GB_1(1_000_000_000L),
+    GB_2(2_000_000_000L),
     ;
 
     companion object {
-        val DEFAULT = MB_512
+        val DEFAULT = MB_500
 
         /** The stored floor; an unknown or missing name falls back to [DEFAULT]. */
         fun fromSaved(name: String?): CompileFloor = entries.firstOrNull { it.name == name } ?: DEFAULT
