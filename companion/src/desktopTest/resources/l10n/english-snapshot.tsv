@@ -73,7 +73,7 @@ diag_nothing_answered	Nothing answered on this network. Check the TV is on and o
 diag_os_blocked	The system blocked the scan: allow local-network access for the companion, then scan again, or type the address shown in SideSpeed on the TV
 diag_partial	The scan covered only part of the network. Keep scanning to cover the rest, or type the address shown in SideSpeed on the TV
 diag_tls_only	A TV answered over an encrypted connection. Pair it from the list, or type the address shown in SideSpeed on the TV
-diag_vpn_active	A VPN is active, so the scan can't see your home network. Disconnect the VPN, then scan again, or type the address shown in SideSpeed on the TV
+diag_vpn_hides_trusted	A VPN is active, so the scan can't see your Trusted Network. Disconnect the VPN, then scan again, or type the address shown in SideSpeed on the TV
 first_run_body	SideSpeed Companion only works on networks you choose. It never connects or scans anywhere else.
 first_run_not_now	Not now
 first_run_router	Router %1$s · %2$s

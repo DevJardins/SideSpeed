@@ -331,8 +331,8 @@
     <string name="diag_nothing_answered">Nothing answered on this network. Check the TV is on and on the same Wi-Fi, then scan again, or type the address shown in SideSpeed on the TV</string>
     <!-- Scan diagnosis help when the OS blocked local-network scanning. Keep: SideSpeed -->
     <string name="diag_os_blocked">The system blocked the scan: allow local-network access for the companion, then scan again, or type the address shown in SideSpeed on the TV</string>
-    <!-- Scan diagnosis help when a VPN hides the local network. Keep: SideSpeed -->
-    <string name="diag_vpn_active">A VPN is active, so the scan can't see your home network. Disconnect the VPN, then scan again, or type the address shown in SideSpeed on the TV</string>
+    <!-- Scan diagnosis help when a VPN hides the Trusted Network. Keep: SideSpeed -->
+    <string name="diag_vpn_hides_trusted">A VPN is active, so the scan can't see your Trusted Network. Disconnect the VPN, then scan again, or type the address shown in SideSpeed on the TV</string>
     <!-- Scan diagnosis help when the scan stopped early or hit the probe cap. Keep: SideSpeed -->
     <string name="diag_partial">The scan covered only part of the network. Keep scanning to cover the rest, or type the address shown in SideSpeed on the TV</string>
 

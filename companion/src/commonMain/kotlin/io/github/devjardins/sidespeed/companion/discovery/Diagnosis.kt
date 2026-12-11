@@ -8,7 +8,7 @@ import io.github.devjardins.sidespeed.companion.resources.diag_nothing_answered
 import io.github.devjardins.sidespeed.companion.resources.diag_os_blocked
 import io.github.devjardins.sidespeed.companion.resources.diag_partial
 import io.github.devjardins.sidespeed.companion.resources.diag_tls_only
-import io.github.devjardins.sidespeed.companion.resources.diag_vpn_active
+import io.github.devjardins.sidespeed.companion.resources.diag_vpn_hides_trusted
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
 
 /** What a Find TVs sweep concluded. */
@@ -25,7 +25,7 @@ enum class Diagnosis {
     /** The system blocked the sweep (local-network permission or firewall). */
     OS_BLOCKED,
 
-    /** A VPN is active, so the sweep can't see the home network. */
+    /** A VPN is active, so the sweep can't see the Trusted Network. */
     VPN_ACTIVE,
 
     /** A device answered with wireless debugging and nothing else was found. */
@@ -75,6 +75,6 @@ fun helpFor(diagnosis: Diagnosis): UiText = when (diagnosis) {
     Diagnosis.TLS_ONLY -> UiText.Res(Res.string.diag_tls_only)
     Diagnosis.NOTHING_ANSWERED -> UiText.Res(Res.string.diag_nothing_answered)
     Diagnosis.OS_BLOCKED -> UiText.Res(Res.string.diag_os_blocked)
-    Diagnosis.VPN_ACTIVE -> UiText.Res(Res.string.diag_vpn_active)
+    Diagnosis.VPN_ACTIVE -> UiText.Res(Res.string.diag_vpn_hides_trusted)
     Diagnosis.PARTIAL -> UiText.Res(Res.string.diag_partial)
 }

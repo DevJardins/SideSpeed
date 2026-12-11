@@ -85,7 +85,6 @@
     <string name="home_empty_body">أضف تلفازك. في Fire TV، يبقي Companion الأداة المساعدة لـ SideSpeed قيد التشغيل. أما في Google TV فهي اختيارية وتعرض ما يتم تجميعه.</string>
     <string name="add_no_tvs_found">لم يتم العثور على أجهزة تلفزيون</string>
     <string name="activity_compile_failed">تعذر تجميع %1$s</string>
-    <string name="diag_vpn_active">شبكة VPN نشطة، لذلك لا يمكن للمسح الضوئي رؤية شبكتك المنزلية. افصل VPN، ثم امسح ضوئيًا مرة أخرى، أو اكتب العنوان المعروض في SideSpeed على التلفزيون</string>
     <string name="home_status_waiting_for_allow">في انتظار موافقتك</string>
     <string name="common_remove">إزالة</string>
     <string name="settings_add_trusted_network">إضافة كشبكة موثوقة</string>
