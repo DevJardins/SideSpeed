@@ -56,11 +56,15 @@ private fun isAllowedDownloadUrl(url: String, allowDebugHttp: Boolean): Boolean 
 /** Wall-clock cap on one download, headers and body included; aborts the connection when it passes. */
 internal const val DOWNLOAD_DEADLINE_MS = 15 * 60_000L
 
+/** Wall-clock cap on one small text fetch (checksums, release metadata); aborts the connection when it passes. */
+internal const val FETCH_DEADLINE_MS = 60_000L
+
 /** Downloads release files over HTTPS with redirect, cap and cleanup handling. */
 class UpdateDownload private constructor(
     private val open: (url: String) -> Opened,
     private val allowDebugHttp: Boolean,
     private val downloadDeadlineMs: Long = DOWNLOAD_DEADLINE_MS,
+    private val fetchDeadlineMs: Long = FETCH_DEADLINE_MS,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
     private val scheduler: ScheduledExecutorService = ioDeadlineScheduler,
 ) {
@@ -68,6 +72,9 @@ class UpdateDownload private constructor(
 
     constructor(open: (url: String) -> Opened, downloadDeadlineMs: Long) :
         this(open, allowDebugHttp = false, downloadDeadlineMs = downloadDeadlineMs)
+
+    constructor(open: (url: String) -> Opened, downloadDeadlineMs: Long, fetchDeadlineMs: Long) :
+        this(open, allowDebugHttp = false, downloadDeadlineMs = downloadDeadlineMs, fetchDeadlineMs = fetchDeadlineMs)
 
     data class Opened(
         val finalUrl: String,
@@ -167,40 +174,51 @@ class UpdateDownload private constructor(
         }
     }
 
-    /** Fetches a small text file (checksums), capped at [maxBytes]. */
+    /** Fetches a small text file (checksums), capped at [maxBytes] and [fetchDeadlineMs]. */
     suspend fun fetchText(url: String, maxBytes: Long = 65_536): Result<String> {
+        // Coroutine cancellation cannot interrupt a thread parked in a socket
+        // read, so the deadline aborts the connection before closing the stream.
+        val deadline = IoDeadline(fetchDeadlineMs, clock, scheduler)
+        deadline.arm()
         val opened: Opened = try {
             open(url)
         } catch (e: Exception) {
+            deadline.cancel()
             return Result.failure(e)
         }
-        if (!isAllowedDownloadUrl(opened.finalUrl, allowDebugHttp)) {
-            opened.body.close()
-            return Result.failure(IllegalStateException("Non-https final URL: ${opened.finalUrl}"))
-        }
-        if (opened.contentLength > maxBytes) {
-            opened.body.close()
-            return Result.failure(IllegalStateException("Text length ${opened.contentLength} exceeds cap $maxBytes"))
-        }
-        return try {
+        deadline.onFire { opened.abort() }
+        deadline.watch(opened.body)
+        try {
+            if (!isAllowedDownloadUrl(opened.finalUrl, allowDebugHttp)) {
+                opened.body.close()
+                return Result.failure(IllegalStateException("Non-https final URL: ${opened.finalUrl}"))
+            }
+            if (opened.contentLength > maxBytes) {
+                opened.body.close()
+                return Result.failure(IllegalStateException("Text length ${opened.contentLength} exceeds cap $maxBytes"))
+            }
             opened.body.use { body ->
                 val out = StringBuilder()
                 val buf = ByteArray(8 * 1024)
                 var total = 0L
                 while (true) {
                     currentCoroutineContext().ensureActive()
+                    if (deadline.hasExpired()) throw SocketTimeoutException()
                     val n = body.read(buf)
                     if (n < 0) break
                     total += n
                     if (total > maxBytes) return Result.failure(IllegalStateException("Text exceeds cap $maxBytes"))
                     out.append(String(buf, 0, n, Charsets.UTF_8))
                 }
-                Result.success(out.toString())
+                if (!deadline.cancel()) throw SocketTimeoutException()
+                return Result.success(out.toString())
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(e)
+            return Result.failure(e)
+        } finally {
+            deadline.cancel()
         }
     }
 
