@@ -26,7 +26,7 @@ private val abiToken = Regex(
     },
 )
 
-private fun abisInName(name: String): Set<String> =
+internal fun abisInName(name: String): Set<String> =
     abiToken.findAll(name.lowercase()).map { ABI_BY_TOKEN.getValue(it.value) }.toSet()
 
 fun pickRelease(releases: List<ResolvedRelease>, includePrereleases: Boolean): ResolvedRelease? {
