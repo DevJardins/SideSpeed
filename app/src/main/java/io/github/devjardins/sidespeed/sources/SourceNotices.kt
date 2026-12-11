@@ -6,6 +6,8 @@ import org.json.JSONObject
 
 private const val NOTICES_KEY = "notified"
 private const val AUTO_FAILED_KEY = "auto_failed"
+private const val AUTO_INSTALL_TIMES_KEY = "auto_install_times"
+internal const val MAX_AUTO_INSTALLS_PER_DAY = 3
 
 /**
  * Which update version was last notified per package, so each version notifies once.
@@ -16,6 +18,23 @@ private const val AUTO_FAILED_KEY = "auto_failed"
  * failed for, so a failed version is not retried while a newer one still is.
  */
 class SourceNotices(private val prefs: SharedPreferences) {
+    @Synchronized
+    internal fun hasAutoInstallSlot(now: Long): Boolean =
+        recentAutoInstalls(now).size < MAX_AUTO_INSTALLS_PER_DAY
+
+    /** Persists a slot before handing off, since the install can finish after the process stops. */
+    @Synchronized
+    internal fun reserveAutoInstall(now: Long): Boolean {
+        val recent = recentAutoInstalls(now)
+        if (recent.size >= MAX_AUTO_INSTALLS_PER_DAY) return false
+        return prefs.edit().putString(AUTO_INSTALL_TIMES_KEY, (recent + now).joinToString(",")).commit()
+    }
+
+    private fun recentAutoInstalls(now: Long): List<Long> =
+        prefs.getString(AUTO_INSTALL_TIMES_KEY, null).orEmpty().split(',')
+            .mapNotNull { it.toLongOrNull() }
+            .filter { it > now - SOURCE_CHECK_INTERVAL_MS }
+
     /** The last notified version per package; empty when nothing was recorded yet. */
     fun notified(): Map<String, String> = decode(prefs.getString(NOTICES_KEY, null))
 

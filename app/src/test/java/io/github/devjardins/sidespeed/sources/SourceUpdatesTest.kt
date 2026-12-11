@@ -143,6 +143,24 @@ class SourceUpdatesTest {
         assertNotNull(u.candidate)
     }
 
+    @Test fun stableUpdateOfferedForInstalledPrereleaseWithoutOptIn() {
+        val tracked = source()
+        val states = mapOf(tracked.id to state(tracked.id, release("3.0-beta"), release("2.0"), release("1.9")))
+        val update = sourceUpdateFor(app(versionName = "2.0-rc1"), listOf(tracked), states, abis)
+
+        assertEquals("2.0", update?.versionName)
+        assertNotNull(update?.candidate)
+        assertNull(sourceUpdateFor(app(versionName = "2.1-rc1"), listOf(tracked), states, abis))
+    }
+
+    @Test fun cachedFdroidApkWithoutChecksumCannotBeOffered() {
+        val tracked = source(kind = SourceKind.FDROID_REPO)
+        val cached = state(tracked.id, release("2.0", versionCode = 20L))
+
+        assertNull(sourceUpdateFor(app(), listOf(tracked), mapOf(tracked.id to cached), abis))
+        assertNull(installOfferFor(tracked, cached, abis))
+    }
+
     @Test fun optedInBetaAgainstSameStableIsNoUpdate() {
         assertNull(
             sourceUpdateFor(
@@ -477,10 +495,10 @@ class SourceUpdatesTest {
         assertEquals(1, myAppsUpdatesCount(apps, catalog, emptyMap()))
     }
 
-    @Test fun compareDelegatesWithoutOptIn() {
+    @Test fun compareStableOffersWithoutOptIn() {
         assertTrue(compareSourceVersions("1.2.10", "1.2.9", includePrereleases = false)!! > 0)
         assertNull(compareSourceVersions("2.0-beta", "1.0", includePrereleases = false))
-        assertNull(compareSourceVersions("2.0", "1.0-beta", includePrereleases = false))
+        assertTrue(compareSourceVersions("2.0", "1.0-beta", includePrereleases = false)!! > 0)
     }
 
     @Test fun compareAllowsPrereleaseWithOptIn() {

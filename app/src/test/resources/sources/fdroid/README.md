@@ -18,7 +18,7 @@ Package `org.example.app` with 6 entries:
 | --- | --- | --- | --- |
 | 50 | 5.0-evil | `evil/app.apk` | dropped: `/` in name |
 | 40 | 4.0 | `org.example.app_40.apk` | kept, has `signer` |
-| 35 | 3.5 | `org.example.app_35.apk` | kept, `hashType: md5` so no checksum |
+| 35 | 3.5 | `org.example.app_35.apk` | dropped: unsupported `hashType: md5` |
 | 30 | 3.0 | `org.example.app_30.apk` | kept, `nativecode: ["arm64-v8a"]` |
 | 20 | 2.0 | `org.example.app_20.apk` | dropped: `minSdkVersion: 99` |
 | 10 | 1.0 | `org.example.app_10.apk` | dropped: `nativecode: ["x86"]` |

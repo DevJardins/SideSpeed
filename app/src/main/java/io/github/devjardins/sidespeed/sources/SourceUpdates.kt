@@ -4,7 +4,6 @@ import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import io.github.devjardins.sidespeed.updates.PRERELEASE_RE
 import io.github.devjardins.sidespeed.updates.UpdateCandidate
-import io.github.devjardins.sidespeed.updates.compareVersionNames
 import io.github.devjardins.sidespeed.updates.isPrereleaseName
 import io.github.devjardins.sidespeed.updates.numericRuns
 
@@ -36,17 +35,16 @@ fun sourcedPackages(sources: List<AppSource>): Set<String> =
     sources.mapNotNullTo(LinkedHashSet()) { it.packageName }
 
 /**
- * Compares two version names for a source check. Without opt-in this is the
- * curated [compareVersionNames] (null for pre-releases). With opt-in the
- * numeric runs before the first pre-release marker decide first. If those
- * tie, a stable release wins over a pre-release, and two pre-releases are
- * ordered by their suffix identifiers.
+ * Compares a source release with the installed version. Opt-in governs the
+ * offered release. Numeric runs before the first pre-release marker decide
+ * first. If those tie, a stable release wins over a pre-release, and two
+ * pre-releases are ordered by their suffix identifiers.
  */
 fun compareSourceVersions(latest: String, installed: String, includePrereleases: Boolean): Int? {
-    if (!includePrereleases) return compareVersionNames(latest, installed)
+    val latestPrerelease = isPrereleaseName(latest)
+    if (!includePrereleases && latestPrerelease) return null
     val numeric = compareSourceVersionNumbers(latest, installed) ?: return null
     if (numeric != 0) return numeric
-    val latestPrerelease = isPrereleaseName(latest)
     val installedPrerelease = isPrereleaseName(installed)
     if (latestPrerelease && installedPrerelease) return comparePrereleaseSuffixes(latest, installed)
     return installedPrerelease.compareTo(latestPrerelease)
@@ -193,7 +191,7 @@ private fun evaluate(
     }
     // Eligibility, newness and file choice rank the source's own releases first.
     val release = pickBestRelease(
-        state?.releases.orEmpty(),
+        releasesWithRequiredChecksums(source, state),
         source.includePrereleases,
         app.versionName,
         app.versionCode,

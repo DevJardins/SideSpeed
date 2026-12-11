@@ -19,30 +19,33 @@ internal fun trayBackendFor(osName: String): TrayBackend {
 /** Whether a Linux desktop is running a StatusNotifierItem host, so a tray icon can be shown and reached. */
 internal object LinuxTrayHost {
     private const val WATCHER = "org.kde.StatusNotifierWatcher"
+    private const val WATCHER_PATH = "/StatusNotifierWatcher"
+    private const val HOST_REGISTERED = "IsStatusNotifierHostRegistered"
+    private val dbusSendTrue = Regex("variant\\s+boolean\\s+true")
 
     /**
-     * Asks the session bus whether the tray host's name has an owner, with gdbus (GLib) or dbus-send.
+     * Asks the watcher whether a host is registered, with gdbus (GLib) or dbus-send.
      * Blocks up to 5 s per command, so call it off the UI thread. Unknown counts as no host.
      */
     fun available(): Boolean =
-        parseNameHasOwner(
+        parseHostRegistered(
             runCommand(
                 "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.DBus",
-                "--object-path", "/org/freedesktop/DBus",
-                "--method", "org.freedesktop.DBus.NameHasOwner", WATCHER,
+                "--dest", WATCHER,
+                "--object-path", WATCHER_PATH,
+                "--method", "org.freedesktop.DBus.Properties.Get", WATCHER, HOST_REGISTERED,
             ),
-        ) || parseNameHasOwner(
+        ) || parseHostRegistered(
             runCommand(
                 "dbus-send", "--session", "--print-reply",
-                "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus",
-                "org.freedesktop.DBus.NameHasOwner", "string:$WATCHER",
+                "--dest=$WATCHER", WATCHER_PATH,
+                "org.freedesktop.DBus.Properties.Get", "string:$WATCHER", "string:$HOST_REGISTERED",
             ),
         )
 
-    /** True only for a whole-line yes from gdbus (`(true,)`) or dbus-send (`boolean true`). */
-    fun parseNameHasOwner(output: String): Boolean =
-        output.lineSequence().map { it.trim() }.any { it == "(true,)" || it == "boolean true" }
+    /** Properties.Get wraps the boolean in a variant in both command outputs. */
+    fun parseHostRegistered(output: String): Boolean =
+        output.lineSequence().map { it.trim() }.any { it == "(<true>,)" || dbusSendTrue.matches(it) }
 }
 
 /**

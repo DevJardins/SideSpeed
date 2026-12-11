@@ -41,8 +41,8 @@ class FdroidRepoResolverTest {
 
     @Test fun mapsVersionsNewestFirst() = runBlocking {
         val releases = releasesOf(resolver(indexHttp()).resolve(testSource(fdroidUrl()), null))
-        assertEquals(listOf(40L, 35L, 30L), releases.map { it.versionCode })
-        assertEquals(listOf("4.0", "3.5", "3.0"), releases.map { it.versionName })
+        assertEquals(listOf(40L, 30L), releases.map { it.versionCode })
+        assertEquals(listOf("4.0", "3.0"), releases.map { it.versionName })
         val first = releases.first()
         assertEquals("org.example.app_40.apk", first.assets.single().name)
         assertEquals(
@@ -86,10 +86,9 @@ class FdroidRepoResolverTest {
         assertTrue(releases.none { it.versionCode == 50L })
     }
 
-    @Test fun nonSha256HashGivesNullChecksum() = runBlocking {
+    @Test fun dropsApkWithUnsupportedChecksum() = runBlocking {
         val releases = releasesOf(resolver(indexHttp()).resolve(testSource(fdroidUrl()), null))
-        val md5 = releases.single { it.versionCode == 35L }
-        assertEquals(null, md5.assets.single().sha256)
+        assertTrue(releases.none { it.versionCode == 35L })
         val sha256 = releases.single { it.versionCode == 40L }
         assertEquals(
             "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -115,7 +114,7 @@ class FdroidRepoResolverTest {
     @Test fun fingerprintOnlyUsesTrackedPackage() = runBlocking {
         val url = fdroidUrl().substringBefore("&pkg=")
         val releases = releasesOf(resolver(indexHttp()).resolve(testSource(url), null))
-        assertEquals(listOf(40L, 35L, 30L), releases.map { it.versionCode })
+        assertEquals(listOf(40L, 30L), releases.map { it.versionCode })
     }
 
     @Test fun missingIndexV1DoesNotRequestAnotherIndexFormat() = runBlocking {
@@ -165,7 +164,7 @@ class FdroidRepoResolverTest {
         val outcome = resolver(http).resolve(testSource(fdroidUrl()), null)
         assertTrue(outcome is ResolveOutcome.Releases)
         assertEquals(
-            listOf(40L, 35L, 30L),
+            listOf(40L, 30L),
             (outcome as ResolveOutcome.Releases).releases.map { it.versionCode },
         )
         assertFalse(checkNotNull(written).exists())

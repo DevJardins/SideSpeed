@@ -53,11 +53,12 @@ private class RunnerHarness(
     var canNotify: Boolean = true,
     var helperUp: Boolean = true,
     var maxAutoPerRun: Int = 3,
+    prefs: FakeNoticePrefs = FakeNoticePrefs(),
 ) {
     var checkBehavior: suspend () -> Int = { 0 }
     var checks = 0
     val posts = mutableListOf<Pair<SourceUpdate, String>>()
-    val notices = SourceNotices(FakeNoticePrefs())
+    val notices = SourceNotices(prefs)
     val runCalls = mutableListOf<AppUpdateRequest>()
     var runBehavior: suspend (AppUpdateRequest) -> AppUpdateUiState? =
         { AppUpdateUiState.Done(it.versionName) }
@@ -214,6 +215,18 @@ class SourceUpdatesRunnerTest {
         )
         assertEquals(3, harness.results.size)
         assertTrue(harness.results.all { it.kind == AutoResult.UPDATED })
+    }
+
+    @Test fun restartedRunnerWithSpentDailyAllowanceOnlyNotifies() = runTest {
+        val now = System.currentTimeMillis()
+        val prefs = FakeNoticePrefs().apply {
+            data["auto_install_times"] = listOf(now - 3_000L, now - 2_000L, now - 1_000L).joinToString(",")
+        }
+        val harness = RunnerHarness(sources = listOf(source().copy(autoUpdate = true)), prefs = prefs)
+
+        assertTrue(harness.runner.runDaily())
+        assertTrue(harness.runCalls.isEmpty())
+        assertEquals(listOf("1.1"), harness.posts.map { it.first.versionName })
     }
 
     @Test fun helperDownSkipsAutoButStillNotifies() = runTest {

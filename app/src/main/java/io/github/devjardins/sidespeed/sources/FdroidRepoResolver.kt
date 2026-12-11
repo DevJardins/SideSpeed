@@ -6,6 +6,16 @@ import java.io.InputStream
 private const val MAX_INDEX_BYTES = 48L * 1024 * 1024
 private const val MAX_RELEASES = 10
 
+/** Rejects legacy cached F-Droid releases whose index checksum was discarded. */
+internal fun releasesWithRequiredChecksums(source: AppSource, state: SourceState?): List<ResolvedRelease> {
+    val releases = state?.releases.orEmpty()
+    return if (source.kind == SourceKind.FDROID_REPO) {
+        releases.filter { release -> release.assets.all { it.sha256?.toSha256() != null } }
+    } else {
+        releases
+    }
+}
+
 /**
  * Fetches the phase 1 F-Droid index format, `index-v1.jar`. A missing index is
  * reported as NOT_FOUND. The pinned signature is checked before reading the
@@ -120,12 +130,14 @@ class FdroidRepoResolver(
         val code = versionCode?.takeIf { it > 0 } ?: return null
         val apk = apkName?.takeIf { '/' !in it && ".." !in it && it.endsWith(".apk") } ?: return null
         if ((minSdk ?: 0L) > sdkInt || !abiSupported) return null
+        if (hashType != "sha256") return null
+        val sha256 = hash?.toSha256() ?: return null
 
         val asset = ResolvedAsset(
             name = apk,
             url = "$repoBase/$apk",
             size = size?.takeIf { it > 0 },
-            sha256 = if (hashType == "sha256") hash?.toSha256() else null,
+            sha256 = sha256,
             signers = setOfNotNull(signer?.toSha256()),
         )
         return ResolvedRelease(

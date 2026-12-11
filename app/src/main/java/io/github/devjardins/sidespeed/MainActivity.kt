@@ -8,8 +8,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -219,7 +221,7 @@ class MainActivity : ComponentActivity() {
                     if (extra != null) intent.removeExtra(EXTRA_OPEN_APP)
                     return extra
                 }
-                var pendingOpenPkg by remember { mutableStateOf(consumeOpenAppExtra()) }
+                val pendingOpenPkg = remember { mutableStateOf(consumeOpenAppExtra()) }
                 var selectedPkg by rememberSaveable { mutableStateOf<String?>(null) }
                 // The rail section and the full-focus sub-screen on top of it. Sections
                 // render inside TvRailShell; sub-screens render full-width with Back
@@ -287,16 +289,15 @@ class MainActivity : ComponentActivity() {
                 var selectedMode by rememberSaveable { mutableStateOf(CompileMode.SPEED) }
                 var selected by remember { mutableStateOf<AppEntry?>(null) }
                 // A notification tap opens that app's Compile screen: validated, navigation only.
-                LaunchedEffect(pendingOpenPkg) {
-                    val raw = pendingOpenPkg ?: return@LaunchedEffect
-                    pendingOpenPkg = null
+                OpenAppOnNotification(pendingOpenPkg, lookup = { raw ->
                     val pkg = withContext(Dispatchers.IO) {
                         openAppTarget(raw) { candidate -> appsVm.findApp(candidate) != null }
-                    } ?: return@LaunchedEffect
-                    val entry = withContext(Dispatchers.IO) { appsVm.findApp(pkg) } ?: return@LaunchedEffect
+                    } ?: return@OpenAppOnNotification null
+                    withContext(Dispatchers.IO) { appsVm.findApp(pkg) }
+                }) { entry ->
                     selected = entry
-                    selectedPkg = pkg
-                    lastAppsPkg = pkg
+                    selectedPkg = entry.packageName
+                    lastAppsPkg = entry.packageName
                     subRouteName = SUB_COMPILE
                 }
                 val app = selected ?: selectedPkg?.let { p -> remember(p) { appsVm.findApp(p) } }
@@ -322,7 +323,7 @@ class MainActivity : ComponentActivity() {
                     }
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
-                            pendingOpenPkg = consumeOpenAppExtra() ?: pendingOpenPkg
+                            consumeOpenAppExtra()?.let { pendingOpenPkg.value = it }
                             refreshTvAddress()
                             if (ready) {
                                 refreshScope.launch {
@@ -848,4 +849,20 @@ class MainActivity : ComponentActivity() {
 fun openAppTarget(extra: String?, installed: (String) -> Boolean): String? {
     val pkg = extra?.takeIf { PackageNames.isValid(it) } ?: return null
     return pkg.takeIf(installed)
+}
+
+@Composable
+internal fun OpenAppOnNotification(
+    pending: MutableState<String?>,
+    lookup: suspend (String) -> AppEntry?,
+    onOpen: (AppEntry) -> Unit,
+) {
+    LaunchedEffect(pending.value) {
+        val raw = pending.value ?: return@LaunchedEffect
+        val entry = lookup(raw)
+        // Clearing the key during lookup would cancel this effect on recomposition.
+        if (pending.value != raw) return@LaunchedEffect
+        pending.value = null
+        entry?.let(onOpen)
+    }
 }

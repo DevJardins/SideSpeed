@@ -34,7 +34,7 @@ fun pickInstallRelease(
 
 /** The install offer of [source], or null when its last check found nothing installable. */
 fun installOfferFor(source: AppSource, state: SourceState?, supportedAbis: List<String>): InstallOffer? {
-    val releases = state?.releases ?: return null
+    val releases = releasesWithRequiredChecksums(source, state)
     if (releases.isEmpty()) return null
     val release = pickInstallRelease(releases, source.includePrereleases, source.assetFilter, supportedAbis)
         ?: return null

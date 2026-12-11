@@ -5,7 +5,9 @@ import io.github.devjardins.sidespeed.sources.ResolveError
 import io.github.devjardins.sidespeed.sources.ResolvedAsset
 import io.github.devjardins.sidespeed.sources.ResolvedRelease
 import io.github.devjardins.sidespeed.sources.SourceKind
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -139,6 +141,43 @@ class SourceStoreCodecTest {
         org.junit.Assert.assertEquals(listOf(release), decodeStates(encodeStates(mapOf(state.id to state)))[state.id]?.releases)
     }
 
+    @Test fun nonApkAssetsDoNotCrowdOutTheInstallableApk() {
+        val source = fullSource("abcdef012345")
+        val apk = fullRelease().assets.first()
+        val metadata = List(20) { ResolvedAsset("notes-$it.txt", "https://example.com/notes-$it.txt") }
+        val release = fullRelease().copy(assets = metadata + apk)
+        val stored = SourceState(source.id, releases = listOf(release))
+        val restored = decodeStates(encodeStates(mapOf(source.id to stored))).getValue(source.id)
+
+        assertEquals(apk.url, installOfferFor(source, restored, listOf("arm64-v8a"))?.candidate?.url)
+    }
+
+    @Test fun overLimitApkListCannotHideAnotherCompatibleFile() {
+        val source = fullSource("abcdef012345").copy(assetFilter = null)
+        val apk = fullRelease().assets.first()
+        val incompatible = List(19) { apk.copy(name = "build-$it-x86.apk") }
+        val release = fullRelease().copy(assets = listOf(apk) + incompatible + apk.copy(name = "other-arm64.apk"))
+        val stored = SourceState(source.id, releases = listOf(release))
+        val restored = decodeStates(encodeStates(mapOf(source.id to stored))).getValue(source.id)
+
+        assertNull(installOfferFor(source, restored, listOf("arm64-v8a"))?.candidate)
+    }
+
+    @Test fun previouslyCappedAssetListIsDiscardedAndCheckedAgain() {
+        val id = "abcdef012345"
+        val apk = fullRelease().assets.first()
+        val release = fullRelease().copy(assets = List(20) { apk.copy(name = "app-$it.apk") })
+        val stored = SourceState(id, etag = "old", lastCheckMs = 10L, releases = listOf(release))
+        val encoded = JSONObject(encodeStates(mapOf(id to stored)))
+        assertEquals(stored, decodeStates(encoded.toString()).getValue(id))
+        encoded.getJSONObject(id).getJSONArray("releases").getJSONObject(0).remove("completeApkList")
+
+        val restored = decodeStates(encoded.toString()).getValue(id)
+        assertTrue(restored.releases.isEmpty())
+        assertNull(restored.etag)
+        assertEquals(0L, restored.lastCheckMs)
+    }
+
     @Test fun encodedStateBoundsReleasesAssetsAndStringFields() {
         val id = "abcdef012345"
         val oversized = "x".repeat(2049)
@@ -159,11 +198,11 @@ class SourceStoreCodecTest {
         val encoded = encodeStates(mapOf(id to SourceState(id, etag = oversized, releases = releases)))
         val entry = org.json.JSONObject(encoded).getJSONObject(id)
         assertEquals(10, entry.getJSONArray("releases").length())
-        assertEquals(20, entry.getJSONArray("releases").getJSONObject(0).getJSONArray("assets").length())
+        assertEquals(valid.assets.size, entry.getJSONArray("releases").getJSONObject(0).getJSONArray("assets").length())
         val state = decodeStates(encoded).getValue(id)
         assertEquals(null, state.etag)
-        assertEquals(valid.versionName, state.releases.first().versionName)
-        assertEquals(validAssets.take(20), state.releases.first().assets)
+        assertEquals("v0", state.releases.first().versionName)
+        assertEquals(valid.assets, state.releases.first().assets)
     }
 
     @Test fun stateLimitUsesEncodedUtf8Bytes() {
