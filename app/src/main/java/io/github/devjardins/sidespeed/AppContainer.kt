@@ -659,6 +659,11 @@ class AppContainer(context: Context) {
     fun extrasIndex() = bundledExtrasIndex
 
     val deviceInfo: DeviceInfo by lazy { AndroidDeviceInfo(appContext) }
+
+    /** App sizes for the Storage screen; no helper involved. */
+    val appSizes: io.github.devjardins.sidespeed.storage.AppSizeSource by lazy {
+        io.github.devjardins.sidespeed.storage.AndroidAppSizes(appContext)
+    }
     val statusChecker: StatusChecker by lazy { StatusChecker(helper) }
 
     val maintenanceStore: MaintenanceStore by lazy { DataStoreMaintenanceStore(appContext) }

@@ -602,6 +602,60 @@
     <!-- Summary of the most recent cleanup run. %1$s is the day and time, %2$s is the outcome or skip reason. -->
     <string name="tools_space_last_cleanup">Last cleanup: %1$s · %2$s</string>
     <string name="tools_space_last_never">Last cleanup: never</string>
+    <!-- Button on Free up space that opens the Storage screen listing every app's size. -->
+    <string name="tools_space_open_storage">See what uses space</string>
+    <!-- Storage screen headline. -->
+    <string name="storage_title">Storage</string>
+    <!-- Storage screen filter: apps ticked to stay optimized. -->
+    <string name="storage_filter_kept">Kept optimized</string>
+    <!-- Caption when sizes come from Android's storage records (usage access granted). -->
+    <string name="storage_source_full">Sizes come from Android\'s storage records. App size includes compiled code.</string>
+    <!-- Storage screen: how to remove the usage access permission SideSpeed was given. -->
+    <string name="storage_usage_access_off">You can turn this off in Android\'s Settings, under Usage access.</string>
+    <!-- Caption when usage access is not granted. "—" is the symbol shown for an unknown size. -->
+    <string name="storage_source_apk">App size counts the APK files only. Data and cache show — until you allow usage access.</string>
+    <!-- Storage screen, APK-only sizes: built-in apps whose files are not on this storage. "—" is the unknown-size symbol. -->
+    <string name="storage_source_apk_builtin">Apps built into the TV show — because their files aren\'t on this storage.</string>
+    <!-- Caption on Android 7, which can't report data and cache sizes to apps. -->
+    <string name="storage_source_old">App size counts the APK files only. This Android version doesn\'t give apps data and cache sizes.</string>
+    <!-- Caption when the TV has no usage access settings page. -->
+    <string name="storage_no_access_page">This TV has no usage access setting, so data and cache sizes can\'t be shown. App size counts the APK files only.</string>
+    <!-- Button opening the TV's usage access settings page. -->
+    <string name="storage_enable">Enable storage insights</string>
+    <!-- Hint next to Enable storage insights. Keep: SideSpeed -->
+    <string name="storage_enable_hint">Pick SideSpeed in the list and allow usage access, then come back.</string>
+    <!-- Shown when the usage access page could not be opened. -->
+    <string name="storage_enable_failed">The usage access page couldn\'t be opened on this TV.</string>
+    <!-- Shown while app sizes are being read. -->
+    <string name="storage_loading">Reading sizes…</string>
+    <!-- Storage screen: shown when the app list or sizes could not be read. -->
+    <string name="storage_load_failed">SideSpeed couldn\'t read app sizes. Open this screen again to retry.</string>
+    <!-- Empty state for the current Storage filter. -->
+    <string name="storage_empty">No apps here.</string>
+    <!-- Symbol for a size that is not known. Never 0. -->
+    <string name="storage_unknown">—</string>
+    <!-- Size column on a Storage row. %1$s is a size or "—". -->
+    <string name="storage_col_app">App %1$s</string>
+    <!-- Data column (without cache) on a Storage row. %1$s is a size or "—". -->
+    <string name="storage_col_data">Data %1$s</string>
+    <!-- Cache column on a Storage row. %1$s is a size or "—". -->
+    <string name="storage_col_cache">Cache %1$s</string>
+    <!-- Confirm step before Clean up now on the Storage screen. -->
+    <string name="storage_clean_confirm_title">Clean up now?</string>
+    <!-- Body of the Clean up now confirm step: names what is cleared and what is kept. -->
+    <string name="storage_clean_confirm_body">Android clears cached files for every app on the TV\'s internal storage. App data and sign-ins are kept. Apps may load pictures again the next time they open.</string>
+    <!-- Confirm button for Clean up now. -->
+    <string name="storage_clean_confirm_yes">Clean up</string>
+    <!-- Shown while Clean up now runs. It can't be stopped once started. -->
+    <string name="storage_clean_running">This can take a minute and can\'t be stopped once started.</string>
+    <!-- Result after Clean up now. %1$s and %2$s are free space before and after. -->
+    <string name="storage_clean_result">Free space before: %1$s. After: %2$s.</string>
+    <!-- Shown when another cleanup was already running. -->
+    <string name="storage_clean_busy">A cleanup is already running.</string>
+    <!-- Storage screen: the cache cleanup failed with an error. -->
+    <string name="storage_clean_failed">Cleanup couldn\'t run. Check that the helper is running, then try again.</string>
+    <!-- Shown when cleanup ran but free space couldn't be read. -->
+    <string name="storage_clean_unmeasured">Done. Free space couldn\'t be read.</string>
     <!-- Animations card title on Tools. -->
     <string name="tools_animations_title">Animations</string>
     <!-- Keep the caveat that this does not make apps load faster. Do not name or suggest any app. -->
