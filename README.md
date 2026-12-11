@@ -27,7 +27,7 @@
 
 Store-installed TV apps are compiled to native machine code ahead of time; sideloaded APKs skip that step, so they start and run slower. SideSpeed compiles the apps you pick on the TV, times how fast they launch before and after, and keeps them optimized whenever they update.
 
-- **Latest release:** SideSpeed 0.10.0 adds update sources: follow an app at its own releases on GitHub, GitLab, Codeberg, an F-Droid repo or a direct `.apk` link, and update it with the same checks as other updates — see the [v0.10.0 release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.10.0).
+- **Latest release:** SideSpeed 0.10.1 fixes bugs found in a full review, most of them in update sources: the auto-update limit, F-Droid checksums, releases with many `.apk` files, and Companion connection handling — see the [v0.10.1 release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.10.1).
 
 ### Quick install
 
