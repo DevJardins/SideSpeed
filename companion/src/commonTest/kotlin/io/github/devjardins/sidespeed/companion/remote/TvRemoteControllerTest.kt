@@ -13,6 +13,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_sources_link_refuse
 import io.github.devjardins.sidespeed.companion.resources.tv_page_cant_reach
 import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
+import io.github.devjardins.sidespeed.companion.resources.tv_page_lost_contact
 import io.github.devjardins.sidespeed.companion.resources.tv_page_restarted
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_grant_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_location_off
@@ -285,7 +286,7 @@ class TvRemoteControllerTest {
         advanceTimeBy(11 * 3_000L)
         runCurrent()
         val state = ctrl.state.value!!
-        assertEquals(UiText.Res(Res.string.tv_page_restarted), state.notices[key])
+        assertEquals(UiText.Res(Res.string.tv_page_lost_contact), state.notices[key])
         assertTrue(key !in state.running)
         // Nothing keeps polling a dead session.
         val jobReads = fake.sent.count { it == TvCommands.QUERY_JOBS }

@@ -75,6 +75,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_home_stock_disabled
 import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
 import io.github.devjardins.sidespeed.companion.resources.tv_page_refresh
+import io.github.devjardins.sidespeed.companion.resources.tv_page_lost_contact
 import io.github.devjardins.sidespeed.companion.resources.tv_page_restarted
 import io.github.devjardins.sidespeed.companion.resources.tv_tools_helper_down
 import io.github.devjardins.sidespeed.companion.ui.text.UiText
@@ -171,7 +172,8 @@ private fun extrasNoticeColor(notice: UiText) = when {
         notice == UiText.Res(Res.string.tv_home_refused) ||
         notice == UiText.Res(Res.string.tv_animations_refused) ||
         notice == UiText.Res(Res.string.tv_extras_protection_check_failed) -> Ss.dangerText
-    notice == UiText.Res(Res.string.tv_page_restarted) -> Ss.warnText
+    notice == UiText.Res(Res.string.tv_page_restarted) ||
+        notice == UiText.Res(Res.string.tv_page_lost_contact) -> Ss.warnText
     else -> Ss.okText
 }
 

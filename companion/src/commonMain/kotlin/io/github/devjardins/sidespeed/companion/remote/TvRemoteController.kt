@@ -29,6 +29,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_page_busy
 import io.github.devjardins.sidespeed.companion.resources.tv_page_cant_reach
 import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
+import io.github.devjardins.sidespeed.companion.resources.tv_page_lost_contact
 import io.github.devjardins.sidespeed.companion.resources.tv_page_restarted
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_always_allow_prompt
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_always_allow_toggle
@@ -1502,7 +1503,7 @@ class TvRemoteController(
             if (rows == null) {
                 failures++
                 if (failures < MAX_POLL_FAILURES) continue
-                onJobGone(topic, action, gen, tvId, key)
+                onJobGone(topic, action, gen, tvId, key, lostContact = true)
                 return
             }
             failures = 0
@@ -1532,13 +1533,22 @@ class TvRemoteController(
      * result with it, except for Auto-start helper off, whose synchronous acknowledgment is
      * re-read cleanly instead.
      */
-    private suspend fun onJobGone(topic: String, action: String, gen: Long, tvId: String, key: String) {
+    private suspend fun onJobGone(
+        topic: String,
+        action: String,
+        gen: Long,
+        tvId: String,
+        key: String,
+        lostContact: Boolean = false,
+    ) {
         if (!isCurrent(gen, tvId)) return
         updateFor(tvId) { it.copy(running = it.running - key) }
         if (topic == RemoteWire.TOPIC_RECOVERY && action == RemoteWire.ACTION_RECOVERY_OFF) {
             rereadFor(topic, action, gen, tvId)
         } else {
-            showNotice(key, UiText.Res(Res.string.tv_page_restarted), gen, tvId)
+            // A silent TV may only have dropped the link, so say just that.
+            val notice = if (lostContact) Res.string.tv_page_lost_contact else Res.string.tv_page_restarted
+            showNotice(key, UiText.Res(notice), gen, tvId)
             rereadFor(topic, action, gen, tvId)
         }
     }

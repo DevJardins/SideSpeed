@@ -174,6 +174,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_finish_on_tv
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
 import io.github.devjardins.sidespeed.companion.resources.tv_page_refresh
+import io.github.devjardins.sidespeed.companion.resources.tv_page_lost_contact
 import io.github.devjardins.sidespeed.companion.resources.tv_page_restarted
 import io.github.devjardins.sidespeed.companion.resources.tv_page_tools
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_always_allow_prompt
@@ -370,7 +371,8 @@ internal fun noticeIsFailure(notice: UiText): Boolean = notice == UiText.Res(Res
 
 internal fun noticeColor(notice: UiText) = when {
     noticeIsFailure(notice) -> Ss.dangerText
-    notice == UiText.Res(Res.string.tv_page_restarted) -> Ss.warnText
+    notice == UiText.Res(Res.string.tv_page_restarted) ||
+        notice == UiText.Res(Res.string.tv_page_lost_contact) -> Ss.warnText
     else -> Ss.okText
 }
 
