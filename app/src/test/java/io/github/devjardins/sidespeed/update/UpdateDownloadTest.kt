@@ -131,6 +131,25 @@ class UpdateDownloadTest {
         assertFalse(dest.exists())
     }
 
+    @Test(timeout = 30_000) fun slowFetchTextHitsTheFetchDeadline() = runBlocking {
+        val stream = BlockingDownloadStream()
+        var aborted = false
+        val dl = UpdateDownload(
+            open = {
+                UpdateDownload.Opened("https://example.com/SHA256SUMS.txt", -1L, stream) { aborted = true }
+            },
+            downloadDeadlineMs = 60_000L,
+            fetchDeadlineMs = 1_000L,
+        )
+        val start = System.currentTimeMillis()
+        val result = dl.fetchText("https://example.com/SHA256SUMS.txt")
+        val elapsed = System.currentTimeMillis() - start
+        assertTrue(result.isFailure)
+        assertTrue("blocked fetch must abort near the deadline (elapsed=${elapsed}ms)", elapsed < 10_000L)
+        assertTrue("the open stream must be closed", stream.closed)
+        assertTrue("the connection must be aborted", aborted)
+    }
+
     @Test(timeout = 30_000) fun slowDownloadHitsTheDownloadDeadline() = runBlocking {
         val stream = BlockingDownloadStream()
         var aborted = false

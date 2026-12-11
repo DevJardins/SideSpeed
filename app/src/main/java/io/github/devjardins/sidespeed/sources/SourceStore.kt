@@ -65,8 +65,16 @@ private val signerRegex = Regex("[0-9a-f]{64}")
 class DataStoreSourceStore(
     private val store: DataStore<Preferences>,
     private val newId: () -> String = ::randomSourceId,
+    /**
+     * Device ABIs used to bound cached APK lists; empty keeps the previous
+     * drop-over-[MAX_CACHED_ASSETS] rule.
+     */
+    private val supportedAbis: List<String> = emptyList(),
 ) : SourceStore {
-    constructor(context: Context) : this(context.applicationContext.sourceDataStore)
+    constructor(context: Context) : this(
+        context.applicationContext.sourceDataStore,
+        supportedAbis = android.os.Build.SUPPORTED_ABIS.toList(),
+    )
 
     override val sources: Flow<List<AppSource>> =
         store.data.map { decodeSources(it[sourcesKey] ?: "[]") }
@@ -131,7 +139,10 @@ class DataStoreSourceStore(
         store.edit { prefs ->
             stored = false
             if (decodeSources(prefs[sourcesKey] ?: "[]").none { it.id == state.id }) return@edit
-            prefs[statesKey] = encodeStates(decodeStates(prefs[statesKey] ?: "{}") + (state.id to state))
+            prefs[statesKey] = encodeStates(
+                decodeStates(prefs[statesKey] ?: "{}") + (state.id to state),
+                supportedAbis,
+            )
             stored = true
         }
         return stored
@@ -244,12 +255,26 @@ private fun decodeSigners(array: JSONArray?): Set<String>? {
     return out
 }
 
-internal fun encodeStates(states: Map<String, SourceState>): String {
+/**
+ * Drops APKs this device could never install (wrong ABI) from an over-long
+ * list, so a release with many per-device files still caches the files that
+ * matter here. Neutral names (no ABI token) are always kept. With no ABI
+ * info the list is returned unchanged and the encode backstop still drops it.
+ */
+internal fun trimApksForCache(apks: List<ResolvedAsset>, supportedAbis: List<String>): List<ResolvedAsset> {
+    if (apks.size <= MAX_CACHED_ASSETS || supportedAbis.isEmpty()) return apks
+    return apks.filter { asset ->
+        val abis = abisInName(asset.name)
+        abis.isEmpty() || abis.any { it in supportedAbis }
+    }
+}
+
+internal fun encodeStates(states: Map<String, SourceState>, supportedAbis: List<String> = emptyList()): String {
     val entries = states.entries.asSequence()
         .filter { sourceIdRegex.matches(it.key) }
         .take(MAX_SOURCES)
         .toList()
-    val encoded = entries.associateTo(linkedMapOf()) { (id, state) -> id to encodeState(state) }
+    val encoded = entries.associateTo(linkedMapOf()) { (id, state) -> id to encodeState(state, supportedAbis) }
     // Braces, commas, quoted ASCII IDs and a colon per entry.
     var bytes = 2 + (encoded.size - 1).coerceAtLeast(0) +
         encoded.entries.sumOf { (id, json) -> id.length + 3 + json.utf8Bytes() }
@@ -257,7 +282,7 @@ internal fun encodeStates(states: Map<String, SourceState>): String {
         for ((id, state) in entries.sortedBy { it.value.lastCheckMs }) {
             if (state.releases.isEmpty()) continue
             // A dropped release cache needs a fresh response on its next check.
-            val empty = encodeState(state.copy(etag = null, releases = emptyList()))
+            val empty = encodeState(state.copy(etag = null, releases = emptyList()), supportedAbis)
             bytes -= encoded.getValue(id).utf8Bytes() - empty.utf8Bytes()
             encoded[id] = empty
             if (bytes <= MAX_STATES_BYTES) break
@@ -266,7 +291,7 @@ internal fun encodeStates(states: Map<String, SourceState>): String {
     return encoded.entries.joinToString(",", "{", "}") { (id, json) -> "${JSONObject.quote(id)}:$json" }
 }
 
-private fun encodeState(state: SourceState): String {
+private fun encodeState(state: SourceState, supportedAbis: List<String>): String {
     val obj = JSONObject()
     state.etag?.takeIf { it.length <= MAX_CACHED_STRING_CHARS }?.let { obj.put("etag", it) }
     obj.put("lastCheckMs", state.lastCheckMs)
@@ -276,7 +301,7 @@ private fun encodeState(state: SourceState): String {
     var bytes = obj.toString().utf8Bytes()
     for (release in state.releases.asSequence().filter { it.hasBoundedStrings() }) {
         if (releases.length() >= MAX_CACHED_RELEASES) break
-        val item = encodeRelease(release) ?: continue
+        val item = encodeRelease(release, supportedAbis) ?: continue
         val size = item.toString().utf8Bytes() + if (releases.length() == 0) 0 else 1
         if (bytes + size > MAX_STATE_BYTES) continue
         releases.put(item)
@@ -344,9 +369,11 @@ private fun decodeState(id: String, obj: JSONObject): SourceState? = try {
     null
 }
 
-private fun encodeRelease(release: ResolvedRelease): JSONObject? {
-    val apks = release.assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
-    // A partial list can make several matching APKs look like one.
+private fun encodeRelease(release: ResolvedRelease, supportedAbis: List<String>): JSONObject? {
+    val allApks = release.assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+    // Wrong-ABI files are trimmed first; a list that is still over the cap is
+    // dropped whole, since a partial list can make several matching APKs look like one.
+    val apks = trimApksForCache(allApks, supportedAbis)
     if (apks.size > MAX_CACHED_ASSETS || apks.any { !it.hasBoundedStrings() }) return null
     val obj = JSONObject()
     obj.put("completeApkList", true)

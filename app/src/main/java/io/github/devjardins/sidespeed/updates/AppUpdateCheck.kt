@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.updates
 
 import io.github.devjardins.sidespeed.BuildConfig
+import io.github.devjardins.sidespeed.sources.IoDeadline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -8,6 +9,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val MAX_REDIRECTS = 5
+
+/** Wall-clock cap on one catalog fetch, redirects and body included; aborts the connection when it passes. */
+internal const val APP_UPDATE_FETCH_DEADLINE_MS = 60_000L
 
 /** Outcome of one catalog fetch. Failures stay silent: the last good copy is kept. */
 sealed interface AppUpdateOutcome {
@@ -66,11 +70,41 @@ private fun isAllowedFinalUrl(url: String): Boolean =
  * 15 s connect / 30 s read timeouts, capped body, manual redirects.
  * Throws or returns [AppUpdateOutcome.Failed] when quiet is the answer.
  */
-fun appUpdateFetch(url: String, etag: String?): AppUpdateOutcome {
+fun appUpdateFetch(url: String, etag: String?): AppUpdateOutcome =
+    appUpdateFetch(url, etag, { it.openConnection() as HttpURLConnection }, APP_UPDATE_FETCH_DEADLINE_MS)
+
+internal fun appUpdateFetch(
+    url: String,
+    etag: String?,
+    connect: (URL) -> HttpURLConnection,
+    deadlineMs: Long,
+): AppUpdateOutcome {
     if (!isAllowedFinalUrl(url)) return AppUpdateOutcome.Failed
+    // Coroutine timeouts cannot interrupt a thread parked in a socket read,
+    // so the deadline disconnects the live connection (which unblocks the
+    // read) and closes the open stream.
+    val deadline = IoDeadline(deadlineMs)
+    deadline.arm()
+    try {
+        val outcome = fetchCatalog(url, etag, connect, deadline)
+        // An answer that only completed because the deadline passed is not accepted.
+        return if (deadline.cancel()) outcome else AppUpdateOutcome.Failed
+    } finally {
+        deadline.cancel()
+    }
+}
+
+private fun fetchCatalog(
+    url: String,
+    etag: String?,
+    connect: (URL) -> HttpURLConnection,
+    deadline: IoDeadline,
+): AppUpdateOutcome {
     var current = url
     repeat(MAX_REDIRECTS + 1) {
-        val conn = URL(current).openConnection() as HttpURLConnection
+        if (deadline.hasExpired()) return AppUpdateOutcome.Failed
+        val conn = connect(URL(current))
+        deadline.watch(conn)
         conn.instanceFollowRedirects = false
         conn.connectTimeout = 15_000
         conn.readTimeout = 30_000
@@ -96,11 +130,14 @@ fun appUpdateFetch(url: String, etag: String?): AppUpdateOutcome {
             return AppUpdateOutcome.Failed
         }
         return try {
-            conn.inputStream.use { body ->
+            val stream = conn.inputStream
+            deadline.watch(stream)
+            stream.use { body ->
                 val out = StringBuilder()
                 val buf = ByteArray(8 * 1024)
                 var total = 0L
                 while (true) {
+                    if (deadline.hasExpired()) return AppUpdateOutcome.Failed
                     val n = body.read(buf)
                     if (n < 0) break
                     total += n

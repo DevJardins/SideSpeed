@@ -114,6 +114,21 @@ class DataStoreSourceStoreTest {
         assertEquals(9_000L, store.states.first().getValue(added.source.id).lastCheckMs)
     }
 
+    @Test fun putStateTrimsWrongAbiAssetsWhenAbisKnown() = withDir { dir ->
+        val data: DataStore<Preferences> = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+            produceFile = { File(dir, "sources.preferences_pb") },
+        )
+        val store = DataStoreSourceStore(data, supportedAbis = listOf("arm64-v8a"))
+        val added = add(store, SourceKind.GITHUB, "https://github.com/example/app") as AddResult.Added
+        val apk = ResolvedAsset("app-arm64.apk", "https://example.com/app-arm64.apk")
+        val incompatible = List(20) { ResolvedAsset("build-$it-x86.apk", "https://example.com/build-$it-x86.apk") }
+        val release = ResolvedRelease("2.1", assets = listOf(apk) + incompatible, page = "https://example.com/app")
+        assertTrue(store.putState(SourceState(added.source.id, releases = listOf(release))))
+        val restored = store.states.first().getValue(added.source.id)
+        assertEquals(listOf("app-arm64.apk"), restored.releases.single().assets.map { it.name })
+    }
+
     @Test fun idCollisionRetries() = withDir { dir ->
         val store = testStore(dir, ids = listOf("abcdef012345", "abcdef012345", "abcdef012346").iterator())
         val first = add(store, SourceKind.GITHUB, "https://github.com/example/one") as AddResult.Added

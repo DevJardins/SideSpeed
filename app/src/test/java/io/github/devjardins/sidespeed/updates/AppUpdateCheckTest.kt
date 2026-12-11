@@ -1,12 +1,28 @@
 package io.github.devjardins.sidespeed.updates
 
+import io.github.devjardins.sidespeed.sources.InMemoryHttpConnection
+import java.net.URL
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+
+/** A body that blocks until it is closed, like a trickling socket read. */
+private class BlockingCatalogStream : java.io.InputStream() {
+    @Volatile var closed = false
+    override fun read(): Int {
+        while (!closed) Thread.sleep(20)
+        throw java.net.SocketException("closed")
+    }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = read()
+    override fun close() {
+        closed = true
+    }
+}
 
 /** In-memory [AppUpdateStore] for catalog-check tests. */
 class FakeAppUpdateStore : AppUpdateStore {
@@ -26,6 +42,53 @@ class FakeAppUpdateStore : AppUpdateStore {
 
 class AppUpdateCheckTest {
     private val good = """{"schema":1,"generated":"t","apps":{"a.b":{"name":"A","versionName":"2"}}}"""
+
+    @Test fun fetchServesSmallBody() {
+        val outcome = appUpdateFetch(
+            "https://example.com/updates.json",
+            null,
+            connect = { url ->
+                InMemoryHttpConnection(
+                    url,
+                    200,
+                    mapOf("ETag" to "\"e1\""),
+                    body = { good.byteInputStream() },
+                )
+            },
+            deadlineMs = 5_000L,
+        )
+        assertEquals(AppUpdateOutcome.Data(good, "\"e1\""), outcome)
+    }
+
+    @Test fun fetchHonorsNotModified() {
+        val outcome = appUpdateFetch(
+            "https://example.com/updates.json",
+            "\"e1\"",
+            connect = { url -> InMemoryHttpConnection(url, 304) },
+            deadlineMs = 5_000L,
+        )
+        assertEquals(AppUpdateOutcome.NotModified, outcome)
+    }
+
+    @Test(timeout = 30_000) fun slowFetchHitsTheDeadline() {
+        val stream = BlockingCatalogStream()
+        val conn = InMemoryHttpConnection(
+            URL("https://example.com/updates.json"),
+            200,
+            body = { stream },
+        )
+        val start = System.currentTimeMillis()
+        val outcome = appUpdateFetch(
+            "https://example.com/updates.json",
+            null,
+            connect = { conn },
+            deadlineMs = 1_000L,
+        )
+        val elapsed = System.currentTimeMillis() - start
+        assertEquals(AppUpdateOutcome.Failed, outcome)
+        assertTrue("blocked fetch must abort near the deadline (elapsed=${elapsed}ms)", elapsed < 10_000L)
+        assertTrue("the open stream must be closed", stream.closed)
+    }
 
     @Test fun intervalIs24Hours() {
         assertEquals(24 * 60 * 60 * 1000L, APP_UPDATES_INTERVAL_MS)

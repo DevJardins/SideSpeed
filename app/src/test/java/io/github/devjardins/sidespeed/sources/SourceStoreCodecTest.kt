@@ -163,6 +163,61 @@ class SourceStoreCodecTest {
         assertNull(installOfferFor(source, restored, listOf("arm64-v8a"))?.candidate)
     }
 
+    @Test fun overLimitApkListKeepsDeviceCompatibleFiles() {
+        val source = fullSource("abcdef012345").copy(assetFilter = null)
+        val apk = fullRelease().assets.first()
+        val incompatible = List(19) { apk.copy(name = "build-$it-x86.apk") }
+        val release = fullRelease().copy(assets = listOf(apk) + incompatible + apk.copy(name = "other-arm64.apk"))
+        val stored = SourceState(source.id, releases = listOf(release))
+        val encoded = encodeStates(mapOf(source.id to stored), supportedAbis = listOf("arm64-v8a"))
+        val restored = decodeStates(encoded).getValue(source.id)
+
+        assertEquals(1, restored.releases.size)
+        assertEquals(
+            listOf("app-arm64.apk", "other-arm64.apk"),
+            restored.releases.single().assets.map { it.name },
+        )
+    }
+
+    @Test fun overLimitApkListWithTwoMatchesAsksForFilter() {
+        val source = fullSource("abcdef012345").copy(assetFilter = null)
+        val apk = fullRelease().assets.first()
+        val incompatible = List(19) { apk.copy(name = "build-$it-x86.apk") }
+        val release = fullRelease().copy(assets = listOf(apk) + incompatible + apk.copy(name = "other-arm64.apk"))
+        val stored = SourceState(source.id, releases = listOf(release))
+        val encoded = encodeStates(mapOf(source.id to stored), supportedAbis = listOf("arm64-v8a"))
+        val restored = decodeStates(encoded).getValue(source.id)
+
+        val offer = installOfferFor(source, restored, listOf("arm64-v8a"))
+        assertTrue(offer != null && offer.needsFilter && offer.candidate == null)
+    }
+
+    @Test fun singleCompatibleFileAmongManyIsOffered() {
+        val source = fullSource("abcdef012345").copy(assetFilter = null)
+        val apk = fullRelease().assets.first()
+        val incompatible = List(20) { apk.copy(name = "build-$it-x86.apk") }
+        val release = fullRelease().copy(assets = listOf(apk) + incompatible)
+        val stored = SourceState(source.id, releases = listOf(release))
+        val encoded = encodeStates(mapOf(source.id to stored), supportedAbis = listOf("arm64-v8a"))
+        val restored = decodeStates(encoded).getValue(source.id)
+
+        assertEquals(
+            apk.url,
+            installOfferFor(source, restored, listOf("arm64-v8a"))?.candidate?.url,
+        )
+    }
+
+    @Test fun overLimitApkListWithoutAbisStillDropped() {
+        val source = fullSource("abcdef012345").copy(assetFilter = null)
+        val apk = fullRelease().assets.first()
+        val incompatible = List(19) { apk.copy(name = "build-$it-x86.apk") }
+        val release = fullRelease().copy(assets = listOf(apk) + incompatible + apk.copy(name = "other-arm64.apk"))
+        val stored = SourceState(source.id, releases = listOf(release))
+        val restored = decodeStates(encodeStates(mapOf(source.id to stored))).getValue(source.id)
+
+        assertTrue(restored.releases.isEmpty())
+    }
+
     @Test fun previouslyCappedAssetListIsDiscardedAndCheckedAgain() {
         val id = "abcdef012345"
         val apk = fullRelease().assets.first()
