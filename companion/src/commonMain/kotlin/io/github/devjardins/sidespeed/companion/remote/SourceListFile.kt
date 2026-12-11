@@ -121,7 +121,8 @@ object SourceListFile {
         var skipped = 0
         for (source in sources) {
             val pkg = source.pkg
-            if (pkg == null || source.sourceKind == SourceKind.FDROID_REPO.name.lowercase()) {
+            // An F-Droid address carries its fingerprint and package, so it round-trips as is.
+            if (pkg == null) {
                 skipped++
                 continue
             }
