@@ -81,6 +81,8 @@ import io.github.devjardins.sidespeed.ui.tools.HomeCard
 import io.github.devjardins.sidespeed.ui.tools.RebootConfirmScreen
 import io.github.devjardins.sidespeed.ui.tools.RebootRecoverySlot
 import io.github.devjardins.sidespeed.ui.tools.SpaceCard
+import io.github.devjardins.sidespeed.ui.tools.StorageScreen
+import io.github.devjardins.sidespeed.storage.AndroidAppSizes
 import io.github.devjardins.sidespeed.ui.tools.SourcesCard
 import io.github.devjardins.sidespeed.ui.tools.SourcesScreen
 import io.github.devjardins.sidespeed.ui.tools.ToolsFocusTarget
@@ -100,6 +102,7 @@ import io.github.devjardins.sidespeed.ui.theme.SideSpeedTheme
 private const val SUB_COMPILE = "COMPILE"
 private const val SUB_EXTRAS = "EXTRAS"
 private const val SUB_SOURCES = "SOURCES"
+private const val SUB_STORAGE = "STORAGE"
 private const val SUB_LANGUAGE = "LANGUAGE"
 private const val SUB_REBOOT_CONFIRM = "REBOOT_CONFIRM"
 private const val SUB_REBOOT_PAIRING = "REBOOT_PAIRING"
@@ -258,6 +261,7 @@ class MainActivity : ComponentActivity() {
                 val checkupOpenFocus = remember { FocusRequester() }
                 val extrasOpenFocus = remember { FocusRequester() }
                 val sourcesOpenFocus = remember { FocusRequester() }
+                val storageOpenFocus = remember { FocusRequester() }
                 val section = TvSection.fromSaved(sectionName)
                 val goSection: (TvSection) -> Unit = {
                     sectionName = it.name
@@ -416,6 +420,21 @@ class MainActivity : ComponentActivity() {
                             onBack = { applyBack(TvRoute.Sources) },
                         )
                     }
+                    subRouteName == SUB_STORAGE && app == null -> {
+                        val c = (application as SideSpeedApp).container
+                        StorageScreen(
+                            apps = { c.installedApps.list() },
+                            ticked = c.maintenanceStore.maintained,
+                            sizes = c.appSizes,
+                            deviceInfo = c.deviceInfo,
+                            cleanup = c.cleanup,
+                            sdk = android.os.Build.VERSION.SDK_INT,
+                            openUsageAccess = {
+                                runCatching { startActivity(AndroidAppSizes.usageAccessIntent()) }.isSuccess
+                            },
+                            onBack = { applyBack(TvRoute.Storage) },
+                        )
+                    }
                     subRouteName == SUB_LANGUAGE && app == null -> {
                         val shipped = remember { AppLanguage.shipped }
                         val chosen = remember { AppLanguage.chosen(this@MainActivity) }
@@ -523,6 +542,11 @@ class MainActivity : ComponentActivity() {
                                         deviceInfo = c.deviceInfo,
                                         cleanup = c.cleanup,
                                         setCleanupThreshold = c::setCleanupThreshold,
+                                        onOpenStorage = {
+                                            toolsFocusTargetName = ToolsFocusTarget.STORAGE.name
+                                            subRouteName = SUB_STORAGE
+                                        },
+                                        openStorageFocus = storageOpenFocus,
                                     )
                                 },
                                 animations = {
@@ -590,6 +614,7 @@ class MainActivity : ComponentActivity() {
                                     ToolsFocusTarget.EXTRAS to extrasOpenFocus,
                                     ToolsFocusTarget.SOURCES to sourcesOpenFocus,
                                     ToolsFocusTarget.REBOOT_RECOVERY to rebootRecoveryFocus,
+                                    ToolsFocusTarget.STORAGE to storageOpenFocus,
                                 ),
                                 embedded = true,
                             )

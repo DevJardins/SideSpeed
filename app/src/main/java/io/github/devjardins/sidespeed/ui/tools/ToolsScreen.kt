@@ -44,7 +44,7 @@ import io.github.devjardins.sidespeed.ui.theme.bleed
 import io.github.devjardins.sidespeed.ui.theme.signalAccent
 
 /** Where Tools focus lands when the workspace opens: the card that opened a sub-screen. */
-enum class ToolsFocusTarget { NONE, EXTRAS, SOURCES, REBOOT_RECOVERY, CHECKUP }
+enum class ToolsFocusTarget { NONE, EXTRAS, SOURCES, REBOOT_RECOVERY, CHECKUP, STORAGE }
 
 private data class ToolItem(val category: ToolCategory, val labelRes: Int, val icon: SsIconKind)
 
@@ -109,6 +109,7 @@ fun ToolsScreen(
             ToolsFocusTarget.SOURCES -> ToolCategory.SOURCES
             ToolsFocusTarget.REBOOT_RECOVERY -> ToolCategory.REBOOT_RECOVERY
             ToolsFocusTarget.CHECKUP -> ToolCategory.CHECKUP
+            ToolsFocusTarget.STORAGE -> ToolCategory.SPACE
             ToolsFocusTarget.NONE -> null
         }
         if (target != null) {

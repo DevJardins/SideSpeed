@@ -488,6 +488,28 @@ sources_save_failed	Couldn\\'t save that change. Try again.
 sources_supported_kinds	GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.
 sources_title	Update sources
 sources_type_address	Type the address of the app\\'s releases.
+storage_clean_busy	A cleanup is already running.
+storage_clean_confirm_body	Android clears cached files for every app on the TV\\'s internal storage. App data and sign-ins are kept. Apps may load pictures again the next time they open.
+storage_clean_confirm_title	Clean up now?
+storage_clean_confirm_yes	Clean up
+storage_clean_result	Free space before: %1$s. After: %2$s.
+storage_clean_running	This can take a minute and can\\'t be stopped once started.
+storage_clean_unmeasured	Done. Free space couldn\\'t be read.
+storage_col_app	App %1$s
+storage_col_cache	Cache %1$s
+storage_col_data	Data %1$s
+storage_empty	No apps here.
+storage_enable	Enable storage insights
+storage_enable_failed	The usage access page couldn\\'t be opened on this TV.
+storage_enable_hint	Pick SideSpeed in the list and allow usage access, then come back.
+storage_filter_selected	Selected
+storage_loading	Reading sizes…
+storage_no_access_page	This TV has no usage access setting, so data and cache sizes can\\'t be shown. App size counts the APK files only.
+storage_source_apk	App size counts the APK files only. Data and cache show — until you allow usage access.
+storage_source_full	Sizes come from Android\\'s storage records. App size includes compiled code.
+storage_source_old	App size counts the APK files only. This Android version doesn\\'t give apps data and cache sizes.
+storage_title	Storage
+storage_unknown	—
 tools_animations_body	Makes menus and screen changes move faster. It does not make apps load faster. Off removes animations completely; a few apps may look odd.
 tools_animations_faster	Faster (0.5×)
 tools_animations_fire_tv_note	On Fire TV, app animations stay at normal speed so the Settings menu keeps working.
@@ -568,6 +590,7 @@ tools_space_last_cleanup	Last cleanup: %1$s · %2$s
 tools_space_last_freed	freed %1$s
 tools_space_last_never	Last cleanup: never
 tools_space_loading	…
+tools_space_open_storage	See what uses space
 tools_space_title	Free up space
 tools_threshold_off	Off
 tools_title	Tools

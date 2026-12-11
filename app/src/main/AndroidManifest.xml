@@ -22,6 +22,8 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Launch-time backup: reading the events log when the helper is down (granted via shell helper). -->
     <uses-permission android:name="android.permission.READ_LOGS" tools:ignore="ProtectedPermissions" />
+    <!-- Optional usage access for the Storage screen's data and cache sizes; only the person grants it, in the TV's settings. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
     <!-- libadb-android's legacy manifest (no targetSdk) makes the merger imply these; SideSpeed needs none. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />

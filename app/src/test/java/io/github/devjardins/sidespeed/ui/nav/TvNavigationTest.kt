@@ -23,6 +23,7 @@ class TvNavigationTest {
     @Test fun sourcesReturnsToTools() {
         assertEquals(TvRoute.Section(TvSection.TOOLS), TvRoute.Sources.backTarget(TvSection.TOOLS))
         assertEquals(TvRoute.Section(TvSection.TOOLS), TvRoute.Sources.backTarget(TvSection.OVERVIEW))
+        assertEquals(TvRoute.Section(TvSection.TOOLS), TvRoute.Storage.backTarget(TvSection.OVERVIEW))
     }
 
     @Test fun sourcesRestoresByName() {
