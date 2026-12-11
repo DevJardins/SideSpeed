@@ -16,10 +16,10 @@ enum class CompileState {
     /** Checked by Android but not compiled ahead of time (`verify`, `quicken`, Android 7 `verify-profile`). */
     VERIFIED_ONLY,
 
-    /** Different levels on different processor types (ABIs). */
+    /** Parts of the app's code at different levels (per ABI, or base and split APKs). */
     MIXED,
 
-    /** Android runs it straight from the APK (`run-from-apk`, `run-from-vdex-fallback`). */
+    /** Android runs it without compiled code (`run-from-apk`, `run-from-vdex-fallback`, an Android 7 out-of-date file). */
     NOT_COMPILED,
 
     /** Android 7-era records: interpreted, not compiled (`interpret-only`, `verify-none`, `verify-at-runtime`, `extract`). */
@@ -52,7 +52,7 @@ enum class CompileState {
         /**
          * The state for every primary-dex filter of one app (one per ABI). Null or empty is
          * [UNKNOWN]; any unfamiliar filter makes the whole answer [UNKNOWN]; different known
-         * states across ABIs are [MIXED].
+         * states across lines (ABIs or split APKs) are [MIXED].
          */
         fun classify(filters: List<String>?): CompileState {
             if (filters.isNullOrEmpty()) return UNKNOWN
