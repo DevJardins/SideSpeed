@@ -100,7 +100,7 @@ android {
         // Same version as the TV app: the single source is sidespeed.versionName in
         // gradle.properties, computed by the root build script (0.7.0 -> 700).
         versionCode = rootProject.extra["sidespeedVersionCode"] as Int
-        versionName = providers.gradleProperty("sidespeed.versionName").get()
+        versionName = rootProject.extra["sidespeedVersionName"] as String
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }

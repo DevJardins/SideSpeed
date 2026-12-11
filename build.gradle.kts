@@ -47,15 +47,25 @@ plugins {
 }
 
 /**
+ * Single source for the user-visible version string: sidespeed.versionName in gradle.properties,
+ * trimmed of whitespace and a single leading `v`, since the parsers below accept both but the
+ * shipped versionName, update checks and release file names must never carry them. Consumed via
+ * `rootProject.extra["sidespeedVersionName"]`.
+ */
+val sidespeedVersionName: String by extra(
+    providers.gradleProperty("sidespeed.versionName").get().trim().removePrefix("v"),
+)
+
+/**
  * Single source for the Android versionCode of the TV app and the Companion app: derived from
- * sidespeed.versionName in gradle.properties as major*10000 + minor*100 + patch (0.7.0 -> 700),
+ * [sidespeedVersionName] as major*10000 + minor*100 + patch (0.7.0 -> 700),
  * so a version bump never needs a hand-maintained versionCode. Consumed via
  * `val sidespeedVersionCode: Int by rootProject.extra`. Minor and patch must stay below 100 to
  * keep the scheme collision-free; the build fails early otherwise.
  */
 val sidespeedVersionCode: Int by extra(
-    providers.gradleProperty("sidespeed.versionName").get().let { versionName ->
-        val parts = versionName.trim().removePrefix("v").split(".")
+    sidespeedVersionName.let { versionName ->
+        val parts = versionName.split(".")
         fun fail(what: String): Nothing = error("$what (sidespeed.versionName=$versionName)")
         if (parts.size != 3) fail("sidespeed.versionName must be three numeric parts (major.minor.patch)")
         val numbers = parts.map {
