@@ -191,6 +191,8 @@ data class RemoteApps(
     val learned: Boolean? = null,
     /** Whether any listed app has learned data; null when an older TV sends no learned columns. */
     val learnedAvailable: Boolean? = null,
+    /** The TV's free-space floor token; null when an older TV sends no floor column. */
+    val floor: String? = null,
 )
 
 /** One Auto-optimize history record: its result as a code, newest first. */
@@ -478,7 +480,7 @@ fun parseRecovery(rows: List<Map<String, String>>): RemoteRecovery? {
  * Parses `apps` rows: one head with the Auto-optimize mode plus one item per app. Null when
  * the head is missing or its mode is unknown (a cold TV reads as loading and is read again);
  * an app row with an invalid package is dropped, like a bad Check-up finding. The head's
- * learned columns are null when an older TV does not send them; the page then hides the row.
+ * learned columns and floor are null when an older TV does not send them; the page then hides the row.
  */
 fun parseApps(rows: List<Map<String, String>>): RemoteApps? {
     val head = headOf(rows) ?: return null
@@ -496,6 +498,7 @@ fun parseApps(rows: List<Map<String, String>>): RemoteApps? {
             "no" -> false
             else -> null
         },
+        floor = head[RemoteWire.COL_COMPILE_FLOOR]?.takeIf { it in RemoteWire.FLOOR_TOKENS },
     )
 }
 

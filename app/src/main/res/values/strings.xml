@@ -44,6 +44,10 @@
     <string name="maint_mode_selected">✓ %1$s</string>
     <!-- Button on Auto-optimize opening the optimization history list. -->
     <string name="maint_history_button">History</string>
+    <!-- Subheading above the Auto-optimize free-space floor buttons (500 MB, 1 GB, 2 GB). -->
+    <string name="maint_floor_title">Keep free space</string>
+    <!-- Caption under the free-space floor buttons. -->
+    <string name="maint_floor_caption">Auto-optimize skips speed compiles while free space is below this, and its history says so.</string>
     <!-- Empty state on the Auto-optimize history screen. -->
     <string name="maint_history_empty">Nothing has been optimized automatically yet.</string>
     <!-- Status pill on a successful Auto-optimize history row. -->

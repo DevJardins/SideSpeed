@@ -944,6 +944,10 @@
     <string name="tv_auto_selected_title">Selected apps</string>
     <!-- Auto-optimize mode description for Selected apps. -->
     <string name="tv_auto_selected_desc">Only the apps you pick. Open an app and choose “Keep this app optimized” to add it.</string>
+    <!-- Free-space floor title above the Auto-optimize floor choices. -->
+    <string name="tv_floor_title">Keep free space</string>
+    <!-- Free-space floor caption. Skipped speed compiles say so in the TV's history. -->
+    <string name="tv_floor_body">Auto-optimize skips speed compiles when free space is below this.</string>
     <!-- Title of the Smart Mode switch: whether compiles use learned picks. -->
     <string name="tv_smart_mode_title">Smart Mode</string>
     <!-- Body above the Smart Mode switch. Explains that launch times pick the faster setting, and that off means Speed unless chosen by hand. -->
