@@ -80,6 +80,13 @@ private const val NOTICE_MS = 4_000L
 /** How often a running job is re-read from the TV's jobs topic. */
 private const val JOB_POLL_MS = 3_000L
 
+/**
+ * How many silent polls end a job: the TV stopped answering mid-job (it rebooted or the link
+ * dropped), so the page stops polling like a gone slot instead of asking forever. A job that
+ * keeps answering stays polled no matter how long it runs.
+ */
+private const val MAX_POLL_FAILURES = 10
+
 /** How long a still-loading topic waits before being re-read. */
 private const val LOADING_RETRY_MS = 3_000L
 
@@ -1478,6 +1485,7 @@ class TvRemoteController(
         tvId: String,
         key: String,
     ) {
+        var failures = 0
         while (true) {
             delay(JOB_POLL_MS)
             val rows = try {
@@ -1490,19 +1498,17 @@ class TvRemoteController(
                 return
             } catch (_: Exception) {
                 null
-            } ?: continue
+            }
+            if (rows == null) {
+                failures++
+                if (failures < MAX_POLL_FAILURES) continue
+                onJobGone(topic, action, gen, tvId, key)
+                return
+            }
+            failures = 0
             val slot = rows.firstOrNull { it.topic == topic && it.action == action }
             if (slot == null) {
-                if (!isCurrent(gen, tvId)) return
-                updateFor(tvId) { it.copy(running = it.running - key) }
-                if (topic == RemoteWire.TOPIC_RECOVERY && action == RemoteWire.ACTION_RECOVERY_OFF) {
-                    rereadFor(topic, action, gen, tvId)
-                } else {
-                    // The phone saw this job running (its call returned ok job), so a gone slot means
-                    // the process restarted and the result with it.
-                    showNotice(key, UiText.Res(Res.string.tv_page_restarted), gen, tvId)
-                    rereadFor(topic, action, gen, tvId)
-                }
+                onJobGone(topic, action, gen, tvId, key)
                 return
             }
             if (!slot.running) {
@@ -1517,6 +1523,23 @@ class TvRemoteController(
                 rereadFor(topic, action, gen, tvId)
                 return
             }
+        }
+    }
+
+    /**
+     * A job the phone saw running is gone: its slot vanished, or the TV went silent for
+     * [MAX_POLL_FAILURES] polls. Either way the process restarted (or the link did) and the
+     * result with it, except for Auto-start helper off, whose synchronous acknowledgment is
+     * re-read cleanly instead.
+     */
+    private suspend fun onJobGone(topic: String, action: String, gen: Long, tvId: String, key: String) {
+        if (!isCurrent(gen, tvId)) return
+        updateFor(tvId) { it.copy(running = it.running - key) }
+        if (topic == RemoteWire.TOPIC_RECOVERY && action == RemoteWire.ACTION_RECOVERY_OFF) {
+            rereadFor(topic, action, gen, tvId)
+        } else {
+            showNotice(key, UiText.Res(Res.string.tv_page_restarted), gen, tvId)
+            rereadFor(topic, action, gen, tvId)
         }
     }
 
