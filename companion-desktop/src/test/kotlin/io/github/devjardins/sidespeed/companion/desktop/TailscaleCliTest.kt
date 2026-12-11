@@ -38,6 +38,18 @@ class TailscaleCliTest {
         assertTrue("took ${seconds}s", seconds < 10)
     }
 
+    @Test fun aHungCliLeavesNoTempFileBehind() = runBlocking {
+        val before = tmpDirTempFiles()
+        val cli = TailscaleCli(listOf(script("sleep 30")), timeoutSeconds = 1)
+        assertNull(cli.statusJson())
+        assertEquals(before, tmpDirTempFiles())
+    }
+
+    private fun tmpDirTempFiles(): Set<String> {
+        val dir = File(System.getProperty("java.io.tmpdir"))
+        return dir.listFiles { f -> f.isFile && f.name.startsWith("te-tailscale") }?.map { it.absolutePath }?.toSet().orEmpty()
+    }
+
     @Test fun aFailingCliOrMissingBinaryGivesNull() = runBlocking {
         assertNull(TailscaleCli(listOf(script("exit 1")), timeoutSeconds = 5).statusJson())
         assertNull(TailscaleCli(listOf("/nonexistent/tailscale"), timeoutSeconds = 5).statusJson())

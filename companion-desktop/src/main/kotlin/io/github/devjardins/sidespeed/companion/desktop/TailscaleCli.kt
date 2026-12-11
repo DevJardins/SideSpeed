@@ -41,6 +41,9 @@ class TailscaleCli(
             val p = pb.start()
             if (!p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
                 p.destroyForcibly()
+                // Let the kill release the output file first: on Windows deleting it while the
+                // process still holds it fails, orphaning a temp file on every poll.
+                p.waitFor(KILL_SETTLE_SECONDS, TimeUnit.SECONDS)
                 null
             } else if (p.exitValue() == 0) {
                 // The app-bundle binary prints a GUI error on stdout with exit 0 when it misfires; only
@@ -56,6 +59,7 @@ class TailscaleCli(
 
     companion object {
         const val APP_BUNDLE_EXE = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+        private const val KILL_SETTLE_SECONDS = 5L
 
         /** Status JSON only the owner can read. POSIX gets `rw-------`; other systems get the JDK default. */
         internal fun ownerOnlyTempFile(prefix: String, suffix: String): File {
