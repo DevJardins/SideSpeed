@@ -6,8 +6,18 @@ data class CompilerStatus(val filter: String?)
 enum class StatusBadge { SPEED_OK, SPEED_PROFILE, NEEDS_RECOMPILE, UNKNOWN }
 
 object DexoptParser {
-    private val statusRegex = Regex("""status=([A-Za-z-]+)""")
-    private val filterRegex = Regex("""compilation_filter=([a-z-]+)""")
+    // Each token is read whole, so "speed2" is an unfamiliar name rather than "speed".
+    private val statusRegex = Regex("""status=([A-Za-z0-9_-]+)""")
+    private val filterRegex = Regex("""compilation_filter=([A-Za-z0-9_-]+)""")
+
+    /** Android 7's state for an oat file whose code ART uses. */
+    private const val OAT_UP_TO_DATE = "kOatUpToDate"
+
+    /** Android 7's state for an oat file ART will not use: the app runs without its compiled code. */
+    private const val OAT_OUT_OF_DATE = "kOatOutOfDate"
+
+    /** What Android 8 and later record for the same case, so both read the same way. */
+    private const val STALE_FILTER = "run-from-apk"
     private const val SECONDARY_MARKER = "known secondary dex files"
 
     fun parse(dump: String, pkg: String): CompilerStatus = parse(dump.lines(), pkg)
@@ -27,6 +37,9 @@ object DexoptParser {
      * (an unreadable line could be the worst ABI). Secondary dex files are ignored.
      */
     fun filters(lines: List<String>, pkg: String): List<String>? = firstBlock(lines, pkg)?.filters
+
+    /** True when [lines] hold a dexopt block for [pkg], readable or not. */
+    fun hasBlock(lines: List<String>, pkg: String): Boolean = firstBlock(lines, pkg) != null
 
     /** The detailed [CompileState] of [pkg] in [dump]; [CompileState.UNKNOWN] when it can't be read. */
     fun state(dump: String, pkg: String): CompileState = state(dump.lines(), pkg)
@@ -76,10 +89,21 @@ object DexoptParser {
 
     private fun indentOf(line: String) = line.length - line.trimStart().length
 
-    /** First non-oat-state `status=` token (those start with 'k', e.g. kOatUpToDate), else `compilation_filter=`. */
-    private fun filterOf(line: String): String? =
-        statusRegex.findAll(line).map { it.groupValues[1] }.firstOrNull { !it.startsWith("k") }
-            ?: filterRegex.find(line)?.groupValues?.get(1)
+    /**
+     * First non-oat-state `status=` token (oat states start with 'k', e.g. kOatUpToDate), else the
+     * Android 7 `compilation_filter=`. That filter only counts when its oat file is up to date: an
+     * out-of-date file reads as [STALE_FILTER], and any other oat state can't be read (null).
+     */
+    private fun filterOf(line: String): String? {
+        val statuses = statusRegex.findAll(line).map { it.groupValues[1] }.toList()
+        statuses.firstOrNull { !it.startsWith("k") }?.let { return it }
+        val filter = filterRegex.find(line)?.groupValues?.get(1) ?: return null
+        return when (statuses.firstOrNull()) {
+            null, OAT_UP_TO_DATE -> filter
+            OAT_OUT_OF_DATE -> STALE_FILTER
+            else -> null
+        }
+    }
 
     internal fun rank(filter: String): Int = when (filter) {
         "speed" -> 2
