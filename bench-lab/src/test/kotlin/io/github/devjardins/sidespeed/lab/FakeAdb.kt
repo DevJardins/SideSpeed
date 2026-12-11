@@ -13,6 +13,9 @@ class FakeAdb : Adb {
     /** Runs before host stubs; returning null falls through to them. */
     var hostHandler: ((List<String>) -> AdbResult?)? = null
 
+    /** Runs before pull stubs; returning null falls through to them. */
+    var pullHandler: ((List<String>) -> AdbResult?)? = null
+
     /** Answers to hand out in call order, falling back to the [onShell] stub when exhausted. */
     fun onShellSequence(vararg args: String, results: List<AdbResult>) {
         queues[listOf("shell") + args.toList()] = ArrayDeque(results)
@@ -28,6 +31,11 @@ class FakeAdb : Adb {
         return this
     }
 
+    fun onPull(remote: String, local: String, out: String = "", exit: Int = 0, err: String = ""): FakeAdb {
+        stubs[listOf("pull", remote, local)] = AdbResult(exit, out, err)
+        return this
+    }
+
     override fun shell(vararg args: String, timeoutMs: Long): AdbResult {
         val key = listOf("shell") + args.toList()
         calls += key
@@ -40,6 +48,13 @@ class FakeAdb : Adb {
         val key = listOf("host") + args.toList()
         calls += key
         hostHandler?.invoke(key)?.let { return it }
+        return stubs[key] ?: AdbResult(1, "", "FakeAdb: no stub for ${key.joinToString(" ")}")
+    }
+
+    override fun pull(remote: String, local: String, timeoutMs: Long): AdbResult {
+        val key = listOf("pull", remote, local)
+        calls += key
+        pullHandler?.invoke(key)?.let { return it }
         return stubs[key] ?: AdbResult(1, "", "FakeAdb: no stub for ${key.joinToString(" ")}")
     }
 

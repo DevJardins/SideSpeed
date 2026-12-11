@@ -25,7 +25,7 @@ fun trace(adb: Adb, app: LabApp, localDir: java.io.File): java.io.File {
             process.destroyForcibly()
             throw IllegalStateException("perfetto did not finish for ${app.pkg}.")
         }
-        if (adb.host("pull", REMOTE_TRACE, local.absolutePath).exit != 0) {
+        if (adb.pull(REMOTE_TRACE, local.absolutePath).exit != 0) {
             throw IllegalStateException("Couldn't pull the trace for ${app.pkg}.")
         }
     } finally {

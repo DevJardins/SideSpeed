@@ -741,7 +741,7 @@ private fun apkSha256(adb: Adb, pkg: String): String? = try {
         .firstOrNull { it.startsWith("package:") }?.removePrefix("package:") ?: return null
     val tmp = Files.createTempFile("bench-lab-apk", ".apk").toFile()
     try {
-        if (adb.host("pull", remote, tmp.absolutePath).exit != 0) return null
+        if (adb.pull(remote, tmp.absolutePath).exit != 0) return null
         val digest = MessageDigest.getInstance("SHA-256")
         tmp.inputStream().use { input ->
             val buf = ByteArray(64 * 1024)

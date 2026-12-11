@@ -50,7 +50,7 @@ class Video(private val adb: Adb, private val ffmpeg: String = "/opt/homebrew/bi
                 process.destroyForcibly()
                 throw IllegalStateException("screenrecord did not finish for $state.")
             }
-            if (adb.host("pull", remote, local.absolutePath).exit != 0) {
+            if (adb.pull(remote, local.absolutePath).exit != 0) {
                 throw IllegalStateException("Couldn't pull the $state recording.")
             }
         } finally {
