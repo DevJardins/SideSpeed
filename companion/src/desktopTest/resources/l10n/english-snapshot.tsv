@@ -408,6 +408,7 @@ tv_page_busy	Already running on your TV.
 tv_page_cant_reach	Couldn't reach this TV.
 tv_page_failed	Couldn't do that on your TV.
 tv_page_finish_on_tv	Finish this on your TV.
+tv_page_lost_contact	Lost contact with your TV. Check the result there.
 tv_page_needs_update	Update SideSpeed on your TV to use this from here.
 tv_page_refresh	Refresh
 tv_page_restarted	SideSpeed on your TV restarted. Check the result there.

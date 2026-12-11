@@ -471,6 +471,7 @@
     <string name="tv_page_failed">Couldn't do that on your TV.</string>
     <!-- Notice when the TV restarted mid-job and the result is gone. Keep: SideSpeed -->
     <string name="tv_page_restarted">SideSpeed on your TV restarted. Check the result there.</string>
+    <string name="tv_page_lost_contact">Lost contact with your TV. Check the result there.</string>
     <!-- Shown instead of a button for Check-up findings handled on the TV itself. -->
     <string name="tv_page_finish_on_tv">Finish this on your TV.</string>
     <!-- Check-up card title. Keep: Check-up -->

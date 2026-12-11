@@ -13,6 +13,7 @@ import io.github.devjardins.sidespeed.companion.resources.tv_sources_link_refuse
 import io.github.devjardins.sidespeed.companion.resources.tv_page_cant_reach
 import io.github.devjardins.sidespeed.companion.resources.tv_page_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_page_needs_update
+import io.github.devjardins.sidespeed.companion.resources.tv_page_lost_contact
 import io.github.devjardins.sidespeed.companion.resources.tv_page_restarted
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_grant_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_reboot_location_off
@@ -267,6 +268,60 @@ class TvRemoteControllerTest {
         val key = remoteJobKey(RemoteWire.TOPIC_CHECKUP, "clean_up")
         assertEquals(UiText.Res(Res.string.tv_page_restarted), state.notices[key])
         assertTrue(key !in state.running)
+    }
+
+    @Test fun pollingStopsAfterRepeatedReadFailures() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFake(mapOf(TvCommands.callCheckupFix("clean_up") to okJob()))
+        fake.loseConnectionOn = TvCommands.QUERY_JOBS
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.fix("clean_up")
+        runCurrent()
+        val key = remoteJobKey(RemoteWire.TOPIC_CHECKUP, "clean_up")
+        assertEquals(setOf(key), ctrl.state.value!!.running)
+        advanceTimeBy(11 * 3_000L)
+        runCurrent()
+        val state = ctrl.state.value!!
+        assertEquals(UiText.Res(Res.string.tv_page_lost_contact), state.notices[key])
+        assertTrue(key !in state.running)
+        // Nothing keeps polling a dead session.
+        val jobReads = fake.sent.count { it == TvCommands.QUERY_JOBS }
+        advanceTimeBy(30_000L)
+        runCurrent()
+        assertEquals(jobReads, fake.sent.count { it == TvCommands.QUERY_JOBS })
+    }
+
+    @Test fun pollingSurvivesAFewFailedReads() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFake(mapOf(TvCommands.callCheckupFix("clean_up") to okJob()))
+        val badRow = "Row: 0 v=1, kind=item, topic=, action=clean_up, state=running, code=, bytes=, " +
+            "count=, started_ms=100, finished_ms="
+        fake.nextAnswers[TvCommands.QUERY_JOBS] = ArrayDeque(
+            listOf(
+                jobsRow("clean_up", running = true),
+                badRow,
+                jobsRow("clean_up", running = true),
+                jobsRow("clean_up", running = false, code = "freed", bytes = "1200000000"),
+            ),
+        )
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.fix("clean_up")
+        runCurrent()
+        advanceTimeBy(4 * 3_000L)
+        runCurrent()
+        val state = ctrl.state.value!!
+        val key = remoteJobKey(RemoteWire.TOPIC_CHECKUP, "clean_up")
+        assertTrue(key !in state.running)
+        val expected = UiText.Res(Res.string.tv_checkup_done_freed, listOf(remoteBytes(1_200_000_000L)))
+        assertEquals(expected, state.notices[key])
     }
 
     @Test fun hideClosesSession() = runTest(UnconfinedTestDispatcher()) {
