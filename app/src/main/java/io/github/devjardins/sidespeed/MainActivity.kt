@@ -424,11 +424,12 @@ class MainActivity : ComponentActivity() {
                     subRouteName == SUB_STORAGE && app == null -> {
                         val c = (application as SideSpeedApp).container
                         StorageScreen(
-                            apps = { c.installedApps.list() },
+                            apps = { c.installedApps.listAll() },
                             ticked = c.maintenanceStore.maintained,
                             sizes = c.appSizes,
                             deviceInfo = c.deviceInfo,
                             cleanup = c.cleanup,
+                            cleanScope = c.appScope,
                             sdk = android.os.Build.VERSION.SDK_INT,
                             openUsageAccess = {
                                 runCatching { startActivity(AndroidAppSizes.usageAccessIntent()) }.isSuccess

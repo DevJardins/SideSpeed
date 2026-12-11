@@ -670,12 +670,16 @@
     <string name="tools_space_open_storage">See what uses space</string>
     <!-- Storage screen headline. -->
     <string name="storage_title">Storage</string>
-    <!-- Storage screen filter: apps ticked for Auto-optimize in My Apps. -->
-    <string name="storage_filter_selected">Selected</string>
+    <!-- Storage screen filter: apps ticked to stay optimized. -->
+    <string name="storage_filter_kept">Kept optimized</string>
     <!-- Caption when sizes come from Android's storage records (usage access granted). -->
     <string name="storage_source_full">Sizes come from Android\'s storage records. App size includes compiled code.</string>
+    <!-- Storage screen: how to remove the usage access permission SideSpeed was given. -->
+    <string name="storage_usage_access_off">You can turn this off in Android\'s Settings, under Usage access.</string>
     <!-- Caption when usage access is not granted. "—" is the symbol shown for an unknown size. -->
     <string name="storage_source_apk">App size counts the APK files only. Data and cache show — until you allow usage access.</string>
+    <!-- Storage screen, APK-only sizes: built-in apps whose files are not on this storage. "—" is the unknown-size symbol. -->
+    <string name="storage_source_apk_builtin">Apps built into the TV show — because their files aren\'t on this storage.</string>
     <!-- Caption on Android 7, which can't report data and cache sizes to apps. -->
     <string name="storage_source_old">App size counts the APK files only. This Android version doesn\'t give apps data and cache sizes.</string>
     <!-- Caption when the TV has no usage access settings page. -->
@@ -688,6 +692,8 @@
     <string name="storage_enable_failed">The usage access page couldn\'t be opened on this TV.</string>
     <!-- Shown while app sizes are being read. -->
     <string name="storage_loading">Reading sizes…</string>
+    <!-- Storage screen: shown when the app list or sizes could not be read. -->
+    <string name="storage_load_failed">SideSpeed couldn\'t read app sizes. Open this screen again to retry.</string>
     <!-- Empty state for the current Storage filter. -->
     <string name="storage_empty">No apps here.</string>
     <!-- Symbol for a size that is not known. Never 0. -->
@@ -710,6 +716,8 @@
     <string name="storage_clean_result">Free space before: %1$s. After: %2$s.</string>
     <!-- Shown when another cleanup was already running. -->
     <string name="storage_clean_busy">A cleanup is already running.</string>
+    <!-- Storage screen: the cache cleanup failed with an error. -->
+    <string name="storage_clean_failed">Cleanup couldn\'t run. Check that the helper is running, then try again.</string>
     <!-- Shown when cleanup ran but free space couldn't be read. -->
     <string name="storage_clean_unmeasured">Done. Free space couldn\'t be read.</string>
     <!-- Animations card title on Tools. -->
