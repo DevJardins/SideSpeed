@@ -19,23 +19,27 @@ class DesktopTrayTest {
 
     @Test
     fun gdbusReplyTrueMeansATrayHostIsRunning() {
-        assertTrue(LinuxTrayHost.parseNameHasOwner("(true,)\n"))
+        assertTrue(LinuxTrayHost.parseHostRegistered("(<true>,)\n"))
     }
 
     @Test
     fun dbusSendReplyTrueMeansATrayHostIsRunning() {
         val reply = "method return time=1.2 sender=org.freedesktop.DBus -> destination=:1.9 serial=3 reply_serial=2\n" +
-            "   boolean true\n"
-        assertTrue(LinuxTrayHost.parseNameHasOwner(reply))
+            "   variant       boolean true\n"
+        assertTrue(LinuxTrayHost.parseHostRegistered(reply))
     }
 
     @Test
     fun falseEmptyOrErrorRepliesMeanNoTrayHost() {
-        assertFalse(LinuxTrayHost.parseNameHasOwner("(false,)\n"))
-        assertFalse(LinuxTrayHost.parseNameHasOwner("   boolean false\n"))
-        assertFalse(LinuxTrayHost.parseNameHasOwner(""))
-        assertFalse(LinuxTrayHost.parseNameHasOwner("Error: Cannot autolaunch D-Bus without X11 \$DISPLAY"))
-        assertFalse(LinuxTrayHost.parseNameHasOwner("bash: gdbus: command not found (true,)"))
+        assertFalse(LinuxTrayHost.parseHostRegistered("(true,)\n"))
+        assertFalse(LinuxTrayHost.parseHostRegistered("   boolean true\n"))
+        assertFalse(LinuxTrayHost.parseHostRegistered("(<false>,)\n"))
+        assertFalse(LinuxTrayHost.parseHostRegistered("   variant       boolean false\n"))
+        assertFalse(LinuxTrayHost.parseHostRegistered("(false,)\n"))
+        assertFalse(LinuxTrayHost.parseHostRegistered("   boolean false\n"))
+        assertFalse(LinuxTrayHost.parseHostRegistered(""))
+        assertFalse(LinuxTrayHost.parseHostRegistered("Error: Cannot autolaunch D-Bus without X11 \$DISPLAY"))
+        assertFalse(LinuxTrayHost.parseHostRegistered("bash: gdbus: command not found (true,)"))
     }
 
     @Test

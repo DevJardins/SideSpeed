@@ -9,13 +9,37 @@ import android.content.Context
 import io.github.devjardins.sidespeed.SideSpeedApp
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
+
+/** One active execution, accessed on the JobService callback thread. */
+internal class SourceCheckRuns {
+    private var active: Job? = null
+
+    fun start(job: Job) {
+        val previous = active
+        active = job
+        previous?.cancel()
+    }
+
+    fun stop() {
+        val previous = active
+        active = null
+        previous?.cancel()
+    }
+
+    fun finish(job: Job): Boolean {
+        if (active !== job) return false
+        active = null
+        return true
+    }
+}
 
 /**
  * Daily source check: rechecks due sources, then notifies once per new update version.
@@ -23,30 +47,32 @@ import java.util.concurrent.TimeUnit
  */
 class SourceCheckJob : JobService() {
     private val scope = CoroutineScope(
-        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> },
+        SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, _ -> },
     )
-    private val running = ConcurrentHashMap<Int, Job>()
+    private val running = SourceCheckRuns()
 
     override fun onStartJob(params: JobParameters): Boolean {
         val container = (application as SideSpeedApp).container
-        val job = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val self = checkNotNull(coroutineContext[Job])
             try {
-                container.sourceUpdatesRunner.runDaily()
+                withContext(Dispatchers.Default) { container.sourceUpdatesRunner.runDaily() }
             } finally {
-                running.remove(params.jobId)
-                jobFinished(params, false)
+                if (running.finish(self)) jobFinished(params, false)
             }
         }
-        running.put(params.jobId, job)?.cancel()
+        running.start(job)
+        job.start()
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        running.remove(params.jobId)?.cancel()
+        running.stop()
         return false
     }
 
     override fun onDestroy() {
+        running.stop()
         scope.cancel()
         super.onDestroy()
     }

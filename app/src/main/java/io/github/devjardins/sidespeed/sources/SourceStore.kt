@@ -274,8 +274,9 @@ private fun encodeState(state: SourceState): String {
     val releases = JSONArray()
     obj.put("releases", releases)
     var bytes = obj.toString().utf8Bytes()
-    for (release in state.releases.asSequence().filter { it.hasBoundedStrings() }.take(MAX_CACHED_RELEASES)) {
-        val item = encodeRelease(release)
+    for (release in state.releases.asSequence().filter { it.hasBoundedStrings() }) {
+        if (releases.length() >= MAX_CACHED_RELEASES) break
+        val item = encodeRelease(release) ?: continue
         val size = item.toString().utf8Bytes() + if (releases.length() == 0) 0 else 1
         if (bytes + size > MAX_STATE_BYTES) continue
         releases.put(item)
@@ -316,18 +317,26 @@ internal fun decodeStates(json: String): Map<String, SourceState> {
 private fun decodeState(id: String, obj: JSONObject): SourceState? = try {
     val releases = mutableListOf<ResolvedRelease>()
     val array = obj.optJSONArray("releases")
+    var needsRefresh = false
     if (array != null) {
         for (i in 0 until array.length()) {
             if (releases.size == MAX_CACHED_RELEASES) break
             val item = array.optJSONObject(i) ?: continue
+            // The original codec could stop at 20 assets without recording what was left out.
+            if (!item.optBoolean("completeApkList") &&
+                (item.optJSONArray("assets")?.length() ?: 0) >= MAX_CACHED_ASSETS
+            ) {
+                needsRefresh = true
+                continue
+            }
             decodeRelease(item)?.let { releases += it }
         }
     }
     val errorCode = obj.optStringOrNull("lastError")
     SourceState(
         id = id,
-        etag = obj.optStringOrNull("etag")?.takeIf { it.length <= MAX_CACHED_STRING_CHARS },
-        lastCheckMs = obj.optLong("lastCheckMs", 0L),
+        etag = obj.optStringOrNull("etag")?.takeIf { !needsRefresh && it.length <= MAX_CACHED_STRING_CHARS },
+        lastCheckMs = if (needsRefresh) 0L else obj.optLong("lastCheckMs", 0L),
         lastError = ResolveError.values().find { it.code == errorCode },
         releases = releases,
     )
@@ -335,13 +344,17 @@ private fun decodeState(id: String, obj: JSONObject): SourceState? = try {
     null
 }
 
-private fun encodeRelease(release: ResolvedRelease): JSONObject {
+private fun encodeRelease(release: ResolvedRelease): JSONObject? {
+    val apks = release.assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+    // A partial list can make several matching APKs look like one.
+    if (apks.size > MAX_CACHED_ASSETS || apks.any { !it.hasBoundedStrings() }) return null
     val obj = JSONObject()
+    obj.put("completeApkList", true)
     obj.put("versionName", release.versionName)
     if (release.versionCode != null) obj.put("versionCode", release.versionCode)
     obj.put("prerelease", release.prerelease)
     val assets = JSONArray()
-    for (asset in release.assets.asSequence().filter { it.hasBoundedStrings() }.take(MAX_CACHED_ASSETS)) {
+    for (asset in apks) {
         val item = JSONObject()
         item.put("name", asset.name)
         item.put("url", asset.url)
@@ -366,10 +379,10 @@ private fun decodeRelease(obj: JSONObject): ResolvedRelease? = try {
     val assets = mutableListOf<ResolvedAsset>()
     val array = obj.optJSONArray("assets")
     if (array != null) {
+        if (array.length() > MAX_CACHED_ASSETS) return null
         for (i in 0 until array.length()) {
-            if (assets.size == MAX_CACHED_ASSETS) break
-            val item = array.optJSONObject(i) ?: continue
-            decodeAsset(item)?.let { assets += it }
+            val item = array.optJSONObject(i) ?: return null
+            assets += decodeAsset(item) ?: return null
         }
     }
     ResolvedRelease(

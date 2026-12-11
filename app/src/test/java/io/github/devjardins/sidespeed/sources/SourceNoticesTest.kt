@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -65,6 +66,18 @@ private fun update(
 )
 
 class SourceNoticesTest {
+    @Test fun autoInstallSlotsPersistAndExpireIndividually() {
+        val prefs = FakeNoticePrefs()
+        val notices = SourceNotices(prefs)
+        val now = 2 * SOURCE_CHECK_INTERVAL_MS
+        repeat(3) { assertTrue(notices.reserveAutoInstall(now + it)) }
+
+        val restarted = SourceNotices(prefs)
+        assertFalse(restarted.reserveAutoInstall(now + SOURCE_CHECK_INTERVAL_MS - 1))
+        assertTrue(restarted.reserveAutoInstall(now + SOURCE_CHECK_INTERVAL_MS))
+        assertFalse(restarted.hasAutoInstallSlot(now + SOURCE_CHECK_INTERVAL_MS))
+    }
+
     @Test fun recordThenNotified() {
         val notices = SourceNotices(FakeNoticePrefs())
         assertEquals(emptyMap<String, String>(), notices.notified())

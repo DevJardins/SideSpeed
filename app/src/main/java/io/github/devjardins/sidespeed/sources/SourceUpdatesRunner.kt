@@ -60,7 +60,7 @@ class SourceUpdatesRunner(
         { _, _ -> null },
     private val postResult: (kind: AutoResult, pkg: String, label: String, versionName: String) -> Unit =
         { _, _, _, _ -> },
-    private val maxAutoPerRun: Int = 3,
+    private val maxAutoPerRun: Int = MAX_AUTO_INSTALLS_PER_DAY,
 ) {
     private val running = AtomicBoolean(false)
 
@@ -128,8 +128,9 @@ class SourceUpdatesRunner(
             }
             .sortedBy { byId.getValue(it.sourceId).addedAtMs }
             .take(maxAutoPerRun)
-        if (candidates.isEmpty() || !helperUp()) return
+        if (candidates.isEmpty() || !notices.hasAutoInstallSlot(System.currentTimeMillis()) || !helperUp()) return
         for (update in candidates) {
+            if (!notices.hasAutoInstallSlot(System.currentTimeMillis())) break
             val candidate = update.candidate ?: continue
             // The person may have turned Auto-update off or removed the source
             // while an earlier install downloaded: re-read the store and skip

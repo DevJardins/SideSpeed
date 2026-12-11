@@ -427,13 +427,16 @@ class AppContainer(context: Context) {
             cacheDir = appContext.cacheDir,
             // Rebuild the daily job's pick from the installed apps and saved sources after downloading.
             revalidateUnattended = { request ->
-                io.github.devjardins.sidespeed.sources.unattendedStillWanted(
+                val wanted = io.github.devjardins.sidespeed.sources.unattendedStillWanted(
                     request,
                     withContext(Dispatchers.IO) { installedApps.list() },
                     sourceStore.sources.first(),
                     sourceStore.states.first(),
                     Build.SUPPORTED_ABIS.toList(),
                 )
+                wanted && withContext(Dispatchers.IO) {
+                    sourceNotices.reserveAutoInstall(System.currentTimeMillis())
+                }
             },
         )
     }
