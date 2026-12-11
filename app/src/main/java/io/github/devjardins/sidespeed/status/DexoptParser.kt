@@ -14,6 +14,30 @@ object DexoptParser {
 
     /** Same as [parse], on a dump already split into lines (to parse many packages from one dump). */
     fun parse(lines: List<String>, pkg: String): CompilerStatus {
+        val block = firstBlock(lines, pkg) ?: return CompilerStatus(null)
+        // A line we cannot read could be the worst ABI, so the honest answer is "unknown".
+        val filters = block.filters ?: return CompilerStatus(null)
+        // Lowest wins so a half-compiled app never shows "speed"; minBy keeps the first on ties.
+        return CompilerStatus(filters.minByOrNull { rank(it) })
+    }
+
+    /**
+     * Every primary-dex filter Android recorded for [pkg], one per ABI line, in dump order.
+     * Null when the package has no block, or when any line in its block cannot be read
+     * (an unreadable line could be the worst ABI). Secondary dex files are ignored.
+     */
+    fun filters(lines: List<String>, pkg: String): List<String>? = firstBlock(lines, pkg)?.filters
+
+    /** The detailed [CompileState] of [pkg] in [dump]; [CompileState.UNKNOWN] when it can't be read. */
+    fun state(dump: String, pkg: String): CompileState = state(dump.lines(), pkg)
+
+    /** Same as [state], on a dump already split into lines. */
+    fun state(lines: List<String>, pkg: String): CompileState = CompileState.classify(filters(lines, pkg))
+
+    /** [filters] is null when a status line in the block could not be read. */
+    private class Block(val filters: List<String>?)
+
+    private fun firstBlock(lines: List<String>, pkg: String): Block? {
         val header = "[$pkg]"
         // `dumpsys package <pkg>` repeats "[pkg]" in several sections (key sets, dexopt state, compiler stats);
         // the first block that carries any status/filter text is the dexopt block.
@@ -21,11 +45,11 @@ object DexoptParser {
             if (lines[start].trim() != header) continue
             parseBlock(lines, start)?.let { return it }
         }
-        return CompilerStatus(null)
+        return null
     }
 
     /** Null when the block at [start] mentions no status at all, so the caller can try the next header. */
-    private fun parseBlock(lines: List<String>, start: Int): CompilerStatus? {
+    private fun parseBlock(lines: List<String>, start: Int): Block? {
         val indent = indentOf(lines[start])
         val filters = mutableListOf<String>()
         var mentioned = false
@@ -40,10 +64,7 @@ object DexoptParser {
             if (filter == null) unresolved = true else filters += filter
         }
         if (!mentioned) return null
-        // A line we cannot read could be the worst ABI, so the honest answer is "unknown".
-        if (unresolved) return CompilerStatus(null)
-        // Lowest wins so a half-compiled app never shows "speed"; minBy keeps the first on ties.
-        return CompilerStatus(filters.minByOrNull { rank(it) })
+        return Block(if (unresolved) null else filters)
     }
 
     fun badge(status: CompilerStatus): StatusBadge = when (status.filter) {

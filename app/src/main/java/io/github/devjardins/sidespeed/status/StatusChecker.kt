@@ -26,6 +26,20 @@ class StatusChecker(private val runner: CommandRunner) : BadgeSource {
     }
 
     /**
+     * The detailed [CompileState] of [pkg], read like [check]: `dumpsys package dexopt` first, then
+     * `dumpsys package <pkg>` when that fails or has no usable block. Reading it again is the only way
+     * a compile earns a state: a command's "Success" never does.
+     */
+    suspend fun state(pkg: String): CompileState {
+        val (code, dump) = run("dumpsys package dexopt")
+        if (code == 0) {
+            val state = DexoptParser.state(dump, pkg)
+            if (state != CompileState.UNKNOWN) return state
+        }
+        return DexoptParser.state(run("dumpsys package $pkg").second, pkg)
+    }
+
+    /**
      * Badges for many packages from ONE `dumpsys package dexopt` call (no per-package fallback).
      * Throws [IOException] if the command fails, so the caller can show no badges at all.
      */

@@ -34,6 +34,30 @@ class StatusCheckerTest {
         assertEquals(listOf("dumpsys package dexopt"), fake.commands)
     }
 
+    @Test fun stateFallsBackToPackageDump() = runTest {
+        val fake = FakeAdbBackend()
+        fake.on("dumpsys package dexopt") { listOf("  [other.pkg]", "      arm64: [status=speed]") to 0 }
+        fake.on("dumpsys package $pkg") { listOf("  [$pkg]", "      arm64: [status=verify] [reason=install]") to 0 }
+        assertEquals(CompileState.VERIFIED_ONLY, StatusChecker(fake).state(pkg))
+        assertEquals(listOf("dumpsys package dexopt", "dumpsys package $pkg"), fake.commands)
+    }
+
+    @Test fun stateReadsDexoptOnceWhenItHasTheBlock() = runTest {
+        val fake = FakeAdbBackend()
+        fake.on("dumpsys package dexopt") {
+            listOf("  [$pkg]", "      arm64: [status=speed]", "      arm: [status=speed-profile]") to 0
+        }
+        assertEquals(CompileState.MIXED, StatusChecker(fake).state(pkg))
+        assertEquals(listOf("dumpsys package dexopt"), fake.commands)
+    }
+
+    @Test fun stateUnknownWhenNeitherDumpHasIt() = runTest {
+        val fake = FakeAdbBackend()
+        fake.on("dumpsys package dexopt") { emptyList<String>() to 1 }
+        fake.on("dumpsys package $pkg") { listOf("Packages:") to 0 }
+        assertEquals(CompileState.UNKNOWN, StatusChecker(fake).state(pkg))
+    }
+
     @Test(expected = AdbConnectionLost::class) fun connectionLostPropagates() = runTest {
         val fake = FakeAdbBackend()
         fake.dropAfterLines("dumpsys package dexopt", 0)
