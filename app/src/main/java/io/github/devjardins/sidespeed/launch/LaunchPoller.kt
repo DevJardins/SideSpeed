@@ -97,7 +97,10 @@ class LaunchPoller(
             val filter = dump?.let { DexoptParser.parse(it, t.pkg).filter } ?: return@mapNotNull null
             LaunchSample(t.pkg, version, filter, t.epochMs, t.ms)
         }
-        val readUpTo = maxOf(lastRead, tuples.maxOfOrNull { it.epochMs } ?: lastRead)
+        // Like `fresh` above, the watermark never advances over a tuple dated after
+        // now: it comes from a clock jump, not a launch, and pinning lastReadMs ahead
+        // would hide every real line until the clock catches up.
+        val readUpTo = maxOf(lastRead, tuples.filter { it.epochMs <= nowMs }.maxOfOrNull { it.epochMs } ?: lastRead)
         if (new.isNotEmpty() || readUpTo != lastRead) store.add(new, readUpTo)
         return new.size
     }

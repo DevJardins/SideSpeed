@@ -171,7 +171,9 @@ class LaunchPollerTest {
             },
             permitted = { true },
         )
-        assertEquals(1, poller(fake, store, helperUp = false, appLog = appLog).pollOnce())
+        // The log's newest line must be dated at or before now: a line from the
+        // future is a clock jump, and the watermark must not advance over it.
+        assertEquals(1, poller(fake, store, helperUp = false, appLog = appLog, now = { 1_796_187_956_000L }).pollOnce())
         assertEquals(
             listOf(LaunchSample("a.b", 7L, "speed-profile", 1_796_187_943_402L, 736)),
             store.samples.first(),
@@ -264,5 +266,29 @@ class LaunchPollerTest {
         assertEquals(0, poller(fake, store, reading = reading).pollOnce())
         assertEquals(listOf("revoke-read-logs"), fake.commands)
         assertEquals(false, reading.pendingLogRevoke.first())
+    }
+
+    @Test fun futureTuplesDoNotPinWatermark() = runTest {
+        val fake = FakeAdbBackend()
+        val store = FakeStore()
+        fake.on("launch-log 0") { listOf("1796191544000 a.b 736 1", "1796187943402 a.b 500 1") to 0 }
+        assertEquals(1, poller(fake, store).pollOnce())
+        assertEquals(
+            listOf(LaunchSample("a.b", 7L, "speed-profile", 1_796_187_943_402L, 500)),
+            store.samples.first(),
+        )
+        assertEquals(1_796_187_943_402L, store.lastReadMs.first())
+    }
+
+    @Test fun addExternalIgnoresFutureTuplesForWatermark() = runTest {
+        val fake = FakeAdbBackend()
+        val store = FakeStore()
+        store.seed(emptyList(), 1_796_187_942_000L)
+        val p = poller(fake, store)
+        val added = p.addExternal(listOf(LaunchTuple(1_796_191_544_000L, "a.b", 736, true)))
+        assertEquals(0, added)
+        assertTrue(store.samples.first().isEmpty())
+        assertEquals(1_796_187_942_000L, store.lastReadMs.first())
+        assertEquals(0, store.adds)
     }
 }
