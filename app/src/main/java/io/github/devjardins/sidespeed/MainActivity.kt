@@ -656,8 +656,7 @@ class MainActivity : ComponentActivity() {
                                 maintained = (application as SideSpeedApp).container.maintenanceStore.maintained,
                                 appUpdates = (application as SideSpeedApp).container.appUpdateCatalog,
                                 sourceUpdates = (application as SideSpeedApp).container.sourceUpdates,
-                                compileCosts = (application as SideSpeedApp).container.opHistory.records
-                                    .map { io.github.devjardins.sidespeed.history.lastCompiles(it) },
+                                compileRecords = (application as SideSpeedApp).container.compileRecords,
                                 onToggleKeep = { pkg, on ->
                                     lifecycleScope.launch {
                                         val c = (application as SideSpeedApp).container

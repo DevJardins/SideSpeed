@@ -20,8 +20,10 @@ enum class OpKind { COMPILE, RESET }
  * How it ended. [UNCERTAIN] means SideSpeed lost track mid-run (the helper or ADB link dropped,
  * an error, a reboot): Android may or may not have finished. It is never replayed from History;
  * the person reads the state again with Refresh.
+ * [NOT_APPLIED] means the compile reported success, but Android's records are a known state other
+ * than the one that mode should leave. An unknown after-state stays [OK].
  */
-enum class OpResult { OK, FAILED, UNCERTAIN }
+enum class OpResult { OK, FAILED, UNCERTAIN, NOT_APPLIED }
 
 /**
  * One operation, kept only on the TV. States are re-read from Android's records before and
@@ -52,6 +54,45 @@ fun opResult(finished: CompileEvent.Finished?): OpResult = when {
     finished.success -> OpResult.OK
     finished.outcome is CompileOutcome.ConnectionLost || finished.outcome is CompileOutcome.Error -> OpResult.UNCERTAIN
     else -> OpResult.FAILED
+}
+
+/**
+ * [opResult], then [OpResult.NOT_APPLIED] when a compile succeeded but the re-read state is known
+ * and is not the state [mode] should leave (`speed` → full, `speed-profile` → profile-guided).
+ * A missing or [CompileState.UNKNOWN] after-state stays [OpResult.OK]. Other modes and resets
+ * stay on [opResult].
+ */
+fun recordedResult(
+    kind: OpKind,
+    mode: String?,
+    finished: CompileEvent.Finished?,
+    after: CompileState?,
+): OpResult {
+    val base = opResult(finished)
+    if (base != OpResult.OK || kind != OpKind.COMPILE) return base
+    val expected = when (mode) {
+        "speed" -> CompileState.FULL
+        "speed-profile" -> CompileState.PROFILE_GUIDED
+        else -> return base
+    }
+    if (after == null || after == CompileState.UNKNOWN) return OpResult.OK
+    return if (after == expected) OpResult.OK else OpResult.NOT_APPLIED
+}
+
+/** How close a History compile's time must be to the stored last-compile time to show its cost. */
+const val COMPILE_COST_WINDOW_MS = 120_000L
+
+/**
+ * The free-space change to show on a My Apps row, or null. The newest record for [pkg] must be
+ * an OK compile in [lastMode] whose time is within [COMPILE_COST_WINDOW_MS] of [lastAtMs].
+ * A newer reset, a not-applied compile, a different mode, or a time further away hides the cost.
+ */
+fun costFor(records: List<OpRecord>, pkg: String, lastAtMs: Long, lastMode: String): Long? {
+    val newest = records.filter { it.pkg == pkg }.maxByOrNull { it.atMs } ?: return null
+    if (newest.kind != OpKind.COMPILE || newest.result != OpResult.OK) return null
+    if (newest.mode != lastMode) return null
+    if (kotlin.math.abs(newest.atMs - lastAtMs) > COMPILE_COST_WINDOW_MS) return null
+    return newest.freeDelta
 }
 
 const val OP_HISTORY_PER_APP = 10

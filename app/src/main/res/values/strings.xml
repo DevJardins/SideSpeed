@@ -363,9 +363,9 @@
     <string name="compile_reset_done">Reset. SideSpeed will leave this app alone until you compile it again.</string>
     <!-- Shown when the reset failed, below the buttons. -->
     <string name="compile_reset_failed">Couldn\'t reset this app.</string>
-    <!-- Result card title once SideSpeed has reset the app it just compiled. -->
-    <string name="compile_result_reset_title">Not compiled</string>
-    <!-- Result card line under compile_result_reset_title. -->
+    <!-- Result card title once SideSpeed has removed the compiled code it made for this app. -->
+    <string name="compile_result_reset_done_title">Compiled code removed</string>
+    <!-- Result card line under compile_result_reset_done_title. -->
     <string name="compile_result_reset_body">SideSpeed removed its compiled code for this app.</string>
     <!-- Compile screen card title: Android's own compile state for this app. -->
     <string name="compile_state_title">Compile state</string>
@@ -381,7 +381,7 @@
     <string name="compile_state_profile">Profile-guided</string>
     <!-- State: checked by Android but not compiled ahead of time (verify). -->
     <string name="compile_state_verified">Verified only</string>
-    <!-- State: different levels for different processor types. -->
+    <!-- State: parts of the app's code are at different levels. -->
     <string name="compile_state_mixed">Mixed</string>
     <!-- State: Android runs the app straight from its APK. -->
     <string name="compile_state_not_compiled">Not compiled</string>
@@ -393,15 +393,16 @@
     <string name="compile_state_unknown_note">Unknown doesn\'t mean the app isn\'t optimized. SideSpeed couldn\'t read Android\'s records, or they use a name it doesn\'t know.</string>
     <!-- Shown for a debug build at Verified only. Don't suggest trying again. -->
     <string name="compile_state_debug_note">This is a debug build. Android 12 and later can keep debug builds at Verified only, whatever is asked.</string>
-    <string name="compile_state_mixed_note">Parts of this app are at different levels for different processor types.</string>
+    <!-- Shown when parts of the app are at different compile levels. -->
+    <string name="compile_state_mixed_parts_note">Parts of this app\'s code are at different levels.</string>
     <string name="compile_state_can_change">This can change after an app update or when Android optimizes apps in the background.</string>
     <!-- Compile screen: this app's list of compiles and resets. -->
     <string name="compile_history_title">History</string>
     <string name="compile_history_empty">Nothing recorded for this app yet.</string>
     <!-- Button clearing this app's History. -->
     <string name="compile_history_clear">Clear history</string>
-    <!-- Shown when a History line's result is unknown. Keep: SideSpeed never runs it again by itself. -->
-    <string name="compile_history_uncertain_note">A result is unknown when SideSpeed lost the connection mid-run. Press Refresh to read the state again. SideSpeed doesn\'t run it again by itself.</string>
+    <!-- Shown when a History line's result is unknown. -->
+    <string name="compile_history_uncertain_hint">A result is unknown when SideSpeed lost the connection mid-run. Press Refresh to read the state again.</string>
     <!-- Must keep: free-space changes are approximate, not the size of compiled code. -->
     <string name="compile_history_approx_note">Free-space changes are approximate. Other apps write files at the same time, so they aren\'t the exact size of compiled code.</string>
     <!-- One History line. %1$s time, %2$s what ran, %3$s result, %4$s states, %5$s free-space change. -->
@@ -411,7 +412,11 @@
     <string name="history_kind_reset">Reset</string>
     <!-- History result. %1$s is whole seconds. -->
     <string name="history_result_ok">done in %1$s s</string>
+    <!-- History result when the operation finished in less than one second. -->
+    <string name="history_result_ok_under_second">done in under a second</string>
     <string name="history_result_failed">failed</string>
+    <!-- History line: the compile ran but Android's records did not change. -->
+    <string name="history_result_not_applied">Android kept the old state</string>
     <string name="history_result_uncertain">result unknown</string>
     <!-- History: state before and after, e.g. "Verified only → Full". -->
     <string name="history_states">%1$s → %2$s</string>

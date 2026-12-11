@@ -7,9 +7,12 @@ import io.github.devjardins.sidespeed.history.OpResult
 import io.github.devjardins.sidespeed.status.CompileState
 import io.github.devjardins.sidespeed.ui.text.UiText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
+import java.util.TimeZone
 
 class CompileStateTextTest {
     private fun rec(before: Long?, after: Long?) =
@@ -44,5 +47,28 @@ class CompileStateTextTest {
 
     @Test fun everyStateHasALabel() {
         CompileState.entries.forEach { stateLabel(it) }
+    }
+
+    @Test fun subSecondOpSaysUnderASecond() {
+        val under = rec(1L, 2L).copy(elapsedMs = 400)
+        assertEquals(UiText.Res(R.string.history_result_ok_under_second), opResultText(under))
+        val second = opResultText(rec(1L, 2L).copy(elapsedMs = 1_000)) as UiText.Res
+        assertEquals(R.string.history_result_ok, second.id)
+        assertEquals(UiText.Integer(1), second.args.single())
+    }
+
+    @Test fun readOnAnotherDayIsNotToday() {
+        val zone = TimeZone.getTimeZone("UTC")
+        val cal = Calendar.getInstance(zone)
+        cal.set(2026, Calendar.DECEMBER, 11, 15, 0, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        val afternoon = cal.timeInMillis
+        assertTrue(readIsToday(afternoon, afternoon + 3_600_000, zone))
+        cal.set(2026, Calendar.DECEMBER, 11, 23, 30, 0)
+        val late = cal.timeInMillis
+        cal.set(2026, Calendar.DECEMBER, 12, 0, 30, 0)
+        val afterMidnight = cal.timeInMillis
+        assertFalse(readIsToday(late, afterMidnight, zone))
+        assertTrue(readIsToday(afterMidnight, afterMidnight + 60_000, zone))
     }
 }
