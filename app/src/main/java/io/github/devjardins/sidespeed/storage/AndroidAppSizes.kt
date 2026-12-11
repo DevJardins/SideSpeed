@@ -42,10 +42,21 @@ class AndroidAppSizes(private val context: Context) : AppSizeSource {
         }
     }
 
-    override fun usageAccessPageExists(): Boolean = runCatching {
-        @Suppress("DEPRECATION")
-        pm.resolveActivity(usageAccessIntent(), 0) != null
-    }.getOrDefault(false)
+    override fun usageAccessPageExists(): Boolean = try {
+        // startActivity only matches CATEGORY_DEFAULT, so the check must too.
+        val resolved = if (Build.VERSION.SDK_INT >= 33) {
+            pm.resolveActivity(
+                usageAccessIntent(),
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            pm.resolveActivity(usageAccessIntent(), PackageManager.MATCH_DEFAULT_ONLY)
+        }
+        resolved != null
+    } catch (_: Exception) {
+        false
+    }
 
     override fun sizes(pkgs: Collection<String>, tier: SizeTier): Map<String, AppSize> =
         pkgs.associateWith { pkg ->
@@ -69,8 +80,13 @@ class AndroidAppSizes(private val context: Context) : AppSizeSource {
         )
     }.getOrNull()
 
-    /** The base and split APK files' lengths; null when any of them can't be read. */
+    /**
+     * The base and split APK files' lengths, or null when any of them can't be read.
+     * Built-in apps that were never updated keep their files off `/data/`; those
+     * sizes are unknown here, so the row shows "—".
+     */
     private fun apkSize(info: ApplicationInfo): Long? {
+        if (!countsOnDataStorage(info.sourceDir)) return null
         val paths = listOfNotNull(info.sourceDir) + (info.splitSourceDirs?.toList() ?: emptyList())
         return apkTotal(paths.map { path -> File(path).takeIf { it.isFile && it.canRead() }?.length() })
     }
