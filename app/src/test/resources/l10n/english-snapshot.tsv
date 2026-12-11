@@ -368,6 +368,8 @@ launch_share_title	Share launch times
 launch_share_why	If you share, SideSpeed uses launch times to pick faster settings for apps on TVs like yours.
 maint_auto_optimize_title	Auto-optimize
 maint_channel_name	Keeping apps optimized
+maint_floor_caption	Auto-optimize skips speed compiles while free space is below this, and its history says so.
+maint_floor_title	Keep free space
 maint_history_button	History
 maint_history_empty	Nothing has been optimized automatically yet.
 maint_history_failed	Failed: %1$s

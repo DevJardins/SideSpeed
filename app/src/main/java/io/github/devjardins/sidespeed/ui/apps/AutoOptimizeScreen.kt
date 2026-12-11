@@ -1,5 +1,9 @@
 package io.github.devjardins.sidespeed.ui.apps
 
+import io.github.devjardins.sidespeed.ui.text.uiText
+import io.github.devjardins.sidespeed.ui.text.UiText
+import kotlinx.coroutines.flow.emptyFlow
+import io.github.devjardins.sidespeed.maintenance.CompileFloor
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,9 +63,14 @@ fun AutoOptimizeScreen(
     onLearned: (Boolean) -> Unit,
     history: Flow<List<JobRecord>>,
     onBack: () -> Unit,
+    compileFloor: Flow<CompileFloor> = emptyFlow(),
+    onCompileFloor: (CompileFloor) -> Unit = {},
 ) {
     SsScreen {
-        AutoOptimizePane(mode, onMode, learnedPicks, learnedAvailable, onLearned, history, onBack = onBack)
+        AutoOptimizePane(
+            mode, onMode, learnedPicks, learnedAvailable, onLearned, history, onBack = onBack,
+            compileFloor = compileFloor, onCompileFloor = onCompileFloor,
+        )
     }
 }
 
@@ -79,7 +88,10 @@ fun AutoOptimizePane(
     onLearned: (Boolean) -> Unit,
     history: Flow<List<JobRecord>>,
     onBack: (() -> Unit)? = null,
+    compileFloor: Flow<CompileFloor> = emptyFlow(),
+    onCompileFloor: (CompileFloor) -> Unit = {},
 ) {
+    val floor by compileFloor.collectAsState(initial = null)
     var showHistory by remember { mutableStateOf(false) }
     val current by mode.collectAsState(initial = null)
     val learnedOn by learnedPicks.collectAsState(initial = true)
@@ -175,6 +187,21 @@ fun AutoOptimizePane(
                     )
                 }
             }
+            floor?.let { chosen ->
+                Text(stringResource(R.string.maint_floor_title), style = SsType.Body, color = SsColors.TextPrimary)
+                val floors = CompileFloor.entries
+                SsEqualTileRows(itemCount = floors.size, columns = 3) { index, tileModifier ->
+                    val f = floors[index]
+                    val label = f.shortLabel().resolve()
+                    SsButton(
+                        if (f == chosen) stringResource(R.string.maint_mode_selected, label) else label,
+                        onClick = { onCompileFloor(f) },
+                        selected = f == chosen,
+                        modifier = tileModifier,
+                    )
+                }
+                Text(stringResource(R.string.maint_floor_caption), style = SsType.Caption, color = SsColors.TextSecondary)
+            }
             SsButton(
                 stringResource(R.string.maint_history_button),
                 onClick = { returnToHistory = true; showHistory = true },
@@ -258,4 +285,11 @@ private fun HistoryRecordPill(r: JobRecord) {
         else ->
             SsPill(stringResource(R.string.maint_history_failed, r.display.resolve()), SsColors.WarnPillBg, SsColors.WarnPillText)
     }
+}
+
+/** Short choice label for the free-space floor, e.g. "512 MB". */
+internal fun CompileFloor.shortLabel(): UiText = when (this) {
+    CompileFloor.MB_512 -> uiText(R.string.tools_bytes_mb, UiText.Integer(512))
+    CompileFloor.GB_1 -> uiText(R.string.tools_bytes_gb, UiText.Integer(1))
+    CompileFloor.GB_2 -> uiText(R.string.tools_bytes_gb, UiText.Integer(2))
 }

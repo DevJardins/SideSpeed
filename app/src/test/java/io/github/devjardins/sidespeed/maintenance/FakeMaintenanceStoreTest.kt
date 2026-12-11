@@ -49,3 +49,15 @@ class ArmedTest {
         assertTrue(isArmed(FakeMaintenanceStore().apply { setMode(AutoOptimizeMode.SIDELOADED) }))
     }
 }
+
+class CompileFloorTest {
+    @org.junit.Test fun defaultIs512MiB() {
+        org.junit.Assert.assertEquals(536_870_912L, CompileFloor.DEFAULT.bytes)
+    }
+
+    @org.junit.Test fun unknownSavedNameFallsBackToDefault() {
+        org.junit.Assert.assertEquals(CompileFloor.MB_512, CompileFloor.fromSaved(null))
+        org.junit.Assert.assertEquals(CompileFloor.MB_512, CompileFloor.fromSaved("GB_9"))
+        org.junit.Assert.assertEquals(CompileFloor.GB_2, CompileFloor.fromSaved("GB_2"))
+    }
+}

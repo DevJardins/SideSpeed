@@ -597,6 +597,8 @@ class MainActivity : ComponentActivity() {
                                             }
                                         },
                                         history = c.maintenanceStore.history,
+                                        compileFloor = c.maintenanceStore.compileFloor,
+                                        onCompileFloor = { f -> lifecycleScope.launch { c.maintenanceStore.setCompileFloor(f) } },
                                     )
                                 },
                                 onBack = {

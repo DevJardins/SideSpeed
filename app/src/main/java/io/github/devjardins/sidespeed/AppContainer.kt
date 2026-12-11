@@ -1126,6 +1126,7 @@ class AppContainer(context: Context) {
             playing = playbackProbe::isPlaying,
             readFilter = { statusChecker.check(it).filter },
             freeBytes = { runCatching { deviceInfo.storage().freeBytes }.getOrNull() },
+            spaceFloor = { maintenanceStore.compileFloor.first().bytes },
             beforeCompile = beforeCompilePoll,
             target = { app ->
                 runCatching { compileTargets.current(app.packageName, app.versionCode).mode }

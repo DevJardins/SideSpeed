@@ -29,6 +29,24 @@ enum class AutoOptimizeMode {
     ALL,
 }
 
+/**
+ * The least free space Auto-optimize keeps: below it, a speed compile is skipped and its history
+ * says "Skipped: not enough free space". 512 MiB by default.
+ */
+enum class CompileFloor(val bytes: Long) {
+    MB_512(512L * 1024 * 1024),
+    GB_1(1024L * 1024 * 1024),
+    GB_2(2048L * 1024 * 1024),
+    ;
+
+    companion object {
+        val DEFAULT = MB_512
+
+        /** The stored floor; an unknown or missing name falls back to [DEFAULT]. */
+        fun fromSaved(name: String?): CompileFloor = entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
+
 /** The stored mode; without one, the pre-mode boolean `optimize_sideloaded` (which meant "all") keeps its behavior. */
 fun resolveMode(stored: String?, legacyAll: Boolean?): AutoOptimizeMode =
     AutoOptimizeMode.entries.firstOrNull { it.name == stored }
@@ -69,6 +87,10 @@ interface MaintenanceStore {
     val manualModes: Flow<Map<String, CompileMode>>
     suspend fun setManualMode(pkg: String, mode: CompileMode)
     suspend fun clearManualMode(pkg: String)
+
+    /** The free-space floor for Auto-optimize's speed compiles; [CompileFloor.DEFAULT] when unset. */
+    val compileFloor: Flow<CompileFloor>
+    suspend fun setCompileFloor(floor: CompileFloor)
 
     /** Whether compiles use learned picks; on by default. */
     val learnedPicks: Flow<Boolean>
@@ -114,6 +136,10 @@ class DataStoreMaintenanceStore(private val store: DataStore<Preferences>) : Mai
     private val manualModesKey = stringSetPreferencesKey("manual_modes")
     private val manualModesSeededKey = booleanPreferencesKey("manual_modes_seeded")
     private val learnedPicksKey = booleanPreferencesKey("learned_picks")
+    private val compileFloorKey = stringPreferencesKey("compile_floor")
+
+    override val compileFloor: Flow<CompileFloor> = store.data.map { CompileFloor.fromSaved(it[compileFloorKey]) }
+    override suspend fun setCompileFloor(floor: CompileFloor) { store.edit { it[compileFloorKey] = floor.name } }
 
     override val manualModes: Flow<Map<String, CompileMode>> = store.data.map { prefs ->
         (prefs[manualModesKey] ?: emptySet()).mapNotNull { entry ->

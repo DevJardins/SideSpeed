@@ -97,6 +97,7 @@ private class Harness(
         flow { emit(CompileEvent.Finished(false, true, outcome)) }
 
     var free: Long? = null
+    var floor: suspend () -> Long = { LOW_STORAGE_BYTES }
     var filter: String? = "speed"
     var readBack: (String) -> String? = { filter }
     var playing = false
@@ -127,6 +128,7 @@ private class Harness(
         playing = { playbackChecks++; playing },
         readFilter = { readBack(it) },
         freeBytes = { free },
+        spaceFloor = { floor() },
         onHelperUp = { helperUpCalls++ },
         target = target ?: { app -> prefs.lastCompile(app.packageName).first()?.mode ?: CompileMode.SPEED },
         rescanTriggers = rescanTriggers,
@@ -376,6 +378,45 @@ class MaintenanceEngineTest {
 
         assertEquals(listOf("a.a" to CompileMode.SPEED), h.calls)
         assertTrue(h.engine.state.value.lowStorage.isEmpty())
+    }
+
+    @Test fun personsFloorSkipsSpeedBelowIt() = runTest {
+        val h = Harness(this)
+        h.floor = { h.store.compileFloor.first().bytes }
+        h.store.setCompileFloor(CompileFloor.GB_1)
+        h.free = 900L * 1024 * 1024
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+
+        assertTrue(h.calls.isEmpty())
+        assertEquals(JobMessage.LOW_STORAGE.name, h.store.historyFlow.value.single().messageKey)
+    }
+
+    @Test fun loweringTheFloorRescansAndRuns() = runTest {
+        val h = Harness(this)
+        h.floor = { h.store.compileFloor.first().bytes }
+        h.store.setCompileFloor(CompileFloor.GB_2)
+        h.free = 1500L * 1024 * 1024
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        assertTrue(h.calls.isEmpty())
+
+        h.store.setCompileFloor(CompileFloor.GB_1)
+        runCurrent()
+        assertEquals(listOf("a.a" to CompileMode.SPEED), h.calls)
+        assertTrue(h.engine.state.value.lowStorage.isEmpty())
+    }
+
+    @Test fun unreadableFloorFallsBackToTheBuiltInOne() = runTest {
+        val h = Harness(this)
+        h.floor = { error("store broken") }
+        h.free = LOW_STORAGE_BYTES - 1
+        h.source.put("a.a")
+        h.store.setMaintained("a.a", true)
+        runCurrent()
+        assertTrue(h.calls.isEmpty())
     }
 
     @Test fun oneRecordPerLowSpaceEpisode() = runTest {
