@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.companion.remote
 
 import io.github.devjardins.sidespeed.companion.store.MiniJson
+import io.github.devjardins.sidespeed.sources.SourceKind
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -147,23 +148,43 @@ class SourceListFileTest {
         assertTrue("\"settings\"" !in out.text)
     }
 
-    @Test fun exportSkipsUnlinkedAndFdroidSources() {
+    @Test fun exportSkipsUnlinkedSources() {
         val sources = listOf(
             RemoteSource(
                 id = "000000000001", sourceKind = "github", url = "https://github.com/owner/repo",
                 pkg = null, state = "ok", latest = null, prerelease = false,
                 filter = null, lastCheckMs = null, error = null,
             ),
-            RemoteSource(
-                id = "000000000002", sourceKind = "fdroid_repo",
-                url = "https://f-droid.org/repo?fingerprint=$fingerprint&pkg=a.b",
-                pkg = "a.b", state = "ok", latest = null, prerelease = false,
-                filter = null, lastCheckMs = null, error = null,
-            ),
         )
         val out = SourceListFile.export(sources, emptyMap())
         assertEquals(0, out.saved)
-        assertEquals(2, out.skipped)
+        assertEquals(1, out.skipped)
+    }
+
+    @Test fun exportKeepsFdroidSourcesAndRoundTrips() {
+        val repo = "https://f-droid.org/repo?fingerprint=$fingerprint"
+        val sources = listOf(
+            RemoteSource(
+                id = "000000000002", sourceKind = "fdroid_repo", url = "$repo&pkg=a.one",
+                pkg = "a.one", state = "ok", latest = null, prerelease = false,
+                filter = null, lastCheckMs = null, error = null,
+            ),
+            RemoteSource(
+                id = "000000000003", sourceKind = "fdroid_repo", url = "$repo&pkg=b.two",
+                pkg = "b.two", state = "ok", latest = null, prerelease = true,
+                filter = null, lastCheckMs = null, error = null,
+            ),
+        )
+        val out = SourceListFile.export(sources, mapOf("a.one" to "One"))
+        assertEquals(2, out.saved)
+        assertEquals(0, out.skipped)
+        val back = SourceListFile.parse(out.text.encodeToByteArray())!!
+        // One repo serves both apps; each keeps its own package, fingerprint and pre-release choice.
+        assertEquals(listOf("a.one", "b.two"), back.entries.map { it.pkg })
+        assertEquals(listOf(SourceKind.FDROID_REPO, SourceKind.FDROID_REPO), back.entries.map { it.kind })
+        assertTrue(back.entries.all { "fingerprint=$fingerprint" in it.url })
+        assertEquals(listOf(false, true), back.entries.map { it.prerelease })
+        assertEquals(0, back.skipped)
     }
 
     @Test fun fdroidEntriesSameRepoDifferentPackagesAreKept() {
