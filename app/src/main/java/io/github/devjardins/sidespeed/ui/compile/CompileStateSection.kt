@@ -8,11 +8,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.history.OpRecord
+import io.github.devjardins.sidespeed.l10n.AppLanguage
+import io.github.devjardins.sidespeed.l10n.latinDigits
 import io.github.devjardins.sidespeed.history.OpResult
 import io.github.devjardins.sidespeed.status.CompileState
 import io.github.devjardins.sidespeed.ui.text.resolve
@@ -43,8 +48,12 @@ fun CompileStateSection(
     onRefresh: () -> Unit,
     onClearHistory: () -> Unit,
 ) {
-    val timeFormat = remember { DateFormat.getTimeInstance(DateFormat.SHORT) }
-    val dateTimeFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+    // The language the screen is showing, with Western digits, same as other dates in the app.
+    val locale = latinDigits(AppLanguage.effectiveLocale(LocalContext.current))
+    val now = System.currentTimeMillis()
+    val timeFormat = remember(locale) { DateFormat.getTimeInstance(DateFormat.SHORT, locale) }
+    val dateTimeFormat = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale) }
+    val refreshFocus = remember { FocusRequester() }
     SsCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.compile_state_title), style = SsType.Title, color = SsColors.TextPrimary)
@@ -55,7 +64,7 @@ fun CompileStateSection(
                     else -> stringResource(
                         R.string.compile_state_line,
                         stringResource(stateLabel(state)),
-                        timeFormat.format(Date(readAtMs)),
+                        (if (readIsToday(readAtMs, now)) timeFormat else dateTimeFormat).format(Date(readAtMs)),
                     )
                 },
                 style = SsType.Body.tabular(),
@@ -63,7 +72,14 @@ fun CompileStateSection(
             )
             state?.let { s -> stateCaveat(s, debuggable)?.let { Note(stringResource(it)) } }
             Note(stringResource(R.string.compile_state_can_change))
-            SsButton(stringResource(R.string.compile_state_refresh), onClick = onRefresh, enabled = enabled && !reading)
+            // Stays enabled while a read is in flight: a disabled button drops D-pad focus.
+            // The screen ignores the press until the read finishes.
+            SsButton(
+                stringResource(R.string.compile_state_refresh),
+                onClick = onRefresh,
+                enabled = enabled,
+                modifier = Modifier.focusRequester(refreshFocus),
+            )
 
             Text(stringResource(R.string.compile_history_title), style = SsType.Body, color = SsColors.TextPrimary)
             val shown = history.take(SHOWN_HISTORY)
@@ -77,10 +93,18 @@ fun CompileStateSection(
                         color = if (r.result == OpResult.OK) SsColors.TextBody else SsColors.TextSecondary,
                     )
                 }
-                if (shown.any { it.result == OpResult.UNCERTAIN }) Note(stringResource(R.string.compile_history_uncertain_note))
+                if (shown.any { it.result == OpResult.UNCERTAIN }) Note(stringResource(R.string.compile_history_uncertain_hint))
                 Note(stringResource(R.string.compile_history_approx_note))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SsButton(stringResource(R.string.compile_history_clear), onClick = onClearHistory, enabled = enabled)
+                    SsButton(
+                        stringResource(R.string.compile_history_clear),
+                        onClick = {
+                            onClearHistory()
+                            // Clear history leaves the list, so the D-pad needs a button that stays.
+                            runCatching { refreshFocus.requestFocus() }
+                        },
+                        enabled = enabled,
+                    )
                 }
             }
         }

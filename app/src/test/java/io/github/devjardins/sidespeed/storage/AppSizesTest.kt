@@ -1,8 +1,12 @@
 package io.github.devjardins.sidespeed.storage
 
 import io.github.devjardins.sidespeed.apps.AppEntry
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppSizesTest {
@@ -46,10 +50,57 @@ class AppSizesTest {
         assertEquals(listOf("side"), rows.map { it.app.packageName })
     }
 
-    @Test fun selectedFilterIsTheTickedApps() {
+    @Test fun keptFilterIsTheTickedApps() {
         val apps = listOf(app("a"), app("b"), app("c"))
-        val rows = storageRows(apps, emptyMap(), StorageFilter.SELECTED, setOf("b", "gone"))
+        val rows = storageRows(apps, emptyMap(), StorageFilter.KEPT, setOf("b", "gone"))
         assertEquals(listOf("b"), rows.map { it.app.packageName })
+    }
+
+    @Test fun dataAppCounts() {
+        assertTrue(countsOnDataStorage("/data/app/~~abc==/com.example-1/base.apk"))
+        assertTrue(countsOnDataStorage("/data/app/com.example-1/base.apk"))
+    }
+
+    @Test fun systemAppDoesNotCount() {
+        assertFalse(countsOnDataStorage("/system/app/Settings/Settings.apk"))
+        assertFalse(countsOnDataStorage("/system/priv-app/SystemUI/SystemUI.apk"))
+        assertFalse(countsOnDataStorage("/product/app/Foo/Foo.apk"))
+    }
+
+    @Test fun nullPathDoesNotCount() {
+        assertFalse(countsOnDataStorage(null))
+    }
+
+    @Test fun loadFailureShowsFailedNotEmpty() {
+        val outcome = storageLoadOutcome(generation = 1, latest = 1, failed = true)
+        assertEquals(StorageLoad.Failed, outcome)
+        assertFalse(outcome is StorageLoad.Loaded)
+    }
+
+    @Test fun olderLoadIsDropped() {
+        assertNull(storageLoadOutcome(generation = 1, latest = 2, failed = false, apps = listOf(app("a"))))
+        assertNull(storageLoadOutcome(generation = 1, latest = 2, failed = true))
+    }
+
+    @Test fun firstResumeDoesNotReload() {
+        val gate = StorageResumeLoads()
+        assertFalse(gate.onResume())
+        assertTrue(gate.onResume())
+        assertTrue(gate.onResume())
+    }
+
+    @Test fun busyIsBusy() {
+        assertEquals(CleanCall.Busy, cleanCallResult<String>(null))
+    }
+
+    @Test fun errorIsFailedNotBusy() {
+        assertEquals(CleanCall.Failed, cleanCallFailure<String>(IllegalStateException("helper")))
+    }
+
+    @Test fun cancellationPropagates() {
+        assertThrows(CancellationException::class.java) {
+            cleanCallFailure<String>(CancellationException("left the screen"))
+        }
     }
 
     @Test fun dataExcludesCache() {

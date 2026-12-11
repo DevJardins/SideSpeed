@@ -9,6 +9,8 @@ import io.github.devjardins.sidespeed.status.CompileState
 import io.github.devjardins.sidespeed.tools.formatBytes
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
+import java.util.Calendar
+import java.util.TimeZone
 import kotlin.math.abs
 
 @StringRes
@@ -30,7 +32,7 @@ fun stateLabel(state: CompileState): Int = when (state) {
 fun stateCaveat(state: CompileState, debuggable: Boolean): Int? = when {
     state == CompileState.UNKNOWN -> R.string.compile_state_unknown_note
     state == CompileState.VERIFIED_ONLY && debuggable -> R.string.compile_state_debug_note
-    state == CompileState.MIXED -> R.string.compile_state_mixed_note
+    state == CompileState.MIXED -> R.string.compile_state_mixed_parts_note
     else -> null
 }
 
@@ -48,9 +50,24 @@ fun opKindText(r: OpRecord): UiText = when (r.kind) {
 }
 
 fun opResultText(r: OpRecord): UiText = when (r.result) {
-    OpResult.OK -> uiText(R.string.history_result_ok, UiText.Integer(r.elapsedMs / 1000))
+    OpResult.OK -> if (r.elapsedMs < 1_000) {
+        UiText.Res(R.string.history_result_ok_under_second)
+    } else {
+        uiText(R.string.history_result_ok, UiText.Integer(r.elapsedMs / 1000))
+    }
     OpResult.FAILED -> UiText.Res(R.string.history_result_failed)
     OpResult.UNCERTAIN -> UiText.Res(R.string.history_result_uncertain)
+    OpResult.NOT_APPLIED -> UiText.Res(R.string.history_result_not_applied)
+}
+
+/** True when [readAtMs] and [nowMs] fall on the same calendar day in [zone]. */
+fun readIsToday(readAtMs: Long, nowMs: Long, zone: TimeZone = TimeZone.getDefault()): Boolean {
+    val read = Calendar.getInstance(zone)
+    val now = Calendar.getInstance(zone)
+    read.timeInMillis = readAtMs
+    now.timeInMillis = nowMs
+    return read.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
+        read.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
 }
 
 private fun stateOrUnread(s: CompileState?): UiText = s?.let { UiText.Res(stateLabel(it)) } ?: UiText.Res(R.string.history_state_unread)
@@ -65,8 +82,12 @@ fun opLine(r: OpRecord, time: String): UiText = uiText(
     freeDeltaText(r.freeDelta),
 )
 
+/** The My Apps row's cost part for one measured compile. */
+fun compileCostText(mode: String, delta: Long): UiText =
+    uiText(R.string.apps_row_cost, UiText.Ltr(mode), freeDeltaText(delta))
+
 /** The My Apps row's cost part for the last successful compile; null when free space wasn't measured. */
 fun compileCostText(last: OpRecord?): UiText? {
     val delta = last?.freeDelta ?: return null
-    return uiText(R.string.apps_row_cost, UiText.Ltr(last.mode.orEmpty()), freeDeltaText(delta))
+    return compileCostText(last.mode.orEmpty(), delta)
 }

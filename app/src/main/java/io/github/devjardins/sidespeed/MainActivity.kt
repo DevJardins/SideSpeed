@@ -425,11 +425,12 @@ class MainActivity : ComponentActivity() {
                     subRouteName == SUB_STORAGE && app == null -> {
                         val c = (application as SideSpeedApp).container
                         StorageScreen(
-                            apps = { c.installedApps.list() },
+                            apps = { c.installedApps.listAll() },
                             ticked = c.maintenanceStore.maintained,
                             sizes = c.appSizes,
                             deviceInfo = c.deviceInfo,
                             cleanup = c.cleanup,
+                            cleanScope = c.appScope,
                             sdk = android.os.Build.VERSION.SDK_INT,
                             openUsageAccess = {
                                 runCatching { startActivity(AndroidAppSizes.usageAccessIntent()) }.isSuccess
@@ -669,8 +670,7 @@ class MainActivity : ComponentActivity() {
                                 maintained = (application as SideSpeedApp).container.maintenanceStore.maintained,
                                 appUpdates = (application as SideSpeedApp).container.appUpdateCatalog,
                                 sourceUpdates = (application as SideSpeedApp).container.sourceUpdates,
-                                compileCosts = (application as SideSpeedApp).container.opHistory.records
-                                    .map { io.github.devjardins.sidespeed.history.lastCompiles(it) },
+                                compileRecords = (application as SideSpeedApp).container.compileRecords,
                                 onToggleKeep = { pkg, on ->
                                     lifecycleScope.launch {
                                         val c = (application as SideSpeedApp).container

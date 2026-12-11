@@ -177,6 +177,10 @@ class CompileViewModel(
     private var storedJob: Job? = null
     private var homeProgressJob: Job? = null
     private var homeStoredJob: Job? = null
+    /** Bumped when the screen opens another package, so a read still in flight writes nothing. */
+    @Volatile private var stateGeneration = 0
+    /** The Refresh read. [reset] cancels it; post-compile and post-reset reads check [stateGeneration]. */
+    private var stateReadJob: Job? = null
     private var sharePkg: String? = null
     private var shareInstalledVersion: Long? = null
     /** The stored result the share state was last computed for; equal re-emissions change nothing. */
@@ -187,6 +191,9 @@ class CompileViewModel(
     /** Clears the previous run's output (called when a package is opened); ignored while a compile is running. */
     fun reset() {
         if (_state.value.running) return
+        stateGeneration++
+        stateReadJob?.cancel()
+        stateReadJob = null
         _state.value = CompileUiState()
     }
 
@@ -202,6 +209,7 @@ class CompileViewModel(
             startedAtMs = clock(),
             compileState = previous.compileState,
             stateReadAtMs = previous.stateReadAtMs,
+            stateReading = previous.stateReading,
         )
         viewModelScope.launch(dispatcher) {
             if (pinChoice) compileActions.record(pkg.value, mode)
@@ -248,22 +256,31 @@ class CompileViewModel(
     /**
      * Reads [pkg]'s compile state from Android's records again and stamps the time. A failed read
      * shows [CompileState.UNKNOWN]; it never keeps showing an older answer as if it were current.
+     * A second press while a read is in flight does nothing. A read that finishes after the screen
+     * has opened another package writes nothing.
      */
     fun refreshState(pkg: PackageName) {
         if (_state.value.stateReading) return
-        viewModelScope.launch(dispatcher) { readState(pkg) }
+        val generation = stateGeneration
+        _state.value = _state.value.copy(stateReading = true)
+        stateReadJob?.cancel()
+        stateReadJob = viewModelScope.launch(dispatcher) { readState(pkg, generation) }
     }
 
-    private suspend fun readState(pkg: PackageName) {
+    private suspend fun readState(pkg: PackageName, generation: Int = stateGeneration) {
+        if (generation != stateGeneration) return
         _state.value = _state.value.copy(stateReading = true)
         val read = try {
             checker.state(pkg.value)
         } catch (e: CancellationException) {
-            _state.value = _state.value.copy(stateReading = false)
+            if (generation == stateGeneration) {
+                _state.value = _state.value.copy(stateReading = false)
+            }
             throw e
         } catch (_: Exception) {
             CompileState.UNKNOWN
         }
+        if (generation != stateGeneration) return
         _state.value = _state.value.copy(compileState = read, stateReadAtMs = clock(), stateReading = false)
     }
 

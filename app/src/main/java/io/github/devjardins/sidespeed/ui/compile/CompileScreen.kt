@@ -367,7 +367,7 @@ fun CompileScreen(
                     }
                     state.leftAlone -> SsCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(stringResource(R.string.compile_result_reset_title), style = SsType.Title, color = SsColors.TextPrimary)
+                            Text(stringResource(R.string.compile_result_reset_done_title), style = SsType.Title, color = SsColors.TextPrimary)
                             Text(stringResource(R.string.compile_result_reset_body), style = SsType.Body, color = SsColors.TextBody)
                         }
                     }

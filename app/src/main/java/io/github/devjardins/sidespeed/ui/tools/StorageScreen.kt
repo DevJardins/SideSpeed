@@ -18,13 +18,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,14 +35,21 @@ import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.storage.AppSizeSource
+import io.github.devjardins.sidespeed.storage.CleanCall
 import io.github.devjardins.sidespeed.storage.STORAGE_STATS_MIN_SDK
 import io.github.devjardins.sidespeed.storage.SizeTier
 import io.github.devjardins.sidespeed.storage.StorageFilter
+import io.github.devjardins.sidespeed.storage.StorageLoad
+import io.github.devjardins.sidespeed.storage.StorageResumeLoads
 import io.github.devjardins.sidespeed.storage.StorageRow
+import io.github.devjardins.sidespeed.storage.cleanCallFailure
+import io.github.devjardins.sidespeed.storage.cleanCallResult
 import io.github.devjardins.sidespeed.storage.sizeTier
+import io.github.devjardins.sidespeed.storage.storageLoadOutcome
 import io.github.devjardins.sidespeed.storage.storageRows
 import io.github.devjardins.sidespeed.theme.SsButtonStyle
 import io.github.devjardins.sidespeed.tools.Cleanup
+import io.github.devjardins.sidespeed.tools.CleanupRecord
 import io.github.devjardins.sidespeed.tools.DeviceInfo
 import io.github.devjardins.sidespeed.tools.StorageInfo
 import io.github.devjardins.sidespeed.tools.formatBytes
@@ -58,6 +65,8 @@ import io.github.devjardins.sidespeed.ui.theme.SsRow
 import io.github.devjardins.sidespeed.ui.theme.SsScreen
 import io.github.devjardins.sidespeed.ui.theme.SsType
 import io.github.devjardins.sidespeed.ui.theme.tabular
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -66,7 +75,7 @@ import kotlinx.coroutines.withContext
 private fun StorageFilter.label(): Int = when (this) {
     StorageFilter.ALL -> R.string.apps_filter_all
     StorageFilter.SIDELOADED -> R.string.apps_filter_sideloaded
-    StorageFilter.SELECTED -> R.string.storage_filter_selected
+    StorageFilter.KEPT -> R.string.storage_filter_kept
 }
 
 /** What the Clean up now area shows. */
@@ -90,52 +99,101 @@ fun StorageScreen(
     sizes: AppSizeSource,
     deviceInfo: DeviceInfo,
     cleanup: Cleanup,
+    cleanScope: CoroutineScope,
     sdk: Int,
     openUsageAccess: () -> Boolean,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    val scope = rememberCoroutineScope()
     val tickedSet by ticked.collectAsState(initial = emptySet())
     var filter by remember { mutableStateOf(StorageFilter.ALL) }
     var storage by remember { mutableStateOf<StorageInfo?>(null) }
     var tier by remember { mutableStateOf<SizeTier?>(null) }
     var pageExists by remember { mutableStateOf(true) }
     var openFailed by remember { mutableStateOf(false) }
-    var rowsSource by remember { mutableStateOf<Pair<List<AppEntry>, Map<String, io.github.devjardins.sidespeed.storage.AppSize>>?>(null) }
+    var rowsLoad by remember { mutableStateOf<StorageLoad>(StorageLoad.Loading) }
     var clean by remember { mutableStateOf<CleanStep>(CleanStep.Idle) }
-    // Bumped on resume (back from the usage access page) and after a cleanup: read everything again.
+    // True while this screen's own cleanup job is still publishing its result.
+    var reportingClean by remember { mutableStateOf(false) }
+    var sawCleanupRunning by remember { mutableStateOf(false) }
+    val cleaning by cleanup.running.collectAsState()
+    // Bumped on a later resume (back from the usage access page) and after a cleanup.
     var reload by remember { mutableIntStateOf(0) }
+    // Plain holder so a load can see a newer reload after it resumes. Compose state
+    // captured by LaunchedEffect would stay at the value from when that load started.
+    val latestReload = remember { intArrayOf(0) }
+    latestReload[0] = reload
+    val resumes = remember { StorageResumeLoads() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) reload++ }
+        val observer = LifecycleEventObserver { _, event ->
+            // Adding the observer delivers the current ON_RESUME. That one is the open.
+            if (event == Lifecycle.Event.ON_RESUME && resumes.onResume()) reload++
+        }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(reload) {
-        withContext(Dispatchers.IO) {
-            storage = runCatching { deviceInfo.storage() }.getOrNull()
-            val t = sizeTier(sdk, runCatching { sizes.usageAccessGranted() }.getOrDefault(false))
-            pageExists = runCatching { sizes.usageAccessPageExists() }.getOrDefault(false)
-            val list = runCatching { apps() }.getOrDefault(emptyList())
-            val read = runCatching { sizes.sizes(list.map { it.packageName }, t) }.getOrDefault(emptyMap())
+        val generation = reload
+        try {
+            val storageInfo = withContext(Dispatchers.IO) { runCatching { deviceInfo.storage() }.getOrNull() }
+            val granted = withContext(Dispatchers.IO) { runCatching { sizes.usageAccessGranted() }.getOrDefault(false) }
+            val page = withContext(Dispatchers.IO) { runCatching { sizes.usageAccessPageExists() }.getOrDefault(false) }
+            val t = sizeTier(sdk, granted)
+            val list = withContext(Dispatchers.IO) { apps() }
+            val read = withContext(Dispatchers.IO) { sizes.sizes(list.map { it.packageName }, t) }
+            val outcome = storageLoadOutcome(generation, latestReload[0], failed = false, apps = list, sizes = read)
+                ?: return@LaunchedEffect
+            storage = storageInfo
             tier = t
-            rowsSource = list to read
+            pageExists = page
+            rowsLoad = outcome
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            val outcome = storageLoadOutcome(generation, latestReload[0], failed = true) ?: return@LaunchedEffect
+            rowsLoad = outcome
+        }
+    }
+    LaunchedEffect(cleaning) {
+        if (cleaning) {
+            sawCleanupRunning = true
+            if (clean == CleanStep.Idle) clean = CleanStep.Running
+        } else if (sawCleanupRunning && !reportingClean && clean == CleanStep.Running) {
+            // Opened while a cleanup was already running, and it has finished.
+            sawCleanupRunning = false
+            clean = CleanStep.Idle
+            reload++
         }
     }
     val filterFocus = remember { FocusRequester() }
     val cancelFocus = remember { FocusRequester() }
     val cleanFocus = remember { FocusRequester() }
+    val enableFocus = remember { EnableFocusLatch() }
+    val showEnable = tier == SizeTier.APK_ONLY && sdk >= STORAGE_STATS_MIN_SDK && pageExists
+    enableFocus.shown = showEnable
     LaunchedEffect(Unit) {
         withFrameNanos { }
         withFrameNanos { }
         runCatching { filterFocus.requestFocus() }
     }
+    // The first Idle is the open: the selected filter takes focus. Later steps
+    // put focus back on the control that is now on screen.
+    var cleanStepSeen by remember { mutableStateOf(false) }
     LaunchedEffect(clean) {
+        if (!cleanStepSeen) {
+            cleanStepSeen = true
+            return@LaunchedEffect
+        }
         when (clean) {
             CleanStep.Confirming -> runCatching { cancelFocus.requestFocus() }
-            is CleanStep.Done -> runCatching { cleanFocus.requestFocus() }
-            else -> Unit
+            CleanStep.Idle, CleanStep.Running, is CleanStep.Done -> runCatching { cleanFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(showEnable) {
+        if (!showEnable && enableFocus.focused) {
+            enableFocus.focused = false
+            runCatching { filterFocus.requestFocus() }
         }
     }
 
@@ -151,16 +209,27 @@ fun StorageScreen(
             storage?.let { SsMeterBar(fraction = freeFraction(it.freeBytes, it.totalBytes), tone = storageFreeTone(it.freeBytes, it.totalBytes)) }
             when (tier) {
                 null -> Unit
-                SizeTier.FULL -> Caption(stringResource(R.string.storage_source_full))
+                SizeTier.FULL -> {
+                    Caption(stringResource(R.string.storage_source_full))
+                    Caption(stringResource(R.string.storage_usage_access_off))
+                }
                 SizeTier.APK_ONLY -> when {
-                    sdk < STORAGE_STATS_MIN_SDK -> Caption(stringResource(R.string.storage_source_old))
-                    !pageExists -> Caption(stringResource(R.string.storage_no_access_page))
+                    sdk < STORAGE_STATS_MIN_SDK -> {
+                        Caption(stringResource(R.string.storage_source_old))
+                        Caption(stringResource(R.string.storage_source_apk_builtin))
+                    }
+                    !pageExists -> {
+                        Caption(stringResource(R.string.storage_no_access_page))
+                        Caption(stringResource(R.string.storage_source_apk_builtin))
+                    }
                     else -> {
                         Caption(stringResource(R.string.storage_source_apk))
+                        Caption(stringResource(R.string.storage_source_apk_builtin))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             SsButton(
                                 stringResource(R.string.storage_enable),
                                 onClick = { openFailed = !openUsageAccess() },
+                                modifier = Modifier.onFocusChanged { enableFocus.onFocusChanged(it.isFocused) },
                             )
                             Caption(
                                 stringResource(if (openFailed) R.string.storage_enable_failed else R.string.storage_enable_hint),
@@ -177,20 +246,24 @@ fun StorageScreen(
                 onAsk = { if (clean !is CleanStep.Running) clean = CleanStep.Confirming },
                 onCancel = { clean = CleanStep.Idle },
                 onConfirm = {
+                    reportingClean = true
                     clean = CleanStep.Running
-                    scope.launch {
-                        val before = withContext(Dispatchers.IO) { runCatching { deviceInfo.storage().freeBytes }.getOrNull() }
-                        val record = runCatching { cleanup.tryCleanNow() }.getOrNull()
-                        val after = withContext(Dispatchers.IO) { runCatching { deviceInfo.storage().freeBytes }.getOrNull() }
-                        val line = when {
-                            record == null -> UiText.Res(R.string.storage_clean_busy)
-                            record.skipText() != null -> record.skipText()!!
-                            before != null && after != null ->
-                                uiText(R.string.storage_clean_result, formatBytes(before), formatBytes(after))
-                            else -> UiText.Res(R.string.storage_clean_unmeasured)
+                    cleanScope.launch {
+                        try {
+                            val before = withContext(Dispatchers.IO) { runCatching { deviceInfo.storage().freeBytes }.getOrNull() }
+                            val call = try {
+                                cleanCallResult(cleanup.tryCleanNow())
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                cleanCallFailure(e)
+                            }
+                            val after = withContext(Dispatchers.IO) { runCatching { deviceInfo.storage().freeBytes }.getOrNull() }
+                            clean = CleanStep.Done(cleanLine(call, before, after))
+                            reload++
+                        } finally {
+                            reportingClean = false
                         }
-                        clean = CleanStep.Done(line)
-                        reload++
                     }
                 },
             )
@@ -206,11 +279,12 @@ fun StorageScreen(
                     Text(stringResource(f.label()), style = SsType.Body)
                 }
             }
-            val source = rowsSource
-            val rows = remember(source, filter, tickedSet) {
-                source?.let { (list, read) -> storageRows(list, read, filter, tickedSet) }
+            val rows = remember(rowsLoad, filter, tickedSet) {
+                val load = rowsLoad
+                if (load is StorageLoad.Loaded) storageRows(load.apps, load.sizes, filter, tickedSet) else null
             }
             when {
+                rowsLoad is StorageLoad.Failed -> Caption(stringResource(R.string.storage_load_failed))
                 rows == null -> Caption(stringResource(R.string.storage_loading))
                 rows.isEmpty() -> Caption(stringResource(R.string.storage_empty))
                 else -> LazyColumn(
@@ -220,6 +294,34 @@ fun StorageScreen(
                     items(rows, key = { it.app.packageName }) { row -> SizeRow(row) }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Focus on the Enable storage insights button. [shown] is updated during composition,
+ * before a removed button reports that it lost focus, so that disposal does not
+ * clear [focused].
+ */
+private class EnableFocusLatch {
+    var shown: Boolean = false
+    var focused: Boolean = false
+
+    fun onFocusChanged(isFocused: Boolean) {
+        if (isFocused || shown) focused = isFocused
+    }
+}
+
+private fun cleanLine(call: CleanCall<CleanupRecord>, before: Long?, after: Long?): UiText = when (call) {
+    CleanCall.Busy -> UiText.Res(R.string.storage_clean_busy)
+    CleanCall.Failed -> UiText.Res(R.string.storage_clean_failed)
+    is CleanCall.Finished -> {
+        val record = call.value
+        when {
+            record.skipText() != null -> record.skipText()!!
+            before != null && after != null ->
+                uiText(R.string.storage_clean_result, formatBytes(before), formatBytes(after))
+            else -> UiText.Res(R.string.storage_clean_unmeasured)
         }
     }
 }
