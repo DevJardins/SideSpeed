@@ -47,6 +47,8 @@ apps_pill_speed_profile	speed-profile
 apps_pill_update	Update: %1$s
 apps_pill_waiting	Waiting
 apps_row_compiled	compiled %1$s
+apps_row_compiled_cost	%1$s · %2$s
+apps_row_cost	%1$s compile: %2$s
 apps_title	My Apps
 auto_update_needs_person	The helper isn\\'t running, so this update needs you. Open the app\\'s page to install it.
 checkup_all_good	Nothing needs attention.
@@ -106,6 +108,11 @@ compile_duration_seconds#one	%1$d s
 compile_duration_seconds#other	%1$d s
 compile_failure_see_log	See the log below for details.
 compile_hide_log	Hide log
+compile_history_approx_note	Free-space changes are approximate. Other apps write files at the same time, so they aren\\'t the exact size of compiled code.
+compile_history_clear	Clear history
+compile_history_empty	Nothing recorded for this app yet.
+compile_history_title	History
+compile_history_uncertain_note	A result is unknown when SideSpeed lost the connection mid-run. Press Refresh to read the state again. SideSpeed doesn\\'t run it again by itself.
 compile_home_already_speed	It already runs at speed.
 compile_home_body	This checks whether the faster compile opens your home screen quicker, and only keeps it if it does.
 compile_home_busy_checking	Checking the compile…
@@ -215,6 +222,22 @@ compile_share_value_yes	Yes
 compile_share_where	Sent to %1$s. Shared results are published there after review. Your IP address reaches the server to deliver this but is not kept.
 compile_show_log	Show log
 compile_start	Start compile
+compile_state_can_change	This can change after an app update or when Android optimizes apps in the background.
+compile_state_debug_note	This is a debug build. Android 12 and later can keep debug builds at Verified only, whatever is asked.
+compile_state_full	Full
+compile_state_interpreted	Interpreted
+compile_state_line	Android\\'s records: %1$s · read at %2$s
+compile_state_mixed	Mixed
+compile_state_mixed_note	Parts of this app are at different levels for different processor types.
+compile_state_not_compiled	Not compiled
+compile_state_not_read	Not read yet.
+compile_state_profile	Profile-guided
+compile_state_reading	Reading Android\\'s records…
+compile_state_refresh	Refresh
+compile_state_title	Compile state
+compile_state_unknown	Unknown
+compile_state_unknown_note	Unknown doesn\\'t mean the app isn\\'t optimized. SideSpeed couldn\\'t read Android\\'s records, or they use a name it doesn\\'t know.
+compile_state_verified	Verified only
 compile_success_title	Compiled to %1$s
 compile_success_title_checked	✓ %1$s
 compile_success_took	Took %1$s
@@ -277,6 +300,17 @@ extras_turned_off#other	Turned off %1$d.
 extras_turned_on#one	Turned on %1$d.
 extras_turned_on#other	Turned on %1$d.
 extras_use_this_list	Use this list
+history_free_less	about %1$s less free space
+history_free_more	about %1$s more free space
+history_free_unavailable	free space unavailable
+history_kind_compile	Compile, %1$s
+history_kind_reset	Reset
+history_line	%1$s · %2$s · %3$s · %4$s · %5$s
+history_result_failed	failed
+history_result_ok	done in %1$s s
+history_result_uncertain	result unknown
+history_state_unread	not read
+history_states	%1$s → %2$s
 home_apps_count#one	%1$d apps
 home_apps_count#other	%1$d apps
 home_auto_up_to_date	up to date

@@ -195,6 +195,49 @@ class CompileViewModelTest {
         assertFalse(v.state.value.offerKeepOptimized)
     }
 
+    @Test fun resetIsRecordedInHistoryAndStateIsReadAgain() = runTest(timeout = 10.seconds) {
+        var dexopt = "speed"
+        // Answers at call time, so the dexopt read after the reset sees the new filter.
+        val adb = object : io.github.devjardins.sidespeed.adb.CommandRunner {
+            override fun shell(command: String) = kotlinx.coroutines.flow.flow {
+                val lines = when (command) {
+                    "pm compile --reset com.nuvio.tv" -> listOf("Success").also { dexopt = "verify" }
+                    "dumpsys package dexopt" -> listOf("  [com.nuvio.tv]", "      arm64: [status=$dexopt]")
+                    else -> emptyList()
+                }
+                lines.forEach { emit(io.github.devjardins.sidespeed.adb.ShellEvent.Line(it)) }
+                emit(io.github.devjardins.sidespeed.adb.ShellEvent.Exit(if (lines.isEmpty()) 1 else 0))
+            }
+        }
+        val history = io.github.devjardins.sidespeed.history.FakeOpHistory()
+        val recorder = io.github.devjardins.sidespeed.history.OpRecorder(
+            history, { StatusChecker(adb).state(it) }, { 1_000L }, { 1234L },
+        )
+        val v = CompileViewModel(
+            CompileRunner(adb), StatusChecker(adb), FakePrefs(), dispatcher,
+            io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore(), clock = { 1234L }, recorder = recorder,
+        )
+        v.confirmReset(pkg); dispatcher.scheduler.advanceUntilIdle()
+        val r = history.records.value.single()
+        assertEquals(io.github.devjardins.sidespeed.history.OpKind.RESET, r.kind)
+        assertEquals(io.github.devjardins.sidespeed.history.OpResult.OK, r.result)
+        assertEquals(io.github.devjardins.sidespeed.status.CompileState.FULL, r.before)
+        assertEquals(io.github.devjardins.sidespeed.status.CompileState.VERIFIED_ONLY, r.after)
+        assertEquals(io.github.devjardins.sidespeed.status.CompileState.VERIFIED_ONLY, v.state.value.compileState)
+        assertEquals(1234L, v.state.value.stateReadAtMs)
+    }
+
+    @Test fun refreshShowsUnknownWhenTheReadFails() = runTest(timeout = 10.seconds) {
+        val adb = FakeAdbBackend().apply {
+            on("dumpsys package dexopt") { emptyList<String>() to 1 }
+            on("dumpsys package com.nuvio.tv") { listOf("Packages:") to 0 }
+        }
+        val v = vm(adb)
+        v.refreshState(pkg); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(io.github.devjardins.sidespeed.status.CompileState.UNKNOWN, v.state.value.compileState)
+        assertFalse(v.state.value.stateReading)
+    }
+
     @Test fun keepOptimizedTicksPackageAndClearsOffer() = runTest(timeout = 10.seconds) {
         val store = io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore()
         val v = vmWithStore(fake(), store)

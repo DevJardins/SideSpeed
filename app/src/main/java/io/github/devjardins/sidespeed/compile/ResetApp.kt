@@ -2,6 +2,8 @@ package io.github.devjardins.sidespeed.compile
 
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
 import io.github.devjardins.sidespeed.status.StatusBadge
+import io.github.devjardins.sidespeed.history.OpKind
+import io.github.devjardins.sidespeed.history.OpRecorder
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -14,11 +16,13 @@ suspend fun resetApp(
     runner: CompileRunner,
     store: MaintenanceStore,
     pkg: PackageName,
+    recorder: OpRecorder? = null,
     forgetLastCompile: suspend (String) -> Unit,
 ): Boolean {
     var finished: CompileEvent.Finished? = null
     try {
-        runner.reset(pkg).collect { e ->
+        val run = runner.reset(pkg)
+        (recorder?.wrap(pkg.value, OpKind.RESET, null, run) ?: run).collect { e ->
             if (e is CompileEvent.Finished) finished = e
         }
     } catch (e: CancellationException) {

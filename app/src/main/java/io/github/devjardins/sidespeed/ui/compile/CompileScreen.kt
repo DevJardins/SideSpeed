@@ -1,5 +1,8 @@
 package io.github.devjardins.sidespeed.ui.compile
 
+import io.github.devjardins.sidespeed.history.OpRecord
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -162,8 +165,12 @@ fun CompileScreen(
     appUpdate: AppUpdateProgress? = null,
     onUpdateNow: (AppUpdateRequest) -> Unit = {},
     onCancelUpdate: () -> Unit = {},
+    history: Flow<List<OpRecord>> = emptyFlow(),
+    onClearHistory: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
+    val allHistory by history.collectAsState(initial = emptyList())
+    val appHistory = remember(allHistory, app.packageName) { allHistory.filter { it.pkg == app.packageName } }
     val launch by vm.launch.collectAsState()
     val home by vm.home.collectAsState()
     val share by vm.share.collectAsState()
@@ -188,6 +195,7 @@ fun CompileScreen(
         vm.reset()
         vm.loadLaunch(app.packageName)
         vm.loadHome(app.packageName)
+        PackageName.parse(app.packageName)?.let(vm::refreshState)
         runCatching { startFocus.requestFocus() }
     }
     LaunchedEffect(pkg) {
@@ -453,6 +461,16 @@ fun CompileScreen(
                     .padding(scrollInset),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                CompileStateSection(
+                    state = state.compileState,
+                    readAtMs = state.stateReadAtMs,
+                    reading = state.stateReading,
+                    debuggable = app.isDebuggable,
+                    history = appHistory,
+                    enabled = !seqBusy && !state.running,
+                    onRefresh = { if (pkg != null) vm.refreshState(pkg) },
+                    onClearHistory = onClearHistory,
+                )
                 if (launch.launchable || launch.stored != null) {
                     LaunchTimeSection(
                         launch = launch,
