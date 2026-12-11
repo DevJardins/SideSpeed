@@ -245,6 +245,58 @@ class CompanionViewModelTest {
     }
 
     @Test
+    fun refusedFindPressDoesNotChangeTheRunningSweepsRange() = runTest(UnconfinedTestDispatcher()) {
+        val r = rig(trusted = true)
+        val lan = FakeLan(delayMs = 10)
+        val vm = CompanionViewModel(r.store, r.source, r.upkeep, r.connector, Discovery(listOf(SweepSource), lan), this, { 1_000_000L }, { "tv-1" })
+        vm.findTvsIn("192.168.4.0/23")
+        advanceTimeBy(50)
+        assertTrue(vm.state.value.scanning)
+        // Refused while scanning: the running sweep and Keep scanning must stay on the first range.
+        // 192.168.9.0/24 is inside the gateway's /16 but outside the first sweep.
+        vm.findTvsIn("192.168.9.0/24")
+        vm.cancelFind()
+        runCurrent()
+        vm.keepScanning()
+        advanceUntilIdle()
+        val scope = Cidr.parse("192.168.4.0/23")!!
+        assertTrue(lan.calls.isNotEmpty())
+        assertTrue(lan.calls.all { it.address in scope })
+    }
+
+    @Test
+    fun stalePairingCompletionKeepsTheNewerForm() = runTest(UnconfinedTestDispatcher()) {
+        val r = rig(trusted = true)
+        val gate = CompletableDeferred<PairResult>()
+        val vm = CompanionViewModel(
+            r.store, r.source, r.upkeep, r.connector, r.discovery, this, { 1_000_000L }, { "tv-1" },
+            pairer = Pairer { _, _, _ -> gate.await() },
+            ports = ConnectPortFinder { 3721 },
+        )
+        vm.startPairing("192.168.5.20")
+        vm.submitPair("123456", "3721")
+        runCurrent()
+        // The first pairing is still waiting on the TV; the person starts pairing another one.
+        vm.startPairing("192.168.5.21")
+        gate.complete(PairResult.Paired)
+        advanceUntilIdle()
+        assertEquals("192.168.5.21", vm.state.value.pairing?.address)
+        assertNull(vm.state.value.addedAddress)
+        assertEquals("192.168.5.20", r.store.tvs().single().address)
+    }
+
+    @Test
+    fun addingWhilePairingAnotherTvKeepsItsForm() = runTest(UnconfinedTestDispatcher()) {
+        val r = rig(trusted = true)
+        r.vm.startPairing("192.168.5.21")
+        r.vm.addTvByAddress("192.168.5.20", acknowledged = true)
+        advanceUntilIdle()
+        assertEquals("192.168.5.21", r.vm.state.value.pairing?.address)
+        assertNull(r.vm.state.value.addedAddress)
+        assertEquals("192.168.5.20", r.store.tvs().single().address)
+    }
+
+    @Test
     fun blankRangeIsTheAutomaticSweep() = runTest(UnconfinedTestDispatcher()) {
         val a = rig(trusted = true)
         val b = rig(trusted = true)
