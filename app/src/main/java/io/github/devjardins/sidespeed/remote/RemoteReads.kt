@@ -12,6 +12,7 @@ import io.github.devjardins.sidespeed.launch.LaunchReadingStore
 import io.github.devjardins.sidespeed.launch.LaunchShareStore
 import io.github.devjardins.sidespeed.launch.PickReason
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
+import io.github.devjardins.sidespeed.maintenance.CompileFloor
 import io.github.devjardins.sidespeed.maintenance.JobPhase
 import io.github.devjardins.sidespeed.maintenance.JobRecord
 import io.github.devjardins.sidespeed.maintenance.MaintenanceState
@@ -113,6 +114,12 @@ internal fun CleanupThreshold.toWireToken(): String = when (this) {
     CleanupThreshold.MB_500 -> RemoteWire.THRESHOLD_MB_500
     CleanupThreshold.GB_1 -> RemoteWire.THRESHOLD_GB_1
     CleanupThreshold.GB_2 -> RemoteWire.THRESHOLD_GB_2
+}
+
+internal fun CompileFloor.toWireToken(): String = when (this) {
+    CompileFloor.MB_500 -> RemoteWire.FLOOR_MB_500
+    CompileFloor.GB_1 -> RemoteWire.FLOOR_GB_1
+    CompileFloor.GB_2 -> RemoteWire.FLOOR_GB_2
 }
 
 /**
@@ -854,12 +861,14 @@ class RemoteReads(
         val home = withContext(io) { homeSwitcher?.currentWithFallback() }
         val fireOs = homeSwitcher?.isFireOs == true
         val learnedOn = store.learnedPicks.first()
+        val floor = store.compileFloor.first()
         val head = wireRow(
             RemoteWire.appsColumns,
             RemoteWire.COL_MODE to mode.name.lowercase(),
             RemoteWire.COL_LEARNED to
                 if (learnedOn) RemoteWire.AUTO_LEARNED_ON else RemoteWire.AUTO_LEARNED_OFF,
             RemoteWire.COL_LEARNED_AVAILABLE to if (hasLearnedData?.invoke() == true) "yes" else "no",
+            RemoteWire.COL_COMPILE_FLOOR to floor.toWireToken(),
         )
         val rows = apps.map { app ->
             val lastCompile = last[app.packageName]

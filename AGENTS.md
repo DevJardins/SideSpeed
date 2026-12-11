@@ -300,11 +300,11 @@ Keep it true when you change anything below.
   required `?id=<id>` naming an existing source. Unknown paths and malformed
   parameters return no cursor. Read failures and job outcomes use codes.
   The TV reports API level 6.
-- `RemoteCalls` accepts thirty-two methods: `checkup_refresh`, `checkup_fix`,
+- `RemoteCalls` accepts thirty-three methods: `checkup_refresh`, `checkup_fix`,
   `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
   `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
   `extras_restore_all`, `extras_suggestion`, `recovery_on`, `recovery_off`,
-  `keep_set`, `auto_mode`, `auto_learned`, `app_mode`, `launch_measure`,
+  `keep_set`, `auto_mode`, `auto_learned`, `app_mode`, `compile_floor`, `launch_measure`,
   `launch_compile_timed`, `try_speed`,
   `share_launch`, `launch_reading`, `share_launches`, `remove_shared`,
   `source_add`, `source_remove`, `source_set`, `source_check`,

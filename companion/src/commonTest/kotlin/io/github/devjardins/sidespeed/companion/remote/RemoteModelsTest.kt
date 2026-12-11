@@ -511,6 +511,44 @@ class RemoteModelsTest {
         assertEquals("selected", parsed?.mode)
     }
 
+    @Test fun appsHeadParsesFloorColumn() {
+        val parsed = parseApps(
+            listOf(
+                head(
+                    "mode" to "selected",
+                    "compile_floor" to "gb_1",
+                ),
+                appItem("com.example.one"),
+            ),
+        )
+        assertEquals("gb_1", parsed?.floor)
+    }
+
+    @Test fun appsHeadWithUnknownFloorTokenHidesFloorRow() {
+        val parsed = parseApps(
+            listOf(
+                head(
+                    "mode" to "selected",
+                    "compile_floor" to "mb_512",
+                ),
+                appItem("com.example.one"),
+            ),
+        )
+        assertNull(parsed?.floor)
+        assertEquals("selected", parsed?.mode)
+    }
+
+    @Test fun appsHeadWithoutFloorColumnHidesFloorRow() {
+        val parsed = parseApps(
+            listOf(
+                appsHead("selected"),
+                appItem("com.example.one"),
+            ),
+        )
+        assertNull(parsed?.floor)
+        assertEquals("selected", parsed?.mode)
+    }
+
     @Test fun historyOtherCodeShowsGenericLine() {
         val parsed = parseHistory(
             listOf(

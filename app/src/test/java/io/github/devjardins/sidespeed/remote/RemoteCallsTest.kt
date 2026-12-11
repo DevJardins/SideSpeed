@@ -23,6 +23,7 @@ import io.github.devjardins.sidespeed.launch.RemoteRecommendation
 import io.github.devjardins.sidespeed.launch.mayGrantReadLogs
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.BssidState
+import io.github.devjardins.sidespeed.maintenance.CompileFloor
 import io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore
 import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.maintenance.JobRecord
@@ -535,6 +536,9 @@ internal class RemoteToolsFixture(
             maintStore.setLearnedPicks(on)
             events += "service"
         },
+        setCompileFloor = { floor ->
+            maintStore.setCompileFloor(floor)
+        },
         setAppMode = { pkg, mode ->
             compileTargets.setManualOverride(pkg, mode)
             events += "service"
@@ -663,6 +667,27 @@ class RemoteCallsTest {
         assertNull(ok.job)
         assertEquals(AutoOptimizeMode.SIDELOADED, fixture.maintStore.mode.first())
         assertTrue("service" in fixture.events)
+    }
+
+    @Test fun compileFloorSetsStoreAndRefusesBadTokens() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        for (bad in listOf(null, "", "MB_500", " mb_500", "mb_512", "gb_3")) {
+            val refused = fixture.calls.call(RemoteWire.METHOD_COMPILE_FLOOR, bad)
+            assertFalse(refused.ok)
+            assertEquals(RemoteWire.ERR_INVALID_ARG, refused.error)
+        }
+        assertTrue(fixture.jobs.snapshot().isEmpty())
+        assertEquals(CompileFloor.DEFAULT, fixture.maintStore.compileFloor.first())
+        for ((token, floor) in listOf(
+            RemoteWire.FLOOR_MB_500 to CompileFloor.MB_500,
+            RemoteWire.FLOOR_GB_1 to CompileFloor.GB_1,
+            RemoteWire.FLOOR_GB_2 to CompileFloor.GB_2,
+        )) {
+            val ok = fixture.calls.call(RemoteWire.METHOD_COMPILE_FLOOR, token)
+            assertTrue(ok.ok)
+            assertNull(ok.job)
+            assertEquals(floor, fixture.maintStore.compileFloor.first())
+        }
     }
 
     @Test fun autoLearnedRejectsBadArg() = runTest {

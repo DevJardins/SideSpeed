@@ -800,6 +800,7 @@ class AppContainer(context: Context) {
             setKeep = ::setKeepAndStart,
             setAutoMode = ::setAutoModeAndStart,
             setLearnedPicks = ::setLearnedPicksAndStart,
+            setCompileFloor = maintenanceStore::setCompileFloor,
             setAppMode = ::setAppModeOverride,
             launchRunner = launchRunner,
             homeCompileRunner = homeCompileRunner,
