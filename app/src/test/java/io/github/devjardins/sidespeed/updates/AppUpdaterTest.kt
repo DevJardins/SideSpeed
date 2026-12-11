@@ -1188,18 +1188,66 @@ class AppUpdaterTest {
         }
     }
 
-    @Test fun install_reset_after_commit_drops_result_and_pins_nothing() = runBlocking {
+    @Test fun install_confirmed_after_reset_still_links_source() = runBlocking {
         val bytes = "apk-bytes".toByteArray()
         val c = installCandidate(bytes)
         val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
-        var pinned = 0
+        val pinned = Collections.synchronizedList(mutableListOf<Triple<String, String, Set<String>>>())
         val u = updater(
             apkBytes = bytes,
             candidate = c,
             apkFacts = ApkFacts(pkg, 3, signer),
             installed = { 3L to signer },
             statusResults = statuses,
-            onInstalled = { _, _, _ -> pinned++ },
+            onInstalled = { id, p, s -> pinned += Triple(id, p, s) },
+        )
+        u.start(installRequest(c))
+        u.awaitState { it is AppUpdateUiState.ReadyToConfirm }
+        u.confirmInstall()
+        u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
+        u.reset()
+        statuses.value = mapOf(sessionId to FallbackResult.Success)
+        awaitCalls(pinned)
+        assertEquals(listOf(Triple("src1", pkg, signer)), pinned)
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
+        assertEquals(null, u.currentPkg)
+    }
+
+    @Test fun install_confirmed_after_cancel_still_links_source() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = installCandidate(bytes)
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        val pinned = Collections.synchronizedList(mutableListOf<Triple<String, String, Set<String>>>())
+        val u = updater(
+            apkBytes = bytes,
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            installed = { 3L to signer },
+            statusResults = statuses,
+            onInstalled = { id, p, s -> pinned += Triple(id, p, s) },
+        )
+        u.start(installRequest(c))
+        u.awaitState { it is AppUpdateUiState.ReadyToConfirm }
+        u.confirmInstall()
+        u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
+        u.cancel()
+        statuses.value = mapOf(sessionId to FallbackResult.Success)
+        awaitCalls(pinned)
+        assertEquals(listOf(Triple("src1", pkg, signer)), pinned)
+    }
+
+    @Test fun install_confirmed_after_reset_with_other_signers_links_nothing() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = installCandidate(bytes)
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        val pinned = Collections.synchronizedList(mutableListOf<Triple<String, String, Set<String>>>())
+        val u = updater(
+            apkBytes = bytes,
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            installed = { 3L to setOf("0".repeat(64)) },
+            statusResults = statuses,
+            onInstalled = { id, p, s -> pinned += Triple(id, p, s) },
         )
         u.start(installRequest(c))
         u.awaitState { it is AppUpdateUiState.ReadyToConfirm }
@@ -1208,8 +1256,78 @@ class AppUpdaterTest {
         u.reset()
         statuses.value = mapOf(sessionId to FallbackResult.Success)
         delay(200)
-        assertEquals(null, u.progress.value)
-        assertEquals(0, pinned)
+        assertTrue(pinned.isEmpty())
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
+    }
+
+    @Test fun install_confirmed_after_reset_with_other_version_links_nothing() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = installCandidate(bytes)
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        val pinned = Collections.synchronizedList(mutableListOf<Triple<String, String, Set<String>>>())
+        val u = updater(
+            apkBytes = bytes,
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            installed = { 4L to signer },
+            statusResults = statuses,
+            onInstalled = { id, p, s -> pinned += Triple(id, p, s) },
+        )
+        u.start(installRequest(c))
+        u.awaitState { it is AppUpdateUiState.ReadyToConfirm }
+        u.confirmInstall()
+        u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
+        u.reset()
+        statuses.value = mapOf(sessionId to FallbackResult.Success)
+        delay(200)
+        assertTrue(pinned.isEmpty())
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
+    }
+
+    @Test fun install_failed_after_reset_links_nothing() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = installCandidate(bytes)
+        val statuses = MutableStateFlow<Map<Int, FallbackResult>>(emptyMap())
+        val pinned = Collections.synchronizedList(mutableListOf<Triple<String, String, Set<String>>>())
+        val u = updater(
+            apkBytes = bytes,
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            installed = { 3L to signer },
+            statusResults = statuses,
+            onInstalled = { id, p, s -> pinned += Triple(id, p, s) },
+        )
+        u.start(installRequest(c))
+        u.awaitState { it is AppUpdateUiState.ReadyToConfirm }
+        u.confirmInstall()
+        u.awaitState { it is AppUpdateUiState.AwaitingConfirmation }
+        u.reset()
+        statuses.value = mapOf(sessionId to FallbackResult.Failure)
+        delay(200)
+        assertTrue(pinned.isEmpty())
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
+    }
+
+    @Test fun reset_before_confirm_never_commits_or_links() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val c = installCandidate(bytes)
+        val fallbackCalls = Collections.synchronizedList(mutableListOf<File>())
+        val pinned = Collections.synchronizedList(mutableListOf<Triple<String, String, Set<String>>>())
+        val u = updater(
+            apkBytes = bytes,
+            candidate = c,
+            apkFacts = ApkFacts(pkg, 3, signer),
+            installed = { 3L to signer },
+            fallbackCalls = fallbackCalls,
+            onInstalled = { id, p, s -> pinned += Triple(id, p, s) },
+        )
+        u.start(installRequest(c))
+        u.awaitState { it is AppUpdateUiState.ReadyToConfirm }
+        u.reset()
+        delay(200)
+        assertTrue(fallbackCalls.isEmpty())
+        assertTrue(pinned.isEmpty())
+        assertEquals(AppUpdateUiState.Idle, u.uiState)
     }
 
     @Test fun confirm_outside_ready_is_noop() {

@@ -89,8 +89,9 @@ internal const val CONFIRM_WAIT_MS = 10 * 60_000L
  *
  * One attempt slot covers both updates and source installs: [start] is a no-op while a job
  * runs, including while an install waits in [AppUpdateUiState.ReadyToConfirm]. After the
- * system installer is committed, [reset] only clears the card: late results are dropped and
- * nothing is pinned on the source.
+ * system installer is committed, [reset] only clears the card: a late result no longer shows,
+ * but a confirmed first install still links its source when the installed package, version
+ * and signers match the verified APK.
  */
 class AppUpdater(
     private val download: UpdateDownload,
@@ -441,25 +442,31 @@ class AppUpdater(
         }
         apk.delete()
         publish(token, AppUpdateUiState.AwaitingConfirmation)
-        val result = withTimeoutOrNull(FALLBACK_TIMEOUT_MS) {
-            statusResults.first { sessionId in it }.getValue(sessionId)
-        }
-        if (result == FallbackResult.Failure) return failed(R.string.update_error_install_failed)
-        val confirmed = runCatching { installed(apkFacts.packageName) }.getOrNull()
-        val matches = confirmed != null &&
-            confirmed.first == apkFacts.versionCode &&
-            confirmed.second == apkFacts.signerSha256
-        return when {
-            matches -> {
-                val sourceId = request.sourceId
-                if (sourceId != null) {
-                    runCatching { onInstalled(sourceId, apkFacts.packageName, apkFacts.signerSha256) }
-                }
-                AppUpdateUiState.Done(request.versionName)
+        // Once committed, Android owns the result: settle in the updater's own scope so the
+        // wait and the onInstalled call below still finish when this attempt is reset or
+        // cancelled. Nothing is published from here; finish(token, ...) drops a late state.
+        val settled = scope.async {
+            val result = withTimeoutOrNull(FALLBACK_TIMEOUT_MS) {
+                statusResults.first { sessionId in it }.getValue(sessionId)
             }
-            result == null -> AppUpdateUiState.Idle
-            else -> failed(R.string.update_error_didnt_install)
+            if (result == FallbackResult.Failure) return@async failed(R.string.update_error_install_failed)
+            val confirmed = runCatching { installed(apkFacts.packageName) }.getOrNull()
+            val matches = confirmed != null &&
+                confirmed.first == apkFacts.versionCode &&
+                confirmed.second == apkFacts.signerSha256
+            return@async when {
+                matches -> {
+                    val sourceId = request.sourceId
+                    if (sourceId != null) {
+                        runCatching { onInstalled(sourceId, apkFacts.packageName, apkFacts.signerSha256) }
+                    }
+                    AppUpdateUiState.Done(request.versionName)
+                }
+                result == null -> AppUpdateUiState.Idle
+                else -> failed(R.string.update_error_didnt_install)
+            }
         }
+        return settled.await()
     }
 
     private suspend fun finishFallback(
