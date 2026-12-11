@@ -63,6 +63,36 @@ class CompileStateTest {
         assertEquals(CompileState.INTERPRETED, DexoptParser.state(dump, "a.b"))
     }
 
+    private fun androidN(status: String, filter: String) =
+        "  [a.b]\n    Instruction Set: arm\n      path: /data/app/a.b-1/base.apk\n" +
+            "      status: /data/app/a.b-1/oat/arm/base.odex[status=$status, compilation_filter=$filter]\n"
+
+    // M4: Android 7 keeps the old filter name on an out-of-date file, but ART does not use that code.
+    @Test fun androidNOutOfDateSpeedIsNotCompiled() =
+        assertEquals(CompileState.NOT_COMPILED, DexoptParser.state(androidN("kOatOutOfDate", "speed"), "a.b"))
+
+    @Test fun androidNOutOfDateSpeedBadgeNeedsRecompile() =
+        assertEquals(StatusBadge.NEEDS_RECOMPILE, DexoptParser.badge(DexoptParser.parse(androidN("kOatOutOfDate", "speed"), "a.b")))
+
+    @Test fun androidNNeedsRelocationIsUnknown() =
+        assertEquals(CompileState.UNKNOWN, DexoptParser.state(androidN("kOatNeedsRelocation", "speed"), "a.b"))
+
+    @Test fun androidNUnfamiliarOatStatusIsUnknown() =
+        assertEquals(CompileState.UNKNOWN, DexoptParser.state(androidN("kOatSomethingNew", "speed"), "a.b"))
+
+    @Test fun androidNUpToDateSpeedStaysFull() =
+        assertEquals(CompileState.FULL, DexoptParser.state(androidN("kOatUpToDate", "speed"), "a.b"))
+
+    // m1: a filter name is read whole, never by its prefix.
+    @Test fun filterWithTrailingCharactersIsUnknown() =
+        assertEquals(CompileState.UNKNOWN, DexoptParser.state(block("arm: [status=speed2] [reason=x]"), "a.b"))
+
+    @Test fun androidNFilterWithTrailingCharactersIsUnknown() =
+        assertEquals(CompileState.UNKNOWN, DexoptParser.state(androidN("kOatUpToDate", "speed2"), "a.b"))
+
+    @Test fun filterAtEndOfLineIsRead() =
+        assertEquals(CompileState.FULL, DexoptParser.state(block("arm: [status=speed]"), "a.b"))
+
     @Test fun twoAbisDifferentLevelsIsMixed() =
         assertEquals(
             CompileState.MIXED,

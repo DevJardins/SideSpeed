@@ -27,14 +27,15 @@ class StatusChecker(private val runner: CommandRunner) : BadgeSource {
 
     /**
      * The detailed [CompileState] of [pkg], read like [check]: `dumpsys package dexopt` first, then
-     * `dumpsys package <pkg>` when that fails or has no usable block. Reading it again is the only way
+     * `dumpsys package <pkg>` when that fails or has no block for the package. Reading it again is the only way
      * a compile earns a state: a command's "Success" never does.
      */
     suspend fun state(pkg: String): CompileState {
         val (code, dump) = run("dumpsys package dexopt")
         if (code == 0) {
-            val state = DexoptParser.state(dump, pkg)
-            if (state != CompileState.UNKNOWN) return state
+            val lines = dump.lines()
+            // The package's own dump repeats the same record, so only a missing block is worth a second read.
+            if (DexoptParser.hasBlock(lines, pkg)) return DexoptParser.state(lines, pkg)
         }
         return DexoptParser.state(run("dumpsys package $pkg").second, pkg)
     }

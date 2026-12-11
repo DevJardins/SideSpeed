@@ -51,6 +51,15 @@ class StatusCheckerTest {
         assertEquals(listOf("dumpsys package dexopt"), fake.commands)
     }
 
+    // m10: the package's own dump holds the same record, so an unfamiliar one is not read twice.
+    @Test fun stateNoFallbackWhenBlockIsUnfamiliar() = runTest {
+        val fake = FakeAdbBackend()
+        fake.on("dumpsys package dexopt") { listOf("  [$pkg]", "      arm64: [status=balanced]") to 0 }
+        fake.on("dumpsys package $pkg") { listOf("  [$pkg]", "      arm64: [status=balanced]") to 0 }
+        assertEquals(CompileState.UNKNOWN, StatusChecker(fake).state(pkg))
+        assertEquals(listOf("dumpsys package dexopt"), fake.commands)
+    }
+
     @Test fun stateUnknownWhenNeitherDumpHasIt() = runTest {
         val fake = FakeAdbBackend()
         fake.on("dumpsys package dexopt") { emptyList<String>() to 1 }
