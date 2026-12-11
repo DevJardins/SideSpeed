@@ -87,4 +87,23 @@ class TvNavigationTest {
         assertEquals(TvSection.OVERVIEW, TvSection.fromSaved(null))
         assertEquals(TvSection.OVERVIEW, TvSection.fromSaved("HISTORY"))
     }
+
+    @Test fun railVisitToAppsRestartsOriginAndForgetsOpenedRow() {
+        assertEquals(
+            RailVisitResets(appsOrigin = AppsOrigin.OVERVIEW, clearLastAppsPkg = true),
+            railVisitResets(TvSection.APPS),
+        )
+    }
+
+    @Test fun railVisitToToolsClearsSubScreenFocusTarget() {
+        assertEquals(RailVisitResets(clearToolsFocusTarget = true), railVisitResets(TvSection.TOOLS))
+    }
+
+    @Test fun railVisitToSettingsClearsLanguageRowFocus() {
+        assertEquals(RailVisitResets(clearFocusLanguageRow = true), railVisitResets(TvSection.SETTINGS))
+    }
+
+    @Test fun railVisitToOverviewKeepsRestoreFlags() {
+        assertEquals(RailVisitResets(), railVisitResets(TvSection.OVERVIEW))
+    }
 }

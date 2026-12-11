@@ -68,6 +68,7 @@ import io.github.devjardins.sidespeed.ui.nav.TvRoute
 import io.github.devjardins.sidespeed.ui.nav.TvSection
 import io.github.devjardins.sidespeed.ui.nav.appsBackDestination
 import io.github.devjardins.sidespeed.ui.nav.backTarget
+import io.github.devjardins.sidespeed.ui.nav.railVisitResets
 import io.github.devjardins.sidespeed.ui.tools.AnimationsCard
 import io.github.devjardins.sidespeed.tools.toolsTileStatus
 import io.github.devjardins.sidespeed.ui.tools.CheckupCard
@@ -441,8 +442,13 @@ class MainActivity : ComponentActivity() {
                     subRouteName == null && app == null -> TvRailShell(
                         selected = section,
                         onSelect = { chosen ->
-                            // Entering My Apps from the rail starts a fresh visit: its Back goes to Overview.
-                            if (chosen == TvSection.APPS) appsOriginName = AppsOrigin.OVERVIEW.name
+                            // A rail tap starts a fresh visit: drop any sub-screen return
+                            // target so focus lands on the section's own starting point.
+                            val resets = railVisitResets(chosen)
+                            resets.appsOrigin?.let { appsOriginName = it.name }
+                            if (resets.clearLastAppsPkg) lastAppsPkg = null
+                            if (resets.clearToolsFocusTarget) toolsFocusTargetName = ToolsFocusTarget.NONE.name
+                            if (resets.clearFocusLanguageRow) focusLanguageRow = false
                             goSection(chosen)
                         },
                         railFocusers = railFocusers,

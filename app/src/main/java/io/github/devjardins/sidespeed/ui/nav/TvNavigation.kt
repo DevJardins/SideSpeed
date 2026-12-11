@@ -120,6 +120,28 @@ enum class AppsOrigin {
     }
 }
 
+/** Which saved return-focus flags a fresh rail visit clears, so the section opens at its own starting point. */
+data class RailVisitResets(
+    val appsOrigin: AppsOrigin? = null,
+    val clearLastAppsPkg: Boolean = false,
+    val clearToolsFocusTarget: Boolean = false,
+    val clearFocusLanguageRow: Boolean = false,
+)
+
+/**
+ * The restore flags a rail tap on [chosen] clears. My Apps starts a fresh visit
+ * (Back goes to Overview, the opened row is forgotten so the filter takes focus);
+ * Tools and Settings drop their sub-screen return target (the opener's inner
+ * control, the Language row) so focus lands on the active category or the
+ * Check-for-updates button instead of a stale control. Overview keeps its tile.
+ */
+fun railVisitResets(chosen: TvSection): RailVisitResets = when (chosen) {
+    TvSection.APPS -> RailVisitResets(appsOrigin = AppsOrigin.OVERVIEW, clearLastAppsPkg = true)
+    TvSection.TOOLS -> RailVisitResets(clearToolsFocusTarget = true)
+    TvSection.SETTINGS -> RailVisitResets(clearFocusLanguageRow = true)
+    TvSection.OVERVIEW -> RailVisitResets()
+}
+
 /** Where Back goes from My Apps: the section, plus the Tools category when returning to Tools. */
 data class AppsBackDestination(val section: TvSection, val toolCategory: ToolCategory?)
 
