@@ -237,9 +237,7 @@ tv_apps_compiled	compiled %1$s
 tv_apps_empty	No apps found.
 tv_apps_keep	Keep this app optimized
 tv_apps_locked	Kept optimized by Auto-optimize (%1$s). Change it on the Auto-optimize screen.
-tv_apps_pill_checking	Checking…
 tv_apps_pill_not_compiled	Not compiled
-tv_apps_pill_optimized	Optimized
 tv_apps_pill_optimizing	Optimizing…
 tv_apps_pill_retry	Retry
 tv_apps_pill_speed	speed ✓
@@ -249,7 +247,6 @@ tv_apps_sideloaded	Sideloaded
 tv_apps_title	My Apps
 tv_auto_all_desc	Every app you installed, from a store or not, is compiled to speed and kept there after updates. Preinstalled apps are left alone unless you pick them.
 tv_auto_all_title	All apps
-tv_auto_button	Auto-optimize: %1$s
 tv_auto_selected_desc	Only the apps you pick. Open an app and choose “Keep this app optimized” to add it.
 tv_auto_selected_title	Selected apps
 tv_auto_sideloaded_desc	Only apps that did not come from a store are kept optimized. Apps you pick yourself are included too.
@@ -362,7 +359,6 @@ tv_history_failed	Failed: %1$s
 tv_history_failure	Failure
 tv_history_low_storage	Skipped: not enough free space
 tv_history_not_applied	Android kept the old version
-tv_history_optimized	Optimized
 tv_history_other	Finished.
 tv_history_success	Success
 tv_history_success_unchecked	Done, couldn't confirm
@@ -414,7 +410,6 @@ tv_page_refresh	Refresh
 tv_page_restarted	SideSpeed on your TV restarted. Check the result there.
 tv_page_tools	Tools
 tv_reading_start	Read launch times
-tv_reading_stop	Stop reading launch times
 tv_reboot_always_allow_prompt	Tick “Always allow on this network”, then press Allow.
 tv_reboot_always_allow_toggle	This network isn't set to always allow. Turn wireless debugging off and on in the TV's settings, tick “Always allow on this network”, then come back.
 tv_reboot_caveat	SideSpeed gets permission to change system settings and to see which Wi-Fi network you're on. It only uses them to turn wireless debugging back on, on a network you allowed. It doesn't track where you are. Turn this off to take both back.
