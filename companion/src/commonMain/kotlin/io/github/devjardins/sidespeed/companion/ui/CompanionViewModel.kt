@@ -580,7 +580,8 @@ class CompanionViewModel(
     private val liveNonAdbSinceFind = ConcurrentHashMap.newKeySet<Ipv4>()
 
     init {
-        scope.launch { refresh() }
+        // The first upkeep still has to settle busy (see onOpen): this load only reads the store.
+        scope.launch { refresh(settleBusy = false) }
         if (pairPorts !== NO_PAIR_PORTS) scope.launch { watchPairPorts() }
     }
 
@@ -1112,7 +1113,8 @@ class CompanionViewModel(
             runCatching { pollSessions.remove(tv.id)?.close() }
             store.updateTv(tv.id) { it.copy(unproven = true, status = TvStatus.CHECK_FAILED, reach = Reach.UNREACHABLE) }
             parkedTvIds += tv.id
-            refresh()
+            // An upkeep may still hold busy on another TV; the poll only parks this one.
+            refresh(settleBusy = false)
         } catch (_: TvWrongDevice) {
             // The gate already closed the session. This pass sends nothing and does not change the saved TV.
             recordPollFailure(tv.id)
@@ -1318,8 +1320,11 @@ class CompanionViewModel(
         r.ended.set(true)
         if (run.compareAndSet(r, null)) {
             _state.update { s ->
+                // A replacement run may have taken the slot between the CAS above and this
+                // update: only clear the install UI when no other run owns it now.
+                val replacementActive = run.value?.let { it !== r } == true
                 s.copy(
-                    install = null,
+                    install = if (replacementActive) s.install else null,
                     installNotice = if (notice != null) s.installNotice + (r.tvId to notice) else s.installNotice,
                 )
             }
@@ -1394,7 +1399,7 @@ class CompanionViewModel(
                 finishRun(r, installGateMessage(r.tvId))
                 return
             }
-            updateOrPublish(r, saved)
+            if (!updateOrPublish(r, saved)) return
             val pkg = r.pkg ?: withContext(ioDispatcher) { ApkInspector.inspect(r.source) }.getOrElse {
                 return failRun(r, Copy.installError(it.installErrorOrNull() ?: InstallError.NotAnApk), canRetry = false)
             }.also { r.pkg = it }
@@ -1481,7 +1486,7 @@ class CompanionViewModel(
                 finishRun(r, installGateMessage(r.tvId))
                 return
             }
-            updateOrPublish(r, saved)
+            if (!updateOrPublish(r, saved)) return
             // Its own verified session: the TV page's session closes when this screen opens.
             val offer = withContext(ioDispatcher) {
                 runCatching { openChecked(saved, forInstall = false).use { tvRemote.sourceOffer(it, sourceId) } }
@@ -1569,7 +1574,17 @@ class CompanionViewModel(
     }
 
     /** Shows the install screen for [saved] on the first pass; a retry only moves the phase back to checking. */
-    private fun updateOrPublish(r: InstallRun, saved: SavedTv) {
+    /**
+     * Shows the install screen for a run that already passed the gate. Returns false when the run
+     * is over: the TV may have been removed after the gate passed, in which case there is nothing
+     * to publish for and the run ends silently instead of showing a ghost TV.
+     */
+    private suspend fun updateOrPublish(r: InstallRun, saved: SavedTv): Boolean {
+        if (r.ended.get() || run.value !== r) return false
+        if (store.tvs().none { it.id == r.tvId }) {
+            finishRun(r, null)
+            return false
+        }
         _state.update { s ->
             if (r.ended.get() || run.value !== r) return@update s
             val cur = s.install
@@ -1584,6 +1599,7 @@ class CompanionViewModel(
                 ),
             )
         }
+        return true
     }
 
     /** Checks the Trusted Network again, then streams the chosen files to the TV and hands the result to the card. */
@@ -2230,7 +2246,13 @@ class CompanionViewModel(
             }
         }
         val tvs = store.tvs()
-        activities.keys.retainAll(tvs.map { it.id }.toSet())
+        // Entries for removed TVs never come back: prune them here so notices and per-TV
+        // bookkeeping cannot grow one entry per removed TV.
+        val tvIds = tvs.map { it.id }.toSet()
+        activities.keys.retainAll(tvIds)
+        lastLaunchPullMs.keys.retainAll(tvIds)
+        pollFailures.keys.retainAll(tvIds)
+        parkedTvIds.retainAll(tvIds)
         val saved = tvs.map { it.address }.toSet()
         val cards = ArrayList<TvCardState>(tvs.size)
         val addresses = tvs.map { it.address }.toSet()
@@ -2280,6 +2302,8 @@ class CompanionViewModel(
                 busy = if (settleBusy) false else it.busy,
                 lastRestart = if (updateLastRestart) lastRestart else it.lastRestart,
                 error = error,
+                installNotice = it.installNotice.filterKeys { id -> id in tvIds },
+                optimizeNotice = it.optimizeNotice.filterKeys { id -> id in tvIds },
                 found = retainFound ?: if (trusted == null) emptyList() else it.found.filter { h -> h !in saved },
                 tlsHosts = retainTlsHosts ?: if (trusted == null) emptyList() else it.tlsHosts.filter { h -> h !in saved },
             )

@@ -255,6 +255,23 @@ class CompanionViewModelInstallTest {
         assertTrue(opt.sessions.isEmpty())
     }
 
+    @Test fun removingATvPrunesItsStoredNotices() = runTest(UnconfinedTestDispatcher()) {
+        val r = Rig(this)
+        r.store.updateTv("tv-1") { it.copy(unproven = true) }
+        r.vm.optimizeNow("tv-1")
+        runCurrent()
+        assertEquals(Copy.TV_UNPROVEN, r.vm.state.value.optimizeNotice["tv-1"])
+        val first = TrackedSource("a.apk", apkBytes())
+        r.vm.beginInstall("tv-1", first)
+        runCurrent()
+        assertEquals(Copy.TV_UNPROVEN, r.vm.state.value.installNotice["tv-1"])
+        r.vm.removeTv("tv-1")
+        runCurrent()
+        assertTrue(r.store.tvs().isEmpty())
+        assertTrue(r.vm.state.value.optimizeNotice.isEmpty())
+        assertTrue(r.vm.state.value.installNotice.isEmpty())
+    }
+
     @Test fun wrong_device_mid_install_persists_wrong_device_status() = runTest(UnconfinedTestDispatcher()) {
         val r = Rig(this)
         r.store.updateTv("tv-1") { it.copy(serial = "OTHER") }
