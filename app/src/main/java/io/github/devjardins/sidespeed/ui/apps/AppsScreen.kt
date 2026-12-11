@@ -40,6 +40,9 @@ import androidx.tv.material3.Text
 import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.apps.AppEntry
 import io.github.devjardins.sidespeed.apps.IconSource
+import io.github.devjardins.sidespeed.history.OpRecord
+import io.github.devjardins.sidespeed.history.costFor
+import io.github.devjardins.sidespeed.ui.compile.compileCostText
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
@@ -94,7 +97,9 @@ fun AppsScreen(
     sourceUpdates: Flow<Map<String, SourceUpdate>> = emptyFlow(),
     onOpenAutoOptimize: () -> Unit = {},
     embedded: Boolean = false,
+    compileRecords: Flow<List<OpRecord>> = emptyFlow(),
 ) {
+    val records by compileRecords.collectAsState(initial = emptyList())
     val state by vm.state.collectAsState()
     // One DataStore collection for every row, instead of one Flow per row.
     val lastCompiles by lastCompilesFlow.collectAsState(initial = emptyMap())
@@ -208,9 +213,14 @@ fun AppsScreen(
                         ) {
                             val available = updateFor(app, app.versionName, catalog[app.packageName])
                             val sourcedUpdate = sourced[app.packageName]?.takeIf { it.badgeWorthy }
+                            val last = lastCompiles[app.packageName]
+                            val costDelta = last?.let {
+                                costFor(records, app.packageName, it.epochMs, it.mode.arg)
+                            }
                             AppRow(
                                 app,
-                                lastCompiles[app.packageName],
+                                last,
+                                costDelta,
                                 // An available update wins: a kept app always has a maintenance pill.
                                 available?.let {
                                     Pill(updatePillLabel(it.versionName), PillTone.WARN, icon = SsIconKind.WARNING)
@@ -297,10 +307,28 @@ private fun KeepBoxButton(box: KeepBox, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AppRow(app: AppEntry, last: LastCompile?, pill: Pill?, icon: IconSource, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun AppRow(
+    app: AppEntry,
+    last: LastCompile?,
+    costDelta: Long?,
+    pill: Pill?,
+    icon: IconSource,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val dateFormat = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
     val formattedDate = remember(last) { last?.let { dateFormat.format(Date(it.epochMs)) } }
-    val secondary = formattedDate?.let { stringResource(R.string.apps_row_compiled, it) } ?: app.packageName
+    val compiled = formattedDate?.let { stringResource(R.string.apps_row_compiled, it) }
+    val costText = if (last != null && costDelta != null) {
+        compileCostText(last.mode.arg, costDelta).resolve()
+    } else {
+        null
+    }
+    val secondary = when {
+        compiled != null && costText != null -> stringResource(R.string.apps_row_compiled_cost, compiled, costText)
+        compiled != null -> compiled
+        else -> app.packageName
+    }
     val tone = when (pill?.tone) {
         PillTone.OK -> SsSignalTone.GREEN
         PillTone.WARN -> SsSignalTone.AMBER

@@ -123,6 +123,7 @@ class InstalledApps(context: Context) : AppSource {
                 @Suppress("DEPRECATION")
                 info.versionCode.toLong()
             },
+            isDebuggable = ((info.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
         )
 
     private fun isSystem(info: PackageInfo): Boolean {

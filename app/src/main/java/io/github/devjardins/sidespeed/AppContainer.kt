@@ -251,6 +251,30 @@ class AppContainer(context: Context) {
             helperUp = { helper.ping() != null },
             beforeCompile = beforeCompilePoll,
             recordChoice = { pkg, mode -> compileTargets.setManualOverride(pkg, mode) },
+            recorder = opRecorder,
+        )
+    }
+
+    /** Per-app History of compiles and resets, kept only on this TV. */
+    val opHistory: io.github.devjardins.sidespeed.history.OpHistoryStore by lazy {
+        io.github.devjardins.sidespeed.history.DataStoreOpHistory(appContext)
+    }
+
+    /**
+     * The same history flow for every My Apps composition. A new flow on each recomposition
+     * would make the list collect again.
+     */
+    val compileRecords: kotlinx.coroutines.flow.Flow<List<io.github.devjardins.sidespeed.history.OpRecord>> by lazy {
+        opHistory.records
+    }
+
+    /** Records compiles and resets: states re-read from Android, free space before and after. */
+    val opRecorder: io.github.devjardins.sidespeed.history.OpRecorder by lazy {
+        io.github.devjardins.sidespeed.history.OpRecorder(
+            store = opHistory,
+            readState = { pkg -> statusChecker.state(pkg) },
+            freeBytes = { deviceInfo.storage().freeBytes },
+            scope = appScope,
         )
     }
 
@@ -852,7 +876,7 @@ class AppContainer(context: Context) {
                 resetAfterNoGain(
                     pkg,
                     badgeOf = { p -> DexoptParser.badge(statusChecker.check(p)) },
-                    reset = { p -> resetApp(compileRunner, maintenanceStore, p, prefs::clearLastCompile) },
+                    reset = { p -> resetApp(compileRunner, maintenanceStore, p, recorder = opRecorder, forgetLastCompile = prefs::clearLastCompile) },
                 )
             },
             readFilter = { pkg ->
@@ -1093,7 +1117,9 @@ class AppContainer(context: Context) {
             source = installedApps,
             store = maintenanceStore,
             prefs = prefs,
-            runCompile = { pkg, mode -> compileRunner.run(pkg, mode) },
+            runCompile = { pkg, mode ->
+                opRecorder.wrap(pkg.value, io.github.devjardins.sidespeed.history.OpKind.COMPILE, mode.arg, compileRunner.run(pkg, mode))
+            },
             helperUp = { helper.ping() != null },
             badges = { statusChecker.badges(it) },
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> }),

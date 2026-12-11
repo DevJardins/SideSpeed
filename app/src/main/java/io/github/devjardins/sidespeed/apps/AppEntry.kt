@@ -14,6 +14,8 @@ data class AppEntry(
     /** From the PackageManager; null/0 when unknown. The version name powers the update-badge comparison. */
     val versionName: String? = null,
     val versionCode: Long = 0L,
+    /** FLAG_DEBUGGABLE: Android 12+ may keep such builds at verify whatever is asked. */
+    val isDebuggable: Boolean = false,
 ) {
     /**
      * True for non-system apps not installed by a known store; an unknown (null) installer counts as sideloaded.
