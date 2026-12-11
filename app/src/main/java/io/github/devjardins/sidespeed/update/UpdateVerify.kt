@@ -4,13 +4,19 @@ import io.github.devjardins.sidespeed.R
 import io.github.devjardins.sidespeed.helper.SideSpeedPackages
 import io.github.devjardins.sidespeed.ui.text.UiText
 import io.github.devjardins.sidespeed.ui.text.uiText
+import io.github.devjardins.sidespeed.updates.compareVersionNames
 import java.io.File
 import java.security.MessageDigest
 
 private val HEX64 = Regex("^[0-9a-fA-F]{64}$")
 
 /** A parsed APK's identity: package, version, and signing-certificate SHA-256 set. */
-data class ApkFacts(val packageName: String, val versionCode: Long, val signerSha256: Set<String>)
+data class ApkFacts(
+    val packageName: String,
+    val versionCode: Long,
+    val signerSha256: Set<String>,
+    val versionName: String? = null,
+)
 
 /** Either verified or rejected with a one-line plain reason. */
 sealed interface VerifyResult {
@@ -47,6 +53,11 @@ fun parseSha256Sums(text: String, fileName: String): String? {
  * one is still checked), and with [expectedVersionCode] null any newer version is accepted, as
  * long as the package and the exact signer set match. When [pinnedSigners] is non-empty the
  * APK's signer set must equal it too, after the installed-set equality check.
+ *
+ * Some apps publish a new release without raising the version code. When [installedVersionName]
+ * is given, an APK with the same version code passes the version check only when its version
+ * name is strictly newer by [compareVersionNames] (stable names only). A lower version code never
+ * passes. Self-updates leave [installedVersionName] null, so they always need a higher code.
  */
 fun verifyUpdate(
     fileSha256: String,
@@ -58,6 +69,7 @@ fun verifyUpdate(
     expectedVersionCode: Long? = null,
     checksumRequired: Boolean = true,
     pinnedSigners: Set<String> = emptySet(),
+    installedVersionName: String? = null,
 ): VerifyResult {
     if (expectedSha256 == null) {
         if (checksumRequired) return VerifyResult.Rejected(UiText.Res(R.string.update_verify_no_checksum))
@@ -71,7 +83,7 @@ fun verifyUpdate(
     if (expectedVersionCode != null && apk.versionCode != expectedVersionCode) {
         return VerifyResult.Rejected(UiText.Res(R.string.update_verify_version_mismatch))
     }
-    if (apk.versionCode <= installedVersionCode) {
+    if (!isNewerApk(apk, installedVersionCode, installedVersionName)) {
         return VerifyResult.Rejected(UiText.Res(R.string.update_verify_not_newer))
     }
     if (apk.signerSha256.isEmpty() || installedSignerSha256.isEmpty()) {
@@ -84,6 +96,20 @@ fun verifyUpdate(
         return VerifyResult.Rejected(UiText.Res(R.string.update_verify_signer_mismatch))
     }
     return VerifyResult.Ok
+}
+
+/**
+ * True when [apk] is newer than the installed app: a higher version code, or the same code with
+ * a strictly newer stable version name when [installedVersionName] is known.
+ */
+internal fun isNewerApk(apk: ApkFacts, installedVersionCode: Long, installedVersionName: String?): Boolean = when {
+    apk.versionCode > installedVersionCode -> true
+    apk.versionCode < installedVersionCode -> false
+    else -> {
+        val apkName = apk.versionName
+        apkName != null && installedVersionName != null &&
+            (compareVersionNames(apkName, installedVersionName) ?: 0) > 0
+    }
 }
 
 /**
