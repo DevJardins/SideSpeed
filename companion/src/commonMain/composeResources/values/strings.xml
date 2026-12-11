@@ -331,8 +331,8 @@
     <string name="diag_nothing_answered">Nothing answered on this network. Check the TV is on and on the same Wi-Fi, then scan again, or type the address shown in SideSpeed on the TV</string>
     <!-- Scan diagnosis help when the OS blocked local-network scanning. Keep: SideSpeed -->
     <string name="diag_os_blocked">The system blocked the scan: allow local-network access for the companion, then scan again, or type the address shown in SideSpeed on the TV</string>
-    <!-- Scan diagnosis help when a VPN hides the local network. Keep: SideSpeed -->
-    <string name="diag_vpn_active">A VPN is active, so the scan can't see your home network. Disconnect the VPN, then scan again, or type the address shown in SideSpeed on the TV</string>
+    <!-- Scan diagnosis help when a VPN hides the Trusted Network. Keep: SideSpeed -->
+    <string name="diag_vpn_hides_trusted">A VPN is active, so the scan can't see your Trusted Network. Disconnect the VPN, then scan again, or type the address shown in SideSpeed on the TV</string>
     <!-- Scan diagnosis help when the scan stopped early or hit the probe cap. Keep: SideSpeed -->
     <string name="diag_partial">The scan covered only part of the network. Keep scanning to cover the rest, or type the address shown in SideSpeed on the TV</string>
 
@@ -924,16 +924,12 @@
     <string name="tv_apps_pill_speed_profile">speed-profile</string>
     <!-- Status pill for an app whose filter is worse than speed-profile. -->
     <string name="tv_apps_pill_not_compiled">Not compiled</string>
-    <!-- Status pill shown while compiler status is being read. -->
-    <string name="tv_apps_pill_checking">Checking…</string>
     <!-- Status pill while Auto-optimize is compiling the app. -->
     <string name="tv_apps_pill_optimizing">Optimizing…</string>
     <!-- Status pill while the app waits in the Auto-optimize queue. -->
     <string name="tv_apps_pill_waiting">Waiting</string>
     <!-- Status pill when Auto-optimize failed and will retry. -->
     <string name="tv_apps_pill_retry">Retry</string>
-    <!-- Status pill when Auto-optimize has the app up to date. -->
-    <string name="tv_apps_pill_optimized">Optimized</string>
     <!-- Auto-optimize section title. -->
     <string name="tv_auto_title">Auto-optimize</string>
     <!-- Auto-optimize mode title covering all user-installed apps. -->
@@ -948,8 +944,6 @@
     <string name="tv_auto_selected_title">Selected apps</string>
     <!-- Auto-optimize mode description for Selected apps. -->
     <string name="tv_auto_selected_desc">Only the apps you pick. Open an app and choose “Keep this app optimized” to add it.</string>
-    <!-- Button label showing the active Auto-optimize mode. %1$s is the mode title. -->
-    <string name="tv_auto_button">Auto-optimize: %1$s</string>
     <!-- Title of the Smart Mode switch: whether compiles use learned picks. -->
     <string name="tv_smart_mode_title">Smart Mode</string>
     <!-- Body above the Smart Mode switch. Explains that launch times pick the faster setting, and that off means Speed unless chosen by hand. -->
@@ -960,8 +954,6 @@
     <string name="tv_history_title">History</string>
     <!-- History empty state. -->
     <string name="tv_history_empty">Nothing has been optimized automatically yet.</string>
-    <!-- History line for an optimized app. -->
-    <string name="tv_history_optimized">Optimized</string>
     <!-- History line for a failed app. %1$s is the reason. -->
     <string name="tv_history_failed">Failed: %1$s</string>
     <!-- History reasons, one per Auto-optimize outcome. -->
@@ -1071,8 +1063,6 @@
     <!-- Launch settings -->
     <!-- Section title for the TV's launch reading and sharing rows. -->
     <string name="tv_launch_settings_title">Launch times</string>
-    <!-- Button stopping launch-time reads. -->
-    <string name="tv_reading_stop">Stop reading launch times</string>
     <!-- Button starting launch-time reads. -->
     <string name="tv_reading_start">Read launch times</string>
     <!-- Switch sharing launch times daily. -->

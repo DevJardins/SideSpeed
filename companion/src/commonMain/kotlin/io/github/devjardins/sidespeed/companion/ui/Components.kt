@@ -472,7 +472,7 @@ fun SsModalSheet(
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.64f))
+            .background(Ss.scrim)
             .clickable(interactionSource = scrimInteraction, indication = null, onClick = onDismiss),
     ) {
         val wide = maxWidth >= 600.dp

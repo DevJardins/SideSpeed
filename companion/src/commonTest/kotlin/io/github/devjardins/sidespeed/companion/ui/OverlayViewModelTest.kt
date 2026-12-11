@@ -25,6 +25,7 @@ import io.github.devjardins.sidespeed.companion.upkeep.OverlaySource
 import io.github.devjardins.sidespeed.companion.upkeep.TcpScanner
 import io.github.devjardins.sidespeed.companion.upkeep.Upkeep
 import io.github.devjardins.sidespeed.companion.discovery.FakeLan
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -120,9 +121,22 @@ class OverlayViewModelTest {
         assertNull(r.vm.state.value.tailnet)
     }
 
+    /**
+     * The default tailnet name reads Compose resources, which load on a background thread the
+     * first time in a JVM, so the add finishes behind the test thread. Wait for the saved TV
+     * (which strictly follows the overlay save) instead of assuming it finished inline.
+     */
+    private suspend fun settleOverlayAdd(r: Rig) {
+        val deadline = System.currentTimeMillis() + 30_000
+        while (r.store.tvs().isEmpty() && System.currentTimeMillis() < deadline) {
+            delay(50)
+        }
+    }
+
     @Test fun addingAPeerWithNoTrustedOverlayTrustsTheTailnetAndBinds() = runTest(UnconfinedTestDispatcher()) {
         val r = rig(overlay = false)
         r.vm.addSaved("100.101.1.1")
+        settleOverlayAdd(r)
         val overlays = r.store.trustedOverlays()
         assertEquals(1, overlays.size)
         assertEquals("Tailnet 1", overlays.single().name)
@@ -139,6 +153,7 @@ class OverlayViewModelTest {
         r.vm.addSaved("100.101.1.1")
         r.vm.acknowledgeAdded()
         r.vm.addSaved("100.101.1.1")
+        settleOverlayAdd(r)
         assertEquals(1, r.store.trustedOverlays().size)
         assertEquals(1, r.store.tvs().size)
     }

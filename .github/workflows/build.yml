@@ -145,6 +145,8 @@ jobs:
         run: |
           set -euo pipefail
           V="${TAG#v}"
+          PROP="$(grep '^sidespeed.versionName=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')"
+          [ "$V" = "$PROP" ] || { echo "tag $TAG does not match sidespeed.versionName=$PROP"; exit 1; }
           test -f ".github/release-notes/$TAG.md" || { echo "missing .github/release-notes/$TAG.md"; exit 1; }
           one() { # exactly one file matching $1 under artifacts/
             mapfile -t f < <(find artifacts -type f -path "$1")

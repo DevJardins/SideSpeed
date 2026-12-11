@@ -28,8 +28,15 @@ interface Adb {
     /** `adb -s <serial> shell <args>`; every arg passes requireSafe first. */
     fun shell(vararg args: String, timeoutMs: Long = 120_000): AdbResult
 
-    /** Host-side adb command (`reboot`, `wait-for-device`, `pull <remote> <local>`, `connect <addr>`). */
+    /** Host-side adb command (`reboot`, `wait-for-device`, `connect <addr>`). */
     fun host(vararg args: String, timeoutMs: Long = 120_000): AdbResult
+
+    /**
+     * `adb -s <serial> pull <remote> <local>`. Only the device path passes [requireSafe]:
+     * the local path goes to `ProcessBuilder` argv directly, never a device shell, so
+     * spaces (e.g. `/Users/Jane Doe/...`) and Windows separators are fine.
+     */
+    fun pull(remote: String, local: String, timeoutMs: Long = 120_000): AdbResult
 
     /** Starts `adb -s <serial> shell <args>` without waiting (screenrecord, perfetto). */
     fun startShell(vararg args: String): Process
@@ -49,10 +56,16 @@ class ProcessAdb(private val adbPath: String, private val serial: String) : Adb 
     override fun host(vararg args: String, timeoutMs: Long): AdbResult {
         args.forEach(::requireSafe)
         // connect/disconnect take the address as their argument; every other host
-        // command (reboot, pull, wait-for-device) must name the device, or adb picks
+        // command (reboot, wait-for-device) must name the device, or adb picks
         // whichever one is attached, or refuses when several are.
         val target = if (args.firstOrNull() in UNTARGETED_HOST_COMMANDS) emptyList() else listOf("-s", requireSafe(serial))
         return runCommand(listOf(adbPath) + target + args, timeoutMs)
+    }
+
+    override fun pull(remote: String, local: String, timeoutMs: Long): AdbResult {
+        requireSafe(serial)
+        requireSafe(remote)
+        return runCommand(listOf(adbPath, "-s", serial, "pull", remote, local), timeoutMs)
     }
 
     override fun startShell(vararg args: String): Process {

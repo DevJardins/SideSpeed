@@ -190,6 +190,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -551,25 +552,36 @@ class CompanionViewModel(
     private val foreground = MutableStateFlow(true)
     private val pairingPanelVisible = MutableStateFlow(false)
     private var pollJob: Job? = null
-    private val activities = mutableMapOf<String, TvActivity>()
-    private val pollSessions = mutableMapOf<String, TvSession>()
-    private val pollFailures = mutableMapOf<String, Int>()
-    private val parkedTvIds = mutableSetOf<String>()
+    /**
+     * Plain maps are not safe here: [updatePolling] touches these from the caller's (UI) thread
+     * while [pollLoop] and [refresh] touch them from the IO pool, so concurrent iteration and
+     * update threw `ConcurrentModificationException` and could kill polling or crash the screen.
+     */
+    private val activities = ConcurrentHashMap<String, TvActivity>()
+    private val pollSessions = ConcurrentHashMap<String, TvSession>()
+    private val pollFailures = ConcurrentHashMap<String, Int>()
+    private val parkedTvIds = ConcurrentHashMap.newKeySet<String>()
     /** Last backup launch pull per TV; at most one pull per [LAUNCH_PULL_MS]. */
-    private val lastLaunchPullMs = mutableMapOf<String, Long>()
+    private val lastLaunchPullMs = ConcurrentHashMap<String, Long>()
     private val work = Mutex()
     private var findJob: Job? = null
+    @Volatile
     private var lastSummary = DiscoverySummary()
     /** The range the current sweep is limited to; blank is the automatic one. Keep scanning reuses it. */
     private var findRange = ""
-    /** Every host probed across the runs since the last fresh Find TVs, so Keep scanning resumes past them. */
-    private val probedSinceFind = HashSet<Ipv4>()
+    /**
+     * Every host probed across the runs since the last fresh Find TVs, so Keep scanning resumes past
+     * them. The sweep writes these from the IO pool while [startFind] clears and snapshots them from
+     * the caller's thread, so they use concurrent sets.
+     */
+    private val probedSinceFind = ConcurrentHashMap.newKeySet<Ipv4>()
 
     /** Hosts that answered without speaking ADB since the last fresh Find TVs, kept across a stop and resume. */
-    private val liveNonAdbSinceFind = HashSet<Ipv4>()
+    private val liveNonAdbSinceFind = ConcurrentHashMap.newKeySet<Ipv4>()
 
     init {
-        scope.launch { refresh() }
+        // The first upkeep still has to settle busy (see onOpen): this load only reads the store.
+        scope.launch { refresh(settleBusy = false) }
         if (pairPorts !== NO_PAIR_PORTS) scope.launch { watchPairPorts() }
     }
 
@@ -695,14 +707,21 @@ class CompanionViewModel(
         if (!accepted) return
         locked {
             try {
-                addTv(a, acknowledged)
-                val failure = _state.value.error
+                // The failure comes back from the add itself: reading the shared global error here
+                // raced with sweeps and polls, which refresh it outside [work].
+                val failure = addTv(a, acknowledged)
+                val state = _state.value
                 val waiting = failure == null &&
-                    (_state.value.classicAck?.address == a || _state.value.pairing?.address == a)
+                    (state.classicAck?.address == a || state.pairing?.address == a)
+                // Another flow's form is already open: leave it alone and claim nothing,
+                // or its completion would be mistaken for this add's result.
+                val foreignForm = failure == null && !waiting &&
+                    ((state.pairing != null && state.pairing.address != a) ||
+                        (state.classicAck != null && state.classicAck.address != a))
                 _state.update {
                     when {
                         failure != null -> it.copy(addErrors = it.addErrors + (a to failure))
-                        waiting -> it
+                        waiting || foreignForm -> it
                         else -> it.copy(addedAddress = a)
                     }
                 }
@@ -814,16 +833,13 @@ class CompanionViewModel(
      * [work] mutex, so adding a TV or running upkeep never waits for the sweep. A press while scanning, or a
      * second [keepScanning], does nothing. Clears the previous results first; [keepScanning] keeps them.
      */
-    fun findTvs() = findTvsIn("")
+    fun findTvs() = startFind(clearFound = true, range = "")
 
     /** Sweeps the Trusted Network, limited to [range] when it names a block on it; blank is automatic. */
-    fun findTvsIn(range: String) {
-        findRange = range
-        startFind(clearFound = true)
-    }
+    fun findTvsIn(range: String) = startFind(clearFound = true, range = range)
 
     /** Re-sweeps without clearing what the stopped scan already found. */
-    fun keepScanning() = startFind(clearFound = false)
+    fun keepScanning() = startFind(clearFound = false, range = findRange)
 
     /** Stops the running sweep, keeping whatever it streamed so far. */
     fun cancelFind() {
@@ -835,7 +851,7 @@ class CompanionViewModel(
         findJob?.cancel()
     }
 
-    private fun startFind(clearFound: Boolean) {
+    private fun startFind(clearFound: Boolean, range: String) {
         var accepted = false
         _state.update {
             accepted = !it.scanning
@@ -851,6 +867,9 @@ class CompanionViewModel(
             )
         }
         if (!accepted) return
+        // Only a started sweep owns the range: a refused press while scanning must not
+        // retarget the running sweep or what Keep scanning resumes.
+        findRange = range
         findJob?.cancel()
         // A run that finished has stopped touching these sets before it cleared `scanning`.
         val resumeSkip = if (clearFound) emptySet() else probedSinceFind.toSet()
@@ -863,7 +882,7 @@ class CompanionViewModel(
             var cancelled = false
             var swept = false
             try {
-                swept = collectFind(resumeSkip)
+                swept = collectFind(resumeSkip, range)
             } catch (e: CancellationException) {
                 cancelled = true
                 throw e
@@ -886,7 +905,7 @@ class CompanionViewModel(
     }
 
     /** Returns whether a sweep ran to its end. Its refreshes leave `busy` alone: an add or upkeep may still be running. */
-    private suspend fun collectFind(resumeSkip: Set<Ipv4>): Boolean {
+    private suspend fun collectFind(resumeSkip: Set<Ipv4>, range: String): Boolean {
         val trusted = currentTrusted()
         val subnet = trusted?.let { Cidr.parse(it.fingerprint.subnet) }
         if (trusted == null || subnet == null) {
@@ -900,7 +919,7 @@ class CompanionViewModel(
         hardened(store, live)
         val own = live?.ownIp?.let(Ipv4::parse) ?: trusted.fingerprint.ownIp?.let(Ipv4::parse)
         val gateway = Ipv4.parse(trusted.fingerprint.gatewayIp)
-        val scope = when (val c = scanRangeFor(findRange, trusted)) {
+        val scope = when (val c = scanRangeFor(range, trusted)) {
             RangeChoice.Invalid -> {
                 refresh(error = Copy.BAD_RANGE, settleBusy = false)
                 return false
@@ -1069,7 +1088,7 @@ class CompanionViewModel(
         try {
             val saved = store.tvs().firstOrNull { it.id == tv.id } ?: return
             if (identity != null && saved.identitySecret == null) return
-            val newSession = tv.id !in pollSessions
+            val newSession = !pollSessions.containsKey(tv.id)
             val session = pollSessions.getOrPut(tv.id) { sessions.open(saved) }
             if (newSession) {
                 val serial = session.run(TvCommands.SERIAL).trim()
@@ -1094,7 +1113,8 @@ class CompanionViewModel(
             runCatching { pollSessions.remove(tv.id)?.close() }
             store.updateTv(tv.id) { it.copy(unproven = true, status = TvStatus.CHECK_FAILED, reach = Reach.UNREACHABLE) }
             parkedTvIds += tv.id
-            refresh()
+            // An upkeep may still hold busy on another TV; the poll only parks this one.
+            refresh(settleBusy = false)
         } catch (_: TvWrongDevice) {
             // The gate already closed the session. This pass sends nothing and does not change the saved TV.
             recordPollFailure(tv.id)
@@ -1300,8 +1320,11 @@ class CompanionViewModel(
         r.ended.set(true)
         if (run.compareAndSet(r, null)) {
             _state.update { s ->
+                // A replacement run may have taken the slot between the CAS above and this
+                // update: only clear the install UI when no other run owns it now.
+                val replacementActive = run.value?.let { it !== r } == true
                 s.copy(
-                    install = null,
+                    install = if (replacementActive) s.install else null,
                     installNotice = if (notice != null) s.installNotice + (r.tvId to notice) else s.installNotice,
                 )
             }
@@ -1376,7 +1399,7 @@ class CompanionViewModel(
                 finishRun(r, installGateMessage(r.tvId))
                 return
             }
-            updateOrPublish(r, saved)
+            if (!updateOrPublish(r, saved)) return
             val pkg = r.pkg ?: withContext(ioDispatcher) { ApkInspector.inspect(r.source) }.getOrElse {
                 return failRun(r, Copy.installError(it.installErrorOrNull() ?: InstallError.NotAnApk), canRetry = false)
             }.also { r.pkg = it }
@@ -1463,7 +1486,7 @@ class CompanionViewModel(
                 finishRun(r, installGateMessage(r.tvId))
                 return
             }
-            updateOrPublish(r, saved)
+            if (!updateOrPublish(r, saved)) return
             // Its own verified session: the TV page's session closes when this screen opens.
             val offer = withContext(ioDispatcher) {
                 runCatching { openChecked(saved, forInstall = false).use { tvRemote.sourceOffer(it, sourceId) } }
@@ -1551,7 +1574,17 @@ class CompanionViewModel(
     }
 
     /** Shows the install screen for [saved] on the first pass; a retry only moves the phase back to checking. */
-    private fun updateOrPublish(r: InstallRun, saved: SavedTv) {
+    /**
+     * Shows the install screen for a run that already passed the gate. Returns false when the run
+     * is over: the TV may have been removed after the gate passed, in which case there is nothing
+     * to publish for and the run ends silently instead of showing a ghost TV.
+     */
+    private suspend fun updateOrPublish(r: InstallRun, saved: SavedTv): Boolean {
+        if (r.ended.get() || run.value !== r) return false
+        if (store.tvs().none { it.id == r.tvId }) {
+            finishRun(r, null)
+            return false
+        }
         _state.update { s ->
             if (r.ended.get() || run.value !== r) return@update s
             val cur = s.install
@@ -1566,6 +1599,7 @@ class CompanionViewModel(
                 ),
             )
         }
+        return true
     }
 
     /** Checks the Trusted Network again, then streams the chosen files to the TV and hands the result to the card. */
@@ -1839,15 +1873,25 @@ class CompanionViewModel(
         return gate.verdict(bound, tv) is OverlayVerdict.Open
     }
 
-    private suspend fun addTv(address: String, acknowledged: Boolean) {
-        if (!isIpv4(address)) return refresh(error = Copy.BAD_ADDRESS)
+    /**
+     * Adds the TV at [address]. Returns the failure to show on its Add row, or null when the add
+     * worked or is still waiting on the person (the pairing or acknowledgment form is open).
+     */
+    private suspend fun addTv(address: String, acknowledged: Boolean): UiText? {
+        if (!isIpv4(address)) {
+            refresh(error = Copy.BAD_ADDRESS)
+            return Copy.BAD_ADDRESS
+        }
         val ip = Ipv4.parse(address)
         // A tailnet peer's address binds the TV to that peer on the trusted tailnet, which also works away from home.
         var binding = ip?.let { overlayGate?.bindingFor(it, store.trustedOverlays()) }
         // A node shared in from another tailnet is never trusted, not even through the home network (design section 6).
         if (binding == null && ip != null && AddressPolicy.isOverlay(ip) &&
             overlay?.source?.snapshot()?.peers?.any { it.shared && ip in it.ips } == true
-        ) return refresh(error = Copy.SHARED_PEER)
+        ) {
+            refresh(error = Copy.SHARED_PEER)
+            return Copy.SHARED_PEER
+        }
         if (binding == null && ip != null && overlayGate != null) {
             // Our own tailnet is trusted automatically when a TV is added on it.
             val current = overlayGate.peerOnCurrentTailnet(ip)
@@ -1856,20 +1900,33 @@ class CompanionViewModel(
                 binding = overlayGate.bindingFor(ip, store.trustedOverlays())
             }
         }
-        val trusted = if (binding == null) currentTrusted() ?: return refresh(error = Copy.NOT_TRUSTED_ADD) else null
+        val trusted = if (binding == null) currentTrusted() else null
+        if (binding == null && trusted == null) {
+            refresh(error = Copy.NOT_TRUSTED_ADD)
+            return Copy.NOT_TRUSTED_ADD
+        }
         // While on a Trusted Network any private (RFC 1918) or overlay (100.64.0.0/10) address may be tried; public addresses never are.
-        if (ip == null || !AddressPolicy.contactable(ip)) return refresh(error = Copy.OUTSIDE_NETWORK)
+        if (ip == null || !AddressPolicy.contactable(ip)) {
+            refresh(error = Copy.OUTSIDE_NETWORK)
+            return Copy.OUTSIDE_NETWORK
+        }
         val scopeId = binding?.overlay?.id ?: trusted!!.id
         if (address in _state.value.tlsHosts || linkOffer.encryptedAvailable(address) || ports.find(address) != null) {
-            _state.update { it.copy(pairing = PairingForm(address), classicAck = null, error = null) }
-            return
+            _state.update { it.openFormFor(address) { copy(pairing = PairingForm(address), classicAck = null, error = null) } }
+            return null
         }
         if (!acknowledged) {
-            _state.update { it.copy(classicAck = ClassicAck(address), pairing = null, error = null) }
-            return
+            _state.update { it.openFormFor(address) { copy(classicAck = ClassicAck(address), pairing = null, error = null) } }
+            return null
         }
-        _state.update { it.copy(busy = true, error = null, classicAck = null) }
-        val found = readIdentity(TvTarget("pending", address, TvLink.Classic(clock()))) ?: return
+        _state.update {
+            it.copy(busy = true, error = null, classicAck = it.classicAck?.takeIf { ack -> ack.address != address })
+        }
+        val found = when (val result = readIdentity(TvTarget("pending", address, TvLink.Classic(clock())))) {
+            is IdentityResult.Found -> result.identified
+            IdentityResult.Waiting -> return null
+            is IdentityResult.Failed -> return result.message
+        }
         val serial = found.serial
         val model = found.model
         val maker = found.maker
@@ -1880,8 +1937,14 @@ class CompanionViewModel(
         } else {
             currentTrusted()?.id == scopeId
         }
-        if (!stillHere) return refresh(error = Copy.NOT_TRUSTED_ADD)
-        if (serial.isBlank()) return refresh(error = Copy.NO_SERIAL)
+        if (!stillHere) {
+            refresh(error = Copy.NOT_TRUSTED_ADD)
+            return Copy.NOT_TRUSTED_ADD
+        }
+        if (serial.isBlank()) {
+            refresh(error = Copy.NO_SERIAL)
+            return Copy.NO_SERIAL
+        }
         // Same TV: same scope, or any LAN entry when this add is a LAN one (a TV moved between Trusted Networks).
         val existing = store.tvs().firstOrNull {
             it.serial == serial && (it.trustedNetworkId == scopeId || (binding == null && it.overlayPeerId == null))
@@ -1900,8 +1963,9 @@ class CompanionViewModel(
                 identitySecret = found.secret,
             ),
         )
-        _state.update { it.copy(classicAck = null, pairing = null) }
+        _state.update { it.clearFormFor(address) }
         runUpkeep(Trigger.APP_OPEN)
+        return null
     }
 
     private suspend fun saveEncrypted(form: PairingForm, port: Int) {
@@ -1914,25 +1978,28 @@ class CompanionViewModel(
         val target = TvTarget(existing?.id ?: "pending", form.address, TvLink.Encrypted(port))
         // A saved TV opens through its record, so the gate proves a secret before any command.
         val saved = existing?.copy(address = form.address, link = TvLink.Encrypted(port))
-        val found = readIdentity(target, saved) { serial ->
+        val found = when (val result = readIdentity(target, saved) { serial ->
             if (existing != null && serial.isNotBlank() && existing.serial != serial) {
                 different = true
                 false
             } else {
                 true
             }
-        } ?: run {
-            if (existing != null && store.tvs().firstOrNull { it.id == existing.id }?.unproven == true) return
-            if (different) {
-                _state.update {
-                    it.updatePairing(form) { copy(error = Copy.DIFFERENT_DEVICE) }
-                        .copy(error = Copy.DIFFERENT_DEVICE, busy = false)
+        }) {
+            is IdentityResult.Found -> result.identified
+            IdentityResult.Waiting, is IdentityResult.Failed -> {
+                if (existing != null && store.tvs().firstOrNull { it.id == existing.id }?.unproven == true) return
+                if (different) {
+                    _state.update {
+                        it.updatePairing(form) { copy(error = Copy.DIFFERENT_DEVICE) }
+                            .copy(error = Copy.DIFFERENT_DEVICE, busy = false)
+                    }
+                } else if (result is IdentityResult.Failed && result.message != null) {
+                    _state.update { it.updatePairing(form) { copy(error = result.message) } }
                 }
-            } else {
-                val message = _state.value.error
-                _state.update { it.updatePairing(form) { copy(error = message) } }
+                // Waiting leaves the open form alone: it already shows what the person must do.
+                return
             }
-            return
         }
         val serial = found.serial
         val model = found.model
@@ -1956,7 +2023,13 @@ class CompanionViewModel(
                 )
             }
             offerMutex.withLock { tlsOffer.remove(form.address) }
-            _state.update { it.copy(pairing = null, addedAddress = form.address) }
+            // The person may have cancelled this form or started another TV's since pairing:
+            // only this form's completion may close it and navigate on it.
+            _state.update { s ->
+                val cur = s.pairing
+                if (cur != null && cur.requestId === form.requestId) s.copy(pairing = null, addedAddress = form.address)
+                else s
+            }
             runUpkeep(Trigger.APP_OPEN, existing.id)
             return
         }
@@ -1984,74 +2057,108 @@ class CompanionViewModel(
                 identitySecret = found.secret,
             ),
         )
-        _state.update { it.copy(pairing = null, classicAck = null, addedAddress = form.address) }
+        _state.update { s ->
+            val cur = s.pairing
+            if (cur != null && cur.requestId === form.requestId) {
+                s.copy(pairing = null, classicAck = null, addedAddress = form.address)
+            } else {
+                s
+            }
+        }
         runUpkeep(Trigger.APP_OPEN)
+        return
     }
 
     private data class Identified(val serial: String, val model: String, val maker: String, val secret: String?)
 
+    /** What reading a TV's identity ended with. Failures already updated the UI; only the outcome travels back. */
+    private sealed interface IdentityResult {
+        data class Found(val identified: Identified) : IdentityResult
+        /** A pairing or acknowledgment form is open; the person still has to act. */
+        data object Waiting : IdentityResult
+        /**
+         * The check failed; the UI already shows [message], or nothing when it parks silently.
+         * Callers must not fall back to the shared global error: sweeps and polls rewrite it
+         * outside [work], so it may belong to another TV by now.
+         */
+        data class Failed(val message: UiText?) : IdentityResult
+    }
+
     /**
      * Opens [target], or [saved] when this is a TV we already have, so its proof runs before any command.
      * A saved TV is not enrolled here: the gate writes a secret only when the record had none.
-     * [accept] can refuse a serial before anything is written. On failure, records the error and returns null.
+     * [accept] can refuse a serial before anything is written. Failures record their own error and
+     * travel back as [IdentityResult], never through the shared global error.
      */
     private suspend fun readIdentity(
         target: TvTarget,
         saved: SavedTv? = null,
         accept: (String) -> Boolean = { true },
-    ): Identified? = try {
-        val opened = if (saved != null) sessions.open(saved, mayEnroll = true) else sessions.open(target)
-        opened.use { session ->
-            val serial = session.run(TvCommands.SERIAL).trim()
-            val model = session.run(TvCommands.MODEL).trim()
-            val maker = session.run(TvCommands.MANUFACTURER).trim()
-            if (!accept(serial)) return@use null
-            val checker = identity
-            val secret = if (saved == null && checker != null && serial.isNotBlank()) {
-                checker.enroll(session) ?: throw TvCheckNotSaved()
-            } else {
-                null
+    ): IdentityResult {
+        val found: Identified? = try {
+            val opened = if (saved != null) sessions.open(saved, mayEnroll = true) else sessions.open(target)
+            opened.use { session ->
+                val serial = session.run(TvCommands.SERIAL).trim()
+                val model = session.run(TvCommands.MODEL).trim()
+                val maker = session.run(TvCommands.MANUFACTURER).trim()
+                if (!accept(serial)) return@use null
+                val checker = identity
+                val secret = if (saved == null && checker != null && serial.isNotBlank()) {
+                    checker.enroll(session) ?: throw TvCheckNotSaved()
+                } else {
+                    null
+                }
+                Identified(serial, model, maker, secret)
             }
-            Identified(serial, model, maker, secret)
-        }
-    } catch (e: TvCheckNotSaved) {
-        refresh(error = Copy.TV_CHECK_NOT_SAVED)
-        null
-    } catch (e: TvAuthPending) {
-        refresh(error = Copy.ALLOW_STEP)
-        null
-    } catch (e: EncryptedAvailable) {
-        _state.update { it.copy(pairing = PairingForm(target.address), classicAck = null, error = null, busy = false) }
-        null
-    } catch (e: ClassicNotAcknowledged) {
-        _state.update { it.copy(classicAck = ClassicAck(target.address), pairing = null, error = null, busy = false) }
-        null
-    } catch (e: TvUnreachable) {
-        refresh(error = Copy.UNREACHABLE)
-        null
-    } catch (e: EncryptedPortUnknown) {
-        refresh(error = Copy.UNREACHABLE)
-        null
-    } catch (e: TlsNotNegotiated) {
-        refresh(error = Copy.UNREACHABLE)
-        null
-    } catch (e: AdbConnectionLost) {
-        refresh(error = Copy.UNREACHABLE)
-        null
-    } catch (_: TvWrongDevice) {
-        // The first serial did not match. Nothing else was sent, and nothing is saved.
-        refresh(error = Copy.DIFFERENT_DEVICE)
-        null
-    } catch (_: TvUnproven) {
-        // Same outcome as a failed check elsewhere: park the TV, save nothing about this pairing, and do not retry.
-        if (saved != null && store.tvs().any { it.id == saved.id }) {
-            store.updateTv(saved.id) {
-                it.copy(unproven = true, status = TvStatus.CHECK_FAILED, reach = Reach.UNREACHABLE)
+        } catch (e: TvCheckNotSaved) {
+            refresh(error = Copy.TV_CHECK_NOT_SAVED)
+            return IdentityResult.Failed(Copy.TV_CHECK_NOT_SAVED)
+        } catch (e: TvAuthPending) {
+            refresh(error = Copy.ALLOW_STEP)
+            return IdentityResult.Failed(Copy.ALLOW_STEP)
+        } catch (e: EncryptedAvailable) {
+            // Pairing moves to the form, but never over another address's form; busy still settles.
+            _state.update {
+                it.openFormFor(target.address) {
+                    copy(pairing = PairingForm(target.address), classicAck = null, error = null)
+                }.copy(busy = false)
             }
-            _state.update { it.copy(pairing = null) }
+            return IdentityResult.Waiting
+        } catch (e: ClassicNotAcknowledged) {
+            _state.update {
+                it.openFormFor(target.address) {
+                    copy(classicAck = ClassicAck(target.address), pairing = null, error = null)
+                }.copy(busy = false)
+            }
+            return IdentityResult.Waiting
+        } catch (e: TvUnreachable) {
+            refresh(error = Copy.UNREACHABLE)
+            return IdentityResult.Failed(Copy.UNREACHABLE)
+        } catch (e: EncryptedPortUnknown) {
+            refresh(error = Copy.UNREACHABLE)
+            return IdentityResult.Failed(Copy.UNREACHABLE)
+        } catch (e: TlsNotNegotiated) {
+            refresh(error = Copy.UNREACHABLE)
+            return IdentityResult.Failed(Copy.UNREACHABLE)
+        } catch (e: AdbConnectionLost) {
+            refresh(error = Copy.UNREACHABLE)
+            return IdentityResult.Failed(Copy.UNREACHABLE)
+        } catch (_: TvWrongDevice) {
+            // The first serial did not match. Nothing else was sent, and nothing is saved.
+            refresh(error = Copy.DIFFERENT_DEVICE)
+            return IdentityResult.Failed(Copy.DIFFERENT_DEVICE)
+        } catch (_: TvUnproven) {
+            // Same outcome as a failed check elsewhere: park the TV, save nothing about this pairing, and do not retry.
+            if (saved != null && store.tvs().any { it.id == saved.id }) {
+                store.updateTv(saved.id) {
+                    it.copy(unproven = true, status = TvStatus.CHECK_FAILED, reach = Reach.UNREACHABLE)
+                }
+                _state.update { it.clearFormFor(saved.address) }
+            }
+            refresh()
+            return IdentityResult.Failed(null)
         }
-        refresh()
-        null
+        return if (found != null) IdentityResult.Found(found) else IdentityResult.Failed(null)
     }
 
     private suspend fun savedFor(form: PairingForm): SavedTv? =
@@ -2093,6 +2200,26 @@ class CompanionViewModel(
         return if (current != null && current.requestId === form.requestId) copy(pairing = current.update()) else this
     }
 
+    /**
+     * Opens the pairing or acknowledgment form, but never over another address's form: a stale
+     * completion must not wipe the form the person is filling in now.
+     */
+    private inline fun CompanionUiState.openFormFor(
+        address: String,
+        open: CompanionUiState.() -> CompanionUiState,
+    ): CompanionUiState {
+        val p = pairing
+        val c = classicAck
+        if ((p != null && p.address != address) || (c != null && c.address != address)) return this
+        return open()
+    }
+
+    /** Clears the pairing or acknowledgment form, but only when it belongs to [address]. */
+    private fun CompanionUiState.clearFormFor(address: String): CompanionUiState = copy(
+        pairing = pairing?.takeIf { it.address != address },
+        classicAck = classicAck?.takeIf { it.address != address },
+    )
+
     private suspend fun refresh(
         error: UiText? = null,
         settleBusy: Boolean = true,
@@ -2119,7 +2246,13 @@ class CompanionViewModel(
             }
         }
         val tvs = store.tvs()
-        activities.keys.retainAll(tvs.map { it.id }.toSet())
+        // Entries for removed TVs never come back: prune them here so notices and per-TV
+        // bookkeeping cannot grow one entry per removed TV.
+        val tvIds = tvs.map { it.id }.toSet()
+        activities.keys.retainAll(tvIds)
+        lastLaunchPullMs.keys.retainAll(tvIds)
+        pollFailures.keys.retainAll(tvIds)
+        parkedTvIds.retainAll(tvIds)
         val saved = tvs.map { it.address }.toSet()
         val cards = ArrayList<TvCardState>(tvs.size)
         val addresses = tvs.map { it.address }.toSet()
@@ -2169,6 +2302,8 @@ class CompanionViewModel(
                 busy = if (settleBusy) false else it.busy,
                 lastRestart = if (updateLastRestart) lastRestart else it.lastRestart,
                 error = error,
+                installNotice = it.installNotice.filterKeys { id -> id in tvIds },
+                optimizeNotice = it.optimizeNotice.filterKeys { id -> id in tvIds },
                 found = retainFound ?: if (trusted == null) emptyList() else it.found.filter { h -> h !in saved },
                 tlsHosts = retainTlsHosts ?: if (trusted == null) emptyList() else it.tlsHosts.filter { h -> h !in saved },
             )

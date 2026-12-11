@@ -158,13 +158,9 @@ class MainTest {
             "am", "start", "-W", "-S", "-n", component,
             results = times.map { AdbResult(0, launchOut(pkg, component, it), "") },
         )
-        adb.hostHandler = { call ->
-            if (call.drop(1).take(1) == listOf("pull")) {
-                File(call[3]).writeText("fake-apk-bytes")
-                AdbResult(0, "", "")
-            } else {
-                null
-            }
+        adb.pullHandler = { call ->
+            File(call[2]).writeText("fake-apk-bytes")
+            AdbResult(0, "", "")
         }
         val base = tempDir("out")
         val code = runCli(

@@ -51,7 +51,7 @@ dependencies {
 }
 
 /** The user-visible app version, shared with the TV and Android Companion apps (gradle.properties). */
-val appVersion: String = providers.gradleProperty("sidespeed.versionName").get()
+val appVersion: String = rootProject.extra["sidespeedVersionName"] as String
 
 /**
  * jpackage needs a major version of 1 or more on macOS and Windows, so this differs from the

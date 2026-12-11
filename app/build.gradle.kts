@@ -126,7 +126,7 @@ android {
         targetSdk = 36
         // Single source: derived from sidespeed.versionName by the root build script (0.7.0 -> 700).
         versionCode = rootProject.extra["sidespeedVersionCode"] as Int
-        versionName = providers.gradleProperty("sidespeed.versionName").get()
+        versionName = rootProject.extra["sidespeedVersionName"] as String
         buildConfigField("String", "UPDATE_BASE_URL", "\"https://github.com/DevJardins/SideSpeed/releases/download\"")
         buildConfigField("String", "APP_UPDATES_URL", "\"https://sidespeed.app/updates-v2.json\"")
         buildConfigField("String", "BENCHMARKS_URL", "\"https://api.sidespeed.app/benchmarks\"")

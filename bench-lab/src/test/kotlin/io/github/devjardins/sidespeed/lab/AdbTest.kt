@@ -34,8 +34,30 @@ class AdbTest {
         }
         val adb = ProcessAdb(script.absolutePath, "emulator-5554")
         assertEquals("-s emulator-5554 reboot", adb.host("reboot").out.trim())
-        assertEquals("-s emulator-5554 pull /sdcard/x.mp4 /tmp/x.mp4", adb.host("pull", "/sdcard/x.mp4", "/tmp/x.mp4").out.trim())
+        assertEquals("-s emulator-5554 pull /sdcard/x.mp4 /tmp/x.mp4", adb.pull("/sdcard/x.mp4", "/tmp/x.mp4").out.trim())
         assertEquals("connect 10.0.0.5:5555", adb.host("connect", "10.0.0.5:5555").out.trim())
+    }
+
+    @Test
+    fun pullLeavesLocalPathsAlone() {
+        val dir = java.nio.file.Files.createTempDirectory("fakeadb").toFile()
+        val script = java.io.File(dir, "adb").apply {
+            writeText("#!/bin/sh\necho \"$@\"\n")
+            setExecutable(true)
+        }
+        val adb = ProcessAdb(script.absolutePath, "emulator-5554")
+        // A space in the out dir (e.g. "/Users/Jane Doe/...") must not refuse the pull:
+        // the local path goes to ProcessBuilder argv directly, never a device shell.
+        assertEquals(
+            "-s emulator-5554 pull /data/misc/perfetto-traces/sslab.pftrace /tmp/with space/sslab.pftrace",
+            adb.pull("/data/misc/perfetto-traces/sslab.pftrace", "/tmp/with space/sslab.pftrace").out.trim(),
+        )
+    }
+
+    @Test
+    fun pullStillValidatesTheDevicePath() {
+        val adb = ProcessAdb("/bin/true", "emulator-5554")
+        assertFailsWith<UnsafeArgument> { adb.pull("/sdcard/a;b", "/tmp/x.mp4") }
     }
 
     @Test
