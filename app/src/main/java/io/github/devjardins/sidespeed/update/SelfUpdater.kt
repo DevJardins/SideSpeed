@@ -305,7 +305,7 @@ fun readApkFacts(pm: PackageManager, file: File): ApkFacts? {
             Log.w("SideSpeed", "readApkFacts: archive has no signers")
             return null
         }
-        ApkFacts(packageName, versionCode, signerSha256Set(signatures))
+        ApkFacts(packageName, versionCode, signerSha256Set(signatures), info.versionName)
     } catch (e: Exception) {
         Log.w("SideSpeed", "readApkFacts: failed to read archive", e)
         null

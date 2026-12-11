@@ -97,6 +97,8 @@ class AppUpdater(
     private val download: UpdateDownload,
     private val readApkFacts: (File) -> ApkFacts?,
     private val installed: (pkg: String) -> Pair<Long, Set<String>>,
+    /** The installed version name, read only when an update keeps the installed version code. */
+    private val installedVersionName: (pkg: String) -> String? = { null },
     private val helperUp: suspend () -> Boolean,
     private val helperInstall: suspend (pkg: String, apk: File) -> InstallOutcome,
     private val fallbackInstall: suspend (apk: File) -> FallbackInstallOutcome,
@@ -315,18 +317,26 @@ class AppUpdater(
                 return failed(R.string.update_error_read_installed)
             }
             val facts = readApkFacts(apk)
+            // A release that keeps the installed version code is judged, and later confirmed, by name.
+            val installedName = if (facts != null && facts.versionCode == installedVersion) {
+                runCatching { installedVersionName(pkg) }.getOrNull()
+            } else null
             when (
                 val verdict = verifyUpdate(
                     sha256Hex(apk), candidate.sha256, facts,
                     installedVersion, installedSigners, pkg, candidate.versionCode,
                     checksumRequired = candidate.requireChecksum,
                     pinnedSigners = candidate.pinnedSigners,
+                    installedVersionName = installedName,
                 )
             ) {
                 is VerifyResult.Ok -> Unit
                 is VerifyResult.Rejected -> return AppUpdateUiState.Failed(verdict.reason)
             }
-            val targetVersion = checkNotNull(facts).versionCode
+            val target = InstallTarget(
+                checkNotNull(facts).versionCode,
+                sameCodeName = facts.versionName.takeIf { facts.versionCode == installedVersion },
+            )
             publish(token, AppUpdateUiState.Installing)
             val useHelper = helperUp()
             currentCoroutineContext().ensureActive()
@@ -358,13 +368,13 @@ class AppUpdater(
                 // Unattended never falls back and never waits for a person: it just reports.
                 InstallOutcome.HelperDown ->
                     if (request.unattended) failed(R.string.auto_update_needs_person)
-                    else finishFallback(token, apk, request, targetVersion)
+                    else finishFallback(token, apk, request, target)
                 InstallOutcome.Disconnected -> {
-                    if (awaitVersionRise(pkg, targetVersion, disconnectTimeoutMs)) AppUpdateUiState.Done(versionName)
+                    if (awaitVersionRise(pkg, target, disconnectTimeoutMs)) AppUpdateUiState.Done(versionName)
                     else failed(R.string.update_error_confirm_timeout)
                 }
                 InstallOutcome.Started -> {
-                    if (awaitVersionRise(pkg, targetVersion, confirmTimeoutMs)) AppUpdateUiState.Done(versionName)
+                    if (awaitVersionRise(pkg, target, confirmTimeoutMs)) AppUpdateUiState.Done(versionName)
                     else failed(R.string.update_error_didnt_install)
                 }
                 is InstallOutcome.Failed -> AppUpdateUiState.Failed(
@@ -473,7 +483,7 @@ class AppUpdater(
         token: Long,
         apk: File,
         request: AppUpdateRequest,
-        targetVersion: Long,
+        target: InstallTarget,
     ): AppUpdateUiState {
         currentCoroutineContext().ensureActive()
         val sessionId = when (val outcome = fallbackInstall(apk)) {
@@ -489,7 +499,10 @@ class AppUpdater(
         }
         if (result == FallbackResult.Failure) return failed(R.string.update_error_install_failed)
 
-        val confirmed = runCatching { installed(request.pkg).first }.getOrNull() == targetVersion
+        val confirmed = runCatching {
+            val code = installed(request.pkg).first
+            code == target.versionCode && target.nameMatches(request.pkg)
+        }.getOrDefault(false)
         return when {
             confirmed -> AppUpdateUiState.Done(request.versionName)
             result == null -> AppUpdateUiState.Idle
@@ -497,8 +510,17 @@ class AppUpdater(
         }
     }
 
-    /** True when the installed versionCode reaches [target] within [timeoutMs]. */
-    private suspend fun awaitVersionRise(pkg: String, target: Long, timeoutMs: Long): Boolean {
+    /**
+     * The version an update must reach. [sameCodeName] is set when the APK keeps the installed
+     * version code: only the installed version name changing to it shows the update landed.
+     */
+    private class InstallTarget(val versionCode: Long, val sameCodeName: String?)
+
+    private fun InstallTarget.nameMatches(pkg: String): Boolean =
+        sameCodeName == null || runCatching { installedVersionName(pkg) }.getOrNull() == sameCodeName
+
+    /** True when the installed version reaches [target] within [timeoutMs]. */
+    private suspend fun awaitVersionRise(pkg: String, target: InstallTarget, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (true) {
             val current = try {
@@ -506,7 +528,7 @@ class AppUpdater(
             } catch (_: Exception) {
                 -1L
             }
-            if (current >= target) return true
+            if (current > target.versionCode || (current == target.versionCode && target.nameMatches(pkg))) return true
             if (System.currentTimeMillis() >= deadline) return false
             delay(confirmPollMs)
         }
