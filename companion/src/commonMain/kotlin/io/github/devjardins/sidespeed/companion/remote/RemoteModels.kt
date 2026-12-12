@@ -94,6 +94,10 @@ data class TvPageState(
     val openApp: String? = null,
     val appDetail: RemoteAppDetail? = null,
     val about: RemoteAbout? = null,
+    /** The open app's History, or null until `/ops` has been read. */
+    val ops: List<RemoteOp>? = null,
+    /** The Storage list, or null until `/storage` has been read. */
+    val storage: RemoteStorage? = null,
     /** Actions running, keyed by [remoteJobKey]. */
     val running: Set<String> = emptySet(),
     /** Per action key, shown under its button for 4 s. */
@@ -235,6 +239,13 @@ data class RemoteAppDetail(
     val autoReason: String? = null,
     /** TV count behind `model`/`global` auto picks, or null on older TVs. */
     val autoTvs: Int? = null,
+    /**
+     * Compile-state token. Null means not read yet. A missing column or an unknown token is
+     * [RemoteWire.COMPILE_STATE_UNKNOWN].
+     */
+    val compileState: String? = RemoteWire.COMPILE_STATE_UNKNOWN,
+    /** Epoch millis of [compileState], or null when the TV did not send a time. */
+    val stateReadMs: Long? = null,
 )
 
 /** The TV's launch reading and sharing switches. */
@@ -601,6 +612,15 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
         else -> return null
     }
     val autoTvs = head.optInt(RemoteWire.COL_AUTO_TVS) ?: return null
+    val compileRaw = head[RemoteWire.COL_COMPILE_STATE]
+    val compileState = when {
+        compileRaw == null -> RemoteWire.COMPILE_STATE_UNKNOWN
+        compileRaw.isEmpty() -> null
+        compileRaw in RemoteWire.COMPILE_STATE_TOKENS -> compileRaw
+        else -> RemoteWire.COMPILE_STATE_UNKNOWN
+    }
+    val readRaw = head[RemoteWire.COL_STATE_READ_MS]
+    val stateReadMs = if (readRaw.isNullOrEmpty()) null else readRaw.toLongOrNull()?.takeIf { it >= 0 }
     return RemoteAppDetail(
         badge = badge,
         kept = head[RemoteWire.COL_KEPT] == "1",
@@ -621,6 +641,120 @@ fun parseAppDetail(rows: List<Map<String, String>>): RemoteAppDetail? {
         autoMode = autoMode,
         autoReason = autoReason,
         autoTvs = autoTvs.value,
+        compileState = compileState,
+        stateReadMs = stateReadMs,
+    )
+}
+
+/** One History row for the open app. Unknown tokens are null. */
+data class RemoteOp(
+    val atMs: Long,
+    val op: String?,
+    val mode: String?,
+    val result: String?,
+    val elapsedMs: Long?,
+    val before: String?,
+    val after: String?,
+    val freeBefore: Long?,
+    val freeAfter: Long?,
+) {
+    /** Free-space change, or null when either reading is missing. */
+    val freeDelta: Long? get() = if (freeBefore != null && freeAfter != null) freeAfter - freeBefore else null
+}
+
+/**
+ * Parses `/ops` rows. A row without a usable time is dropped. Missing columns and unknown
+ * tokens become null, which the page shows as unknown.
+ */
+fun parseOps(rows: List<Map<String, String>>): List<RemoteOp> =
+    rows.filter { it[RemoteWire.COL_KIND] == RemoteWire.KIND_ITEM }.mapNotNull(::parseOp)
+
+private fun parseOp(row: Map<String, String>): RemoteOp? {
+    val atMs = row[RemoteWire.COL_AT_MS]?.toLongOrNull()?.takeIf { it >= 0 } ?: return null
+    fun token(raw: String?, allowed: Set<String>): String? = when {
+        raw.isNullOrEmpty() -> null
+        raw in allowed -> raw
+        else -> null
+    }
+    fun bytes(key: String): Long? {
+        val raw = row[key]
+        if (raw.isNullOrEmpty()) return null
+        return raw.toLongOrNull()?.takeIf { it >= 0 }
+    }
+    return RemoteOp(
+        atMs = atMs,
+        op = token(row[RemoteWire.COL_OP], RemoteWire.OP_TOKENS),
+        mode = row[RemoteWire.COL_MODE]?.takeIf { it == "speed" || it == "speed-profile" },
+        result = token(row[RemoteWire.COL_RESULT], RemoteWire.OP_RESULT_TOKENS),
+        elapsedMs = row[RemoteWire.COL_ELAPSED_MS]?.toLongOrNull()?.takeIf { it >= 0 },
+        before = token(row[RemoteWire.COL_BEFORE], RemoteWire.COMPILE_STATE_TOKENS),
+        after = token(row[RemoteWire.COL_AFTER], RemoteWire.COMPILE_STATE_TOKENS),
+        freeBefore = bytes(RemoteWire.COL_FREE_BEFORE),
+        freeAfter = bytes(RemoteWire.COL_FREE_AFTER),
+    )
+}
+
+/** One Storage list row. Null byte counts are unknown, never zero. */
+data class RemoteStorageRow(
+    val pkg: String,
+    val name: String,
+    val sideloaded: Boolean,
+    val kept: Boolean,
+    val appBytes: Long?,
+    val dataBytes: Long?,
+    val cacheBytes: Long?,
+)
+
+/**
+ * The Storage list. [state] is a [RemoteWire.STORAGE_STATES] token, or `unknown` when the
+ * head's state is missing or not one of those. [tier] is null when missing or unknown.
+ */
+data class RemoteStorage(
+    val state: String,
+    val freeBytes: Long?,
+    val totalBytes: Long?,
+    val tier: String?,
+    val usagePage: Boolean,
+    val rows: List<RemoteStorageRow>,
+)
+
+/**
+ * Parses `/storage`. A missing head is null. A missing or unknown state token reads as `unknown`.
+ * Item rows with a bad package are dropped. Unknown size tokens (non-numbers) are null.
+ */
+fun parseStorage(rows: List<Map<String, String>>): RemoteStorage? {
+    val head = headOf(rows) ?: return null
+    val stateRaw = head[RemoteWire.COL_STATE]
+    val state = when {
+        stateRaw != null && stateRaw in RemoteWire.STORAGE_STATES -> stateRaw
+        else -> RemoteWire.COMPILE_STATE_UNKNOWN
+    }
+    val tierRaw = head[RemoteWire.COL_TIER]
+    val tier = tierRaw?.takeIf { it in RemoteWire.TIER_TOKENS }
+    fun bytes(row: Map<String, String>, key: String): Long? {
+        val raw = row[key]
+        if (raw.isNullOrEmpty()) return null
+        return raw.toLongOrNull()?.takeIf { it >= 0 }
+    }
+    val items = itemsOf(rows).mapNotNull { row ->
+        val pkg = row[RemoteWire.COL_PKG]?.takeIf { PackageNames.isValid(it) } ?: return@mapNotNull null
+        RemoteStorageRow(
+            pkg = pkg,
+            name = RemoteWire.decodeText(row[RemoteWire.COL_NAME] ?: ""),
+            sideloaded = row[RemoteWire.COL_SIDELOADED] == "1",
+            kept = row[RemoteWire.COL_KEPT] == "1",
+            appBytes = bytes(row, RemoteWire.COL_APP_BYTES),
+            dataBytes = bytes(row, RemoteWire.COL_DATA_BYTES),
+            cacheBytes = bytes(row, RemoteWire.COL_CACHE_BYTES),
+        )
+    }
+    return RemoteStorage(
+        state = state,
+        freeBytes = bytes(head, RemoteWire.COL_FREE_BYTES),
+        totalBytes = bytes(head, RemoteWire.COL_TOTAL_BYTES),
+        tier = tier,
+        usagePage = head[RemoteWire.COL_USAGE_PAGE] == "1",
+        rows = items,
     )
 }
 

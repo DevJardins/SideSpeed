@@ -402,6 +402,25 @@ tv_launch_verdict_slower_range	slower by %1$d–%2$d%
 tv_launch_verdict_unclear	no clear difference
 tv_learned_body	Picks the faster setting for each app from launch times on this TV and TVs of the same model. When off, apps use Speed unless you chose a setting.
 tv_learned_none	No launch data for your apps yet.
+tv_ops_approx_note	Free-space changes are approximate. Other apps write files at the same time, so they aren't the exact size of compiled code.
+tv_ops_clear	Clear history
+tv_ops_clear_confirm	Clear this app's history on the TV?
+tv_ops_empty	Nothing recorded for this app yet.
+tv_ops_free_less	about %1$s less free space
+tv_ops_free_more	about %1$s more free space
+tv_ops_free_unavailable	free space unavailable
+tv_ops_kind_compile	Compile, %1$s
+tv_ops_kind_reset	Reset
+tv_ops_line	%1$s · %2$s · %3$s · %4$s · %5$s
+tv_ops_result_failed	failed
+tv_ops_result_not_applied	Android kept the old state
+tv_ops_result_ok	done in %1$s s
+tv_ops_result_ok_under_second	done in under a second
+tv_ops_result_uncertain	result unknown
+tv_ops_state_unread	not read
+tv_ops_states	%1$s → %2$s
+tv_ops_title	History
+tv_ops_uncertain_hint	A result is unknown when SideSpeed lost the connection mid-run. Press Refresh to read the state again.
 tv_page_busy	Already running on your TV.
 tv_page_cant_reach	Couldn't reach this TV.
 tv_page_failed	Couldn't do that on your TV.
@@ -461,9 +480,9 @@ tv_sources_error_not_https	The address must start with https://.
 tv_sources_error_too_long	That address is too long.
 tv_sources_error_unsupported	SideSpeed can't follow this address.
 tv_sources_error_wrong_package	This F-Droid address is for a different app.
-tv_sources_export_list	Export source list
 tv_sources_export_done	Saved %1$d sources.
 tv_sources_export_failed	Couldn't save the file.
+tv_sources_export_list	Export source list
 tv_sources_export_list_skipped	Left out: %1$d. A source list can't hold them.
 tv_sources_filter	File filter
 tv_sources_filter_error	Use letters, numbers, dots, dashes, * and ? only.
@@ -505,6 +524,37 @@ tv_space_last_cleanup	Last cleanup: %1$s · %2$s
 tv_space_last_freed	freed %1$s
 tv_space_last_never	Last cleanup: never
 tv_space_title	Free up space
+tv_state_can_change	This can change after an app update or when Android optimizes apps in the background.
+tv_state_full	Full
+tv_state_interpreted	Interpreted
+tv_state_line	Android's records: %1$s · read at %2$s
+tv_state_mixed	Mixed
+tv_state_mixed_parts_note	Parts of this app's code are at different levels.
+tv_state_not_compiled	Not compiled
+tv_state_not_read	Not read yet.
+tv_state_profile	Profile-guided
+tv_state_reading	Reading Android's records…
+tv_state_refresh	Refresh
+tv_state_title	Compile state
+tv_state_unknown	Unknown
+tv_state_unknown_note	Unknown doesn't mean the app isn't optimized. SideSpeed couldn't read Android's records, or they use a name it doesn't know.
+tv_state_verified	Verified only
+tv_storage_clean_confirm_body	Android clears cached files for every app on the TV's internal storage. App data and sign-ins are kept. Apps may load pictures again the next time they open.
+tv_storage_clean_confirm_title	Clean up now?
+tv_storage_clean_confirm_yes	Clean up
+tv_storage_col_app	App %1$s
+tv_storage_col_cache	Cache %1$s
+tv_storage_col_data	Data %1$s
+tv_storage_empty	No apps here.
+tv_storage_filter_kept	Kept optimized
+tv_storage_load_failed	SideSpeed couldn't read app sizes. Open this screen again to retry.
+tv_storage_loading	Reading sizes…
+tv_storage_open	See what uses space
+tv_storage_source_apk	App size counts the APK files only. Data and cache show — until you allow usage access.
+tv_storage_source_full	Sizes come from Android's storage records. App size includes compiled code.
+tv_storage_source_old	App size counts the APK files only. This Android version doesn't give apps data and cache sizes.
+tv_storage_title	Storage
+tv_storage_unknown	—
 tv_tab_apps	Apps
 tv_tab_overview	Overview
 tv_tab_tools	Tools

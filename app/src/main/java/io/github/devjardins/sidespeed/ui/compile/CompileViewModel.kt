@@ -157,6 +157,8 @@ class CompileViewModel(
     appCompile: AppCompile? = null,
     /** Writes resets started here to the per-app History (compiles are recorded by [AppCompile]). */
     private val recorder: OpRecorder? = null,
+    /** Shares each finished state read with the remote `/app` row. */
+    private val onStateRead: (pkg: String, state: CompileState, readMs: Long) -> Unit = { _, _, _ -> },
 ) : ViewModel() {
     private val compileActions: AppCompile =
         appCompile ?: AppCompile(runner, prefs, store, status, helperUp, clock, beforeCompile, recordChoice)
@@ -281,7 +283,9 @@ class CompileViewModel(
             CompileState.UNKNOWN
         }
         if (generation != stateGeneration) return
-        _state.value = _state.value.copy(compileState = read, stateReadAtMs = clock(), stateReading = false)
+        val at = clock()
+        _state.value = _state.value.copy(compileState = read, stateReadAtMs = at, stateReading = false)
+        onStateRead(pkg.value, read, at)
     }
 
     /** Ticks [pkg] so the maintenance engine keeps it compiled, then calls [onStored]; no-op without a store. */

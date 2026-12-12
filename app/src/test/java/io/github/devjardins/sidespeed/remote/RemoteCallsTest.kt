@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -70,6 +71,7 @@ internal class RemoteToolsFixture(
     val fireOs: Boolean = false,
     suggested: Boolean = false,
     refreshIntervalMs: Long = RemoteReads.HEALTH_REFRESH_MS,
+    private val storageSdk: Int = 34,
 ) {
     val ownPackage = "com.example.sidespeed"
     val stock = HomeComponent("com.example.stock", "com.example.stock.Home")
@@ -493,6 +495,22 @@ internal class RemoteToolsFixture(
         helperUp = { true },
         io = Dispatchers.Unconfined,
     )
+    var readCompileState: (suspend (String) -> io.github.devjardins.sidespeed.status.CompileState)? = null
+    var stateClockMs: Long = 1_700_000_000_000L
+    val opRecords = MutableStateFlow<List<io.github.devjardins.sidespeed.history.OpRecord>>(emptyList())
+    val opStore: io.github.devjardins.sidespeed.history.OpHistoryStore =
+        object : io.github.devjardins.sidespeed.history.OpHistoryStore {
+            override val records = opRecords
+            override suspend fun add(record: io.github.devjardins.sidespeed.history.OpRecord) {
+                opRecords.value = io.github.devjardins.sidespeed.history.appendOp(opRecords.value, record)
+            }
+            override suspend fun clear(pkg: String?) {
+                opRecords.value = if (pkg == null) emptyList() else opRecords.value.filter { it.pkg != pkg }
+            }
+        }
+    var storageList: (() -> List<io.github.devjardins.sidespeed.apps.AppEntry>)? = null
+    var storageSizes: io.github.devjardins.sidespeed.storage.AppSizeSource? = null
+
     val reads = RemoteReads(
         checkup, jobs, info, "vendor", { "Box" }, { true }, enabled,
         recoveryStore.lastRecovery, recoveryStore.dailyRefreshFailed, scope,
@@ -520,6 +538,17 @@ internal class RemoteToolsFixture(
         sourceStore = memSourceStore,
         isInstalled = { pkg -> appEntries.any { it.packageName == pkg } },
         supportedAbis = listOf("arm64-v8a"),
+        opHistory = opStore,
+        allApps = { storageList?.invoke() ?: appEntries.toList() },
+        appSizes = object : io.github.devjardins.sidespeed.storage.AppSizeSource {
+            override fun usageAccessGranted() = storageSizes?.usageAccessGranted() ?: false
+            override fun usageAccessPageExists() = storageSizes?.usageAccessPageExists() ?: false
+            override fun sizes(
+                pkgs: Collection<String>,
+                tier: io.github.devjardins.sidespeed.storage.SizeTier,
+            ) = storageSizes?.sizes(pkgs, tier) ?: error("no sizes")
+        },
+        storageSdk = storageSdk,
     )
     val calls = RemoteCalls(
         checkup, jobs, reads, cleanup, animations, home, { homeCompileBusy || homeCompileRunner.isBusy() }, { extras },
@@ -562,6 +591,11 @@ internal class RemoteToolsFixture(
         sourceActions = sourceActions,
         sourceCheck = sourceCheck,
         sourceStore = memSourceStore,
+        readCompileState = { pkg ->
+            readCompileState?.invoke(pkg) ?: error("no state reader")
+        },
+        opHistory = opStore,
+        clock = { stateClockMs },
     )
 }
 
@@ -1698,5 +1732,126 @@ class RemoteCallsTest {
             ),
         )
         runCurrent()
+    }
+
+    @Test fun stateRefreshAndOpsClearAllowListedPackagesAndRefuseTheRest() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.readCompileState = { io.github.devjardins.sidespeed.status.CompileState.FULL }
+        fixture.reads.refreshApps()
+        val provider = io.github.devjardins.sidespeed.status.CompileStatusProvider().apply {
+            callingUid = { io.github.devjardins.sidespeed.status.CompileStatusProvider.SHELL_UID }
+            remoteCalls = { fixture.calls }
+        }
+        val allowed = provider.dispatchCall(RemoteWire.METHOD_STATE_REFRESH, "com.example.one")
+        assertTrue(allowed.ok)
+        assertEquals(RemoteWire.stateRefreshTopic("com.example.one"), allowed.job)
+        runCurrent()
+        val slot = fixture.jobs.snapshot().single { it.topic == RemoteWire.stateRefreshTopic("com.example.one") }
+        assertEquals(RemoteWire.CODE_OK, slot.code)
+        assertEquals(1, slot.count)
+        assertEquals(
+            io.github.devjardins.sidespeed.status.CompileState.FULL,
+            fixture.reads.compileReading("com.example.one")?.first,
+        )
+
+        val own = provider.dispatchCall(RemoteWire.METHOD_STATE_REFRESH, fixture.ownPackage)
+        assertTrue(own.ok)
+        runCurrent()
+
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(RemoteWire.METHOD_STATE_REFRESH, null).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(RemoteWire.METHOD_STATE_REFRESH, "com.example.missing").error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(RemoteWire.METHOD_STATE_REFRESH, "com.example.one", mapOf("extra" to "1")).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(RemoteWire.METHOD_OPS_CLEAR, null).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(RemoteWire.METHOD_OPS_CLEAR, "com.example.missing").error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(RemoteWire.METHOD_OPS_CLEAR, "com.example.one", mapOf("extra" to true)).error,
+        )
+        assertEquals(
+            RemoteWire.ERR_INVALID_ARG,
+            provider.dispatchCall(RemoteWire.METHOD_OPS_CLEAR, fixture.ownPackage).error,
+        )
+
+        for (uid in listOf(0, 10042)) {
+            var calls = 0
+            val blocked = io.github.devjardins.sidespeed.status.CompileStatusProvider().apply {
+                callingUid = { uid }
+                remoteCalls = {
+                    calls++
+                    fixture.calls
+                }
+            }
+            val stateEx = assertThrows(SecurityException::class.java) {
+                blocked.dispatchCall(RemoteWire.METHOD_STATE_REFRESH, "com.example.one")
+            }
+            val clearEx = assertThrows(SecurityException::class.java) {
+                blocked.dispatchCall(RemoteWire.METHOD_OPS_CLEAR, "com.example.one")
+            }
+            assertEquals("Shell only", stateEx.message)
+            assertEquals("Shell only", clearEx.message)
+            assertEquals(0, calls)
+        }
+
+        fixture.opRecords.value = listOf(
+            io.github.devjardins.sidespeed.history.OpRecord(
+                "com.example.one", 2L, io.github.devjardins.sidespeed.history.OpKind.COMPILE, "speed",
+                io.github.devjardins.sidespeed.history.OpResult.OK, 10L, null, null, null, null,
+            ),
+            io.github.devjardins.sidespeed.history.OpRecord(
+                "com.example.two", 1L, io.github.devjardins.sidespeed.history.OpKind.RESET, null,
+                io.github.devjardins.sidespeed.history.OpResult.FAILED, 10L, null, null, null, null,
+            ),
+        )
+        fixture.reads.opsRows("com.example.one")
+        runCurrent()
+        assertTrue(provider.dispatchCall(RemoteWire.METHOD_OPS_CLEAR, "com.example.one").ok)
+        assertEquals(null, provider.dispatchCall(RemoteWire.METHOD_OPS_CLEAR, "com.example.one").job)
+        runCurrent()
+        assertEquals(0, fixture.reads.opsRows("com.example.one")!!.size)
+        assertEquals(1, fixture.reads.opsRows("com.example.two")!!.size)
+    }
+
+    @Test fun stateRefreshIsOnePendingPerPackageAndTimeoutStoresUnknown() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val hang = CompletableDeferred<io.github.devjardins.sidespeed.status.CompileState>()
+        fixture.readCompileState = { pkg ->
+            if (pkg == "com.example.one") hang.await() else io.github.devjardins.sidespeed.status.CompileState.FULL
+        }
+        val first = fixture.calls.call(RemoteWire.METHOD_STATE_REFRESH, "com.example.one")
+        assertTrue(first.ok)
+        val second = fixture.calls.call(RemoteWire.METHOD_STATE_REFRESH, "com.example.one")
+        assertEquals(RemoteWire.ERR_BUSY, second.error)
+        val other = fixture.calls.call(RemoteWire.METHOD_STATE_REFRESH, "com.example.two")
+        assertTrue(other.ok)
+        runCurrent()
+        assertEquals(
+            io.github.devjardins.sidespeed.status.CompileState.FULL,
+            fixture.reads.compileReading("com.example.two")?.first,
+        )
+        advanceTimeBy(io.github.devjardins.sidespeed.history.STATE_READ_TIMEOUT_MS + 1)
+        runCurrent()
+        assertEquals(
+            io.github.devjardins.sidespeed.status.CompileState.UNKNOWN,
+            fixture.reads.compileReading("com.example.one")?.first,
+        )
+        val timedOut = fixture.jobs.snapshot().single { it.topic == RemoteWire.stateRefreshTopic("com.example.one") }
+        assertEquals(RemoteWire.COMPILE_STATE_UNKNOWN, timedOut.code)
+        assertEquals(false, timedOut.running)
+        hang.cancel()
     }
 }
