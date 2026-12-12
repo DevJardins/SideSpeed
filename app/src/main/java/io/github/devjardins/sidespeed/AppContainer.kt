@@ -788,6 +788,10 @@ class AppContainer(context: Context) {
             sourceStore = sourceStore,
             isInstalled = { pkg -> installedApps.find(pkg) != null },
             supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            opHistory = opHistory,
+            allApps = installedApps::listAll,
+            appSizes = appSizes,
+            storageSdk = Build.VERSION.SDK_INT,
         )
     }
 
@@ -830,6 +834,8 @@ class AppContainer(context: Context) {
             sourceActions = sourceActions,
             sourceCheck = sourceCheck,
             sourceStore = sourceStore,
+            readCompileState = statusChecker::state,
+            opHistory = opHistory,
         )
     }
 

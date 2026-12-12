@@ -186,6 +186,9 @@ class MainActivity : ComponentActivity() {
                     recordChoice = { pkg, mode ->
                         (application as SideSpeedApp).container.compileTargets.setManualOverride(pkg, mode)
                     },
+                    onStateRead = { pkg, state, at ->
+                        c.remoteReads.recordCompileState(pkg, state, at)
+                    },
                 ) as T
         })[CompileViewModel::class.java]
     }

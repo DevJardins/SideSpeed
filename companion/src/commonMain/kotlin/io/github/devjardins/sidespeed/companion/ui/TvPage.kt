@@ -198,6 +198,7 @@ import io.github.devjardins.sidespeed.theme.SsButtonStyle
 import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.companion.resources.tv_space_auto_title
 import io.github.devjardins.sidespeed.companion.resources.tv_space_cleaning
+import io.github.devjardins.sidespeed.companion.resources.tv_storage_open
 import io.github.devjardins.sidespeed.companion.resources.tv_space_free_of
 import io.github.devjardins.sidespeed.companion.resources.tv_space_last_cleanup
 import io.github.devjardins.sidespeed.companion.resources.tv_space_last_freed
@@ -230,6 +231,7 @@ fun TvPage(
     onOpenExtras: () -> Unit,
     onOpenSources: () -> Unit,
     onOpenApp: (String) -> Unit,
+    onOpenStorage: () -> Unit = {},
     initialTab: TvTab = TvTab.OVERVIEW,
     selectedTab: TvTab? = null,
     onTabChange: ((TvTab) -> Unit)? = null,
@@ -294,7 +296,7 @@ fun TvPage(
                     } else if (wide) {
                         val cards: List<@Composable () -> Unit> = buildList {
                             add { RecoveryCard(s, controller, recoveryBring) }
-                            add { SpaceCard(s, controller) }
+                            add { SpaceCard(s, controller, onOpenStorage) }
                             add { AnimationsCard(s, controller) }
                             add { ExtrasEntryCard(onOpenExtras) }
                             if ((s.api ?: 0) >= RemoteWire.API_LEVEL_SOURCES) {
@@ -311,7 +313,7 @@ fun TvPage(
                         SettingsSection(s, controller)
                     } else {
                         RecoveryCard(s, controller, recoveryBring)
-                        SpaceCard(s, controller)
+                        SpaceCard(s, controller, onOpenStorage)
                         AnimationsCard(s, controller)
                         ExtrasEntryCard(onOpenExtras)
                         if ((s.api ?: 0) >= RemoteWire.API_LEVEL_SOURCES) SourcesEntryCard(onOpenSources)
@@ -707,7 +709,7 @@ private fun RecoveryCard(s: TvPageState, controller: TvRemoteController, bring: 
 }
 
 @Composable
-private fun SpaceCard(s: TvPageState, controller: TvRemoteController) {
+private fun SpaceCard(s: TvPageState, controller: TvRemoteController, onOpenStorage: () -> Unit) {
     val space = s.space ?: return
     val cleanupKey = remoteJobKey(RemoteWire.TOPIC_SPACE, RemoteWire.ACTION_CLEANUP_NOW)
     val prefix = remoteJobKey(RemoteWire.TOPIC_SPACE, "")
@@ -728,6 +730,13 @@ private fun SpaceCard(s: TvPageState, controller: TvRemoteController) {
                 Ss.body.tabular(),
             )
             SsMeterBar(fraction = free, tone = tone)
+        }
+        if ((s.api ?: 0) >= RemoteWire.API_LEVEL_STORAGE) {
+            SsButton(
+                stringResource(Res.string.tv_storage_open),
+                onOpenStorage,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            )
         }
         SsButton(
             label = if (cleanupKey in s.running) {

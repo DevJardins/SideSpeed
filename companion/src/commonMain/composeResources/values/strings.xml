@@ -1115,4 +1115,65 @@
     <string name="tray_resume">Resume checks</string>
     <!-- Desktop tray menu item exiting SideSpeed Companion. -->
     <string name="tray_quit">Quit</string>
+
+    <!-- Compile state card on an app page. -->
+    <string name="tv_state_title">Compile state</string>
+    <!-- %1$s is a state such as "Full"; %2$s is the time it was read. -->
+    <string name="tv_state_line">Android's records: %1$s · read at %2$s</string>
+    <string name="tv_state_reading">Reading Android's records…</string>
+    <string name="tv_state_not_read">Not read yet.</string>
+    <string name="tv_state_refresh">Refresh</string>
+    <string name="tv_state_full">Full</string>
+    <string name="tv_state_profile">Profile-guided</string>
+    <string name="tv_state_verified">Verified only</string>
+    <string name="tv_state_mixed">Mixed</string>
+    <string name="tv_state_not_compiled">Not compiled</string>
+    <string name="tv_state_interpreted">Interpreted</string>
+    <string name="tv_state_unknown">Unknown</string>
+    <string name="tv_state_unknown_note">Unknown doesn't mean the app isn't optimized. SideSpeed couldn't read Android's records, or they use a name it doesn't know.</string>
+    <string name="tv_state_mixed_parts_note">Parts of this app's code are at different levels.</string>
+    <string name="tv_state_can_change">This can change after an app update or when Android optimizes apps in the background.</string>
+
+    <!-- History card on an app page. -->
+    <string name="tv_ops_title">History</string>
+    <string name="tv_ops_empty">Nothing recorded for this app yet.</string>
+    <string name="tv_ops_clear">Clear history</string>
+    <string name="tv_ops_clear_confirm">Clear this app's history on the TV?</string>
+    <string name="tv_ops_uncertain_hint">A result is unknown when SideSpeed lost the connection mid-run. Press Refresh to read the state again.</string>
+    <string name="tv_ops_approx_note">Free-space changes are approximate. Other apps write files at the same time, so they aren't the exact size of compiled code.</string>
+    <!-- One History line. %1$s time, %2$s what ran, %3$s result, %4$s states, %5$s free-space change. -->
+    <string name="tv_ops_line">%1$s · %2$s · %3$s · %4$s · %5$s</string>
+    <!-- %1$s is the compile setting, e.g. speed. -->
+    <string name="tv_ops_kind_compile">Compile, %1$s</string>
+    <string name="tv_ops_kind_reset">Reset</string>
+    <!-- %1$s is whole seconds. -->
+    <string name="tv_ops_result_ok">done in %1$s s</string>
+    <string name="tv_ops_result_ok_under_second">done in under a second</string>
+    <string name="tv_ops_result_failed">failed</string>
+    <string name="tv_ops_result_not_applied">Android kept the old state</string>
+    <string name="tv_ops_result_uncertain">result unknown</string>
+    <string name="tv_ops_states">%1$s → %2$s</string>
+    <string name="tv_ops_state_unread">not read</string>
+    <!-- %1$s is a size. -->
+    <string name="tv_ops_free_less">about %1$s less free space</string>
+    <string name="tv_ops_free_more">about %1$s more free space</string>
+    <string name="tv_ops_free_unavailable">free space unavailable</string>
+
+    <!-- Storage page, opened from Free up space. -->
+    <string name="tv_storage_open">See what uses space</string>
+    <string name="tv_storage_title">Storage</string>
+    <string name="tv_storage_filter_kept">Kept optimized</string>
+    <string name="tv_storage_source_full">Sizes come from Android's storage records. App size includes compiled code.</string>
+    <string name="tv_storage_source_apk">App size counts the APK files only. Data and cache show — until you allow usage access.</string>
+    <string name="tv_storage_source_old">App size counts the APK files only. This Android version doesn't give apps data and cache sizes.</string>
+    <string name="tv_storage_loading">Reading sizes…</string>
+    <string name="tv_storage_load_failed">SideSpeed couldn't read app sizes. Open this screen again to retry.</string>
+    <string name="tv_storage_empty">No apps here.</string>
+    <string name="tv_storage_unknown">—</string>
+    <string name="tv_storage_col_app">App %1$s</string>
+    <string name="tv_storage_col_data">Data %1$s</string>
+    <string name="tv_storage_col_cache">Cache %1$s</string>
+    <string name="tv_storage_clean_confirm_title">Clean up now?</string>
+    <string name="tv_storage_clean_confirm_body">Android clears cached files for every app on the TV's internal storage. App data and sign-ins are kept. Apps may load pictures again the next time they open.</string>
+    <string name="tv_storage_clean_confirm_yes">Clean up</string>
 </resources>

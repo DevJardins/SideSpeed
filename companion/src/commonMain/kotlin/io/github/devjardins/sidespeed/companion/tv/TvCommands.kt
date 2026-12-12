@@ -70,6 +70,27 @@ object TvCommands {
         return "content query --uri '$STATUS_BASE/app?${RemoteWire.QUERY_PARAM_PKG}=$pkg'"
     }
 
+    /** Reads one app's History. `?` is quoted because it is a shell glob metacharacter. */
+    fun queryOps(pkg: String): String {
+        requirePackage(pkg)
+        return "content query --uri '$STATUS_BASE/ops?${RemoteWire.QUERY_PARAM_PKG}=$pkg'"
+    }
+
+    /** Reads the Storage list. No parameters. */
+    const val QUERY_STORAGE = "content query --uri $STATUS_BASE/storage"
+
+    /** Reads one app's compile state again. The package is the `--arg`. */
+    fun callStateRefresh(pkg: String): String {
+        requirePackage(pkg)
+        return "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_STATE_REFRESH} --arg $pkg"
+    }
+
+    /** Clears one app's History. The package is the `--arg`. */
+    fun callOpsClear(pkg: String): String {
+        requirePackage(pkg)
+        return "content call --uri $STATUS_URI --method ${RemoteWire.METHOD_OPS_CLEAR} --arg $pkg"
+    }
+
     /** Starts a Check-up refresh on the TV; the job is then polled through [QUERY_JOBS]. */
     const val CALL_CHECKUP_REFRESH = "content call --uri $STATUS_URI --method checkup_refresh"
 

@@ -112,7 +112,7 @@ class RemoteWireTest {
     @Test fun phaseThreeTopicsUseFixedColumns() {
         assertEquals(3, RemoteWire.API_LEVEL_APPS)
         assertEquals(4, RemoteWire.API_LEVEL_SOURCES)
-        assertEquals(6, RemoteWire.API_LEVEL)
+        assertEquals(7, RemoteWire.API_LEVEL)
         assertEquals(
             setOf(
                 RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_JOBS,
@@ -120,10 +120,11 @@ class RemoteWireTest {
                 RemoteWire.TOPIC_EXTRAS, RemoteWire.TOPIC_RECOVERY,
                 RemoteWire.TOPIC_APPS, RemoteWire.TOPIC_HISTORY, RemoteWire.TOPIC_APP, RemoteWire.TOPIC_ABOUT,
                 RemoteWire.TOPIC_SOURCES, RemoteWire.TOPIC_SOURCE_OFFER,
+                RemoteWire.TOPIC_OPS, RemoteWire.TOPIC_STORAGE,
             ),
             RemoteWire.TOPICS,
         )
-        assertEquals(14, RemoteWire.TOPICS.size)
+        assertEquals(16, RemoteWire.TOPICS.size)
         for (cols in listOf(
             RemoteWire.checkupColumns, RemoteWire.healthColumns, RemoteWire.jobsColumns,
             RemoteWire.spaceColumns, RemoteWire.animationsColumns, RemoteWire.homeColumns,
@@ -155,10 +156,11 @@ class RemoteWireTest {
                 RemoteWire.METHOD_SOURCE_ADD, RemoteWire.METHOD_SOURCE_REMOVE,
                 RemoteWire.METHOD_SOURCE_SET, RemoteWire.METHOD_SOURCE_CHECK,
                 RemoteWire.METHOD_SOURCE_ADD_NEW, RemoteWire.METHOD_SOURCE_LINK,
+                RemoteWire.METHOD_STATE_REFRESH, RemoteWire.METHOD_OPS_CLEAR,
             ),
             RemoteWire.METHODS,
         )
-        assertEquals(33, RemoteWire.METHODS.size)
+        assertEquals(35, RemoteWire.METHODS.size)
         assertEquals("pkg", RemoteWire.QUERY_PARAM_PKG)
         assertTrue(RemoteWire.APPS_MODES.containsAll(listOf("selected", "sideloaded", "all")))
         assertTrue(RemoteWire.AUTO_LEARNED_ARGS.containsAll(listOf("on", "off")))
@@ -177,8 +179,10 @@ class RemoteWireTest {
                 RemoteWire.COL_AUTO_MODE,
                 RemoteWire.COL_AUTO_REASON,
                 RemoteWire.COL_AUTO_TVS,
+                RemoteWire.COL_COMPILE_STATE,
+                RemoteWire.COL_STATE_READ_MS,
             ),
-            RemoteWire.appColumns.takeLast(4),
+            RemoteWire.appColumns.takeLast(6),
         )
         assertTrue(RemoteWire.SHARE_STATES.containsAll(listOf("none", "ready", "sent", "off")))
     }
@@ -186,8 +190,8 @@ class RemoteWireTest {
     @Test fun installLevelTopicsUseFixedColumns() {
         assertEquals(5, RemoteWire.API_LEVEL_INSTALLS)
         assertEquals(6, RemoteWire.API_LEVEL_AUTO)
-        assertEquals(6, RemoteWire.API_LEVEL)
-        assertEquals(14, RemoteWire.TOPICS.size)
+        assertEquals(7, RemoteWire.API_LEVEL)
+        assertEquals(16, RemoteWire.TOPICS.size)
         assertTrue(RemoteWire.TOPIC_SOURCE_OFFER in RemoteWire.TOPICS)
         assertEquals("id", RemoteWire.QUERY_PARAM_ID)
         assertEquals("pkg", RemoteWire.EXTRA_PKG)
@@ -210,10 +214,11 @@ class RemoteWireTest {
                 RemoteWire.METHOD_SOURCE_ADD, RemoteWire.METHOD_SOURCE_REMOVE,
                 RemoteWire.METHOD_SOURCE_SET, RemoteWire.METHOD_SOURCE_CHECK,
                 RemoteWire.METHOD_SOURCE_ADD_NEW, RemoteWire.METHOD_SOURCE_LINK,
+                RemoteWire.METHOD_STATE_REFRESH, RemoteWire.METHOD_OPS_CLEAR,
             ),
             RemoteWire.METHODS,
         )
-        assertEquals(33, RemoteWire.METHODS.size)
+        assertEquals(35, RemoteWire.METHODS.size)
         assertEquals(RemoteWire.COL_AUTO, RemoteWire.sourcesColumns.last())
         assertEquals("auto", RemoteWire.EXTRA_AUTO)
         assertEquals("auto", RemoteWire.COL_AUTO)
@@ -228,6 +233,49 @@ class RemoteWireTest {
             ),
             RemoteWire.offerColumns,
         )
+    }
+
+    @Test fun storageLevelNamesAreInTheSets() {
+        assertEquals(7, RemoteWire.API_LEVEL_STORAGE)
+        assertEquals(7, RemoteWire.API_LEVEL)
+        assertTrue(RemoteWire.TOPIC_OPS in RemoteWire.TOPICS)
+        assertTrue(RemoteWire.TOPIC_STORAGE in RemoteWire.TOPICS)
+        assertEquals(16, RemoteWire.TOPICS.size)
+        assertTrue(RemoteWire.METHOD_STATE_REFRESH in RemoteWire.METHODS)
+        assertTrue(RemoteWire.METHOD_OPS_CLEAR in RemoteWire.METHODS)
+        assertEquals(35, RemoteWire.METHODS.size)
+        assertEquals(
+            setOf("full", "profile_guided", "verified_only", "mixed", "not_compiled", "interpreted", "unknown"),
+            RemoteWire.COMPILE_STATE_TOKENS,
+        )
+        assertEquals(setOf("compile", "reset"), RemoteWire.OP_TOKENS)
+        assertEquals(setOf("ok", "failed", "uncertain", "not_applied"), RemoteWire.OP_RESULT_TOKENS)
+        assertEquals(setOf("full", "apk_only"), RemoteWire.TIER_TOKENS)
+        assertEquals(setOf("loading", "ok", "failed"), RemoteWire.STORAGE_STATES)
+        assertEquals(
+            listOf(
+                RemoteWire.COL_V, RemoteWire.COL_KIND, RemoteWire.COL_AT_MS, RemoteWire.COL_OP,
+                RemoteWire.COL_MODE, RemoteWire.COL_RESULT, RemoteWire.COL_ELAPSED_MS,
+                RemoteWire.COL_BEFORE, RemoteWire.COL_AFTER, RemoteWire.COL_FREE_BEFORE, RemoteWire.COL_FREE_AFTER,
+            ),
+            RemoteWire.opsColumns,
+        )
+        assertEquals(
+            listOf(
+                RemoteWire.COL_V, RemoteWire.COL_KIND, RemoteWire.COL_FREE_BYTES, RemoteWire.COL_TOTAL_BYTES,
+                RemoteWire.COL_STATE, RemoteWire.COL_TIER, RemoteWire.COL_USAGE_PAGE,
+                RemoteWire.COL_PKG, RemoteWire.COL_NAME, RemoteWire.COL_SIDELOADED, RemoteWire.COL_KEPT,
+                RemoteWire.COL_APP_BYTES, RemoteWire.COL_DATA_BYTES, RemoteWire.COL_CACHE_BYTES,
+            ),
+            RemoteWire.storageColumns,
+        )
+        for (cols in listOf(RemoteWire.opsColumns, RemoteWire.storageColumns, RemoteWire.appColumns)) {
+            assertEquals(listOf(RemoteWire.COL_V, RemoteWire.COL_KIND), cols.take(2))
+            assertEquals(cols.size, cols.toSet().size)
+        }
+        assertEquals("state:com.example.app", RemoteWire.stateRefreshTopic("com.example.app"))
+        assertTrue(RemoteWire.isStateRefreshTopic(RemoteWire.stateRefreshTopic("com.example.app")))
+        assertFalse(RemoteWire.isStateRefreshTopic(RemoteWire.TOPIC_APP))
     }
 
     @Test fun historyCodesNeverCarryFreeText() {

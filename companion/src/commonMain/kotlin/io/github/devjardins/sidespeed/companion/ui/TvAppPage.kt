@@ -1,6 +1,7 @@
 package io.github.devjardins.sidespeed.companion.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,12 +19,49 @@ import androidx.compose.ui.unit.dp
 import io.github.devjardins.sidespeed.theme.SsButtonStyle
 import io.github.devjardins.sidespeed.theme.SsSignalTone
 import io.github.devjardins.sidespeed.companion.remote.RemoteAppDetail
+import io.github.devjardins.sidespeed.companion.remote.RemoteOp
 import io.github.devjardins.sidespeed.companion.remote.TvPageState
 import io.github.devjardins.sidespeed.companion.remote.TvRemoteController
+import io.github.devjardins.sidespeed.companion.remote.formatClockTime
 import io.github.devjardins.sidespeed.companion.remote.formatMediumDate
+import io.github.devjardins.sidespeed.companion.remote.remoteBytes
 import io.github.devjardins.sidespeed.companion.remote.remoteJobKey
 import io.github.devjardins.sidespeed.companion.resources.Res
 import io.github.devjardins.sidespeed.companion.resources.common_cancel
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_approx_note
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_clear
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_clear_confirm
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_empty
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_free_less
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_free_more
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_free_unavailable
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_kind_compile
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_kind_reset
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_line
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_result_failed
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_result_not_applied
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_result_ok
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_result_ok_under_second
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_result_uncertain
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_state_unread
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_states
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_title
+import io.github.devjardins.sidespeed.companion.resources.tv_ops_uncertain_hint
+import io.github.devjardins.sidespeed.companion.resources.tv_state_can_change
+import io.github.devjardins.sidespeed.companion.resources.tv_state_full
+import io.github.devjardins.sidespeed.companion.resources.tv_state_interpreted
+import io.github.devjardins.sidespeed.companion.resources.tv_state_line
+import io.github.devjardins.sidespeed.companion.resources.tv_state_mixed
+import io.github.devjardins.sidespeed.companion.resources.tv_state_mixed_parts_note
+import io.github.devjardins.sidespeed.companion.resources.tv_state_not_compiled
+import io.github.devjardins.sidespeed.companion.resources.tv_state_not_read
+import io.github.devjardins.sidespeed.companion.resources.tv_state_profile
+import io.github.devjardins.sidespeed.companion.resources.tv_state_reading
+import io.github.devjardins.sidespeed.companion.resources.tv_state_refresh
+import io.github.devjardins.sidespeed.companion.resources.tv_state_title
+import io.github.devjardins.sidespeed.companion.resources.tv_state_unknown
+import io.github.devjardins.sidespeed.companion.resources.tv_state_unknown_note
+import io.github.devjardins.sidespeed.companion.resources.tv_state_verified
 import io.github.devjardins.sidespeed.companion.resources.tv_app_auto_reason_default
 import io.github.devjardins.sidespeed.companion.resources.tv_app_auto_reason_global
 import io.github.devjardins.sidespeed.companion.resources.tv_app_auto_reason_model
@@ -73,6 +111,7 @@ import io.github.devjardins.sidespeed.companion.ui.text.resolve
 import io.github.devjardins.sidespeed.remote.RemoteWire
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
 
 /**
  * One app's page: compile, reset, launch timing, Try speed and share, run through the TV app
@@ -113,6 +152,10 @@ fun TvAppPage(
         if (detail == null) {
             SsCard { SsText(stringResource(Res.string.tv_checkup_loading), Ss.body) }
             return@CenteredWideColumn
+        }
+        if ((s.api ?: 0) >= RemoteWire.API_LEVEL_STORAGE) {
+            CompileStateCard(pkg, detail, s, controller)
+            HistoryCard(pkg, s, controller)
         }
         CompileCard(pkg, detail, s, controller)
         ResetCard(pkg, s, controller)
@@ -155,6 +198,147 @@ internal fun appModeReasonLine(detail: RemoteAppDetail): UiText? {
         RemoteWire.AUTO_REASON_DEFAULT -> UiText.Res(Res.string.tv_app_auto_reason_default)
         else -> null
     }
+}
+
+@Composable
+private fun CompileStateCard(pkg: String, detail: RemoteAppDetail, s: TvPageState, controller: TvRemoteController) {
+    val reading = remoteJobKey(RemoteWire.stateRefreshTopic(pkg), RemoteWire.ACTION_STATE_REFRESH) in s.running
+    val state = detail.compileState
+    SsCard {
+        SsText(stringResource(Res.string.tv_state_title), Ss.heading)
+        SsText(
+            when {
+                reading -> stringResource(Res.string.tv_state_reading)
+                state == null -> stringResource(Res.string.tv_state_not_read)
+                detail.stateReadMs == null -> compileStateName(state)
+                else -> stringResource(
+                    Res.string.tv_state_line,
+                    compileStateName(state),
+                    UiText.Ltr(
+                        listOf(formatMediumDate(detail.stateReadMs), formatClockTime(detail.stateReadMs)).joinToString(" "),
+                    ).resolve(),
+                )
+            },
+            Ss.body.tabular(),
+        )
+        if (state == RemoteWire.COMPILE_STATE_UNKNOWN) {
+            SsText(stringResource(Res.string.tv_state_unknown_note), Ss.caption)
+        }
+        if (state == RemoteWire.COMPILE_STATE_MIXED) {
+            SsText(stringResource(Res.string.tv_state_mixed_parts_note), Ss.caption)
+        }
+        SsText(stringResource(Res.string.tv_state_can_change), Ss.caption)
+        SsButton(
+            stringResource(Res.string.tv_state_refresh),
+            { controller.refreshState(pkg) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        )
+    }
+}
+
+@Composable
+private fun compileStateName(token: String): String = when (token) {
+    RemoteWire.COMPILE_STATE_FULL -> stringResource(Res.string.tv_state_full)
+    RemoteWire.COMPILE_STATE_PROFILE -> stringResource(Res.string.tv_state_profile)
+    RemoteWire.COMPILE_STATE_VERIFIED -> stringResource(Res.string.tv_state_verified)
+    RemoteWire.COMPILE_STATE_MIXED -> stringResource(Res.string.tv_state_mixed)
+    RemoteWire.COMPILE_STATE_NOT_COMPILED -> stringResource(Res.string.tv_state_not_compiled)
+    RemoteWire.COMPILE_STATE_INTERPRETED -> stringResource(Res.string.tv_state_interpreted)
+    else -> stringResource(Res.string.tv_state_unknown)
+}
+
+@Composable
+private fun HistoryCard(pkg: String, s: TvPageState, controller: TvRemoteController) {
+    var confirm by remember { mutableStateOf(false) }
+    val ops = s.ops
+    val clearKey = remoteJobKey(RemoteWire.TOPIC_OPS, RemoteWire.METHOD_OPS_CLEAR)
+    SsCard {
+        SsText(stringResource(Res.string.tv_ops_title), Ss.heading)
+        if (ops.isNullOrEmpty()) {
+            SsText(stringResource(Res.string.tv_ops_empty), Ss.caption)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ops.forEach { op ->
+                    SsText(historyLine(op).resolve(), Ss.caption.tabular())
+                }
+            }
+            if (ops.any { it.result == RemoteWire.OP_RESULT_UNCERTAIN }) {
+                SsText(stringResource(Res.string.tv_ops_uncertain_hint), Ss.caption)
+            }
+            SsText(stringResource(Res.string.tv_ops_approx_note), Ss.caption)
+            SsButton(
+                stringResource(Res.string.tv_ops_clear),
+                { confirm = true },
+                enabled = clearKey !in s.running,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            )
+        }
+    }
+    SsModalSheet(
+        visible = confirm,
+        onDismiss = { confirm = false },
+        title = stringResource(Res.string.tv_ops_clear),
+        closeLabel = stringResource(Res.string.common_cancel),
+    ) {
+        SsText(stringResource(Res.string.tv_ops_clear_confirm), Ss.caption)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SsButton(stringResource(Res.string.common_cancel), { confirm = false })
+            SsButton(
+                stringResource(Res.string.tv_ops_clear),
+                {
+                    confirm = false
+                    controller.clearOps(pkg)
+                },
+                primary = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun historyLine(op: RemoteOp): UiText {
+    val time = UiText.Ltr(listOf(formatMediumDate(op.atMs), formatClockTime(op.atMs)).joinToString(" "))
+    val kind = when (op.op) {
+        RemoteWire.OP_COMPILE -> UiText.Res(Res.string.tv_ops_kind_compile, listOf(UiText.Ltr(op.mode.orEmpty())))
+        RemoteWire.OP_RESET -> UiText.Res(Res.string.tv_ops_kind_reset)
+        else -> UiText.Res(Res.string.tv_state_unknown)
+    }
+    val result = when (op.result) {
+        RemoteWire.OP_RESULT_OK -> when (val elapsed = op.elapsedMs) {
+            null -> UiText.Res(Res.string.tv_state_unknown)
+            in 0..999 -> UiText.Res(Res.string.tv_ops_result_ok_under_second)
+            else -> UiText.Res(Res.string.tv_ops_result_ok, listOf((elapsed / 1000L).toInt()))
+        }
+        RemoteWire.OP_RESULT_FAILED -> UiText.Res(Res.string.tv_ops_result_failed)
+        RemoteWire.OP_RESULT_NOT_APPLIED -> UiText.Res(Res.string.tv_ops_result_not_applied)
+        RemoteWire.OP_RESULT_UNCERTAIN -> UiText.Res(Res.string.tv_ops_result_uncertain)
+        else -> UiText.Res(Res.string.tv_state_unknown)
+    }
+    val states = UiText.Res(
+        Res.string.tv_ops_states,
+        listOf(historyState(op.before), historyState(op.after)),
+    )
+    val free = when (val delta = op.freeDelta) {
+        null -> UiText.Res(Res.string.tv_ops_free_unavailable)
+        else -> {
+            val size = remoteBytes(abs(delta))
+            if (delta < 0) UiText.Res(Res.string.tv_ops_free_less, listOf(size))
+            else UiText.Res(Res.string.tv_ops_free_more, listOf(size))
+        }
+    }
+    return UiText.Res(Res.string.tv_ops_line, listOf(time, kind, result, states, free))
+}
+
+@Composable
+private fun historyState(token: String?): UiText = when (token) {
+    RemoteWire.COMPILE_STATE_FULL -> UiText.Res(Res.string.tv_state_full)
+    RemoteWire.COMPILE_STATE_PROFILE -> UiText.Res(Res.string.tv_state_profile)
+    RemoteWire.COMPILE_STATE_VERIFIED -> UiText.Res(Res.string.tv_state_verified)
+    RemoteWire.COMPILE_STATE_MIXED -> UiText.Res(Res.string.tv_state_mixed)
+    RemoteWire.COMPILE_STATE_NOT_COMPILED -> UiText.Res(Res.string.tv_state_not_compiled)
+    RemoteWire.COMPILE_STATE_INTERPRETED -> UiText.Res(Res.string.tv_state_interpreted)
+    RemoteWire.COMPILE_STATE_UNKNOWN -> UiText.Res(Res.string.tv_state_unknown)
+    else -> UiText.Res(Res.string.tv_ops_state_unread)
 }
 
 @Composable
