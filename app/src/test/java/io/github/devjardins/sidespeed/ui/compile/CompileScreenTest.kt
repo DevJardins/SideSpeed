@@ -184,4 +184,13 @@ class CompileScreenTest {
         assertFalse(updateRunning(AppUpdateUiState.Done("1.0")))
         assertFalse(updateRunning(AppUpdateUiState.Failed(UiText.Raw("x"))))
     }
+
+    // The app header has nothing to focus: focus entering the top group scrolls back to it,
+    // but only when the whole group still fits, so the focused control never leaves the screen.
+    @Test fun revealsHeader_only_when_the_group_fits() {
+        assertTrue(revealsHeader(groupBottomPx = 700, viewportPx = 1000))
+        assertTrue(revealsHeader(groupBottomPx = 1000, viewportPx = 1000))
+        assertFalse(revealsHeader(groupBottomPx = 1001, viewportPx = 1000))
+        assertFalse(revealsHeader(groupBottomPx = 700, viewportPx = 0))
+    }
 }

@@ -57,6 +57,60 @@ class UpdateVerifyTest {
         )
     }
 
+    // Electric Eel 32.80.9.3 shipped with the same versionCode (2461) as 32.80.9.2.
+    private val eelPkg = "org.cygnusx1.electriceel.stable"
+    private val eelSigner = setOf("e".repeat(64))
+    private fun eel(versionName: String?, code: Long = 2461) = ApkFacts(eelPkg, code, eelSigner, versionName)
+    private fun verifyEel(apk: ApkFacts, installedName: String?, installedCode: Long = 2461) = verifyUpdate(
+        fileSha256 = "d".repeat(64),
+        expectedSha256 = null,
+        apk = apk,
+        installedVersionCode = installedCode,
+        installedSignerSha256 = eelSigner,
+        expectedPackage = eelPkg,
+        checksumRequired = false,
+        installedVersionName = installedName,
+    )
+
+    @Test fun same_code_with_newer_version_name_is_accepted() {
+        assertEquals(VerifyResult.Ok, verifyEel(eel("32.80.9.3"), "32.80.9.2"))
+    }
+
+    @Test fun same_code_with_same_or_older_version_name_is_rejected() {
+        for (name in listOf("32.80.9.2", "32.80.9.1", "32.80.9")) {
+            val result = verifyEel(eel(name), "32.80.9.2")
+            assertTrue(name, result is VerifyResult.Rejected)
+            assertEquals(name, "Not newer than the installed version.", (result as VerifyResult.Rejected).reason.english())
+        }
+    }
+
+    @Test fun same_code_without_comparable_names_is_rejected() {
+        assertTrue(verifyEel(eel(null), "32.80.9.2") is VerifyResult.Rejected)
+        assertTrue(verifyEel(eel("32.80.9.3"), null) is VerifyResult.Rejected)
+        assertTrue(verifyEel(eel("32.80.9.3-beta"), "32.80.9.2") is VerifyResult.Rejected)
+        assertTrue(verifyEel(eel("nightly"), "32.80.9.2") is VerifyResult.Rejected)
+    }
+
+    @Test fun lower_code_is_rejected_even_with_newer_version_name() {
+        assertTrue(verifyEel(eel("99.0", code = 2460), "32.80.9.2") is VerifyResult.Rejected)
+    }
+
+    @Test fun same_code_still_checks_signers() {
+        val other = eel("32.80.9.3").copy(signerSha256 = setOf("0".repeat(64)))
+        assertEquals(
+            "Signer does not match the installed app.",
+            (verifyEel(other, "32.80.9.2") as VerifyResult.Rejected).reason.english(),
+        )
+    }
+
+    @Test fun self_update_never_accepts_same_code() {
+        val apk = ApkFacts(SideSpeedPackages.RELEASE, 4, eelSigner, "0.10.2")
+        assertTrue(
+            verifyUpdate("d".repeat(64), "d".repeat(64), apk, 4, eelSigner, SideSpeedPackages.RELEASE)
+                is VerifyResult.Rejected,
+        )
+    }
+
     @Test fun debugRejectsReleaseApk() {
         val hash = "d".repeat(64)
         val signer = setOf("e".repeat(64))
