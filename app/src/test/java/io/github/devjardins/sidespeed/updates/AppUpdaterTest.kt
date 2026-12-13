@@ -91,6 +91,7 @@ class AppUpdaterTest {
         fallbackResult: FallbackInstallOutcome = FallbackInstallOutcome.Committed(sessionId),
         onFallback: () -> Unit = {},
         installed: (String) -> Pair<Long, Set<String>> = { 2L to signer },
+        installedVersionName: (String) -> String? = { null },
         confirmTimeoutMs: Long = 200,
         confirmWaitMs: Long = 10_000,
         confirmPollMs: Long = 5,
@@ -123,6 +124,7 @@ class AppUpdaterTest {
             download = dl,
             readApkFacts = readApkFacts ?: { facts },
             installed = installed,
+            installedVersionName = installedVersionName,
             helperUp = { helperUp },
             helperInstall = { p, _ ->
                 helperCalls += p
@@ -242,6 +244,60 @@ class AppUpdaterTest {
         assertEquals(AppUpdateUiState.Done("2"), end)
         assertTrue(fallbackCalls.isEmpty())
         assertEquals(emptyList<String>(), updateFiles())
+    }
+
+    // Some apps ship a new release without raising the version code (Electric Eel 32.80.9.2 and
+    // 32.80.9.3 are both 2461): the name decides, and only a changed installed name confirms it.
+    @Test fun same_code_newer_name_installs_and_confirms_by_name() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes, version = 2)
+        val names = AtomicInteger()
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            apkFacts = ApkFacts(pkg, 2L, signer, "1.1"),
+            installed = { 2L to signer },
+            installedVersionName = { if (names.incrementAndGet() <= 2) "1.0" else "1.1" },
+            helperCalls = helperCalls,
+        )
+        u.start(pkg, v.toCandidate(), "1.1")
+        val end = u.awaitState { it is AppUpdateUiState.Done || it is AppUpdateUiState.Failed }
+        assertEquals(AppUpdateUiState.Done("1.1"), end)
+        assertEquals(listOf(pkg), helperCalls.toList())
+    }
+
+    @Test fun same_code_update_whose_name_never_changes_is_not_done() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes, version = 2)
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            apkFacts = ApkFacts(pkg, 2L, signer, "1.1"),
+            installed = { 2L to signer },
+            installedVersionName = { "1.0" },
+        )
+        u.start(pkg, v.toCandidate(), "1.1")
+        val end = u.awaitState { it is AppUpdateUiState.Failed }
+        assertTrue(end is AppUpdateUiState.Failed)
+    }
+
+    @Test fun same_code_same_name_is_rejected_before_install() = runBlocking {
+        val bytes = "apk-bytes".toByteArray()
+        val v = testVariant(bytes, version = 2)
+        val helperCalls = Collections.synchronizedList(mutableListOf<String>())
+        val u = updater(
+            apkBytes = bytes,
+            variant = v,
+            apkFacts = ApkFacts(pkg, 2L, signer, "1.0"),
+            installed = { 2L to signer },
+            installedVersionName = { "1.0" },
+            helperCalls = helperCalls,
+        )
+        u.start(pkg, v.toCandidate(), "1.0")
+        val end = u.awaitState { it is AppUpdateUiState.Failed }
+        assertEquals("Not newer than the installed version.", (end as AppUpdateUiState.Failed).reason.english())
+        assertTrue(helperCalls.isEmpty())
     }
 
     @Test fun disconnected_without_rise_is_failed_not_fallback() = runBlocking {
