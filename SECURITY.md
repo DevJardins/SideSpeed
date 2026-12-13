@@ -124,11 +124,15 @@ It is kept small on purpose.
   It then checks the package name, the version and the exact set of signing keys
   (`app/.../update/UpdateVerify.kt`). A source update must match the installed app's keys
   and any keys saved for that source. A mismatch stops the update.
+  The version code must be higher than the installed one. An app update (never SideSpeed's own)
+  may keep the same version code only when its version name is newer by numbers alone, with no
+  pre-release marker; some apps ship releases that way. A lower version code always stops the update.
 - When you start a source update on the TV, SideSpeed uses the helper's `install-update` command
   if the helper is available. If the helper is down before any APK bytes are sent,
   SideSpeed hands the verified APK to Android's installer for you to confirm.
   If Android requires permission to install apps, SideSpeed opens the permission settings
   so you can grant it and retry. SideSpeed checks the installed version before reporting success.
+  When the update kept the version code, only the installed version name changing to the new one counts.
 - Before a new install, `verifyNewInstall` checks the checksum when the source gives one, the package (when the source names it), that the app isn't installed yet and isn't SideSpeed, and the signer against the F-Droid repo's listed signer. Sources without a listed signer are trusted on first use. After a confirmed install the source pins the app's signer set, and every later update must match it. This holds even if the person closes SideSpeed's install card after Android's installer appears.
 - App updates accept declared sizes from 1 byte through 200 MiB. Downloads are capped at 200 MiB even when the size is unknown and time out after 15 minutes. The deadline aborts the connection before closing the stream, and SideSpeed discards late downloads. Each request and redirect uses HTTPS. SideSpeed's own updater can use the emulator host over HTTP in debug builds.
 - Source metadata requests use HTTPS and strip conditional request headers when a redirect changes origin. Each source request, redirects and body included, is cut off after 60 seconds the same abortive way. F-Droid indexes are limited to 64 archive entries, 1 MiB expanded per metadata entry, 128 MiB for the index itself, and 136 MiB expanded in total. The index streams to a temporary file in the app's cache dir, deleted afterwards, instead of sitting in memory twice; SideSpeed checks the pinned signer before reading the tracked package's entries from that file. An F-Droid APK must have a valid SHA-256 in the index to be offered.

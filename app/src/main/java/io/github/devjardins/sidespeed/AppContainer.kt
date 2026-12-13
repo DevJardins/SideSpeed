@@ -421,6 +421,16 @@ class AppContainer(context: Context) {
                 }
                 code to installedSignerSha256(pm, pkg)
             },
+            installedVersionName = { pkg ->
+                val pm = appContext.packageManager
+                val info = if (Build.VERSION.SDK_INT >= 33) {
+                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, 0)
+                }
+                info.versionName
+            },
             helperUp = { helper.ping() != null },
             helperInstall = { pkg, apk -> helper.installUpdate(pkg, apk) },
             fallbackInstall = { fallback.install(it) },

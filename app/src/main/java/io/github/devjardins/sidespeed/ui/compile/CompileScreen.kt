@@ -1,10 +1,16 @@
 package io.github.devjardins.sidespeed.ui.compile
 
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +28,15 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -35,6 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -76,6 +88,7 @@ import io.github.devjardins.sidespeed.updates.UpdateCandidate
 import io.github.devjardins.sidespeed.updates.updateCardTitle
 import io.github.devjardins.sidespeed.updates.updateSourceLine
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import io.github.devjardins.sidespeed.l10n.latinDigits
 import java.text.NumberFormat
 import java.util.Locale
@@ -142,6 +155,7 @@ fun formatElapsed(seconds: Long, locale: Locale): String {
     return "${twoDigits.format(s / 60)}:${twoDigits.format(s % 60)}"
 }
 
+@OptIn(ExperimentalFoundationApi::class) // LocalBringIntoViewSpec
 @Composable
 fun CompileScreen(
     vm: CompileViewModel,
@@ -263,6 +277,7 @@ fun CompileScreen(
         // reported size smaller than the minimum when the content is short, and the
         // layout would then center the content 8dp lower than before.
         val scrollInset = 8.dp
+        val leftScroll = rememberScrollState()
         // Two independently scrolling columns: actions on the left, launch-time
         // evidence and the live log on the right.
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -270,11 +285,15 @@ fun CompileScreen(
                 Modifier.fillMaxWidth().weight(1f, fill = false),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
+            // On TV, Compose holds each focused control 30% down the column (its pivot scroll),
+            // which keeps the app header above the screen's top edge whenever the update card
+            // or Mode buttons have focus. Scroll only as far as needed here instead.
+            CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoView) {
             Column(
                 Modifier
                     .weight(1f)
                     .bleed(horizontal = scrollInset, vertical = scrollInset)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(leftScroll)
                     .padding(scrollInset),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -288,8 +307,9 @@ fun CompileScreen(
                 val currentUpdate = appUpdate?.forPackage(app.packageName)
                 if (currentUpdate != null || availableUpdate != null || sourceUpdate != null) {
                     UpdateAvailableCard(
-                        availableUpdate,
-                        sourceUpdate,
+                        modifier = Modifier.revealHeaderOnFocus(leftScroll, scrollInset),
+                        update = availableUpdate,
+                        sourceUpdate = sourceUpdate,
                         app = app,
                         updateCandidate = updateCandidate,
                         currentUpdate = currentUpdate,
@@ -305,7 +325,11 @@ fun CompileScreen(
                         CompileMode.SPEED to CompileMode.SPEED.arg,
                         CompileMode.SPEED_PROFILE to CompileMode.SPEED_PROFILE.arg,
                     )
-                    SsEqualTileRows(itemCount = options.size, columns = 2) { index, tileModifier ->
+                    SsEqualTileRows(
+                        itemCount = options.size,
+                        columns = 2,
+                        modifier = Modifier.revealHeaderOnFocus(leftScroll, scrollInset),
+                    ) { index, tileModifier ->
                         val (choice, label) = options[index]
                         val selected = choice == manualOverride
                         SsButton(
@@ -445,6 +469,7 @@ fun CompileScreen(
                     }
                 }
             }
+            }
             Column(
                 Modifier
                     .weight(1f)
@@ -480,6 +505,42 @@ fun CompileScreen(
             }
         }
     }
+}
+
+/** Compose's standard bring-into-view: scroll only as far as needed to show the focused control. */
+private val MinimalBringIntoView = object : BringIntoViewSpec {}
+
+/** True when a group ending [groupBottomPx] into the scroll content fits a [viewportPx] viewport. */
+internal fun revealsHeader(groupBottomPx: Int, viewportPx: Int): Boolean =
+    viewportPx > 0 && groupBottomPx <= viewportPx
+
+/**
+ * The app header above the left column has nothing to focus, so once the column scrolls past
+ * it, moving focus back up can never bring it back: the top of the screen stays cut off. When
+ * focus enters this group, scroll the column back to the top, but only while the whole group
+ * still fits on screen there, so the focused control stays visible. [inset] is the column's
+ * top padding inside the scroll.
+ */
+@Composable
+private fun Modifier.revealHeaderOnFocus(scroll: ScrollState, inset: androidx.compose.ui.unit.Dp): Modifier {
+    val scope = rememberCoroutineScope()
+    val insetPx = with(LocalDensity.current) { inset.roundToPx() }
+    var bottom by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    return this
+        .onPlaced { bottom = it.positionInParent().y.roundToInt() + it.size.height + insetPx }
+        .onFocusChanged { focus ->
+            if (!focus.hasFocus || scroll.value == 0 || !revealsHeader(bottom, scroll.viewportSize)) return@onFocusChanged
+            scope.launch {
+                // Above the focus system's own bring-into-view, so it can't stop part way.
+                runCatching {
+                    scroll.scroll(MutatePriority.UserInput) {
+                        var moved = 0f
+                        val distance = -scroll.value.toFloat()
+                        animate(0f, distance) { value, _ -> moved += scrollBy(value - moved) }
+                    }
+                }
+            }
+        }
 }
 
 /** "12 MB", "12.5 MB": the update download size in whole or one-decimal megabytes. */
@@ -546,6 +607,7 @@ internal fun updateFocusTarget(wasRunning: Boolean, state: AppUpdateUiState): Up
  */
 @Composable
 private fun UpdateAvailableCard(
+    modifier: Modifier,
     update: AvailableUpdate?,
     sourceUpdate: SourceUpdate?,
     app: AppEntry,
@@ -583,7 +645,7 @@ private fun UpdateAvailableCard(
         is AppUpdateUiState.ReadyToConfirm -> true
         else -> false
     }
-    SsCard(Modifier.fillMaxWidth()) {
+    SsCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Once the update is in, "is out. You have <old>" is no longer true; the done line says what happened.
             val updated = currentUpdate?.state is AppUpdateUiState.Done
