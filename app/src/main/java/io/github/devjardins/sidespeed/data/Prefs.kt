@@ -30,6 +30,15 @@ interface Prefs {
     suspend fun setLanWarningAcked(v: Boolean)
     val pairedTls: Flow<Boolean>
     suspend fun setPairedTls(v: Boolean)
+    /**
+     * When true, a stored result with no clear gain resets the app afterwards (the Settings
+     * toggle). Off by default: the compiled code stays. Default answers keep the many test
+     * fakes that never exercise this compiling untouched; [DataStorePrefs] overrides both.
+     */
+    val autoRevertNoGain: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
+
+    suspend fun setAutoRevertNoGain(v: Boolean) { }
     /** The OS build on-box ADB was last refused on, or null when it was never refused (or later worked). */
     val onBoxAdbRefusedBuild: Flow<String?>
     suspend fun setOnBoxAdbRefusedBuild(build: String?)
@@ -54,6 +63,11 @@ class DataStorePrefs(context: Context) : Prefs {
     override suspend fun setLanWarningAcked(v: Boolean) { store.edit { it[lanKey] = v } }
     override val pairedTls: Flow<Boolean> = store.data.map { it[tlsKey] ?: false }
     override suspend fun setPairedTls(v: Boolean) { store.edit { it[tlsKey] = v } }
+
+    private val autoRevertKey = booleanPreferencesKey("auto_revert_no_gain")
+
+    override val autoRevertNoGain: Flow<Boolean> = store.data.map { it[autoRevertKey] ?: false }
+    override suspend fun setAutoRevertNoGain(v: Boolean) { store.edit { it[autoRevertKey] = v } }
 
     private val refusedBuildKey = stringPreferencesKey("on_box_adb_refused_build")
 

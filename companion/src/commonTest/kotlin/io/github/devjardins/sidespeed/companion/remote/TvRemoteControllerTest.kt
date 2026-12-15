@@ -2092,4 +2092,92 @@ class TvRemoteControllerTest {
         assertEquals(1, fake.sent.count { it == floorCmd })
         assertEquals("gb_1", ctrl.state.value!!.apps!!.floor)
     }
+
+    private fun storageOk() =
+        "Row: 0 v=1, kind=head, free_bytes=100, total_bytes=1000, state=ok, tier=full, usage_page=1, " +
+            "pkg=, name=, sideloaded=, kept=, app_bytes=, data_bytes=, cache_bytes=\n" +
+            "Row: 1 v=1, kind=item, free_bytes=, total_bytes=, state=, tier=, usage_page=, " +
+            "pkg=com.example.one, name=One, sideloaded=1, kept=1, app_bytes=10, data_bytes=, cache_bytes=4"
+
+    private fun fullFakeApi7(extra: Map<String, String> = emptyMap()) = fullFakeApi6(
+        mapOf(
+            TvCommands.STATUS_QUERY to statusRow("7"),
+            TvCommands.queryApp("com.example.one") to appRows(extraHead = ", compile_state=, state_read_ms="),
+            TvCommands.queryOps("com.example.one") to
+                "Row: 0 v=1, kind=item, at_ms=1000, op=compile, mode=speed, result=ok, elapsed_ms=1500, " +
+                "before=verified_only, after=full, free_before=100, free_after=80",
+            TvCommands.callStateRefresh("com.example.one") to "Bundle[{ok=true, req_seq=0}]",
+            TvCommands.callOpsClear("com.example.one") to "Bundle[{ok=true, req_seq=0}]",
+            TvCommands.QUERY_STORAGE to storageOk(),
+        ) + extra,
+    )
+
+    private fun storageController(scope: TestScope, fake: FakeTvSession) = TvRemoteController(
+        scope,
+        stillAllowed = { true },
+        open = { fake },
+        io = UnconfinedTestDispatcher(scope.testScheduler),
+        clock = { 0L },
+    )
+
+    @Test fun storageCommandsAreNotSentBelowApi7() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi6(mapOf(TvCommands.queryApp("com.example.one") to appRows()))
+        val ctrl = storageController(this, fake)
+        ctrl.show("tv-1", "Living Room")
+        ctrl.openApp("com.example.one")
+        ctrl.refreshState("com.example.one")
+        ctrl.loadOps("com.example.one")
+        ctrl.clearOps("com.example.one")
+        ctrl.loadStorage()
+        runCurrent()
+        assertFalse(fake.sent.any { RemoteWire.METHOD_STATE_REFRESH in it })
+        assertFalse(fake.sent.any { RemoteWire.METHOD_OPS_CLEAR in it })
+        assertFalse(fake.sent.any { TvCommands.queryOps("com.example.one") == it })
+        assertFalse(TvCommands.QUERY_STORAGE in fake.sent)
+    }
+
+    @Test fun openingAnAppRefreshesStateOnceAndLoadsOps() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi7()
+        val ctrl = storageController(this, fake)
+        ctrl.show("tv-1", "Living Room")
+        ctrl.openApp("com.example.one")
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == TvCommands.callStateRefresh("com.example.one") })
+        assertTrue(fake.sent.any { it == TvCommands.queryOps("com.example.one") })
+        assertEquals(1, ctrl.state.value!!.ops!!.size)
+        assertEquals(RemoteWire.OP_COMPILE, ctrl.state.value!!.ops!!.single().op)
+        assertNull(ctrl.state.value!!.appDetail!!.compileState)
+    }
+
+    @Test fun clearOpsRereadsOps() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi7()
+        val ctrl = storageController(this, fake)
+        ctrl.show("tv-1", "Living Room")
+        ctrl.openApp("com.example.one")
+        runCurrent()
+        val before = fake.sent.count { it == TvCommands.queryOps("com.example.one") }
+        fake.nextAnswers[TvCommands.queryOps("com.example.one")] = ArrayDeque(listOf("No result found."))
+        ctrl.clearOps("com.example.one")
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == TvCommands.callOpsClear("com.example.one") })
+        assertTrue(fake.sent.count { it == TvCommands.queryOps("com.example.one") } > before)
+        assertEquals(emptyList(), ctrl.state.value!!.ops)
+    }
+
+    @Test fun storageLoadingKeepsPreviousRows() = runTest(UnconfinedTestDispatcher()) {
+        val fake = fullFakeApi7()
+        val ctrl = storageController(this, fake)
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        ctrl.loadStorage()
+        runCurrent()
+        assertEquals("com.example.one", ctrl.state.value!!.storage!!.rows.single().pkg)
+        val loading = "Row: 0 v=1, kind=head, free_bytes=, total_bytes=, state=loading, tier=, usage_page=, " +
+            "pkg=, name=, sideloaded=, kept=, app_bytes=, data_bytes=, cache_bytes="
+        fake.nextAnswers[TvCommands.QUERY_STORAGE] = ArrayDeque(listOf(loading))
+        ctrl.loadStorage()
+        runCurrent()
+        assertEquals("com.example.one", ctrl.state.value!!.storage!!.rows.single().pkg)
+        assertEquals(10L, ctrl.state.value!!.storage!!.rows.single().appBytes)
+    }
 }

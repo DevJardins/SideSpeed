@@ -7,6 +7,11 @@ import io.github.devjardins.sidespeed.bench.Verdict
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.helper.PackageNames
+import io.github.devjardins.sidespeed.history.OP_HISTORY_PER_APP
+import io.github.devjardins.sidespeed.history.OpHistoryStore
+import io.github.devjardins.sidespeed.history.OpKind
+import io.github.devjardins.sidespeed.history.OpRecord
+import io.github.devjardins.sidespeed.history.OpResult
 import io.github.devjardins.sidespeed.launch.CompileTargets
 import io.github.devjardins.sidespeed.launch.LaunchReadingStore
 import io.github.devjardins.sidespeed.launch.LaunchShareStore
@@ -23,10 +28,16 @@ import io.github.devjardins.sidespeed.sources.AppSource
 import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceState
 import io.github.devjardins.sidespeed.sources.SourceStore
+import io.github.devjardins.sidespeed.storage.AppSizeSource
+import io.github.devjardins.sidespeed.storage.SizeTier
+import io.github.devjardins.sidespeed.storage.StorageFilter
+import io.github.devjardins.sidespeed.storage.sizeTier
+import io.github.devjardins.sidespeed.storage.storageRows
 import io.github.devjardins.sidespeed.sources.installOfferFor
 import io.github.devjardins.sidespeed.sources.pickRelease
 import io.github.devjardins.sidespeed.maintenance.RecoveryReason
 import io.github.devjardins.sidespeed.status.BadgeSource
+import io.github.devjardins.sidespeed.status.CompileState
 import io.github.devjardins.sidespeed.tools.CheckupResult
 import io.github.devjardins.sidespeed.tools.CheckupSource
 import io.github.devjardins.sidespeed.tools.DeviceInfo
@@ -171,6 +182,14 @@ class RemoteReads(
     private val isInstalled: ((String) -> Boolean)? = null,
     /** Device ABIs for the install offer's asset pick. */
     private val supportedAbis: List<String> = emptyList(),
+    /** Per-app History. Local only; the cache is what `/ops` serves. */
+    private val opHistory: OpHistoryStore? = null,
+    /** Every installed package, including ones My Apps leaves out, for `/storage`. */
+    private val allApps: (() -> List<AppEntry>)? = null,
+    /** Size readings for `/storage`. Null sizes stay empty on the wire, never 0. */
+    private val appSizes: AppSizeSource? = null,
+    /** Android SDK level used to choose the storage tier. */
+    private val storageSdk: Int = 0,
 ) {
     private data class SpaceSnapshot(val threshold: CleanupThreshold, val last: CleanupRecord?)
     private class Sample(val rows: List<List<String>>) {
@@ -229,7 +248,10 @@ class RemoteReads(
     )
 
     private val sourcesLock = Mutex()
+    private val storageLock = Mutex()
     private val sourceSnapshotLock = Any()
+    private val compileStateLock = Any()
+    private val opsLock = Any()
     private var sourceGeneration = 0L
 
     /** Both source endpoints read the same snapshot without blocking. */
@@ -240,6 +262,18 @@ class RemoteReads(
     @Volatile private var cachedHistory: List<JobRecord> = emptyList()
     @Volatile private var cachedReadingOff: Boolean = false
     @Volatile private var cachedShareLaunches: Boolean = false
+
+    /** Compile-state readings shared with the Compile screen. Empty until a read. */
+    @Volatile private var compileStates: Map<String, Pair<CompileState, Long>> = emptyMap()
+
+    @Volatile private var cachedOps: List<OpRecord> = emptyList()
+
+    private data class StorageSnapshot(val rows: List<List<String>>) {
+        private val taken = TimeSource.Monotonic.markNow()
+        fun isFresh(maxAgeMs: Long): Boolean = taken.elapsedNow() < maxAgeMs.milliseconds
+    }
+
+    @Volatile private var storageSnapshot: StorageSnapshot? = null
 
     private fun appsFresh(): Boolean =
         appsTakenAt?.elapsedNow()?.let { it < refreshIntervalMs.milliseconds } == true
@@ -278,6 +312,13 @@ class RemoteReads(
         }
         shareSettings?.let { settings ->
             scope.launch { settings.shareLaunches.collect { cachedShareLaunches = it } }
+        }
+        opHistory?.let { store ->
+            scope.launch {
+                store.records.collect { next ->
+                    synchronized(opsLock) { cachedOps = next }
+                }
+            }
         }
         toolsStore?.let { store ->
             scope.launch {
@@ -691,8 +732,121 @@ class RemoteReads(
         if (!PackageNames.isValid(pkg)) return null
         val data = appsData
         if (data == null || !appsFresh()) launchRefresh(RemoteWire.TOPIC_APPS) { refreshApps() }
-        return data?.details?.get(pkg)?.let { listOf(it) }
+        return data?.details?.get(pkg)?.let { listOf(withCompileState(pkg, it)) }
     }
+
+    /**
+     * Records a compile-state read so `/app` and the Compile screen agree.
+     * [readMs] is the epoch millis of the read.
+     */
+    fun recordCompileState(pkg: String, state: CompileState, readMs: Long) {
+        synchronized(compileStateLock) {
+            compileStates = compileStates + (pkg to (state to readMs))
+        }
+    }
+
+    /** The stored compile-state reading, or null when this package has not been read. */
+    fun compileReading(pkg: String): Pair<CompileState, Long>? = compileStates[pkg]
+
+    /**
+     * One app's History, newest first, at most [OP_HISTORY_PER_APP] rows.
+     * Null when [pkg] fails the same check as [appRow] (no cursor). Unknown values are empty.
+     */
+    fun opsRows(pkg: String): List<List<String>>? {
+        startRefresher(scope)
+        if (!PackageNames.isValid(pkg)) return null
+        val data = appsData
+        if (data == null || !appsFresh()) launchRefresh(RemoteWire.TOPIC_APPS) { refreshApps() }
+        if (data?.details?.containsKey(pkg) != true) return null
+        val records = synchronized(opsLock) { cachedOps }
+        return records
+            .filter { it.pkg == pkg }
+            .sortedByDescending { it.atMs }
+            .take(OP_HISTORY_PER_APP)
+            .map(::opRow)
+    }
+
+    /** Drops one app's cached History rows so a clear is visible before the store flow emits. */
+    fun dropCachedOps(pkg: String) {
+        synchronized(opsLock) { cachedOps = cachedOps.filter { it.pkg != pkg } }
+    }
+
+    /**
+     * Storage rows: a head, then one item per installed app in [storageRows] order.
+     * Null when storage is not wired. Before the first read, one head with `state` `loading`.
+     */
+    fun storageRows(): List<List<String>>? {
+        if (allApps == null || appSizes == null) return null
+        startRefresher(scope)
+        val snap = storageSnapshot
+        if (snap == null || !snap.isFresh(refreshIntervalMs)) {
+            launchRefresh(RemoteWire.TOPIC_STORAGE) { refreshStorage() }
+        }
+        return snap?.rows ?: listOf(loadingStorageRow())
+    }
+
+    suspend fun refreshStorage() = storageLock.withLock {
+        val listFn = allApps ?: return@withLock
+        val sizes = appSizes ?: return@withLock
+        try {
+            val apps = withContext(io) { listFn() }
+            val granted = withContext(io) { sizes.usageAccessGranted() }
+            val page = withContext(io) { sizes.usageAccessPageExists() }
+            val tier = sizeTier(storageSdk, granted)
+            val read = withContext(io) { sizes.sizes(apps.map { it.packageName }, tier) }
+            val ticked = maintenanceStore?.maintained?.first().orEmpty()
+            val info = withContext(io) { deviceInfo.storage() }
+            val ordered = storageRows(apps, read, StorageFilter.ALL, ticked)
+            val head = wireRow(
+                RemoteWire.storageColumns,
+                RemoteWire.COL_FREE_BYTES to info.freeBytes.toString(),
+                RemoteWire.COL_TOTAL_BYTES to info.totalBytes.toString(),
+                RemoteWire.COL_STATE to RemoteWire.STORAGE_STATE_OK,
+                RemoteWire.COL_TIER to tier.toWireToken(),
+                RemoteWire.COL_USAGE_PAGE to page.toBit(),
+            )
+            val items = ordered.map { row ->
+                wireRow(
+                    RemoteWire.storageColumns,
+                    RemoteWire.COL_PKG to row.app.packageName,
+                    RemoteWire.COL_NAME to RemoteWire.encodeText(row.app.label),
+                    RemoteWire.COL_SIDELOADED to row.app.isSideloaded.toBit(),
+                    RemoteWire.COL_KEPT to (row.app.packageName in ticked).toBit(),
+                    RemoteWire.COL_APP_BYTES to row.size.appBytes.wireBytes(),
+                    RemoteWire.COL_DATA_BYTES to row.size.dataBytes.wireBytes(),
+                    RemoteWire.COL_CACHE_BYTES to row.size.cacheBytes.wireBytes(),
+                    kind = RemoteWire.KIND_ITEM,
+                )
+            }
+            storageSnapshot = StorageSnapshot(listOf(head) + items)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            storageSnapshot = StorageSnapshot(listOf(failedStorageRow()))
+        }
+    }
+
+    private fun withCompileState(pkg: String, row: List<String>): List<String> {
+        val values = RemoteWire.appColumns.zip(row).toMap().toMutableMap()
+        val reading = compileStates[pkg]
+        values[RemoteWire.COL_COMPILE_STATE] = reading?.first?.toWireToken().orEmpty()
+        values[RemoteWire.COL_STATE_READ_MS] = reading?.second?.toString().orEmpty()
+        return RemoteWire.row(RemoteWire.appColumns, values)
+    }
+
+    private fun opRow(record: OpRecord): List<String> = wireRow(
+        RemoteWire.opsColumns,
+        RemoteWire.COL_AT_MS to record.atMs.toString(),
+        RemoteWire.COL_OP to record.kind.toWireToken(),
+        RemoteWire.COL_MODE to record.mode?.takeIf { it == "speed" || it == "speed-profile" }.orEmpty(),
+        RemoteWire.COL_RESULT to record.result.toWireToken(),
+        RemoteWire.COL_ELAPSED_MS to record.elapsedMs.toString(),
+        RemoteWire.COL_BEFORE to record.before?.toWireToken().orEmpty(),
+        RemoteWire.COL_AFTER to record.after?.toWireToken().orEmpty(),
+        RemoteWire.COL_FREE_BEFORE to record.freeBefore.wireBytes(),
+        RemoteWire.COL_FREE_AFTER to record.freeAfter.wireBytes(),
+        kind = RemoteWire.KIND_ITEM,
+    )
 
     /** One `history` item per Auto-optimize record, newest first; codes only, never free text. */
     fun historyRows(): List<List<String>> {
@@ -1058,6 +1212,26 @@ class RemoteReads(
             ),
         )
 
+        /** The `storage` answer before the TV has read sizes once. */
+        fun loadingStorageRow(): List<String> = RemoteWire.row(
+            RemoteWire.storageColumns,
+            mapOf(
+                RemoteWire.COL_V to RemoteWire.WIRE_VERSION,
+                RemoteWire.COL_KIND to RemoteWire.KIND_HEAD,
+                RemoteWire.COL_STATE to RemoteWire.STATE_LOADING,
+            ),
+        )
+
+        /** The `storage` answer when the size read throws. */
+        fun failedStorageRow(): List<String> = RemoteWire.row(
+            RemoteWire.storageColumns,
+            mapOf(
+                RemoteWire.COL_V to RemoteWire.WIRE_VERSION,
+                RemoteWire.COL_KIND to RemoteWire.KIND_HEAD,
+                RemoteWire.COL_STATE to RemoteWire.STORAGE_STATE_FAILED,
+            ),
+        )
+
         /** The `sources` answer before the TV has read its sources once. */
         fun loadingSourcesRow(): List<String> = RemoteWire.row(
             RemoteWire.sourcesColumns,
@@ -1099,3 +1273,15 @@ internal suspend fun effectiveExtrasMatch(extras: Extras, device: DeviceMatch): 
         }
         else -> match
     }
+
+/** Wire token for a compile state. The enum names are the tokens, lowercased. */
+internal fun CompileState.toWireToken(): String = name.lowercase()
+
+internal fun OpKind.toWireToken(): String = name.lowercase()
+
+internal fun OpResult.toWireToken(): String = name.lowercase()
+
+internal fun SizeTier.toWireToken(): String = name.lowercase()
+
+/** A known byte count, or empty when the size was not read. Never `0` for unknown. */
+internal fun Long?.wireBytes(): String = this?.toString().orEmpty()

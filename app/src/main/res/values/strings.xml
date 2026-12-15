@@ -223,6 +223,8 @@
     <string name="compile_launch_no_gain_left_alone">This compile didn\'t make it open faster. The app is reset, and SideSpeed will leave it alone until you compile it again.</string>
     <!-- Shown under a launch result that was slower or unclear when the app was not reset. -->
     <string name="compile_launch_no_gain">This compile didn\'t make it open faster.</string>
+    <string name="compile_auto_reset_title">Reset apps that don\'t get faster</string>
+    <string name="compile_auto_reset_note">When a timed compile or a measurement shows no clear gain, reset the app instead of keeping its compiled code.</string>
     <!-- Caption under the launch result. %1$d is how many timed launches were made before and after. -->
     <plurals name="compile_launch_basis">
         <item quantity="one">Middle of %1$d launch each way, after a warm-up.</item>

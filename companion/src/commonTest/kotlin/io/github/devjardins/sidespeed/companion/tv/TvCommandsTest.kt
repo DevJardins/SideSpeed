@@ -438,6 +438,30 @@ class TvCommandsTest {
         )
     }
 
+    @Test fun storageCommandsAreFixedForms() {
+        assertEquals(
+            "content query --uri content://io.github.devjardins.sidespeed.status/storage",
+            TvCommands.QUERY_STORAGE,
+        )
+        assertEquals(
+            "content query --uri 'content://io.github.devjardins.sidespeed.status/ops?pkg=com.example.app'",
+            TvCommands.queryOps("com.example.app"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method state_refresh --arg com.example.app",
+            TvCommands.callStateRefresh("com.example.app"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now " +
+                "--method ops_clear --arg com.example.app",
+            TvCommands.callOpsClear("com.example.app"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.queryOps("not a package") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callStateRefresh("not a package") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callOpsClear("") }
+    }
+
     @Test fun sourceAddQuotesTheUrlExtra() {
         val fingerprint = "ab12".repeat(16)
         val url = "https://f-droid.org/repo?fingerprint=$fingerprint&pkg=com.example.app"

@@ -28,6 +28,15 @@ import io.github.devjardins.sidespeed.tools.LaunchResult
 import io.github.devjardins.sidespeed.tools.MemoryInfo
 import io.github.devjardins.sidespeed.tools.Snapshot
 import io.github.devjardins.sidespeed.tools.StorageInfo
+import io.github.devjardins.sidespeed.apps.AppEntry
+import io.github.devjardins.sidespeed.history.OpKind
+import io.github.devjardins.sidespeed.history.OpRecord
+import io.github.devjardins.sidespeed.history.OpResult
+import io.github.devjardins.sidespeed.status.CompileState
+import io.github.devjardins.sidespeed.status.CompileStatusProvider
+import io.github.devjardins.sidespeed.storage.AppSize
+import io.github.devjardins.sidespeed.storage.AppSizeSource
+import io.github.devjardins.sidespeed.storage.SizeTier
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +45,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1020,5 +1030,151 @@ class RemoteReadsTest {
         assertEquals("", rows[1][cols.indexOf(RemoteWire.COL_INSTALL)])
         assertEquals(RemoteWire.INSTALL_READY, rows[2][cols.indexOf(RemoteWire.COL_INSTALL)])
         assertEquals(1, fixture.reads.sourceOfferRows(named).size)
+    }
+
+    @Test fun appRowStateColumnsAreEmptyUntilARead() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.reads.refreshApps()
+        val before = rowToMap(RemoteWire.appColumns, fixture.reads.appRow("com.example.one")!!.single())
+        assertEquals("", before[RemoteWire.COL_COMPILE_STATE])
+        assertEquals("", before[RemoteWire.COL_STATE_READ_MS])
+        fixture.reads.recordCompileState("com.example.one", CompileState.PROFILE_GUIDED, 1_700_000_000_000L)
+        val after = rowToMap(RemoteWire.appColumns, fixture.reads.appRow("com.example.one")!!.single())
+        assertEquals(RemoteWire.COMPILE_STATE_PROFILE, after[RemoteWire.COL_COMPILE_STATE])
+        assertEquals("1700000000000", after[RemoteWire.COL_STATE_READ_MS])
+    }
+
+    @Test fun opsRefusesMissingExtraUnknownAndUninstalledPackages() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.reads.refreshApps()
+        val provider = CompileStatusProvider().apply {
+            callingUid = { CompileStatusProvider.SHELL_UID }
+            remoteReads = { fixture.reads }
+        }
+        assertNull(provider.dispatchQuery(RemoteWire.TOPIC_OPS, emptyList()))
+        assertNull(
+            provider.dispatchQuery(
+                RemoteWire.TOPIC_OPS,
+                listOf(RemoteWire.QUERY_PARAM_PKG to "com.example.one", "extra" to "1"),
+            ),
+        )
+        assertNull(provider.dispatchQuery(RemoteWire.TOPIC_OPS, listOf(RemoteWire.QUERY_PARAM_PKG to "not a package")))
+        assertNull(provider.dispatchQuery(RemoteWire.TOPIC_OPS, listOf(RemoteWire.QUERY_PARAM_PKG to "com.example.missing")))
+        assertNull(fixture.reads.opsRows("com.example.missing"))
+        assertNull(fixture.reads.opsRows("not a package!"))
+        val table = provider.dispatchQuery(
+            RemoteWire.TOPIC_OPS,
+            listOf(RemoteWire.QUERY_PARAM_PKG to "com.example.one"),
+        )
+        assertEquals(0, table!!.rows.size)
+    }
+
+    @Test fun opsOrdersNewestFirstCapsAtTenAndEmptiesUnknowns() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.reads.refreshApps()
+        fixture.opRecords.value = (1..12).map { i ->
+            OpRecord(
+                pkg = "com.example.one",
+                atMs = i.toLong(),
+                kind = OpKind.COMPILE,
+                mode = "speed",
+                result = OpResult.OK,
+                elapsedMs = 1_500L,
+                before = null,
+                after = if (i == 12) null else CompileState.FULL,
+                freeBefore = null,
+                freeAfter = if (i == 12) null else 0L,
+            )
+        } + OpRecord(
+            pkg = "com.example.two",
+            atMs = 100L,
+            kind = OpKind.RESET,
+            mode = null,
+            result = OpResult.UNCERTAIN,
+            elapsedMs = 0L,
+            before = CompileState.UNKNOWN,
+            after = null,
+            freeBefore = null,
+            freeAfter = null,
+        )
+        fixture.reads.opsRows("com.example.one")
+        runCurrent()
+        val rows = fixture.reads.opsRows("com.example.one")!!.map { rowToMap(RemoteWire.opsColumns, it) }
+        assertEquals(10, rows.size)
+        assertEquals("12", rows.first()[RemoteWire.COL_AT_MS])
+        assertEquals("3", rows.last()[RemoteWire.COL_AT_MS])
+        assertEquals("", rows.first()[RemoteWire.COL_BEFORE])
+        assertEquals("", rows.first()[RemoteWire.COL_AFTER])
+        assertEquals("", rows.first()[RemoteWire.COL_FREE_BEFORE])
+        assertEquals("", rows.first()[RemoteWire.COL_FREE_AFTER])
+        assertEquals(RemoteWire.OP_COMPILE, rows.first()[RemoteWire.COL_OP])
+        val other = rowToMap(RemoteWire.opsColumns, fixture.reads.opsRows("com.example.two")!!.single())
+        assertEquals("", other[RemoteWire.COL_MODE])
+        assertEquals(RemoteWire.COMPILE_STATE_UNKNOWN, other[RemoteWire.COL_BEFORE])
+        assertEquals("", other[RemoteWire.COL_FREE_BEFORE])
+        assertEquals("", other[RemoteWire.COL_FREE_AFTER])
+        assertEquals(RemoteWire.OP_RESULT_UNCERTAIN, other[RemoteWire.COL_RESULT])
+    }
+
+    @Test fun storageLoadingThenOkRowsAndFailedHead() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        fixture.maintStore.setMaintained("com.example.one", true)
+        fixture.storageList = {
+            listOf(
+                AppEntry("com.example.b", "Bee", installer = null, lastUpdateTime = 1L),
+                AppEntry("com.example.a", "Aye", installer = "com.android.vending", lastUpdateTime = 1L, isSystem = true),
+                AppEntry("com.example.c", "Cee", installer = null, lastUpdateTime = 1L),
+            )
+        }
+        val head = {
+            rowToMap(RemoteWire.storageColumns, fixture.reads.storageRows()!!.first())
+        }
+        assertEquals(RemoteWire.STATE_LOADING, head()[RemoteWire.COL_STATE])
+        assertEquals(1, fixture.reads.storageRows()!!.size)
+        runCurrent()
+        assertEquals(RemoteWire.STORAGE_STATE_FAILED, head()[RemoteWire.COL_STATE])
+
+        fixture.storageSizes = object : AppSizeSource {
+            override fun usageAccessGranted() = true
+            override fun usageAccessPageExists() = true
+            override fun sizes(pkgs: Collection<String>, tier: SizeTier) = mapOf(
+                "com.example.b" to AppSize(appBytes = 50L, dataBytes = 1L, cacheBytes = 1L),
+                "com.example.a" to AppSize(appBytes = null, dataBytes = null, cacheBytes = null),
+                "com.example.c" to AppSize(appBytes = 200L, dataBytes = null, cacheBytes = null),
+            )
+        }
+        fixture.reads.refreshStorage()
+        val rows = fixture.reads.storageRows()!!.map { rowToMap(RemoteWire.storageColumns, it) }
+        assertEquals(RemoteWire.STORAGE_STATE_OK, rows[0][RemoteWire.COL_STATE])
+        assertEquals(RemoteWire.TIER_FULL, rows[0][RemoteWire.COL_TIER])
+        assertEquals("1", rows[0][RemoteWire.COL_USAGE_PAGE])
+        assertEquals("100", rows[0][RemoteWire.COL_FREE_BYTES])
+        assertEquals("1000", rows[0][RemoteWire.COL_TOTAL_BYTES])
+        assertEquals(listOf("com.example.c", "com.example.b", "com.example.a"), rows.drop(1).map { it[RemoteWire.COL_PKG] })
+        assertEquals("200", rows[1][RemoteWire.COL_APP_BYTES])
+        assertEquals("", rows[1][RemoteWire.COL_DATA_BYTES])
+        assertEquals("", rows[1][RemoteWire.COL_CACHE_BYTES])
+        assertEquals("", rows[3][RemoteWire.COL_APP_BYTES])
+        assertEquals("0", rows[3][RemoteWire.COL_SIDELOADED])
+        assertEquals("1", rows[2][RemoteWire.COL_SIDELOADED])
+        assertEquals("Aye", rows[3][RemoteWire.COL_NAME])
+    }
+
+    @Test fun storageApkOnlyTierWhenUsageAccessIsOff() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope, storageSdk = 24)
+        fixture.storageList = { listOf(AppEntry("com.example.one", "One", null, 1L)) }
+        fixture.storageSizes = object : AppSizeSource {
+            override fun usageAccessGranted() = false
+            override fun usageAccessPageExists() = false
+            override fun sizes(pkgs: Collection<String>, tier: SizeTier): Map<String, AppSize> {
+                assertEquals(SizeTier.APK_ONLY, tier)
+                return pkgs.associateWith { AppSize(3L, null, null) }
+            }
+        }
+        fixture.reads.refreshStorage()
+        val head = rowToMap(RemoteWire.storageColumns, fixture.reads.storageRows()!!.first())
+        assertEquals(RemoteWire.TIER_APK_ONLY, head[RemoteWire.COL_TIER])
+        assertEquals("0", head[RemoteWire.COL_USAGE_PAGE])
+        assertEquals(RemoteWire.STORAGE_STATE_OK, head[RemoteWire.COL_STATE])
     }
 }

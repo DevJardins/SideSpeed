@@ -290,17 +290,18 @@ Keep it true when you change anything below.
   empty path) relies on the DUMP read permission instead of that uid check.
   `insert`, `delete`, and `update` throw. Root (uid 0) is refused
   on all shell-only paths.
-- `RemoteReads` serves fourteen shell-only topics from in-memory snapshots:
+- `RemoteReads` serves sixteen shell-only topics from in-memory snapshots:
   `/checkup`, `/health`, `/jobs`, `/space`, `/animations`, `/home`, `/extras`,
-  `/recovery`, `/apps`, `/history`, `/app`, `/about`, `/sources`, and `/source_offer`.
+  `/recovery`, `/apps`, `/history`, `/app`, `/about`, `/sources`, `/source_offer`,
+  `/ops`, and `/storage`.
   Only `/extras` permits
   a single optional `?variant=<id>`, with exact ID syntax and membership in the
-  TV's effective list, only `/app` permits a single required `?pkg=<pkg>`
-  naming an installed app in the TV's list, and only `/source_offer` permits a single
+  TV's effective list, only `/app` and `/ops` each permit a single required `?pkg=<pkg>`
+  naming an installed app in the TV's list, only `/storage` takes no parameter, and only `/source_offer` permits a single
   required `?id=<id>` naming an existing source. Unknown paths and malformed
   parameters return no cursor. Read failures and job outcomes use codes.
-  The TV reports API level 6.
-- `RemoteCalls` accepts thirty-three methods: `checkup_refresh`, `checkup_fix`,
+  The TV reports API level 7.
+- `RemoteCalls` accepts thirty-five methods: `checkup_refresh`, `checkup_fix`,
   `checkup_fix_all`, `cleanup_now`, `cleanup_threshold`, `animations_set`,
   `animations_restore`, `home_make`, `home_back`, `extras_off`, `extras_on`,
   `extras_restore_all`, `extras_suggestion`, `recovery_on`, `recovery_off`,
@@ -308,13 +309,16 @@ Keep it true when you change anything below.
   `launch_compile_timed`, `try_speed`,
   `share_launch`, `launch_reading`, `share_launches`, `remove_shared`,
   `source_add`, `source_remove`, `source_set`, `source_check`,
-  `source_add_new`, and `source_link`.
+  `source_add_new`, `source_link`, `state_refresh`, and `ops_clear`.
   `checkup_fix` accepts only a runnable fix currently shown on the TV. Home
   changes require an eligible installed component or the recorded original, and
   Fire OS refuses Home, Try speed and recovery changes. Extras changes check the
   current list, eligibility, and a batch of at most 100 distinct valid package
   names. App calls require a listed installed package, and SideSpeed's own
-  package is refused for keep, `app_mode`, measure, timed compile and Try speed. Source
+  package is refused for keep, `app_mode`, measure, timed compile and Try speed.
+  `state_refresh` reads one listed package's compile state (SideSpeed's own package is allowed)
+  as one job per package, with a 10 s timeout that stores `unknown`. `ops_clear` clears one
+  listed package's History and acknowledges without a job. Both refuse any extra. Source
   calls go through `SourceActions`: `source_add` requires a listed installed sideloaded
   app (SideSpeed's own package refused, an F-Droid address's `pkg`, when given, must name that app, the raw
   `url` extra is at most 2048 printable ASCII chars with no trimming leniency), and

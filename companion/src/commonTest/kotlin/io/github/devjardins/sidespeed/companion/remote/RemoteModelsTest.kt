@@ -981,4 +981,98 @@ class RemoteModelsTest {
             ),
         )
     }
+
+    @Test fun appDetailReadsCompileStateAndTreatsMissingOrUnknownAsUnknown() {
+        val base = arrayOf(
+            "badge" to "speed_ok",
+            "kept" to "0",
+            "left_alone" to "0",
+            "before_ms" to "",
+            "after_ms" to "",
+            "runs" to "",
+            "verdict" to "",
+            "gain_low" to "",
+            "gain_high" to "",
+            "before_filter" to "",
+            "after_filter" to "",
+            "stale" to "0",
+            "launchable" to "1",
+            "home_section" to "0",
+            "share" to "none",
+        )
+        val full = parseAppDetail(listOf(head(*base, "compile_state" to "full", "state_read_ms" to "42")))!!
+        assertEquals(RemoteWire.COMPILE_STATE_FULL, full.compileState)
+        assertEquals(42L, full.stateReadMs)
+        assertNull(parseAppDetail(listOf(head(*base, "compile_state" to "", "state_read_ms" to "")))!!.compileState)
+        assertEquals(
+            RemoteWire.COMPILE_STATE_UNKNOWN,
+            parseAppDetail(listOf(head(*base, "compile_state" to "mystery")))!!.compileState,
+        )
+        assertEquals(RemoteWire.COMPILE_STATE_UNKNOWN, parseAppDetail(listOf(head(*base)))!!.compileState)
+        assertNull(parseAppDetail(listOf(head(*base, "state_read_ms" to "nope")))!!.stateReadMs)
+    }
+
+    @Test fun opsParsingKeepsUnknownTokensAsUnknown() {
+        val row = parseOps(
+            listOf(
+                item(
+                    "at_ms" to "9",
+                    "op" to "compile",
+                    "mode" to "speed",
+                    "result" to "ok",
+                    "elapsed_ms" to "1500",
+                    "before" to "verified_only",
+                    "after" to "nope",
+                    "free_before" to "",
+                    "free_after" to "80",
+                ),
+            ),
+        ).single()
+        assertEquals(RemoteWire.OP_COMPILE, row.op)
+        assertEquals(RemoteWire.COMPILE_STATE_VERIFIED, row.before)
+        assertNull(row.after)
+        assertNull(row.freeBefore)
+        assertEquals(80L, row.freeAfter)
+        assertNull(row.freeDelta)
+        val missing = parseOps(listOf(item("at_ms" to "1"))).single()
+        assertNull(missing.op)
+        assertNull(missing.result)
+        assertNull(missing.elapsedMs)
+        assertEquals(emptyList(), parseOps(listOf(item("at_ms" to "nope"))))
+    }
+
+    @Test fun storageParsingReadsRowsAndUnknownTokens() {
+        val parsed = parseStorage(
+            listOf(
+                head(
+                    "free_bytes" to "100",
+                    "total_bytes" to "1000",
+                    "state" to "ok",
+                    "tier" to "full",
+                    "usage_page" to "1",
+                ),
+                item(
+                    "pkg" to "com.example.one",
+                    "name" to "One",
+                    "sideloaded" to "1",
+                    "kept" to "0",
+                    "app_bytes" to "10",
+                    "data_bytes" to "",
+                    "cache_bytes" to "nope",
+                ),
+            ),
+        )!!
+        assertEquals(RemoteWire.STORAGE_STATE_OK, parsed.state)
+        assertEquals(RemoteWire.TIER_FULL, parsed.tier)
+        assertTrue(parsed.usagePage)
+        assertEquals(100L, parsed.freeBytes)
+        assertEquals("com.example.one", parsed.rows.single().pkg)
+        assertEquals(10L, parsed.rows.single().appBytes)
+        assertNull(parsed.rows.single().dataBytes)
+        assertNull(parsed.rows.single().cacheBytes)
+        val unknown = parseStorage(listOf(head("state" to "mystery", "tier" to "nope")))!!
+        assertEquals(RemoteWire.COMPILE_STATE_UNKNOWN, unknown.state)
+        assertNull(unknown.tier)
+        assertNull(parseStorage(listOf(item("pkg" to "com.example.one"))))
+    }
 }

@@ -333,6 +333,38 @@ class TvRemoteController(
         }
     }
 
+    /** One app's History. Blank or "No result found." is an empty list. A loading-style failure is null. */
+    private suspend fun readOps(pkg: String): List<RemoteOp>? {
+        val peer = session ?: return null
+        return try {
+            val output = withContext(io) { peer.run(TvCommands.queryOps(pkg)) }
+            if (output.isBlank() || TvCommands.isNoResult(output)) return emptyList()
+            parseRemoteRows(output)?.let(::parseOps)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * The Storage list. A loading head is null so the caller keeps the previous rows.
+     * A failed head is a parsed list with [RemoteWire.STORAGE_STATE_FAILED].
+     */
+    private suspend fun readStorage(): RemoteStorage? {
+        val peer = session ?: return null
+        return try {
+            val output = withContext(io) { peer.run(TvCommands.QUERY_STORAGE) }
+            val rows = parseRemoteRows(output) ?: return null
+            if (isLoadingHead(rows)) return null
+            parseStorage(rows)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /** Reads the Update sources rows: blank output is an empty list (no head row), like jobs. */
     private suspend fun readSources(): List<RemoteSource>? {
         val peer = session ?: return null
@@ -893,15 +925,79 @@ class TvRemoteController(
     fun openApp(pkg: String) {
         val tvId = shown?.first ?: return
         if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_APPS) return
-        updateFor(tvId) { it.copy(openApp = pkg, appDetail = null) }
+        updateFor(tvId) { it.copy(openApp = pkg, appDetail = null, ops = null) }
         val gen = generation
-        active += scope.launch { readAppIntoState(pkg, gen, tvId) }
+        active += scope.launch {
+            readAppIntoState(pkg, gen, tvId)
+            if (!isCurrent(gen, tvId) || _state.value?.openApp != pkg) return@launch
+            if ((_state.value?.api ?: 0) >= RemoteWire.API_LEVEL_STORAGE) {
+                refreshState(pkg)
+                loadOps(pkg)
+            }
+        }
     }
 
     /** Leaves the app page; the per-TV page keeps its cached rows. */
     fun closeApp() {
         val tvId = shown?.first ?: return
-        updateFor(tvId) { it.copy(openApp = null, appDetail = null) }
+        updateFor(tvId) { it.copy(openApp = null, appDetail = null, ops = null) }
+    }
+
+    /**
+     * Reads one app's compile state again. Never sent below API 7.
+     * Opening an app page calls this once.
+     */
+    fun refreshState(pkg: String) {
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_STORAGE) return
+        runJob(
+            RemoteWire.stateRefreshTopic(pkg),
+            TvCommands.callStateRefresh(pkg),
+            RemoteWire.ACTION_STATE_REFRESH,
+        )
+    }
+
+    /** Reads one app's History. Never sent below API 7. */
+    fun loadOps(pkg: String) {
+        val tvId = shown?.first ?: return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_STORAGE) return
+        val gen = generation
+        active += scope.launch {
+            val parsed = readOps(pkg)
+            if (!isCurrent(gen, tvId) || _state.value?.openApp != pkg) return@launch
+            updateFor(tvId) { it.copy(ops = parsed ?: it.ops) }
+        }
+    }
+
+    /** Clears one app's History, then reads `/ops` again. Never sent below API 7. */
+    fun clearOps(pkg: String) {
+        if (session == null) return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_STORAGE) return
+        runJob(RemoteWire.TOPIC_OPS, TvCommands.callOpsClear(pkg), RemoteWire.METHOD_OPS_CLEAR)
+    }
+
+    /**
+     * Reads the Storage list. A loading head keeps the previous rows and, when none are
+     * shown yet, reads again. Never sent below API 7.
+     */
+    fun loadStorage() {
+        val tvId = shown?.first ?: return
+        if ((_state.value?.api ?: 0) < RemoteWire.API_LEVEL_STORAGE) return
+        val gen = generation
+        active += scope.launch {
+            var parsed: RemoteStorage? = null
+            var attempt = 0
+            while (attempt <= MAX_LOADING_RETRIES) {
+                parsed = readStorage()
+                if (parsed != null || !isCurrent(gen, tvId)) break
+                if (_state.value?.storage != null) break
+                delay(LOADING_RETRY_MS)
+                if (!isCurrent(gen, tvId)) break
+                attempt++
+            }
+            if (!isCurrent(gen, tvId)) return@launch
+            updateFor(tvId) { it.copy(storage = parsed ?: it.storage) }
+        }
     }
 
     /** Re-reads My Apps, its history and the settings, without running Check-up refresh. */
@@ -1698,7 +1794,14 @@ class TvRemoteController(
                 setOf(RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH)
             }
         RemoteWire.TOPIC_SPACE ->
-            if (action == RemoteWire.ACTION_CLEANUP_NOW) {
+            if (action == RemoteWire.ACTION_CLEANUP_NOW && api >= RemoteWire.API_LEVEL_STORAGE) {
+                setOf(
+                    RemoteWire.TOPIC_SPACE,
+                    RemoteWire.TOPIC_HEALTH,
+                    RemoteWire.TOPIC_CHECKUP,
+                    RemoteWire.TOPIC_STORAGE,
+                )
+            } else if (action == RemoteWire.ACTION_CLEANUP_NOW) {
                 setOf(RemoteWire.TOPIC_SPACE, RemoteWire.TOPIC_HEALTH, RemoteWire.TOPIC_CHECKUP)
             } else {
                 setOf(RemoteWire.TOPIC_SPACE)
@@ -1714,7 +1817,12 @@ class TvRemoteController(
         RemoteWire.TOPIC_ABOUT -> setOf(RemoteWire.TOPIC_ABOUT, RemoteWire.TOPIC_APP)
         RemoteWire.TOPIC_APP -> setOf(RemoteWire.TOPIC_APP, RemoteWire.TOPIC_APPS)
         RemoteWire.TOPIC_SOURCES -> setOf(RemoteWire.TOPIC_SOURCES)
-        else -> setOf(RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH)
+        RemoteWire.TOPIC_OPS -> setOf(RemoteWire.TOPIC_OPS)
+        else -> if (RemoteWire.isStateRefreshTopic(topic)) {
+            setOf(RemoteWire.TOPIC_APP)
+        } else {
+            setOf(RemoteWire.TOPIC_CHECKUP, RemoteWire.TOPIC_HEALTH)
+        }
     }
 
     private fun queryFor(topic: String): String = when (topic) {
@@ -1728,6 +1836,8 @@ class TvRemoteController(
         RemoteWire.TOPIC_HISTORY -> TvCommands.QUERY_HISTORY
         RemoteWire.TOPIC_ABOUT -> TvCommands.QUERY_ABOUT
         RemoteWire.TOPIC_APP -> TvCommands.queryApp(_state.value?.openApp ?: throw IllegalArgumentException())
+        RemoteWire.TOPIC_OPS -> TvCommands.queryOps(_state.value?.openApp ?: throw IllegalArgumentException())
+        RemoteWire.TOPIC_STORAGE -> TvCommands.QUERY_STORAGE
         RemoteWire.TOPIC_SOURCES -> TvCommands.QUERY_SOURCES
         else -> TvCommands.queryExtras(_state.value?.selectedExtrasVariant)
     }
@@ -1755,6 +1865,9 @@ class TvRemoteController(
             if (RemoteWire.TOPIC_HISTORY in names) readTool(peer, TvCommands.QUERY_HISTORY, ::parseHistory) else null
         val about = if (RemoteWire.TOPIC_ABOUT in names) readTool(peer, TvCommands.QUERY_ABOUT, ::parseAbout) else null
         val app = if (RemoteWire.TOPIC_APP in names) readAppDetail(peer) else null
+        val opsPkg = _state.value?.openApp
+        val ops = if (RemoteWire.TOPIC_OPS in names && opsPkg != null) readOps(opsPkg) else null
+        val storage = if (RemoteWire.TOPIC_STORAGE in names) readStorage() else null
         val sources = if (RemoteWire.TOPIC_SOURCES in names) readSources() else null
         if (!isCurrent(gen, tvId)) return
         updateFor(tvId) {
@@ -1769,6 +1882,8 @@ class TvRemoteController(
                 history = history ?: it.history,
                 about = about ?: it.about,
                 appDetail = app ?: it.appDetail,
+                ops = ops ?: it.ops,
+                storage = storage ?: it.storage,
                 sources = sources ?: it.sources,
             )
         }
@@ -1821,6 +1936,8 @@ class TvRemoteController(
                     ?: it.about,
                 appDetail = outputs[RemoteWire.TOPIC_APP]?.let { parseRemoteRows(it) }?.let(::parseAppDetail)
                     ?: it.appDetail,
+                ops = outputs[RemoteWire.TOPIC_OPS]?.let { opsRows(it) } ?: it.ops,
+                storage = outputs[RemoteWire.TOPIC_STORAGE]?.let { storageRows(it) } ?: it.storage,
                 sources = outputs[RemoteWire.TOPIC_SOURCES]?.let { sourceRows(it)?.let(::parseSources) }
                     ?: it.sources,
             )
@@ -1853,6 +1970,22 @@ class TvRemoteController(
         // Cold TV: one head row with state=loading means the snapshot is not ready yet.
         if (isLoadingHead(rows)) return null
         return rows
+    }
+
+    /** History rows. Blank or "No result found." is an empty list; unreadable output is null. */
+    private fun opsRows(output: String): List<RemoteOp>? {
+        if (output.isBlank() || TvCommands.isNoResult(output)) return emptyList()
+        return parseRemoteRows(output)?.let(::parseOps)
+    }
+
+    /**
+     * Storage rows. A loading head is null so the previous list stays. Anything else that
+     * parses is the new list, including a failed head.
+     */
+    private fun storageRows(output: String): RemoteStorage? {
+        val rows = parseRemoteRows(output) ?: return null
+        if (isLoadingHead(rows)) return null
+        return parseStorage(rows)
     }
 
     /** True for a cold TV's answer: one head row with state=loading. */

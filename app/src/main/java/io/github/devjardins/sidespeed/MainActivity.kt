@@ -186,6 +186,9 @@ class MainActivity : ComponentActivity() {
                     recordChoice = { pkg, mode ->
                         (application as SideSpeedApp).container.compileTargets.setManualOverride(pkg, mode)
                     },
+                    onStateRead = { pkg, state, at ->
+                        c.remoteReads.recordCompileState(pkg, state, at)
+                    },
                 ) as T
         })[CompileViewModel::class.java]
     }
@@ -656,6 +659,15 @@ class MainActivity : ComponentActivity() {
                                         val c = (application as SideSpeedApp).container
                                         runCatching {
                                             c.launchShareStore.setShareLaunches(!c.launchShareStore.shareLaunches.first())
+                                        }
+                                    }
+                                },
+                                autoRevertOn = (application as SideSpeedApp).container.prefs.autoRevertNoGain,
+                                onToggleAutoRevert = {
+                                    lifecycleScope.launch {
+                                        val c = (application as SideSpeedApp).container
+                                        runCatching {
+                                            c.prefs.setAutoRevertNoGain(!c.prefs.autoRevertNoGain.first())
                                         }
                                     }
                                 },

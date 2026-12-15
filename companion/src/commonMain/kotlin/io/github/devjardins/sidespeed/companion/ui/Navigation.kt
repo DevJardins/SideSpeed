@@ -62,7 +62,7 @@ import io.github.devjardins.sidespeed.companion.ui.text.UiText
 import io.github.devjardins.sidespeed.companion.update.CompanionUpdateState
 import org.jetbrains.compose.resources.stringResource
 
-enum class Page { HOME, ADD, SETTINGS, ABOUT, LANGUAGE, INSTALL, TV, TV_EXTRAS, TV_SOURCES, TV_APP }
+enum class Page { HOME, ADD, SETTINGS, ABOUT, LANGUAGE, INSTALL, TV, TV_EXTRAS, TV_SOURCES, TV_APP, TV_STORAGE }
 
 /**
  * Where the user is in the app. Held outside [CompanionApp] so a language switch, which rebuilds
@@ -101,6 +101,11 @@ class CompanionNav(
         page = Page.TV_SOURCES
     }
 
+    /** Opens the Storage list, keeping the same verified session. */
+    fun openTvStorage() {
+        page = Page.TV_STORAGE
+    }
+
     /** Opens one app's page, keeping the same verified session. */
     fun openTvApp(pkg: String) {
         appPkg = pkg
@@ -137,7 +142,7 @@ fun Page.up(): Page? = when (this) {
     Page.HOME -> null
     Page.ADD, Page.SETTINGS, Page.INSTALL, Page.TV -> Page.HOME
     Page.ABOUT, Page.LANGUAGE -> Page.SETTINGS
-    Page.TV_EXTRAS, Page.TV_SOURCES, Page.TV_APP -> Page.TV
+    Page.TV_EXTRAS, Page.TV_SOURCES, Page.TV_APP, Page.TV_STORAGE -> Page.TV
 }
 
 /**
@@ -151,7 +156,10 @@ fun CompanionNav.goUp() {
 }
 
 /** The screens in navigation order; a higher ordinal is "deeper", so it slides in from the right. */
-private enum class Screen { LOADING, FIRST_RUN, HOME, ADD, SETTINGS, ABOUT, LANGUAGE, INSTALL, TV, TV_EXTRAS, TV_SOURCES, TV_APP }
+private enum class Screen {
+    LOADING, FIRST_RUN, HOME, ADD, SETTINGS, ABOUT, LANGUAGE, INSTALL,
+    TV, TV_EXTRAS, TV_SOURCES, TV_APP, TV_STORAGE,
+}
 
 /**
  * Root of the companion UI, shared by the Android and desktop apps.
@@ -198,7 +206,7 @@ fun CompanionApp(
         if (installing) page = Page.INSTALL else if (page == Page.INSTALL) page = Page.HOME
     }
     val appPkg = nav.appPkg
-    val inTvFlow = (page == Page.TV || page == Page.TV_EXTRAS || page == Page.TV_SOURCES || page == Page.TV_APP) && tvCard != null
+    val inTvFlow = (page == Page.TV || page == Page.TV_EXTRAS || page == Page.TV_SOURCES || page == Page.TV_APP || page == Page.TV_STORAGE) && tvCard != null
     // One verified session for the whole TV flow: navigating TV <-> Turn off extras <-> Update sources
     // <-> app keeps it open, and it closes only when leaving the flow, removing the TV, or backgrounding.
     DisposableEffect(tvId, inTvFlow) {
@@ -214,10 +222,11 @@ fun CompanionApp(
         installing -> Screen.INSTALL
         page == Page.INSTALL -> Screen.HOME
         state.firstRun && !dismissedFirstRun -> Screen.FIRST_RUN
-        (page == Page.TV || page == Page.TV_EXTRAS || page == Page.TV_SOURCES || page == Page.TV_APP) && tvCard == null -> Screen.HOME
+        (page == Page.TV || page == Page.TV_EXTRAS || page == Page.TV_SOURCES || page == Page.TV_APP || page == Page.TV_STORAGE) && tvCard == null -> Screen.HOME
         page == Page.TV_EXTRAS -> Screen.TV_EXTRAS
         page == Page.TV_SOURCES -> Screen.TV_SOURCES
         page == Page.TV_APP -> Screen.TV_APP
+        page == Page.TV_STORAGE -> Screen.TV_STORAGE
         page == Page.TV -> Screen.TV
         page == Page.HOME -> Screen.HOME
         page == Page.ADD -> Screen.ADD
@@ -369,7 +378,7 @@ fun CompanionApp(
                     TvPage(
                         id, card.name, vm.tvRemote,
                         onBack = goUp, onOpenExtras = nav::openTvExtras, onOpenSources = nav::openTvSources,
-                        onOpenApp = nav::openTvApp,
+                        onOpenApp = nav::openTvApp, onOpenStorage = nav::openTvStorage,
                         selectedTab = nav.tvTab,
                         onTabChange = { nav.tvTab = it },
                     )
@@ -381,6 +390,13 @@ fun CompanionApp(
                 val pkg = appPkg
                 if (id != null && card != null && pkg != null) {
                     TvAppPage(id, card.name, pkg, vm.tvRemote, onBack = goUp)
+                }
+            }
+            Screen.TV_STORAGE -> {
+                val id = tvId
+                val card = tvCard
+                if (id != null && card != null) {
+                    TvStoragePage(id, card.name, vm.tvRemote, onBack = goUp)
                 }
             }
             Screen.TV_EXTRAS -> {
@@ -467,7 +483,7 @@ private fun CompanionSidebar(
             SsButton(
                 tv.name,
                 { nav.openTv(tv.id) },
-                selected = tv.id == tvId && (page == Page.TV || page == Page.TV_EXTRAS || page == Page.TV_SOURCES || page == Page.TV_APP),
+                selected = tv.id == tvId && (page == Page.TV || page == Page.TV_EXTRAS || page == Page.TV_SOURCES || page == Page.TV_APP || page == Page.TV_STORAGE),
                 style = SsButtonStyle.GHOST,
                 modifier = Modifier.fillMaxWidth(),
             ) {

@@ -161,7 +161,7 @@ class CompileStatusProvider : ContentProvider() {
                 if (key != RemoteWire.QUERY_PARAM_VARIANT || !RemoteWire.isValidExtrasVariant(value)) return null
                 value
             }
-            RemoteWire.TOPIC_APP -> {
+            RemoteWire.TOPIC_APP, RemoteWire.TOPIC_OPS -> {
                 val (key, value) = queryParams.singleOrNull() ?: return null
                 if (key != RemoteWire.QUERY_PARAM_PKG || !PackageNames.isValid(value)) return null
                 value
@@ -174,7 +174,7 @@ class CompileStatusProvider : ContentProvider() {
             else -> return null
         }
         val variant = appPkg.takeIf { segment == RemoteWire.TOPIC_EXTRAS }
-        val pkg = appPkg.takeIf { segment == RemoteWire.TOPIC_APP }
+        val pkg = appPkg.takeIf { segment == RemoteWire.TOPIC_APP || segment == RemoteWire.TOPIC_OPS }
         val offerId = appPkg.takeIf { segment == RemoteWire.TOPIC_SOURCE_OFFER }
         return when (segment) {
             "", RemoteWire.PATH_NOW -> {
@@ -214,6 +214,13 @@ class CompileStatusProvider : ContentProvider() {
                 QueryTable(RemoteWire.historyColumns, remoteReadsTarget()?.historyRows().orEmpty())
             RemoteWire.TOPIC_APP ->
                 QueryTable(RemoteWire.appColumns, remoteReadsTarget()?.appRow(pkg ?: return null) ?: return null)
+            RemoteWire.TOPIC_OPS ->
+                QueryTable(RemoteWire.opsColumns, remoteReadsTarget()?.opsRows(pkg ?: return null) ?: return null)
+            RemoteWire.TOPIC_STORAGE ->
+                QueryTable(
+                    RemoteWire.storageColumns,
+                    remoteReadsTarget()?.storageRows() ?: listOf(RemoteReads.loadingStorageRow()),
+                )
             RemoteWire.TOPIC_ABOUT ->
                 QueryTable(RemoteWire.aboutColumns, remoteReadsTarget()?.aboutRows() ?: return null)
             RemoteWire.TOPIC_SOURCES ->

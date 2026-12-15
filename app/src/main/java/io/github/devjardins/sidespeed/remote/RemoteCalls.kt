@@ -7,6 +7,8 @@ import io.github.devjardins.sidespeed.compile.AppCompile
 import io.github.devjardins.sidespeed.compile.CompileMode
 import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.helper.PackageNames
+import io.github.devjardins.sidespeed.history.OpHistoryStore
+import io.github.devjardins.sidespeed.history.STATE_READ_TIMEOUT_MS
 import io.github.devjardins.sidespeed.launch.LaunchShareStore
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
 import io.github.devjardins.sidespeed.maintenance.CompileFloor
@@ -20,6 +22,7 @@ import io.github.devjardins.sidespeed.sources.SourceKind
 import io.github.devjardins.sidespeed.sources.SourceStore
 import io.github.devjardins.sidespeed.sources.SourceUrl
 import io.github.devjardins.sidespeed.sources.SourceUrlResult
+import io.github.devjardins.sidespeed.status.CompileState
 import io.github.devjardins.sidespeed.status.RemoteCallResult
 import io.github.devjardins.sidespeed.tools.AnimationLevel
 import io.github.devjardins.sidespeed.tools.Animations
@@ -54,6 +57,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Validates requests before touching TV state and runs long actions in [RemoteJobs]. */
 class RemoteCalls(
@@ -95,6 +99,11 @@ class RemoteCalls(
     private val sourceActions: SourceActions? = null,
     private val sourceCheck: SourceCheck? = null,
     private val sourceStore: SourceStore? = null,
+    /** The Compile screen's state read. SideSpeed's own package is allowed: this is a read. */
+    private val readCompileState: (suspend (String) -> CompileState)? = null,
+    /** Clears one app's History. Acknowledges without a job. */
+    private val opHistory: OpHistoryStore? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     suspend fun call(method: String, arg: String?, extras: Map<String, Any?> = emptyMap()): RemoteCallResult {
         validateCall(method, arg, extras)?.let { return refuse(it) }
@@ -144,6 +153,8 @@ class RemoteCalls(
                 extras[RemoteWire.EXTRA_PKG] as String,
                 extras[RemoteWire.EXTRA_VERSION_CODE] as Long,
             )
+            RemoteWire.METHOD_STATE_REFRESH -> startStateRefresh(arg!!)
+            RemoteWire.METHOD_OPS_CLEAR -> clearOps(arg!!)
             else -> refuse(RemoteWire.ERR_UNKNOWN_METHOD)
         }
     }
@@ -636,6 +647,44 @@ class RemoteCalls(
     private suspend fun knownSource(id: String): Boolean =
         sourceStore?.sources?.first()?.any { it.id == id } == true
 
+    /**
+     * Reads one package's compile state, the same read the Compile screen runs.
+     * One job per package. A timeout or a failed read stores [CompileState.UNKNOWN].
+     * The job count is 1 when the read returns.
+     */
+    private suspend fun startStateRefresh(pkg: String): RemoteCallResult {
+        val reader = readCompileState ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (pkg != ownPackage && !listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        val topic = RemoteWire.stateRefreshTopic(pkg)
+        val action = RemoteWire.ACTION_STATE_REFRESH
+        return startJob(topic, action, setOf(topic)) {
+            val read = try {
+                withTimeoutOrNull(STATE_READ_TIMEOUT_MS) { reader(pkg) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val at = clock()
+            if (read == null) {
+                reads?.recordCompileState(pkg, CompileState.UNKNOWN, at)
+                done(topic, action, RemoteWire.COMPILE_STATE_UNKNOWN)
+            } else {
+                reads?.recordCompileState(pkg, read, at)
+                done(topic, action, RemoteWire.CODE_OK).copy(count = 1)
+            }
+        }
+    }
+
+    /** Clears one listed app's History and acknowledges. No job. */
+    private suspend fun clearOps(pkg: String): RemoteCallResult {
+        val store = opHistory ?: return refuse(RemoteWire.ERR_NOT_READY)
+        if (!listed(pkg)) return refuse(RemoteWire.ERR_INVALID_ARG)
+        store.clear(pkg)
+        reads?.dropCachedOps(pkg)
+        return RemoteCallResult(ok = true)
+    }
+
     /** Starts or stops reading launch times, like the TV's About toggle. Quick. */
     private suspend fun setReading(token: String): RemoteCallResult {
         val set = setLaunchReading ?: return refuse(RemoteWire.ERR_NOT_READY)
@@ -844,6 +893,8 @@ class RemoteCalls(
                 }
                 RemoteWire.METHOD_SOURCE_CHECK ->
                     arg == null || RemoteWire.isValidSourceId(arg)
+                RemoteWire.METHOD_STATE_REFRESH, RemoteWire.METHOD_OPS_CLEAR ->
+                    arg != null && PackageNames.isValid(arg)
                 else -> return RemoteWire.ERR_UNKNOWN_METHOD
             }
             return if (valid) null else RemoteWire.ERR_INVALID_ARG

@@ -82,11 +82,14 @@ fun AboutScreen(
     onToggleLaunchReading: () -> Unit,
     shareLaunchesOn: Flow<Boolean>,
     onToggleShareLaunches: () -> Unit,
+    autoRevertOn: Flow<Boolean>,
+    onToggleAutoRevert: () -> Unit,
     embedded: Boolean = false,
 ) {
     val ui by viewModel.state.collectAsState()
     val readingOn by launchReadingOn.collectAsState(initial = true)
     val sharingOn by shareLaunchesOn.collectAsState(initial = false)
+    val autoRevert by autoRevertOn.collectAsState(initial = false)
     val promptTag = ui.promptTag
     // Back closes the prompt first; only with no prompt does it leave the screen.
     BackHandler(enabled = promptTag == null && !ui.confirmingRemoval, onBack = onBack)
@@ -190,6 +193,18 @@ fun AboutScreen(
                                 Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                SsSwitchRow(
+                                    label = stringResource(R.string.compile_auto_reset_title),
+                                    checked = autoRevert,
+                                    onChange = { onToggleAutoRevert() },
+                                    onLabel = stringResource(R.string.tools_reboot_state_on),
+                                    offLabel = stringResource(R.string.tools_reboot_state_off),
+                                )
+                                Text(
+                                    stringResource(R.string.compile_auto_reset_note),
+                                    style = SsType.Caption,
+                                    color = SsColors.TextBody,
+                                )
                                 SsSwitchRow(
                                     label = stringResource(R.string.launch_share_title),
                                     checked = sharingOn,

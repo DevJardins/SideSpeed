@@ -10,7 +10,8 @@ import io.github.devjardins.sidespeed.helper.PackageNames
  * Reads: `content query --uri content://<authority>/<topic>`. Every row of a topic has the
  * same columns ([checkupColumns], [healthColumns], [jobsColumns], [spaceColumns],
  * [animationsColumns], [homeColumns], [extrasColumns], [recoveryColumns], [appsColumns],
- * [historyColumns], [appColumns], [aboutColumns], [sourcesColumns]); the first two are
+ * [historyColumns], [appColumns], [aboutColumns], [sourcesColumns], [opsColumns],
+ * [storageColumns]); the first two are
  * [COL_V] (always [WIRE_VERSION]) and [COL_KIND] ([KIND_HEAD] or [KIND_ITEM]). Columns a row
  * kind does not use are empty.
  *
@@ -28,7 +29,8 @@ object RemoteWire {
     const val API_LEVEL_SOURCES = 4
     const val API_LEVEL_INSTALLS = 5
     const val API_LEVEL_AUTO = 6
-    const val API_LEVEL = API_LEVEL_AUTO
+    const val API_LEVEL_STORAGE = 7
+    const val API_LEVEL = API_LEVEL_STORAGE
     const val COL_API = "api"
 
     const val WIRE_VERSION = "1"
@@ -57,11 +59,14 @@ object RemoteWire {
     const val TOPIC_SOURCES = "sources"
     // Install-offer topic: one row for `?id=<id>`, only when the source's app is not installed.
     const val TOPIC_SOURCE_OFFER = "source_offer"
+    // Compile state, History and Storage (API 7). `ops` takes one `?pkg=<pkg>`, like `app`.
+    const val TOPIC_OPS = "ops"
+    const val TOPIC_STORAGE = "storage"
     val TOPICS: Set<String> = setOf(
         TOPIC_CHECKUP, TOPIC_HEALTH, TOPIC_JOBS,
         TOPIC_SPACE, TOPIC_ANIMATIONS, TOPIC_HOME, TOPIC_EXTRAS, TOPIC_RECOVERY,
         TOPIC_APPS, TOPIC_HISTORY, TOPIC_APP, TOPIC_ABOUT, TOPIC_SOURCES,
-        TOPIC_SOURCE_OFFER,
+        TOPIC_SOURCE_OFFER, TOPIC_OPS, TOPIC_STORAGE,
     )
 
     /** Query parameter selecting the Extras list variant (`/extras?variant=<id>`). */
@@ -111,6 +116,9 @@ object RemoteWire {
     // Install methods: a source for an app the TV doesn't have yet.
     const val METHOD_SOURCE_ADD_NEW = "source_add_new"
     const val METHOD_SOURCE_LINK = "source_link"
+    // Compile state and History (API 7). Both take the package as `--arg` and no extras.
+    const val METHOD_STATE_REFRESH = "state_refresh"
+    const val METHOD_OPS_CLEAR = "ops_clear"
     val METHODS: Set<String> = setOf(
         METHOD_CHECKUP_REFRESH, METHOD_CHECKUP_FIX, METHOD_CHECKUP_FIX_ALL,
         METHOD_CLEANUP_NOW, METHOD_CLEANUP_THRESHOLD,
@@ -124,6 +132,7 @@ object RemoteWire {
         METHOD_SHARE_LAUNCH, METHOD_LAUNCH_READING, METHOD_SHARE_LAUNCHES, METHOD_REMOVE_SHARED,
         METHOD_SOURCE_ADD, METHOD_SOURCE_REMOVE, METHOD_SOURCE_SET, METHOD_SOURCE_CHECK,
         METHOD_SOURCE_ADD_NEW, METHOD_SOURCE_LINK,
+        METHOD_STATE_REFRESH, METHOD_OPS_CLEAR,
     )
 
     /** Typed `--extra` key carrying the Extras list variant on `extras_off`/`extras_on`. */
@@ -278,6 +287,19 @@ object RemoteWire {
 
     /** Job action for the source-check sequence under the `sources` topic. */
     const val ACTION_SOURCES_CHECK = "check"
+
+    /**
+     * Job topic prefix for `state_refresh`. The full topic is [stateRefreshTopic], one per package,
+     * so a read of one app does not block a read of another. It is not a query topic.
+     */
+    const val JOB_TOPIC_STATE = "state"
+    const val ACTION_STATE_REFRESH = "state_refresh"
+
+    /** The `/jobs` topic for a `state_refresh` of [pkg]. One pending job per package. */
+    fun stateRefreshTopic(pkg: String): String = "$JOB_TOPIC_STATE:$pkg"
+
+    /** True when [topic] is a [stateRefreshTopic] slot. */
+    fun isStateRefreshTopic(topic: String): Boolean = topic.startsWith("$JOB_TOPIC_STATE:")
 
     // Outcome codes ([COL_CODE] of a done job).
     const val CODE_OK = "ok"
@@ -511,12 +533,33 @@ object RemoteWire {
     const val COL_AUTO_MODE = "auto_mode"
     const val COL_AUTO_REASON = "auto_reason"
     const val COL_AUTO_TVS = "auto_tvs"
+    /** Compile-state token on `/app`; empty until a read. Unknown tokens read as [COMPILE_STATE_UNKNOWN]. */
+    const val COL_COMPILE_STATE = "compile_state"
+    /** Epoch millis of the compile-state read; empty until a read. */
+    const val COL_STATE_READ_MS = "state_read_ms"
     val appColumns: List<String> = listOf(
         COL_V, COL_KIND, COL_BADGE, COL_KEPT, COL_LEFT_ALONE,
         COL_BEFORE_MS, COL_AFTER_MS, COL_RUNS, COL_VERDICT, COL_GAIN_LOW, COL_GAIN_HIGH,
         COL_BEFORE_FILTER, COL_AFTER_FILTER,
         COL_STALE, COL_LAUNCHABLE, COL_HOME_SECTION, COL_SHARE,
         COL_MODE_OVERRIDE, COL_AUTO_MODE, COL_AUTO_REASON, COL_AUTO_TVS,
+        COL_COMPILE_STATE, COL_STATE_READ_MS,
+    )
+
+    /**
+     * Compile-state tokens. Empty means not read yet. An unknown token reads as [COMPILE_STATE_UNKNOWN]
+     * on the Companion. Never a number, and never `0`.
+     */
+    const val COMPILE_STATE_FULL = "full"
+    const val COMPILE_STATE_PROFILE = "profile_guided"
+    const val COMPILE_STATE_VERIFIED = "verified_only"
+    const val COMPILE_STATE_MIXED = "mixed"
+    const val COMPILE_STATE_NOT_COMPILED = "not_compiled"
+    const val COMPILE_STATE_INTERPRETED = "interpreted"
+    const val COMPILE_STATE_UNKNOWN = "unknown"
+    val COMPILE_STATE_TOKENS: Set<String> = setOf(
+        COMPILE_STATE_FULL, COMPILE_STATE_PROFILE, COMPILE_STATE_VERIFIED, COMPILE_STATE_MIXED,
+        COMPILE_STATE_NOT_COMPILED, COMPILE_STATE_INTERPRETED, COMPILE_STATE_UNKNOWN,
     )
 
     /** Engine verdicts: the lowercase `Verdict` names; empty when an older result has none. */
@@ -561,6 +604,56 @@ object RemoteWire {
     const val COL_READING_OFF = "reading_off"
     const val COL_SHARE_LAUNCHES = "share_launches"
     val aboutColumns: List<String> = listOf(COL_V, COL_KIND, COL_READING_OFF, COL_SHARE_LAUNCHES)
+
+    // ops columns (items only: one app's History, newest first, at most 10).
+    // Empty means unknown or not read. Free-space columns are never `0` for an unknown reading.
+    const val COL_AT_MS = "at_ms"
+    const val COL_OP = "op"
+    const val COL_RESULT = "result"
+    const val COL_ELAPSED_MS = "elapsed_ms"
+    const val COL_BEFORE = "before"
+    const val COL_AFTER = "after"
+    const val COL_FREE_BEFORE = "free_before"
+    const val COL_FREE_AFTER = "free_after"
+    val opsColumns: List<String> = listOf(
+        COL_V, COL_KIND, COL_AT_MS, COL_OP, COL_MODE, COL_RESULT, COL_ELAPSED_MS,
+        COL_BEFORE, COL_AFTER, COL_FREE_BEFORE, COL_FREE_AFTER,
+    )
+
+    /** History operation tokens. Empty means unknown. */
+    const val OP_COMPILE = "compile"
+    const val OP_RESET = "reset"
+    val OP_TOKENS: Set<String> = setOf(OP_COMPILE, OP_RESET)
+
+    /** History result tokens. Empty means unknown. */
+    const val OP_RESULT_OK = "ok"
+    const val OP_RESULT_FAILED = "failed"
+    const val OP_RESULT_UNCERTAIN = "uncertain"
+    const val OP_RESULT_NOT_APPLIED = "not_applied"
+    val OP_RESULT_TOKENS: Set<String> = setOf(
+        OP_RESULT_OK, OP_RESULT_FAILED, OP_RESULT_UNCERTAIN, OP_RESULT_NOT_APPLIED,
+    )
+
+    // storage columns (head, then one item per installed app).
+    const val COL_TIER = "tier"
+    const val COL_USAGE_PAGE = "usage_page"
+    const val COL_APP_BYTES = "app_bytes"
+    const val COL_DATA_BYTES = "data_bytes"
+    const val COL_CACHE_BYTES = "cache_bytes"
+    val storageColumns: List<String> = listOf(
+        COL_V, COL_KIND, COL_FREE_BYTES, COL_TOTAL_BYTES, COL_STATE, COL_TIER, COL_USAGE_PAGE,
+        COL_PKG, COL_NAME, COL_SIDELOADED, COL_KEPT, COL_APP_BYTES, COL_DATA_BYTES, COL_CACHE_BYTES,
+    )
+
+    /** Size-source tier tokens. Empty means unknown. */
+    const val TIER_FULL = "full"
+    const val TIER_APK_ONLY = "apk_only"
+    val TIER_TOKENS: Set<String> = setOf(TIER_FULL, TIER_APK_ONLY)
+
+    /** Storage head [COL_STATE] values. [STATE_LOADING] is the cold read. */
+    const val STORAGE_STATE_OK = "ok"
+    const val STORAGE_STATE_FAILED = "failed"
+    val STORAGE_STATES: Set<String> = setOf(STATE_LOADING, STORAGE_STATE_OK, STORAGE_STATE_FAILED)
 
     // sources columns (items only: one row per source in store order; no head).
     // `source_kind` carries the lowercase `SourceKind` name; `kind` stays the row marker.
