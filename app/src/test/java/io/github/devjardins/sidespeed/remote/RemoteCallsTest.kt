@@ -1829,12 +1829,19 @@ class RemoteCallsTest {
     @Test fun stateRefreshIsOnePendingPerPackageAndTimeoutStoresUnknown() = runTest {
         val fixture = RemoteToolsFixture(backgroundScope)
         val hang = CompletableDeferred<io.github.devjardins.sidespeed.status.CompileState>()
+        // The pending read hangs on the fixture's own package on purpose. listed() hops to
+        // Dispatchers.IO for every other package, and while a call is suspended there
+        // runTest may skip virtual time past the read's 10s timeout, completing the job
+        // and freeing the busy lock before the second call below. ownPackage skips
+        // listed(), so both calls run without suspension and the busy assertion is
+        // deterministic. The listed-package allow-list is covered by
+        // stateRefreshAndOpsClearAllowListedPackagesAndRefuseTheRest.
         fixture.readCompileState = { pkg ->
-            if (pkg == "com.example.one") hang.await() else io.github.devjardins.sidespeed.status.CompileState.FULL
+            if (pkg == fixture.ownPackage) hang.await() else io.github.devjardins.sidespeed.status.CompileState.FULL
         }
-        val first = fixture.calls.call(RemoteWire.METHOD_STATE_REFRESH, "com.example.one")
+        val first = fixture.calls.call(RemoteWire.METHOD_STATE_REFRESH, fixture.ownPackage)
         assertTrue(first.ok)
-        val second = fixture.calls.call(RemoteWire.METHOD_STATE_REFRESH, "com.example.one")
+        val second = fixture.calls.call(RemoteWire.METHOD_STATE_REFRESH, fixture.ownPackage)
         assertEquals(RemoteWire.ERR_BUSY, second.error)
         val other = fixture.calls.call(RemoteWire.METHOD_STATE_REFRESH, "com.example.two")
         assertTrue(other.ok)
@@ -1847,9 +1854,9 @@ class RemoteCallsTest {
         runCurrent()
         assertEquals(
             io.github.devjardins.sidespeed.status.CompileState.UNKNOWN,
-            fixture.reads.compileReading("com.example.one")?.first,
+            fixture.reads.compileReading(fixture.ownPackage)?.first,
         )
-        val timedOut = fixture.jobs.snapshot().single { it.topic == RemoteWire.stateRefreshTopic("com.example.one") }
+        val timedOut = fixture.jobs.snapshot().single { it.topic == RemoteWire.stateRefreshTopic(fixture.ownPackage) }
         assertEquals(RemoteWire.COMPILE_STATE_UNKNOWN, timedOut.code)
         assertEquals(false, timedOut.running)
         hang.cancel()
