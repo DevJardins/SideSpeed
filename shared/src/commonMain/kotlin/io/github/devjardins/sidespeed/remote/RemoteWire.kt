@@ -95,6 +95,7 @@ object RemoteWire {
     const val METHOD_AUTO_MODE = "auto_mode"
     const val METHOD_AUTO_LEARNED = "auto_learned"
     const val METHOD_APP_MODE = "app_mode"
+    const val METHOD_COMPILE_FLOOR = "compile_floor"
     const val METHOD_LAUNCH_MEASURE = "launch_measure"
     const val METHOD_LAUNCH_COMPILE_TIMED = "launch_compile_timed"
     const val METHOD_TRY_SPEED = "try_speed"
@@ -118,6 +119,7 @@ object RemoteWire {
         METHOD_EXTRAS_OFF, METHOD_EXTRAS_ON, METHOD_EXTRAS_RESTORE_ALL, METHOD_EXTRAS_SUGGESTION,
         METHOD_RECOVERY_ON, METHOD_RECOVERY_OFF,
         METHOD_KEEP_SET, METHOD_AUTO_MODE, METHOD_AUTO_LEARNED, METHOD_APP_MODE,
+        METHOD_COMPILE_FLOOR,
         METHOD_LAUNCH_MEASURE, METHOD_LAUNCH_COMPILE_TIMED, METHOD_TRY_SPEED,
         METHOD_SHARE_LAUNCH, METHOD_LAUNCH_READING, METHOD_SHARE_LAUNCHES, METHOD_REMOVE_SHARED,
         METHOD_SOURCE_ADD, METHOD_SOURCE_REMOVE, METHOD_SOURCE_SET, METHOD_SOURCE_CHECK,
@@ -402,10 +404,11 @@ object RemoteWire {
     const val COL_BADGE = "badge"
     const val COL_LEARNED = "learned"
     const val COL_LEARNED_AVAILABLE = "learned_available"
+    const val COL_COMPILE_FLOOR = "compile_floor"
     val appsColumns: List<String> = listOf(
         COL_V, COL_KIND, COL_MODE, COL_PKG, COL_LABEL, COL_SIDELOADED, COL_BOX,
         COL_PHASE, COL_LAST_MS, COL_LAST_MODE, COL_BADGE,
-        COL_LEARNED, COL_LEARNED_AVAILABLE,
+        COL_LEARNED, COL_LEARNED_AVAILABLE, COL_COMPILE_FLOOR,
     )
 
     /** Auto-optimize modes: the lowercase `AutoOptimizeMode` names. */
@@ -413,6 +416,12 @@ object RemoteWire {
     const val APPS_MODE_SIDELOADED = "sideloaded"
     const val APPS_MODE_ALL = "all"
     val APPS_MODES: Set<String> = setOf(APPS_MODE_SELECTED, APPS_MODE_SIDELOADED, APPS_MODE_ALL)
+
+    /** Free-space floor choices: the lowercase `CompileFloor` names. */
+    const val FLOOR_MB_500 = "mb_500"
+    const val FLOOR_GB_1 = "gb_1"
+    const val FLOOR_GB_2 = "gb_2"
+    val FLOOR_TOKENS: Set<String> = setOf(FLOOR_MB_500, FLOOR_GB_1, FLOOR_GB_2)
 
     /**
      * Per-app maintenance phase: `waiting`/`running`/`retry` while Auto-optimize owns the app,

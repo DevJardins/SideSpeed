@@ -939,6 +939,12 @@ class TvRemoteController(
         runJob(RemoteWire.TOPIC_APPS, TvCommands.callAutoMode(mode), RemoteWire.METHOD_AUTO_MODE)
     }
 
+    /** Sets the Auto-optimize free-space floor, like the TV's picker. */
+    fun setCompileFloor(floor: String) {
+        if (session == null) return
+        runJob(RemoteWire.TOPIC_APPS, TvCommands.callCompileFloor(floor), RemoteWire.METHOD_COMPILE_FLOOR)
+    }
+
     /** Turns learned compile picks on or off, like the TV's Auto-optimize switch. */
     fun setAutoLearned(on: Boolean) {
         if (session == null) return

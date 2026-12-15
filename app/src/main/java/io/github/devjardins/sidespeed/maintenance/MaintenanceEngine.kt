@@ -74,6 +74,8 @@ class MaintenanceEngine(
     private val playbackPollMs: Long = 60_000L,
     private val readFilter: suspend (String) -> String? = { null },
     private val freeBytes: () -> Long? = { null },
+    /** Free bytes below which a speed compile is skipped (the person's floor; read on every check). */
+    private val spaceFloor: suspend () -> Long = { CompileFloor.DEFAULT.bytes },
     /** Tags real launch times with the pre-compile filter; a failed poll never blocks a compile. */
     private val beforeCompile: suspend () -> Unit = {},
     /** The compile setting picked for each app (from real launch times, or the person's own choice). */
@@ -111,7 +113,8 @@ class MaintenanceEngine(
                 store.mode.distinctUntilChanged(),
                 store.learnedPicks.distinctUntilChanged(),
                 store.manualModes.distinctUntilChanged(),
-            ) { _, _, _, _ -> }
+                store.compileFloor.distinctUntilChanged(),
+            ) { _, _, _, _, _ -> }
                 .catch { }
                 .collect { doScan() }
         }
@@ -216,8 +219,9 @@ class MaintenanceEngine(
     }
 
     private suspend fun scanOnce(): Int {
+        val floor = floorBytes()
         synchronized(lock) {
-            if (lowStorageSkipped.isNotEmpty() && freeBytes()?.let { it >= LOW_STORAGE_BYTES } == true) {
+            if (lowStorageSkipped.isNotEmpty() && freeBytes()?.let { it >= floor } == true) {
                 lowStorageSkipped.clear()
             }
         }
@@ -277,6 +281,15 @@ class MaintenanceEngine(
         }
         publish()
         return enqueued
+    }
+
+    /** The floor, or [CompileFloor.DEFAULT] when it can't be read. */
+    private suspend fun floorBytes(): Long = try {
+        spaceFloor()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        CompileFloor.DEFAULT.bytes
     }
 
     private suspend fun fetchBadges(names: Set<String>): Map<String, StatusBadge> =
@@ -382,7 +395,7 @@ class MaintenanceEngine(
             dropOneShot(pkg, force = true)
             return
         }
-        if (mode == CompileMode.SPEED && freeBytes()?.let { it < LOW_STORAGE_BYTES } == true) {
+        if (mode == CompileMode.SPEED && freeBytes()?.let { it < floorBytes() } == true) {
             synchronized(lock) { lowStorageSkipped.add(pkg) }
             recordHistory(app, JobMessage.LOW_STORAGE, success = false)
             return

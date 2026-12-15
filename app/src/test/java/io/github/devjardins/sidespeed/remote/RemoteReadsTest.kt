@@ -6,6 +6,7 @@ import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.launch.LaunchSample
 import io.github.devjardins.sidespeed.launch.RemoteRecommendation
 import io.github.devjardins.sidespeed.maintenance.BssidState
+import io.github.devjardins.sidespeed.maintenance.CompileFloor
 import io.github.devjardins.sidespeed.maintenance.JobPhase
 import io.github.devjardins.sidespeed.maintenance.JobRecord
 import io.github.devjardins.sidespeed.maintenance.RecoveryOutcome
@@ -559,6 +560,19 @@ class RemoteReadsTest {
         val again = reads.appsRows()!!.map { rowToMap(RemoteWire.appsColumns, it) }
         assertEquals(RemoteWire.AUTO_LEARNED_OFF, again.first()[RemoteWire.COL_LEARNED])
         assertEquals("yes", again.first()[RemoteWire.COL_LEARNED_AVAILABLE])
+    }
+
+    @Test fun appsHeadCarriesFloorColumn() = runTest {
+        val fixture = RemoteToolsFixture(backgroundScope)
+        val reads = fixture.reads
+        reads.refreshApps()
+        val rows = reads.appsRows()!!.map { rowToMap(RemoteWire.appsColumns, it) }
+        assertEquals(RemoteWire.FLOOR_MB_500, rows.first()[RemoteWire.COL_COMPILE_FLOOR])
+        assertTrue(rows.drop(1).all { it[RemoteWire.COL_COMPILE_FLOOR].isNullOrEmpty() })
+        fixture.maintStore.setCompileFloor(CompileFloor.GB_1)
+        reads.refreshApps()
+        val again = reads.appsRows()!!.map { rowToMap(RemoteWire.appsColumns, it) }
+        assertEquals(RemoteWire.FLOOR_GB_1, again.first()[RemoteWire.COL_COMPILE_FLOOR])
     }
 
     @Test fun historyRowsMapCodesWithoutFreeText() = runTest {

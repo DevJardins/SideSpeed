@@ -2068,4 +2068,28 @@ class TvRemoteControllerTest {
         assertEquals(1, fake.sent.count { it == offCmd })
         assertEquals(false, ctrl.state.value!!.apps!!.learned)
     }
+
+    @Test fun setCompileFloorSendsOneCallAndRereads() = runTest(UnconfinedTestDispatcher()) {
+        val floorCmd = TvCommands.callCompileFloor(RemoteWire.FLOOR_GB_1)
+        val fake = fullFakeApi3(
+            mapOf(
+                TvCommands.QUERY_APPS to appsRows(extraHead = ", compile_floor=mb_500"),
+                floorCmd to "Bundle[{ok=true, req_seq=0}]",
+            ),
+        )
+        val ctrl = TvRemoteController(this, stillAllowed = { true },
+            open = { fake }, io = UnconfinedTestDispatcher(testScheduler),
+            clock = { 0L },
+        )
+        ctrl.show("tv-1", "Living Room")
+        runCurrent()
+        assertEquals("mb_500", ctrl.state.value!!.apps!!.floor)
+        fake.nextAnswers[TvCommands.QUERY_APPS] = ArrayDeque(
+            listOf(appsRows(extraHead = ", compile_floor=gb_1")),
+        )
+        ctrl.setCompileFloor(RemoteWire.FLOOR_GB_1)
+        runCurrent()
+        assertEquals(1, fake.sent.count { it == floorCmd })
+        assertEquals("gb_1", ctrl.state.value!!.apps!!.floor)
+    }
 }
