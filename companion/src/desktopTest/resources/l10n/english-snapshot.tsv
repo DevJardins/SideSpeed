@@ -338,6 +338,8 @@ tv_extras_turned_off#other	Turned off %1$d.
 tv_extras_turned_on#one	Turned on %1$d.
 tv_extras_turned_on#other	Turned on %1$d.
 tv_extras_use_this_list	Use this list
+tv_floor_body	Auto-optimize skips speed compiles when free space is below this.
+tv_floor_title	Keep free space
 tv_health_android	Android %1$s
 tv_health_daily_refresh_failed	SideSpeed couldn't reach wireless debugging today.
 tv_health_device_line	%1$s · %2$s

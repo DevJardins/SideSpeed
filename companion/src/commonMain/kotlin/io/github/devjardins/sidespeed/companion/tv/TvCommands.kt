@@ -396,6 +396,12 @@ object TvCommands {
         return capped("content call --uri $STATUS_URI --method auto_mode --arg $mode")
     }
 
+    /** Sets the Auto-optimize free-space floor; only the floors the TV offers are accepted. */
+    fun callCompileFloor(floor: String): String {
+        require(floor in RemoteWire.FLOOR_TOKENS) { "unknown free-space floor: $floor" }
+        return capped("content call --uri $STATUS_URI --method compile_floor --arg $floor")
+    }
+
     /** Turns learned compile picks on or off; only the switch positions the TV offers are accepted. */
     fun callAutoLearned(on: Boolean): String {
         val arg = if (on) RemoteWire.AUTO_LEARNED_ON else RemoteWire.AUTO_LEARNED_OFF

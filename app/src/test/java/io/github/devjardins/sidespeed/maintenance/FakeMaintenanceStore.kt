@@ -27,6 +27,9 @@ open class FakeMaintenanceStore : MaintenanceStore {
     override val manualModes: Flow<Map<String, CompileMode>> = manualModesFlow
     override suspend fun setManualMode(pkg: String, mode: CompileMode) { manualModesFlow.value += pkg to mode }
     override suspend fun clearManualMode(pkg: String) { manualModesFlow.value -= pkg }
+    val compileFloorFlow = MutableStateFlow(CompileFloor.DEFAULT)
+    override val compileFloor: Flow<CompileFloor> = compileFloorFlow
+    override suspend fun setCompileFloor(floor: CompileFloor) { compileFloorFlow.value = floor }
     val learnedPicksFlow = MutableStateFlow(true)
     override val learnedPicks: Flow<Boolean> = learnedPicksFlow
     override suspend fun setLearnedPicks(on: Boolean) { learnedPicksFlow.value = on }

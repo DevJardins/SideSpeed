@@ -121,6 +121,8 @@ import io.github.devjardins.sidespeed.companion.resources.tv_checkup_updates_tit
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_card_body
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_protection_check_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_extras_title
+import io.github.devjardins.sidespeed.companion.resources.tv_floor_body
+import io.github.devjardins.sidespeed.companion.resources.tv_floor_title
 import io.github.devjardins.sidespeed.companion.resources.tv_health_android
 import io.github.devjardins.sidespeed.companion.resources.tv_health_daily_refresh_failed
 import io.github.devjardins.sidespeed.companion.resources.tv_health_device_line
@@ -1078,6 +1080,34 @@ private fun AutoOptimizeBlock(s: TvPageState, controller: TvRemoteController) {
         ),
     )
     s.notices[modeKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
+    FloorBlock(s, controller)
+}
+
+@Composable
+private fun FloorBlock(s: TvPageState, controller: TvRemoteController) {
+    val apps = s.apps ?: return
+    val floor = apps.floor ?: return
+    val floorKey = remoteJobKey(RemoteWire.TOPIC_APPS, RemoteWire.METHOD_COMPILE_FLOOR)
+    SsText(stringResource(Res.string.tv_floor_title), Ss.heading)
+    SsText(stringResource(Res.string.tv_floor_body), Ss.caption)
+    val floorEnabled = floorKey !in s.running
+    val options = listOf(
+        RemoteWire.FLOOR_MB_500 to UiText.Res(Res.string.tv_bytes_mb, listOf(500)).resolve(),
+        RemoteWire.FLOOR_GB_1 to UiText.Res(Res.string.tv_bytes_gb, listOf(1)).resolve(),
+        RemoteWire.FLOOR_GB_2 to UiText.Res(Res.string.tv_bytes_gb, listOf(2)).resolve(),
+    )
+    SsEqualTiles(
+        tiles = options.map { (token, label) ->
+            SsEqualTile(
+                label = label,
+                onClick = { controller.setCompileFloor(token) },
+                enabled = floorEnabled,
+                selected = floor == token,
+            )
+        },
+        columns = 3,
+    )
+    s.notices[floorKey]?.let { SsText(it.resolve(), Ss.body.copy(color = noticeColor(it))) }
 }
 
 @Composable

@@ -9,6 +9,7 @@ import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.helper.PackageNames
 import io.github.devjardins.sidespeed.launch.LaunchShareStore
 import io.github.devjardins.sidespeed.maintenance.AutoOptimizeMode
+import io.github.devjardins.sidespeed.maintenance.CompileFloor
 import io.github.devjardins.sidespeed.sources.AssetGlob
 import io.github.devjardins.sidespeed.sources.SourceActions
 import io.github.devjardins.sidespeed.sources.SourceCheckResult
@@ -72,6 +73,7 @@ class RemoteCalls(
     private val setKeep: (suspend (pkg: String, on: Boolean) -> Unit)? = null,
     private val setAutoMode: (suspend (AutoOptimizeMode) -> Unit)? = null,
     private val setLearnedPicks: (suspend (on: Boolean) -> Unit)? = null,
+    private val setCompileFloor: (suspend (CompileFloor) -> Unit)? = null,
     private val setAppMode: (suspend (pkg: String, mode: CompileMode?) -> Unit)? = null,
     private val launchRunner: LaunchRunner? = null,
     private val homeCompileRunner: HomeCompileRunner? = null,
@@ -116,6 +118,7 @@ class RemoteCalls(
             RemoteWire.METHOD_AUTO_MODE -> changeAutoMode(arg!!)
             RemoteWire.METHOD_AUTO_LEARNED -> changeAutoLearned(arg!!)
             RemoteWire.METHOD_APP_MODE -> changeAppMode(arg!!, extras[RemoteWire.EXTRA_MODE] as String)
+            RemoteWire.METHOD_COMPILE_FLOOR -> changeCompileFloor(arg!!)
             RemoteWire.METHOD_LAUNCH_MEASURE -> startMeasure(arg!!)
             RemoteWire.METHOD_LAUNCH_COMPILE_TIMED -> startTimed(arg!!, extras[RemoteWire.EXTRA_MODE] as String)
             RemoteWire.METHOD_TRY_SPEED -> startTrySpeed(arg!!)
@@ -392,6 +395,14 @@ class RemoteCalls(
     private suspend fun changeAutoLearned(token: String): RemoteCallResult {
         val set = setLearnedPicks ?: return refuse(RemoteWire.ERR_NOT_READY)
         set(token == RemoteWire.AUTO_LEARNED_ON)
+        sampleAfterAction { reads?.refreshApps() }
+        return RemoteCallResult(ok = true)
+    }
+
+    /** Sets the free-space floor, like the TV's Auto-optimize picker. Quick. */
+    private suspend fun changeCompileFloor(token: String): RemoteCallResult {
+        val set = setCompileFloor ?: return refuse(RemoteWire.ERR_NOT_READY)
+        set(CompileFloor.valueOf(token.uppercase()))
         sampleAfterAction { reads?.refreshApps() }
         return RemoteCallResult(ok = true)
     }
@@ -725,6 +736,7 @@ class RemoteCalls(
                 }
                 RemoteWire.METHOD_AUTO_MODE -> arg in RemoteWire.APPS_MODES
                 RemoteWire.METHOD_AUTO_LEARNED -> arg in RemoteWire.AUTO_LEARNED_ARGS
+                RemoteWire.METHOD_COMPILE_FLOOR -> arg in RemoteWire.FLOOR_TOKENS
                 RemoteWire.METHOD_APP_MODE -> {
                     val mode = extras[RemoteWire.EXTRA_MODE] as? String
                     if (extras.size != 1 || mode == null || arg == null) return RemoteWire.ERR_INVALID_ARG

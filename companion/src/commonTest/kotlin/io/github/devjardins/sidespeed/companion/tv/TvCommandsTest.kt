@@ -328,6 +328,18 @@ class TvCommandsTest {
         assertFailsWith<IllegalArgumentException> { TvCommands.callAutoMode("") }
         assertFailsWith<IllegalArgumentException> { TvCommands.callAutoMode("selected;reboot") }
         assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method compile_floor --arg mb_500",
+            TvCommands.callCompileFloor("mb_500"),
+        )
+        assertEquals(
+            "content call --uri content://io.github.devjardins.sidespeed.status/now --method compile_floor --arg gb_2",
+            TvCommands.callCompileFloor("gb_2"),
+        )
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCompileFloor("MB_500") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCompileFloor("") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCompileFloor(" mb_500") }
+        assertFailsWith<IllegalArgumentException> { TvCommands.callCompileFloor("mb_512") }
+        assertEquals(
             "content call --uri content://io.github.devjardins.sidespeed.status/now --method auto_learned --arg on",
             TvCommands.callAutoLearned(true),
         )
