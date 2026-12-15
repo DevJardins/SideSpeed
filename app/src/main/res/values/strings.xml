@@ -363,10 +363,70 @@
     <string name="compile_reset_done">Reset. SideSpeed will leave this app alone until you compile it again.</string>
     <!-- Shown when the reset failed, below the buttons. -->
     <string name="compile_reset_failed">Couldn\'t reset this app.</string>
-    <!-- Result card title once SideSpeed has reset the app it just compiled. -->
-    <string name="compile_result_reset_title">Not compiled</string>
-    <!-- Result card line under compile_result_reset_title. -->
+    <!-- Result card title once SideSpeed has removed the compiled code it made for this app. -->
+    <string name="compile_result_reset_done_title">Compiled code removed</string>
+    <!-- Result card line under compile_result_reset_done_title. -->
     <string name="compile_result_reset_body">SideSpeed removed its compiled code for this app.</string>
+    <!-- Compile screen card title: Android's own compile state for this app. -->
+    <string name="compile_state_title">Compile state</string>
+    <!-- %1$s is a state such as "Full"; %2$s is the time it was read. -->
+    <string name="compile_state_line">Android\'s records: %1$s · read at %2$s</string>
+    <string name="compile_state_reading">Reading Android\'s records…</string>
+    <string name="compile_state_not_read">Not read yet.</string>
+    <!-- Button that reads Android's compile records again. -->
+    <string name="compile_state_refresh">Refresh</string>
+    <!-- State: compiled in full (speed). -->
+    <string name="compile_state_full">Full</string>
+    <!-- State: compiled from a usage profile (speed-profile). -->
+    <string name="compile_state_profile">Profile-guided</string>
+    <!-- State: checked by Android but not compiled ahead of time (verify). -->
+    <string name="compile_state_verified">Verified only</string>
+    <!-- State: parts of the app's code are at different levels. -->
+    <string name="compile_state_mixed">Mixed</string>
+    <!-- State: Android runs the app straight from its APK. -->
+    <string name="compile_state_not_compiled">Not compiled</string>
+    <!-- State: older Android records saying the app is interpreted. -->
+    <string name="compile_state_interpreted">Interpreted</string>
+    <!-- State: the records couldn't be read. -->
+    <string name="compile_state_unknown">Unknown</string>
+    <!-- Must keep: Unknown does not prove the app is unoptimized. -->
+    <string name="compile_state_unknown_note">Unknown doesn\'t mean the app isn\'t optimized. SideSpeed couldn\'t read Android\'s records, or they use a name it doesn\'t know.</string>
+    <!-- Shown for a debug build at Verified only. Don't suggest trying again. -->
+    <string name="compile_state_debug_note">This is a debug build. Android 12 and later can keep debug builds at Verified only, whatever is asked.</string>
+    <!-- Shown when parts of the app are at different compile levels. -->
+    <string name="compile_state_mixed_parts_note">Parts of this app\'s code are at different levels.</string>
+    <string name="compile_state_can_change">This can change after an app update or when Android optimizes apps in the background.</string>
+    <!-- Compile screen: this app's list of compiles and resets. -->
+    <string name="compile_history_title">History</string>
+    <string name="compile_history_empty">Nothing recorded for this app yet.</string>
+    <!-- Button clearing this app's History. -->
+    <string name="compile_history_clear">Clear history</string>
+    <!-- Shown when a History line's result is unknown. -->
+    <string name="compile_history_uncertain_hint">A result is unknown when SideSpeed lost the connection mid-run. Press Refresh to read the state again.</string>
+    <!-- Must keep: free-space changes are approximate, not the size of compiled code. -->
+    <string name="compile_history_approx_note">Free-space changes are approximate. Other apps write files at the same time, so they aren\'t the exact size of compiled code.</string>
+    <!-- One History line. %1$s time, %2$s what ran, %3$s result, %4$s states, %5$s free-space change. -->
+    <string name="history_line">%1$s · %2$s · %3$s · %4$s · %5$s</string>
+    <!-- History: a compile. %1$s is the compile setting, e.g. speed. -->
+    <string name="history_kind_compile">Compile, %1$s</string>
+    <string name="history_kind_reset">Reset</string>
+    <!-- History result. %1$s is whole seconds. -->
+    <string name="history_result_ok">done in %1$s s</string>
+    <!-- History result when the operation finished in less than one second. -->
+    <string name="history_result_ok_under_second">done in under a second</string>
+    <string name="history_result_failed">failed</string>
+    <!-- History line: the compile ran but Android's records did not change. -->
+    <string name="history_result_not_applied">Android kept the old state</string>
+    <string name="history_result_uncertain">result unknown</string>
+    <!-- History: state before and after, e.g. "Verified only → Full". -->
+    <string name="history_states">%1$s → %2$s</string>
+    <!-- History: a state that couldn't be read. -->
+    <string name="history_state_unread">not read</string>
+    <!-- %1$s is a size. -->
+    <string name="history_free_less">about %1$s less free space</string>
+    <!-- %1$s is a size. -->
+    <string name="history_free_more">about %1$s more free space</string>
+    <string name="history_free_unavailable">free space unavailable</string>
 
     <!-- My Apps and updates -->
     <!-- Screen title on the My Apps screen. -->
@@ -381,6 +441,10 @@
     <string name="apps_empty">No apps found.</string>
     <!-- Secondary line under an app row when it has been compiled. %1$s is a formatted date. -->
     <string name="apps_row_compiled">compiled %1$s</string>
+    <!-- My Apps row: last compile and its approximate free-space cost. %1$s is apps_row_compiled, %2$s is apps_row_cost. -->
+    <string name="apps_row_compiled_cost">%1$s · %2$s</string>
+    <!-- %1$s is the compile setting, e.g. speed; %2$s is a free-space change such as "about 38 MB less free space". -->
+    <string name="apps_row_cost">%1$s compile: %2$s</string>
     <!-- Status pill on an app row while Auto-optimize is compiling it. -->
     <string name="apps_pill_optimizing">Optimizing…</string>
     <!-- Status pill on an app row while it waits in the Auto-optimize queue. -->
@@ -602,6 +666,60 @@
     <!-- Summary of the most recent cleanup run. %1$s is the day and time, %2$s is the outcome or skip reason. -->
     <string name="tools_space_last_cleanup">Last cleanup: %1$s · %2$s</string>
     <string name="tools_space_last_never">Last cleanup: never</string>
+    <!-- Button on Free up space that opens the Storage screen listing every app's size. -->
+    <string name="tools_space_open_storage">See what uses space</string>
+    <!-- Storage screen headline. -->
+    <string name="storage_title">Storage</string>
+    <!-- Storage screen filter: apps ticked to stay optimized. -->
+    <string name="storage_filter_kept">Kept optimized</string>
+    <!-- Caption when sizes come from Android's storage records (usage access granted). -->
+    <string name="storage_source_full">Sizes come from Android\'s storage records. App size includes compiled code.</string>
+    <!-- Storage screen: how to remove the usage access permission SideSpeed was given. -->
+    <string name="storage_usage_access_off">You can turn this off in Android\'s Settings, under Usage access.</string>
+    <!-- Caption when usage access is not granted. "—" is the symbol shown for an unknown size. -->
+    <string name="storage_source_apk">App size counts the APK files only. Data and cache show — until you allow usage access.</string>
+    <!-- Storage screen, APK-only sizes: built-in apps whose files are not on this storage. "—" is the unknown-size symbol. -->
+    <string name="storage_source_apk_builtin">Apps built into the TV show — because their files aren\'t on this storage.</string>
+    <!-- Caption on Android 7, which can't report data and cache sizes to apps. -->
+    <string name="storage_source_old">App size counts the APK files only. This Android version doesn\'t give apps data and cache sizes.</string>
+    <!-- Caption when the TV has no usage access settings page. -->
+    <string name="storage_no_access_page">This TV has no usage access setting, so data and cache sizes can\'t be shown. App size counts the APK files only.</string>
+    <!-- Button opening the TV's usage access settings page. -->
+    <string name="storage_enable">Enable storage insights</string>
+    <!-- Hint next to Enable storage insights. Keep: SideSpeed -->
+    <string name="storage_enable_hint">Pick SideSpeed in the list and allow usage access, then come back.</string>
+    <!-- Shown when the usage access page could not be opened. -->
+    <string name="storage_enable_failed">The usage access page couldn\'t be opened on this TV.</string>
+    <!-- Shown while app sizes are being read. -->
+    <string name="storage_loading">Reading sizes…</string>
+    <!-- Storage screen: shown when the app list or sizes could not be read. -->
+    <string name="storage_load_failed">SideSpeed couldn\'t read app sizes. Open this screen again to retry.</string>
+    <!-- Empty state for the current Storage filter. -->
+    <string name="storage_empty">No apps here.</string>
+    <!-- Symbol for a size that is not known. Never 0. -->
+    <string name="storage_unknown">—</string>
+    <!-- Size column on a Storage row. %1$s is a size or "—". -->
+    <string name="storage_col_app">App %1$s</string>
+    <!-- Data column (without cache) on a Storage row. %1$s is a size or "—". -->
+    <string name="storage_col_data">Data %1$s</string>
+    <!-- Cache column on a Storage row. %1$s is a size or "—". -->
+    <string name="storage_col_cache">Cache %1$s</string>
+    <!-- Confirm step before Clean up now on the Storage screen. -->
+    <string name="storage_clean_confirm_title">Clean up now?</string>
+    <!-- Body of the Clean up now confirm step: names what is cleared and what is kept. -->
+    <string name="storage_clean_confirm_body">Android clears cached files for every app on the TV\'s internal storage. App data and sign-ins are kept. Apps may load pictures again the next time they open.</string>
+    <!-- Confirm button for Clean up now. -->
+    <string name="storage_clean_confirm_yes">Clean up</string>
+    <!-- Shown while Clean up now runs. It can't be stopped once started. -->
+    <string name="storage_clean_running">This can take a minute and can\'t be stopped once started.</string>
+    <!-- Result after Clean up now. %1$s and %2$s are free space before and after. -->
+    <string name="storage_clean_result">Free space before: %1$s. After: %2$s.</string>
+    <!-- Shown when another cleanup was already running. -->
+    <string name="storage_clean_busy">A cleanup is already running.</string>
+    <!-- Storage screen: the cache cleanup failed with an error. -->
+    <string name="storage_clean_failed">Cleanup couldn\'t run. Check that the helper is running, then try again.</string>
+    <!-- Shown when cleanup ran but free space couldn't be read. -->
+    <string name="storage_clean_unmeasured">Done. Free space couldn\'t be read.</string>
     <!-- Animations card title on Tools. -->
     <string name="tools_animations_title">Animations</string>
     <!-- Keep the caveat that this does not make apps load faster. Do not name or suggest any app. -->

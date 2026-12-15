@@ -10,6 +10,7 @@ import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.data.SelfCompile
+import io.github.devjardins.sidespeed.status.CompileState
 import io.github.devjardins.sidespeed.status.CompileStatus
 import io.github.devjardins.sidespeed.status.FakeCompileStatusStore
 import io.github.devjardins.sidespeed.status.StatusBadge
@@ -24,10 +25,14 @@ import io.github.devjardins.sidespeed.ui.compile.androidChangedFilter
 import io.github.devjardins.sidespeed.ui.compile.successDetail
 import io.github.devjardins.sidespeed.ui.compile.successHeadline
 import io.github.devjardins.sidespeed.ui.compile.successTitle
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -40,6 +45,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -193,6 +199,50 @@ class CompileViewModelTest {
         val v = vmWithStore(adb, io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore())
         v.start(pkg, CompileMode.SPEED, "Nuvio"); dispatcher.scheduler.advanceUntilIdle()
         assertFalse(v.state.value.offerKeepOptimized)
+    }
+
+    @Test fun resetIsRecordedInHistoryAndStateIsReadAgain() = runTest(timeout = 10.seconds) {
+        var dexopt = "speed"
+        // Answers at call time, so the dexopt read after the reset sees the new filter.
+        val adb = object : io.github.devjardins.sidespeed.adb.CommandRunner {
+            override fun shell(command: String) = kotlinx.coroutines.flow.flow {
+                val lines = when (command) {
+                    "pm compile --reset com.nuvio.tv" -> listOf("Success").also { dexopt = "verify" }
+                    "dumpsys package dexopt" -> listOf("  [com.nuvio.tv]", "      arm64: [status=$dexopt]")
+                    else -> emptyList()
+                }
+                lines.forEach { emit(io.github.devjardins.sidespeed.adb.ShellEvent.Line(it)) }
+                emit(io.github.devjardins.sidespeed.adb.ShellEvent.Exit(if (lines.isEmpty()) 1 else 0))
+            }
+        }
+        val history = io.github.devjardins.sidespeed.history.FakeOpHistory()
+        val recorder = io.github.devjardins.sidespeed.history.OpRecorder(
+            history, { StatusChecker(adb).state(it) }, { 1_000L }, { 1234L },
+            CoroutineScope(SupervisorJob() + dispatcher),
+        )
+        val v = CompileViewModel(
+            CompileRunner(adb), StatusChecker(adb), FakePrefs(), dispatcher,
+            io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore(), clock = { 1234L }, recorder = recorder,
+        )
+        v.confirmReset(pkg); dispatcher.scheduler.advanceUntilIdle()
+        val r = history.records.value.single()
+        assertEquals(io.github.devjardins.sidespeed.history.OpKind.RESET, r.kind)
+        assertEquals(io.github.devjardins.sidespeed.history.OpResult.OK, r.result)
+        assertEquals(io.github.devjardins.sidespeed.status.CompileState.FULL, r.before)
+        assertEquals(io.github.devjardins.sidespeed.status.CompileState.VERIFIED_ONLY, r.after)
+        assertEquals(io.github.devjardins.sidespeed.status.CompileState.VERIFIED_ONLY, v.state.value.compileState)
+        assertEquals(1234L, v.state.value.stateReadAtMs)
+    }
+
+    @Test fun refreshShowsUnknownWhenTheReadFails() = runTest(timeout = 10.seconds) {
+        val adb = FakeAdbBackend().apply {
+            on("dumpsys package dexopt") { emptyList<String>() to 1 }
+            on("dumpsys package com.nuvio.tv") { listOf("Packages:") to 0 }
+        }
+        val v = vm(adb)
+        v.refreshState(pkg); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(io.github.devjardins.sidespeed.status.CompileState.UNKNOWN, v.state.value.compileState)
+        assertFalse(v.state.value.stateReading)
     }
 
     @Test fun keepOptimizedTicksPackageAndClearsOffer() = runTest(timeout = 10.seconds) {
@@ -456,6 +506,86 @@ class CompileViewModelTest {
         val v = vmWithStore(adb, io.github.devjardins.sidespeed.maintenance.FakeMaintenanceStore())
         v.askReset(); v.confirmReset(pkg); dispatcher.scheduler.advanceUntilIdle()
         assertTrue(v.state.value.leftAlone)
+    }
+
+    /**
+     * A dumpsys read that suspends until [gates] says so. Call 1 is com.nuvio.tv at speed;
+     * later calls are com.other.app at verify. [FakeAdbBackend] cannot do this: it answers
+     * when the expectation is registered, not when the command actually runs.
+     */
+    private class GatedDexopt(
+        private val gates: (call: Int) -> CompletableDeferred<Unit>?,
+    ) : CommandRunner {
+        var calls = 0
+        override fun shell(command: String) = flow {
+            if (command != "dumpsys package dexopt") {
+                emit(ShellEvent.Exit(1))
+                return@flow
+            }
+            val n = ++calls
+            gates(n)?.await()
+            val pkgName = if (n == 1) "com.nuvio.tv" else "com.other.app"
+            val status = if (n == 1) "speed" else "verify"
+            emit(ShellEvent.Line("  [$pkgName]"))
+            emit(ShellEvent.Line("      arm64: [status=$status]"))
+            emit(ShellEvent.Exit(0))
+        }
+    }
+
+    @Test fun staleReadDoesNotOverwriteNextPackage() = runTest(timeout = 10.seconds) {
+        val first = CompletableDeferred<Unit>()
+        val second = CompletableDeferred<Unit>()
+        val adb = GatedDexopt { n -> if (n == 1) first else second }
+        val v = CompileViewModel(CompileRunner(adb), StatusChecker(adb), FakePrefs(), dispatcher, clock = { 1234L })
+        val other = PackageName.parse("com.other.app")!!
+        v.refreshState(pkg)
+        dispatcher.scheduler.runCurrent()
+        assertTrue(v.state.value.stateReading)
+        v.reset()
+        assertNull(v.state.value.compileState)
+        assertFalse(v.state.value.stateReading)
+        v.refreshState(other)
+        assertTrue(v.state.value.stateReading)
+        first.complete(Unit)
+        dispatcher.scheduler.advanceUntilIdle()
+        // The first app's read finished after the screen moved on: it must not land.
+        assertTrue(v.state.value.stateReading)
+        assertNull(v.state.value.compileState)
+        second.complete(Unit)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(CompileState.VERIFIED_ONLY, v.state.value.compileState)
+        assertFalse(v.state.value.stateReading)
+        assertEquals(2, adb.calls)
+    }
+
+    @Test fun secondRefreshWhileReadingIsIgnored() = runTest(timeout = 10.seconds) {
+        val gate = CompletableDeferred<Unit>()
+        val adb = GatedDexopt { gate }
+        val v = CompileViewModel(CompileRunner(adb), StatusChecker(adb), FakePrefs(), dispatcher, clock = { 1234L })
+        v.refreshState(pkg)
+        v.refreshState(pkg)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(1, adb.calls)
+        assertTrue(v.state.value.stateReading)
+        gate.complete(Unit)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, adb.calls)
+        assertEquals(CompileState.FULL, v.state.value.compileState)
+        assertFalse(v.state.value.stateReading)
+    }
+
+    @Test fun startKeepsReadingFlag() = runTest(timeout = 10.seconds) {
+        val gate = CompletableDeferred<Unit>()
+        val adb = GatedDexopt { gate }
+        val v = CompileViewModel(CompileRunner(adb), StatusChecker(adb), FakePrefs(), dispatcher, clock = { 1234L })
+        v.refreshState(pkg)
+        dispatcher.scheduler.runCurrent()
+        assertTrue(v.state.value.stateReading)
+        v.start(pkg, CompileMode.SPEED, "Nuvio")
+        assertTrue(v.state.value.running)
+        assertTrue(v.state.value.stateReading)
+        gate.complete(Unit)
+        dispatcher.scheduler.advanceUntilIdle()
     }
 
     @Test fun compileClearsLeftAloneInState() = runTest(timeout = 10.seconds) {

@@ -47,6 +47,8 @@ apps_pill_speed_profile	speed-profile
 apps_pill_update	Update: %1$s
 apps_pill_waiting	Waiting
 apps_row_compiled	compiled %1$s
+apps_row_compiled_cost	%1$s · %2$s
+apps_row_cost	%1$s compile: %2$s
 apps_title	My Apps
 auto_update_needs_person	The helper isn\\'t running, so this update needs you. Open the app\\'s page to install it.
 checkup_all_good	Nothing needs attention.
@@ -106,6 +108,11 @@ compile_duration_seconds#one	%1$d s
 compile_duration_seconds#other	%1$d s
 compile_failure_see_log	See the log below for details.
 compile_hide_log	Hide log
+compile_history_approx_note	Free-space changes are approximate. Other apps write files at the same time, so they aren\\'t the exact size of compiled code.
+compile_history_clear	Clear history
+compile_history_empty	Nothing recorded for this app yet.
+compile_history_title	History
+compile_history_uncertain_hint	A result is unknown when SideSpeed lost the connection mid-run. Press Refresh to read the state again.
 compile_home_already_speed	It already runs at speed.
 compile_home_body	This checks whether the faster compile opens your home screen quicker, and only keeps it if it does.
 compile_home_busy_checking	Checking the compile…
@@ -177,7 +184,7 @@ compile_result_failure	Failure
 compile_result_failure_detail	Failure: %1$s
 compile_result_not_applied	Android didn\\'t apply this compile
 compile_result_reset_body	SideSpeed removed its compiled code for this app.
-compile_result_reset_title	Not compiled
+compile_result_reset_done_title	Compiled code removed
 compile_result_success	Success
 compile_running_note	A compile is running — please wait until it finishes.
 compile_selected	✓ %1$s
@@ -215,6 +222,22 @@ compile_share_value_yes	Yes
 compile_share_where	Sent to %1$s. Shared results are published there after review. Your IP address reaches the server to deliver this but is not kept.
 compile_show_log	Show log
 compile_start	Start compile
+compile_state_can_change	This can change after an app update or when Android optimizes apps in the background.
+compile_state_debug_note	This is a debug build. Android 12 and later can keep debug builds at Verified only, whatever is asked.
+compile_state_full	Full
+compile_state_interpreted	Interpreted
+compile_state_line	Android\\'s records: %1$s · read at %2$s
+compile_state_mixed	Mixed
+compile_state_mixed_parts_note	Parts of this app\\'s code are at different levels.
+compile_state_not_compiled	Not compiled
+compile_state_not_read	Not read yet.
+compile_state_profile	Profile-guided
+compile_state_reading	Reading Android\\'s records…
+compile_state_refresh	Refresh
+compile_state_title	Compile state
+compile_state_unknown	Unknown
+compile_state_unknown_note	Unknown doesn\\'t mean the app isn\\'t optimized. SideSpeed couldn\\'t read Android\\'s records, or they use a name it doesn\\'t know.
+compile_state_verified	Verified only
 compile_success_title	Compiled to %1$s
 compile_success_title_checked	✓ %1$s
 compile_success_took	Took %1$s
@@ -277,6 +300,19 @@ extras_turned_off#other	Turned off %1$d.
 extras_turned_on#one	Turned on %1$d.
 extras_turned_on#other	Turned on %1$d.
 extras_use_this_list	Use this list
+history_free_less	about %1$s less free space
+history_free_more	about %1$s more free space
+history_free_unavailable	free space unavailable
+history_kind_compile	Compile, %1$s
+history_kind_reset	Reset
+history_line	%1$s · %2$s · %3$s · %4$s · %5$s
+history_result_failed	failed
+history_result_not_applied	Android kept the old state
+history_result_ok	done in %1$s s
+history_result_ok_under_second	done in under a second
+history_result_uncertain	result unknown
+history_state_unread	not read
+history_states	%1$s → %2$s
 home_apps_count#one	%1$d apps
 home_apps_count#other	%1$d apps
 home_auto_up_to_date	up to date
@@ -488,6 +524,32 @@ sources_save_failed	Couldn\\'t save that change. Try again.
 sources_supported_kinds	GitHub, GitLab, Codeberg, an F-Droid repo address with its fingerprint, or a direct link to an .apk file.
 sources_title	Update sources
 sources_type_address	Type the address of the app\\'s releases.
+storage_clean_busy	A cleanup is already running.
+storage_clean_confirm_body	Android clears cached files for every app on the TV\\'s internal storage. App data and sign-ins are kept. Apps may load pictures again the next time they open.
+storage_clean_confirm_title	Clean up now?
+storage_clean_confirm_yes	Clean up
+storage_clean_failed	Cleanup couldn\\'t run. Check that the helper is running, then try again.
+storage_clean_result	Free space before: %1$s. After: %2$s.
+storage_clean_running	This can take a minute and can\\'t be stopped once started.
+storage_clean_unmeasured	Done. Free space couldn\\'t be read.
+storage_col_app	App %1$s
+storage_col_cache	Cache %1$s
+storage_col_data	Data %1$s
+storage_empty	No apps here.
+storage_enable	Enable storage insights
+storage_enable_failed	The usage access page couldn\\'t be opened on this TV.
+storage_enable_hint	Pick SideSpeed in the list and allow usage access, then come back.
+storage_filter_kept	Kept optimized
+storage_load_failed	SideSpeed couldn\\'t read app sizes. Open this screen again to retry.
+storage_loading	Reading sizes…
+storage_no_access_page	This TV has no usage access setting, so data and cache sizes can\\'t be shown. App size counts the APK files only.
+storage_source_apk	App size counts the APK files only. Data and cache show — until you allow usage access.
+storage_source_apk_builtin	Apps built into the TV show — because their files aren\\'t on this storage.
+storage_source_full	Sizes come from Android\\'s storage records. App size includes compiled code.
+storage_source_old	App size counts the APK files only. This Android version doesn\\'t give apps data and cache sizes.
+storage_title	Storage
+storage_unknown	—
+storage_usage_access_off	You can turn this off in Android\\'s Settings, under Usage access.
 tools_animations_body	Makes menus and screen changes move faster. It does not make apps load faster. Off removes animations completely; a few apps may look odd.
 tools_animations_faster	Faster (0.5×)
 tools_animations_fire_tv_note	On Fire TV, app animations stay at normal speed so the Settings menu keeps working.
@@ -568,6 +630,7 @@ tools_space_last_cleanup	Last cleanup: %1$s · %2$s
 tools_space_last_freed	freed %1$s
 tools_space_last_never	Last cleanup: never
 tools_space_loading	…
+tools_space_open_storage	See what uses space
 tools_space_title	Free up space
 tools_threshold_off	Off
 tools_title	Tools

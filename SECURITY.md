@@ -35,6 +35,10 @@ and the release files on GitHub.
   The whole address passes through the server, including anything after `?` or `#`.
   The server deletes it when the TV reads it, or after 10 minutes.
   The TV accepts only an `https` address, and only while the code is still valid.
+- The TV app can read app sizes for the Storage screen. Data and cache sizes need usage access
+  (`PACKAGE_USAGE_STATS`), which is optional and only you can grant, in the TV's own settings.
+  SideSpeed never grants it to itself and the helper is not involved. SideSpeed reads only storage
+  sizes with it, keeps nothing, and sends nothing.
 - The Companion never asks for location.
   The Trusted Network is recognised by its router, not by the Wi-Fi name.
 - The TV app asks for location only when you turn on "Auto-start helper",

@@ -12,6 +12,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.tv.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.devjardins.sidespeed.R
@@ -61,6 +63,8 @@ fun SpaceCard(
     deviceInfo: DeviceInfo,
     cleanup: Cleanup,
     setCleanupThreshold: suspend (CleanupThreshold) -> Unit,
+    onOpenStorage: () -> Unit = {},
+    openStorageFocus: FocusRequester = remember { FocusRequester() },
 ) {
     val threshold by store.cleanupThreshold.collectAsState(initial = CleanupThreshold.OFF)
     val last by store.lastCleanup.collectAsState(initial = null)
@@ -109,6 +113,11 @@ fun SpaceCard(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
+            )
+            SsButton(
+                stringResource(R.string.tools_space_open_storage),
+                onClick = onOpenStorage,
+                modifier = Modifier.fillMaxWidth().focusRequester(openStorageFocus),
             )
             Text(stringResource(R.string.tools_space_auto_title), style = SsType.Body, color = SsColors.TextPrimary)
             val thresholds = CleanupThreshold.entries

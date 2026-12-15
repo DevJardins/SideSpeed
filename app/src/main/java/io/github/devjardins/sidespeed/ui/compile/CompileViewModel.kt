@@ -14,6 +14,9 @@ import io.github.devjardins.sidespeed.compile.PackageName
 import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
+import io.github.devjardins.sidespeed.history.OpKind
+import io.github.devjardins.sidespeed.history.OpRecorder
+import io.github.devjardins.sidespeed.status.CompileState
 import io.github.devjardins.sidespeed.status.CompileStatus
 import io.github.devjardins.sidespeed.status.DexoptParser
 import io.github.devjardins.sidespeed.status.StatusBadge
@@ -53,6 +56,12 @@ data class CompileUiState(
     val reset: ResetState = ResetState.Idle,
     /** The app was reset from this screen and not compiled since; the undo offer stays hidden. */
     val leftAlone: Boolean = false,
+    /** Android's compile state from its own records; null until read. */
+    val compileState: CompileState? = null,
+    /** When [compileState] was read (epoch ms); 0 before the first read. */
+    val stateReadAtMs: Long = 0L,
+    /** True while the state is being read. */
+    val stateReading: Boolean = false,
 ) {
     /** Whole seconds the finished compile took (0 before it finishes). */
     val durationSeconds: Long get() = if (finishedAtMs > 0) ((finishedAtMs - startedAtMs) / 1000).coerceAtLeast(0) else 0
@@ -146,6 +155,8 @@ class CompileViewModel(
     private val recordChoice: suspend (pkg: String, mode: CompileMode) -> Unit = { _, _ -> },
     /** The shared compile pipeline remote runs use; built from the screen's deps when absent. */
     appCompile: AppCompile? = null,
+    /** Writes resets started here to the per-app History (compiles are recorded by [AppCompile]). */
+    private val recorder: OpRecorder? = null,
 ) : ViewModel() {
     private val compileActions: AppCompile =
         appCompile ?: AppCompile(runner, prefs, store, status, helperUp, clock, beforeCompile, recordChoice)
@@ -166,6 +177,10 @@ class CompileViewModel(
     private var storedJob: Job? = null
     private var homeProgressJob: Job? = null
     private var homeStoredJob: Job? = null
+    /** Bumped when the screen opens another package, so a read still in flight writes nothing. */
+    @Volatile private var stateGeneration = 0
+    /** The Refresh read. [reset] cancels it; post-compile and post-reset reads check [stateGeneration]. */
+    private var stateReadJob: Job? = null
     private var sharePkg: String? = null
     private var shareInstalledVersion: Long? = null
     /** The stored result the share state was last computed for; equal re-emissions change nothing. */
@@ -176,6 +191,9 @@ class CompileViewModel(
     /** Clears the previous run's output (called when a package is opened); ignored while a compile is running. */
     fun reset() {
         if (_state.value.running) return
+        stateGeneration++
+        stateReadJob?.cancel()
+        stateReadJob = null
         _state.value = CompileUiState()
     }
 
@@ -185,7 +203,14 @@ class CompileViewModel(
     /** Starts a compile; ignored while one is already running or a sequence owns the screen. */
     fun start(pkg: PackageName, mode: CompileMode, label: String, pinChoice: Boolean = true) {
         if (_state.value.running || sequencesBusy()) return
-        _state.value = CompileUiState(running = true, startedAtMs = clock())
+        val previous = _state.value
+        _state.value = CompileUiState(
+            running = true,
+            startedAtMs = clock(),
+            compileState = previous.compileState,
+            stateReadAtMs = previous.stateReadAtMs,
+            stateReading = previous.stateReading,
+        )
         viewModelScope.launch(dispatcher) {
             if (pinChoice) compileActions.record(pkg.value, mode)
             compileActions.pollBeforeCompile()
@@ -224,7 +249,39 @@ class CompileViewModel(
         _state.value = _state.value.copy(
             running = false, result = result, badge = badge, finishedAtMs = finishedAt, offerKeepOptimized = offer,
         )
+        readState(pkg)
         return result
+    }
+
+    /**
+     * Reads [pkg]'s compile state from Android's records again and stamps the time. A failed read
+     * shows [CompileState.UNKNOWN]; it never keeps showing an older answer as if it were current.
+     * A second press while a read is in flight does nothing. A read that finishes after the screen
+     * has opened another package writes nothing.
+     */
+    fun refreshState(pkg: PackageName) {
+        if (_state.value.stateReading) return
+        val generation = stateGeneration
+        _state.value = _state.value.copy(stateReading = true)
+        stateReadJob?.cancel()
+        stateReadJob = viewModelScope.launch(dispatcher) { readState(pkg, generation) }
+    }
+
+    private suspend fun readState(pkg: PackageName, generation: Int = stateGeneration) {
+        if (generation != stateGeneration) return
+        _state.value = _state.value.copy(stateReading = true)
+        val read = try {
+            checker.state(pkg.value)
+        } catch (e: CancellationException) {
+            if (generation == stateGeneration) {
+                _state.value = _state.value.copy(stateReading = false)
+            }
+            throw e
+        } catch (_: Exception) {
+            CompileState.UNKNOWN
+        }
+        if (generation != stateGeneration) return
+        _state.value = _state.value.copy(compileState = read, stateReadAtMs = clock(), stateReading = false)
     }
 
     /** Ticks [pkg] so the maintenance engine keeps it compiled, then calls [onStored]; no-op without a store. */
@@ -307,7 +364,8 @@ class CompileViewModel(
         viewModelScope.launch(dispatcher) {
             var finished: CompileEvent.Finished? = null
             try {
-                runner.reset(pkg).collect { e ->
+                val run = runner.reset(pkg)
+                (recorder?.wrap(pkg.value, OpKind.RESET, null, run) ?: run).collect { e ->
                     when (e) {
                         is CompileEvent.Attempt -> append("$ ${e.command}")
                         is CompileEvent.Output -> append(e.line)
@@ -334,6 +392,7 @@ class CompileViewModel(
                 finishedAtMs = if (ok) 0L else _state.value.finishedAtMs,
                 offerKeepOptimized = if (ok) false else _state.value.offerKeepOptimized,
             )
+            readState(pkg)
         }
     }
 

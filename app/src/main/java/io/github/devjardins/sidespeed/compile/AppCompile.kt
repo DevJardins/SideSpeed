@@ -4,6 +4,8 @@ import io.github.devjardins.sidespeed.data.LastCompile
 import io.github.devjardins.sidespeed.data.Prefs
 import io.github.devjardins.sidespeed.maintenance.MaintenanceStore
 import io.github.devjardins.sidespeed.status.CompileStatus
+import io.github.devjardins.sidespeed.history.OpKind
+import io.github.devjardins.sidespeed.history.OpRecorder
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -22,6 +24,8 @@ class AppCompile(
     private val clock: () -> Long = System::currentTimeMillis,
     private val beforeCompile: suspend () -> Unit = {},
     private val recordChoice: suspend (pkg: String, mode: CompileMode) -> Unit = { _, _ -> },
+    /** Writes each compile to the per-app History with states and free space before and after. */
+    private val recorder: OpRecorder? = null,
 ) {
     /** Records the person's compile choice as a manual pick; failures stay silent, cancellation propagates. */
     suspend fun record(pkg: String, mode: CompileMode) {
@@ -63,7 +67,8 @@ class AppCompile(
         status?.onStart(pkg.value, label, mode.arg)
         var finished: CompileEvent.Finished? = null
         try {
-            runner.run(pkg, mode).collect { e ->
+            val run = runner.run(pkg, mode)
+            (recorder?.wrap(pkg.value, OpKind.COMPILE, mode.arg, run) ?: run).collect { e ->
                 when (e) {
                     is CompileEvent.Attempt -> onOutput("$ ${e.command}")
                     is CompileEvent.Output -> onOutput(e.line)
