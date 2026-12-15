@@ -391,7 +391,8 @@ class CompileStatusProvider : ContentProvider() {
                         container.compileRunner,
                         container.maintenanceStore,
                         PackageName.parse(pkg)!!,
-                        container.prefs::clearLastCompile,
+                        recorder = container.opRecorder,
+                        forgetLastCompile = container.prefs::clearLastCompile,
                     )
                 }.await()
             // Runs in the app scope, so the call's timeout can't cut a store write in half.

@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
                     launches = c.launchRunner,
                     homeCompile = c.homeCompileRunner,
                     appCompile = c.appCompile,
+                    recorder = c.opRecorder,
                     status = c.compileStatus, helperUp = { c.helper.ping() != null },
                     benchmarkShares = c.benchmarkShares,
                     tvModel = android.os.Build.MODEL,
@@ -656,6 +657,7 @@ class MainActivity : ComponentActivity() {
                                 maintained = (application as SideSpeedApp).container.maintenanceStore.maintained,
                                 appUpdates = (application as SideSpeedApp).container.appUpdateCatalog,
                                 sourceUpdates = (application as SideSpeedApp).container.sourceUpdates,
+                                compileRecords = (application as SideSpeedApp).container.compileRecords,
                                 onToggleKeep = { pkg, on ->
                                     lifecycleScope.launch {
                                         val c = (application as SideSpeedApp).container
@@ -866,6 +868,10 @@ class MainActivity : ComponentActivity() {
                             appUpdate = appUpdate,
                             onUpdateNow = container.appUpdater::start,
                             onCancelUpdate = container.appUpdater::reset,
+                            history = container.opHistory.records,
+                            onClearHistory = {
+                                lifecycleScope.launch { runCatching { container.opHistory.clear(app.packageName) } }
+                            },
                         )
                     }
                 }
