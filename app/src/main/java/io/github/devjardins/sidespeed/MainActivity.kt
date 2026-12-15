@@ -662,6 +662,15 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
+                                autoRevertOn = (application as SideSpeedApp).container.prefs.autoRevertNoGain,
+                                onToggleAutoRevert = {
+                                    lifecycleScope.launch {
+                                        val c = (application as SideSpeedApp).container
+                                        runCatching {
+                                            c.prefs.setAutoRevertNoGain(!c.prefs.autoRevertNoGain.first())
+                                        }
+                                    }
+                                },
                                 embedded = true,
                             )
                             TvSection.APPS -> AppsScreen(

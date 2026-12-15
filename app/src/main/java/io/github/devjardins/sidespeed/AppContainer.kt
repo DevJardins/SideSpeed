@@ -896,6 +896,7 @@ class AppContainer(context: Context) {
                     reset = { p -> resetApp(compileRunner, maintenanceStore, p, recorder = opRecorder, forgetLastCompile = prefs::clearLastCompile) },
                 )
             },
+            autoRevertEnabled = { prefs.autoRevertNoGain.first() },
             readFilter = { pkg ->
                 try {
                     statusChecker.check(pkg).filter

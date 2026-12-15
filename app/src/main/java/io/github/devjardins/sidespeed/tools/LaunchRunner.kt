@@ -56,8 +56,8 @@ private val RESTORE_ERROR: UiText = UiText.Res(R.string.compile_launch_restore_e
  * only after a successful recompile; a [restorePending] retry runs on app
  * start, the maintenance loop, and helper-up. Single-flight: one sequence at a
  * time; extra starts return null. Never runs from background maintenance. A
- * stored result with no gain hands the app to [onNoGain] before the sequence
- * ends.
+ * stored result with no gain hands the app to [onNoGain] only when
+ * [autoRevertEnabled] answers true, so an explicit compile is kept by default.
  */
 class LaunchRunner(
     private val commands: ToolsCommands,
@@ -78,8 +78,10 @@ class LaunchRunner(
     private val status: CompileStatus? = null,
     private val helperUp: suspend () -> Boolean = { true },
     private val labelOf: (String) -> String? = { null },
-    /** Called after a stored result shows no gain (slower or no clear difference); resets the app when it applies. */
+    /** Called after a stored result shows no gain (slower or no clear difference) and [autoRevertEnabled] answers true; resets the app when it applies. */
     private val onNoGain: suspend (PackageName) -> Unit = {},
+    /** Read when a stored result shows no gain: only a true answer lets the reset run. The Settings toggle; off by default. */
+    private val autoRevertEnabled: suspend () -> Boolean = { false },
     /** Reads the package's current ART compiler filter from dexopt, or null when unavailable. */
     private val readFilter: suspend (String) -> String? = { null },
     /** Reads coarse device thermal/memory conditions during a measurement. */
@@ -258,6 +260,8 @@ class LaunchRunner(
             }
             return try {
                 store.setLaunchResult(stored)
+                // A no-gain verdict only resets when the Settings auto-reset toggle is on;
+                // off by default, the explicit compile is kept and the verdict is just shown.
                 afterStored(pkg, stored)
                 null
             } catch (e: CancellationException) {
@@ -385,12 +389,14 @@ class LaunchRunner(
     }
 
     /**
-     * After a stored result shows no gain (slower or no clear difference), hands the app to
-     * [onNoGain] so it can reset. A failing callback never turns the sequence into an error;
-     * cancellation still propagates.
+     * After a stored result shows no gain (slower or no clear difference), and only when
+     * [autoRevertEnabled] answers true, hands the app to [onNoGain] so it can reset. With
+     * the toggle off the compiled code stays. A failing callback never turns the sequence
+     * into an error; cancellation still propagates.
      */
     private suspend fun afterStored(pkg: PackageName, stored: LaunchResult) {
         if (stored.verdict != Verdict.SLOWER && stored.verdict != Verdict.CANT_TELL) return
+        if (!autoRevertEnabled()) return
         setBusy(pkg.value, UiText.Res(R.string.compile_launch_busy_resetting))
         try {
             onNoGain(pkg)

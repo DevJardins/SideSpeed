@@ -166,6 +166,7 @@ class LaunchRunnerTest {
         awaitEngineIdle: suspend (String) -> Unit = {},
         awaitSelfIdle: suspend () -> Unit = {},
         onNoGain: suspend (PackageName) -> Unit = {},
+        autoRevertEnabled: suspend () -> Boolean = { false },
         readFilter: suspend (String) -> String? = { null },
     ) = LaunchRunner(
         commands = ToolsCommands(script) { true },
@@ -178,6 +179,7 @@ class LaunchRunnerTest {
         launchActivityOf = { "com.nuvio.tv.Main" },
         versionOf = { PkgVersion(7, 100) },
         onNoGain = onNoGain,
+        autoRevertEnabled = autoRevertEnabled,
         readFilter = readFilter,
     )
 
@@ -507,7 +509,7 @@ class LaunchRunnerTest {
         val store = FakeToolsStore()
         var seen: PackageName? = null
         var savedSizeAtCall = -1
-        val r = runner(script, store, scope = backgroundScope, onNoGain = { p ->
+        val r = runner(script, store, scope = backgroundScope, autoRevertEnabled = { true }, onNoGain = { p ->
             seen = p
             savedSizeAtCall = store.saved.size
         })
@@ -517,7 +519,7 @@ class LaunchRunnerTest {
         assertEquals("the result must be stored before the app is handed over", 1, savedSizeAtCall)
     }
 
-    @Test fun slowerTimedCompileHandsAppToOnNoGain() = runTest(timeout = 10.seconds) {
+    @Test fun slowerTimedCompileKeepsTheAppCompiled() = runTest(timeout = 10.seconds) {
         val script = verdictScript(
             befores = listOf(674, 714, 716, 729, 733, 758, 948),
             afters = listOf(971, 1011, 1064, 1064, 1126, 1146, 1208),
@@ -528,7 +530,38 @@ class LaunchRunnerTest {
         r.startTimed(pkg, CompileMode.SPEED) { p, m -> uiCompile(script, p, m) }!!.join()
         assertEquals(1, store.saved.size)
         assertEquals(Verdict.SLOWER, store.saved.single().verdict)
+        // The toggle is off (the default): an explicit compile is kept and
+        // the no-gain verdict is only stored and shown.
+        assertEquals(0, calls)
+    }
+
+    @Test fun timedCompileHandsAppToOnNoGainWhenAutoRevertOn() = runTest(timeout = 10.seconds) {
+        val script = verdictScript(
+            befores = listOf(674, 714, 716, 729, 733, 758, 948),
+            afters = listOf(971, 1011, 1064, 1064, 1126, 1146, 1208),
+        )
+        val store = FakeToolsStore()
+        var calls = 0
+        val r = runner(script, store, scope = backgroundScope, autoRevertEnabled = { true }, onNoGain = { _ -> calls++ })
+        r.startTimed(pkg, CompileMode.SPEED) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertEquals(1, store.saved.size)
+        assertEquals(Verdict.SLOWER, store.saved.single().verdict)
+        // With the auto-reset toggle on, a no-gain timed compile still hands the app over.
         assertEquals(1, calls)
+    }
+
+    @Test fun noisyMeasureKeepsTheAppCompiledByDefault() = runTest(timeout = 10.seconds) {
+        val script = verdictScript(
+            befores = listOf(630, 648, 657, 660, 711, 835, 854),
+            afters = listOf(639, 649, 650, 652, 739, 758, 907),
+        )
+        val store = FakeToolsStore()
+        var calls = 0
+        val r = runner(script, store, scope = backgroundScope, onNoGain = { _ -> calls++ })
+        r.measure(pkg) { p, m -> uiCompile(script, p, m) }!!.join()
+        assertEquals(1, store.saved.size)
+        // Same noisy script as noisyMeasureHandsAppToOnNoGain; with the toggle off nothing is handed over.
+        assertEquals(0, calls)
     }
 
     @Test fun fasterResultNeverCallsOnNoGain() = runTest(timeout = 10.seconds) {
