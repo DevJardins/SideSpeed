@@ -203,7 +203,7 @@ Auto light/dark HTML template for a live app badge:
 
 SideSpeed is free and open-source software licensed under the **GPLv3** ([LICENSE](LICENSE); third-party notices in [NOTICE](NOTICE)).
 
-- Questions, bugs, or feedback: [SideSpeed Discord](https://sidespeed.app/discord)
+- Questions or feedback: [SideSpeed Telegram group](https://t.me/SideSpeed) · bug reports: [GitHub issues](https://github.com/DevJardins/SideSpeed/issues)
 - Support development: [GitHub Sponsors](https://github.com/sponsors/DevJardins) · [Buy Me a Coffee](https://buymeacoffee.com/devjardins) · [Ko-fi](https://ko-fi.com/devjardins)
 
 ## Logo & Typography
