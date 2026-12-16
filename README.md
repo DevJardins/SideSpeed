@@ -12,12 +12,12 @@
 ![TV Platforms](https://img.shields.io/badge/TV-Android%20TV%20%C2%B7%20Google%20TV%20%C2%B7%20Fire%20TV-161F2B?style=flat-square&labelColor=10161F)
 ![Companion Platforms](https://img.shields.io/badge/Companion-Android%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-161F2B?style=flat-square&labelColor=10161F)
 [![Translate on Weblate](https://img.shields.io/badge/Translate-Weblate-38BDF8?style=flat-square&labelColor=10161F)](https://sidespeed.app/translate/)
-[![Discord](https://img.shields.io/badge/Discord-Community-5865F2?style=flat-square&labelColor=10161F)](https://sidespeed.app/discord)
+[![Telegram](https://img.shields.io/badge/Telegram-Community-2CA5E0?style=flat-square&labelColor=10161F)](https://t.me/SideSpeed)
 [![GitHub Sponsors](https://img.shields.io/badge/-GitHub_Sponsors-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=EA4AAA&labelColor=10161F)](https://github.com/sponsors/DevJardins)
 [![Buy Me a Coffee](https://img.shields.io/badge/-Buy_Me_a_Coffee-F5B74F?style=flat-square&logo=buymeacoffee&logoColor=F5B74F&labelColor=10161F)](https://buymeacoffee.com/devjardins)
 [![Ko-fi](https://img.shields.io/badge/-Ko--fi-38BDF8?style=flat-square&logo=kofi&logoColor=38BDF8&labelColor=10161F)](https://ko-fi.com/devjardins)
 
-**[sidespeed.app](https://sidespeed.app)** · **[Setup Guide](https://sidespeed.app/setup/)** · **[Community Results](https://sidespeed.app/results/)** · **[Security](SECURITY.md)** · **[Discord](https://sidespeed.app/discord)**
+**[sidespeed.app](https://sidespeed.app)** · **[Setup Guide](https://sidespeed.app/setup/)** · **[Community Results](https://sidespeed.app/results/)** · **[Security](SECURITY.md)** · **[Telegram](https://t.me/SideSpeed)**
 
 </div>
 
