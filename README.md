@@ -27,7 +27,7 @@
 
 Store-installed TV apps are compiled to native machine code ahead of time; sideloaded APKs skip that step, so they start and run slower. SideSpeed compiles the apps you pick on the TV, times how fast they launch before and after, and keeps them optimized whenever they update.
 
-- **Latest release:** SideSpeed 0.10.2 keeps the top of an app's page in view on the TV and installs updates that keep the same version code but have a newer version name — see the [v0.10.2 release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.10.2).
+- **Latest release:** SideSpeed 0.10.3 makes compile state, storage use and the compile History inspectable on the TV and in the Companion, and Auto-optimize now keeps a configurable free-space floor — see the [v0.10.3 release notes](https://github.com/DevJardins/SideSpeed/releases/tag/v0.10.3).
 
 ### Quick install
 
