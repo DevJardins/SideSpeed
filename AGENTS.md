@@ -7,7 +7,7 @@ say which in your PR description and keep going; don't silently change either.
 ## Delegation and routing
 
 The orchestrator is the Claude session the owner is talking to
-(`Muse Wonder`, `reasoning_effort: high`, escalate to `max` only for deep debugging).
+(`reasoning_effort: high`, escalate to `max` only for deep debugging).
 It plans, writes briefs, reviews and merges. Workers build.
 Route for the lowest cost that gets the same result.
 
@@ -17,10 +17,9 @@ Route work across three execution tiers in T3 Code based on task scope:
 
 | Tier | Executor | Assign to | Rules |
 | --- | --- | --- | --- |
-| Tier 1 — Local Fast Worker | `OpenCode` → RTX 5090 `Qwen4 35B A3B` (`lmstudio/qwen4-35b-a3b`, local Tailscale endpoint, `131K` context, `temperature: 0.1`) | Single-file edits, unit tests, boilerplate, type fixes, docstrings, and isolated utility functions | Keep prompts strictly scoped to exact file paths and acceptance criteria. |
+| Tier 1 — Local Fast Worker | `OpenCode` → RTX 5090 `Qwen4 35B A3B` (`basalt/qwen4-basalt`, local Basalt endpoint, `512K` context, `temperature: 0.1`) | Single-file edits, unit tests, boilerplate, type fixes, docstrings, and isolated utility functions | Keep prompts strictly scoped to exact file paths and acceptance criteria. |
 | Tier 2 — Multi-File Implementation & Diff Review (primary) | `Cursor` → Grok / Composer models | Multi-file feature execution from an approved plan and PR/diff audits | Uses included X Subscription weekly pool — do not select third-party Claude/GPT models in Cursor. Execute against the orchestrator's written plan in `docs/notes/plans/` (the private notes repo, §7); escalate architectural changes to Tier 3. |
-| Tier 2 — Multi-File Implementation & Diff Review (secondary) | `Muse Code` → `muse-spark-1.3` Standard, `reasoning_effort: high` | 1M-context sweeps, multimodal UI/screenshot fixes, or overflow when Cursor's weekly pool is low | Same plan and escalation rules as the Tier 2 primary. |
-| Tier 3 — Lead Orchestrator | `Claude Opus`, `Antigravity`, or `Muse Wonder` (`reasoning_effort: high`, escalate to `max` only for deep debugging) | System architecture, cross-module refactors, ambiguous debugging, and breaking features into Tier 1 / Tier 2 tasks. Wonder also takes long-running multi-step agent runs, 1M-context whole-repo sweeps, and computer-use/UI verification. | See the Tier 3 rules below. |
+| Tier 3 — Lead Orchestrator | `Claude Opus` or `Antigravity` (`reasoning_effort: high`, escalate to `max` only for deep debugging) | System architecture, cross-module refactors, ambiguous debugging, breaking features into Tier 1 / Tier 2 tasks, and long-running multi-step agent runs, whole-repo sweeps, and computer-use/UI verification. | See the Tier 3 rules below. |
 
 A few lines, a typo, or a config value stays with the orchestrator: a brief costs more than the fix.
 
@@ -30,7 +29,7 @@ Tier 3 rules:
 2. Delegate scoped sub-tasks to Tier 1 and Tier 2 workers, then verify diffs and tests before closing.
 3. Update the architecture notes in `docs/notes/` (the private notes repo, §7) whenever core design decisions or invariants change.
 
-Escalation: Qwen failed it twice → Muse, from the same brief. Muse failed it too, or it needs open-ended investigation (a race, a root cause nobody has found, a design with no settled answer yet) → Codex or Antigravity. Qwen is unavailable and Muse is out of quota → Copilot, from the same brief.
+Escalation: Qwen failed it twice, or it needs open-ended investigation (a race, a root cause nobody has found, a design with no settled answer yet) → Codex or Antigravity, from the same brief. Qwen is unavailable → Copilot, from the same brief.
 
 Sensitive code (the helper, `CommandAllowlist`, installs and updates,
 `TvIdentity`/`TvSessions`/`TrustedNetworks`, signing, CI) follows the same
@@ -39,7 +38,7 @@ before merging.
 
 ### A brief a worker can build from
 
-Qwen and Muse build what the brief says and guesses at whatever it leaves open,
+Qwen builds what the brief says and guesses at whatever it leaves open,
 so leave nothing open. Every brief has:
 
 - The goal in two sentences, and what is out of scope.
@@ -56,18 +55,17 @@ If you can't write it at that level yet, the design isn't done: finish it
 ### Workers
 
 Delegate with T3's `delegate_task`, each in its own worktree
-(`isolation: "worktree"`; for site work, a worktree of `/Users/mdez/Developer/sidespeed-site`).
+(`isolation: "worktree"`; for site work, a worktree of `/home/md/Developer/sidespeed-site`).
 
 | Worker | Provider and model | Notes |
 | --- | --- | --- |
-| Qwen (Tier 1) | `opencode`, RTX 5090 `Qwen4 35B A3B` (`lmstudio/qwen4-35b-a3b`, local Tailscale endpoint, `131K` context, `temperature: 0.1`) | Default builder for app and site. Runs locally, so it has no quota. Give it the emulator path (§7). |
-| Muse (Tier 2 secondary) | `muse`, `muse-spark-1.3` Standard, `reasoningEffort` high | Fallback builder. Not Wonder: it drains the quota. Give it the emulator path (§7). |
+| Qwen (Tier 1) | `opencode`, RTX 5090 `Qwen4 35B A3B` (`basalt/qwen4-basalt`, local Basalt endpoint, `512K` context, `temperature: 0.1`) | Default builder for app and site. Runs locally, so it has no quota. Give it the emulator path (§7). |
 | Cursor (Tier 2 primary) | `cursor`, Grok / Composer models | Multi-file features from an approved plan and PR/diff audits. Included X Subscription weekly pool; do not select third-party Claude/GPT models in Cursor. |
 | Codex | `codex`, `gpt-6.2-sol` | Hard work and second reviews. `high` for most tasks; `xhigh` only when needed. |
 | Antigravity | `antigravity`, `gemini-4-neon`, `thought_level` high | Hard work, site builds, second reviews. |
-| Copilot | `acpRegistry_github_copilot` | When Qwen is unavailable and Muse is out of quota. Set `allow_all` to on. |
-| Muse Wonder (Tier 3 orchestrator) | `muse`, `muse-wonder-1.0`, `reasoning_effort` high (`max` only for deep debugging) | The orchestrator itself: long-running multi-step agent runs, 1M-context whole-repo sweeps, and computer-use/UI verification. Plans, briefs, reviews and merges; does not count as a Tier 2 Muse builder. |
+| Copilot | `acpRegistry_github_copilot` | When Qwen is unavailable. Set `allow_all` to on. |
 
+Muse is retired (2026-12-16, owner decision): the Meta cloud models are out of the stack on code-privacy grounds; fallback builder roles go to Codex/Antigravity, and the local `basalt/qwen4-basalt` engine is the default builder.
 The orchestrator reviews every worker PR and runs the tests before merging (§7).
 A release the owner approved in this session is run by the orchestrator:
 tag, check the draft, publish, update the site.
@@ -431,5 +429,5 @@ Keep it true when you change anything below.
   bugs in it. If scope is ambiguous, a check fails, or a known bug remains, ask
   the owner before merging. Weblate PRs still use a merge commit.
 - Never tag or publish unless the owner asked for it in this session.
-- Delegated workers (Qwen, Muse, Codex, Antigravity, Copilot) stop at opening the PR;
+- Delegated workers (Qwen, Codex, Antigravity, Copilot) stop at opening the PR;
   the agent that delegated reviews it and decides whether to merge.
