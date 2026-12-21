@@ -65,7 +65,7 @@ Delegate with T3's `delegate_task`, each in its own worktree
 | Antigravity | `antigravity`, `gemini-4-neon`, `thought_level` high | Hard work, site builds, second reviews. |
 | Copilot | `acpRegistry_github_copilot` | When Qwen is unavailable. Set `allow_all` to on. |
 
-Muse is retired (2026-12-16, owner decision): the Meta cloud models are out of the stack on code-privacy grounds; fallback builder roles go to Codex/Antigravity, and the local `basalt/qwen4-basalt` engine is the default builder.
+Cloud engines are out of the stack on code-privacy grounds (owner decision 2026-12-16, reaffirmed 2026-12-20 — never use them again): fallback builder roles go to Codex/Antigravity, and the local `basalt/qwen4-basalt` engine is the default builder.
 The orchestrator reviews every worker PR and runs the tests before merging (§7).
 A release the owner approved in this session is run by the orchestrator:
 tag, check the draft, publish, update the site.
@@ -419,7 +419,7 @@ Keep it true when you change anything below.
 - Animation and trim-caches runs go on the emulator, never on real hardware.
 - Commit messages are plain sentences
   with no `Co-authored-by` or other trailers.
-- Never commit planning notes (`HANDOFF.md`, `SPEC.md`, `MUSE_TASK.md`,
+- Never commit planning notes (`HANDOFF.md`, `SPEC.md`,
   `docs/notes/`, `tools/`).
 - Never commit key material (`*.jks`, `*.keystore`, `keystore.properties`,
   passwords); keystores are gitignored and only the owner handles signing.
