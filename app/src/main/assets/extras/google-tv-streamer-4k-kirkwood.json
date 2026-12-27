@@ -70,6 +70,13 @@
     "optional": false
   },
   {
+    "package": "com.google.android.audioproxy",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
     "package": "com.google.android.apps.tv.launcherx",
     "note": "",
     "home": true,

@@ -176,10 +176,10 @@
   },
   {
     "package": "com.mediatek.agent",
-    "note": "MediaTek telemetry agent (not mtktvapi / panel)",
+    "note": "Keep enabled: syncs Android time zone to MediaTek TV stack; disabling leaves Live TV banner clock on UTC (#5208)",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   },
   {
     "package": "com.mediatek.dmagent",

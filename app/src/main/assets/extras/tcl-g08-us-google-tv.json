@@ -161,6 +161,27 @@
     "optional": false
   },
   {
+    "package": "com.tcl.smartlink.core",
+    "note": "TCL's silent app installer",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.android.webview",
+    "note": "spare webview (Google's WebView stays)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mediatek.support.webview",
+    "note": "spare webview",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.tcl.smartalexa",
     "note": "",
     "home": false,

@@ -425,5 +425,12 @@
     "home": false,
     "setup": false,
     "optional": true
+  },
+  {
+    "package": "com.tcl.miracast",
+    "note": "Miracast screen mirroring",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

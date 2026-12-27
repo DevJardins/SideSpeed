@@ -92,10 +92,10 @@
   },
   {
     "package": "com.tcl.suspension",
-    "note": "private-listening feature; not used",
+    "note": "kept enabled: on G07 it also hosts the Source-key menu; disabling it kills the Source button (input auto-switch still works)",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   },
   {
     "package": "com.tcl.t_solo",

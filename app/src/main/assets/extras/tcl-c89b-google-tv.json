@@ -175,6 +175,13 @@
     "optional": true
   },
   {
+    "package": "com.tcl.hotelmenu",
+    "note": "hotel-mode portal; the C855 unit turned it off",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.tcl.t_solo",
     "note": "Bluetooth \"listen alone\"",
     "home": false,

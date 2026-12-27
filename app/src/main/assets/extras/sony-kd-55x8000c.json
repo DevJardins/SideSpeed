@@ -253,31 +253,31 @@
   },
   {
     "package": "com.sony.huey.dlna.module",
-    "note": "",
+    "note": "DLNA renderer",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   },
   {
     "package": "com.sony.huey.dlna.renderersettings",
     "note": "",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   },
   {
     "package": "com.sonyericsson.dlna",
     "note": "",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   },
   {
     "package": "com.sonyericsson.dlna.dtcpplayer",
     "note": "",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   },
   {
     "package": "com.sony.dtv.braviashow",

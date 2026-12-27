@@ -28,6 +28,13 @@
     "optional": false
   },
   {
+    "package": "com.sony.dtv.sonytab",
+    "note": "Sony content tab / partner rows; added from the K-55S20M2 unit",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
     "package": "com.sony.dtv.demosupport",
     "note": "",
     "home": false,
@@ -58,6 +65,20 @@
   {
     "package": "com.sony.dtv.m2.seeds.iot.remotestart",
     "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.helpguidecontents",
+    "note": "built-in help guide",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.smarthelp",
+    "note": "Smart Help tile",
     "home": false,
     "setup": false,
     "optional": true

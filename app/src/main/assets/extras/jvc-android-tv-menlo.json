@@ -29,7 +29,14 @@
   },
   {
     "package": "com.cltv.fast",
-    "note": "Finlux: \"Live TVx\" by iWedia, its own TvInputService, not",
+    "note": "Finlux/Telefunken: \"Live TVx\" by iWedia (~112 MB RAM), its own",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mediatek.autopair",
+    "note": "Telefunken (optional, IR remote + BT speaker only): continuous GATT",
     "home": false,
     "setup": false,
     "optional": true

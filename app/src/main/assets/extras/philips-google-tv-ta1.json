@@ -474,5 +474,68 @@
     "home": false,
     "setup": false,
     "optional": true
+  },
+  {
+    "package": "org.droidtv.oemtabprovider",
+    "note": "\"Philips\" promo tab of the Google TV home; nothing to show once launcherx is off",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "org.droidtv.ipcontrol",
+    "note": "LAN control of volume and Ambilight; JointSpace (1925/1926) is org.droidtv.xtv. Keep it for Home Assistant",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "fr.m6.m6replay",
+    "note": "M6+",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "fr.tf1.mytf1",
+    "note": "TF1+",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "tv.arte.plus7",
+    "note": "ARTE",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.plexapp.android",
+    "note": "Plex",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.spotify.tv.android",
+    "note": "Spotify",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.nousguide.android.rbtv",
+    "note": "Red Bull TV",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tpv.moments",
+    "note": "Philips Moments: phone photos to the TV by QR code or PIN",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

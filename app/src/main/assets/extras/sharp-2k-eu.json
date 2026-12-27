@@ -78,10 +78,10 @@
   },
   {
     "package": "com.mediatek.android.leanbacklauncher.partnercustomizer",
-    "note": "",
+    "note": "keep while tvlauncher is Home: with it off, the",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   },
   {
     "package": "fusion.android.tv.demo",
