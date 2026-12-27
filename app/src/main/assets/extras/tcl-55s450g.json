@@ -173,5 +173,145 @@
     "home": true,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "com.tcl.channelplus",
+    "note": "TCL FAST IPTV channels (leaves only com.tcl.tvinput hardware services)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.android.webview",
+    "note": "Unused TCL WebView (verify com.google.android.webview is active via dumpsys webviewupdate)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "org.chromium.webview_shell",
+    "note": "Chromium WebView developer test shell",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.apps.nbu.smartconnect.tv",
+    "note": "Google Smart Connect nearby / data saver stub",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.camera2",
+    "note": "Phone camera app",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.messaging",
+    "note": "Phone SMS/MMS app",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.printspooler",
+    "note": "Print spooler",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.dreams.basic",
+    "note": "Unused AOSP basic screensaver",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.providers.calendar",
+    "note": "Calendar storage provider",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.providers.contacts",
+    "note": "Contacts storage provider",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.providers.userdictionary",
+    "note": "User dictionary stub",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.settings.intelligence",
+    "note": "Settings search suggestions stub",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.hotspot2.osulogin",
+    "note": "Carrier Passpoint / Hotspot 2.0 stub",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.marvin.talkback",
+    "note": "TalkBack screen reader (keep if needed)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.netflix.ninja",
+    "note": "Netflix",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.youtube.tvmusic",
+    "note": "YouTube Music",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.browser",
+    "note": "TCL web browser",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sling",
+    "note": "Sling TV (off by choice on the US 43S450G)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.espn.score_center",
+    "note": "ESPN (off by choice on the US 43S450G)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.hulu.livingroomplus",
+    "note": "Hulu (off by choice on the US 43S450G)",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

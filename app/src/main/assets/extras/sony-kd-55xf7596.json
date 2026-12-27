@@ -341,5 +341,75 @@
     "home": false,
     "setup": false,
     "optional": true
+  },
+  {
+    "package": "com.sony.dtv.youview",
+    "note": "YouView, a UK broadcast service",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.youview.tv.servicehost",
+    "note": "YouView's reporting and update services",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.hbbtvlauncher",
+    "note": "HbbTV",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.tuningconfirmation_dvbt",
+    "note": "DVB-T tuning prompt",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.tuningconfirmation_dvbs",
+    "note": "DVB-S tuning prompt",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.tvxlauncher.titlelist",
+    "note": "Recorded Title List tile",
+    "home": true,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.onetimeinitializer",
+    "note": "first-boot setup, runs once",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.syncadapters.calendar",
+    "note": "calendar sync",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.marvin.talkback",
+    "note": "TalkBack screen reader; keep it if anyone relies on it",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.netflix.ninja",
+    "note": "Netflix",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

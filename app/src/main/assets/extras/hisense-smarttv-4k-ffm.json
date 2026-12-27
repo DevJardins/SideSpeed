@@ -271,5 +271,61 @@
     "home": false,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "com.hulu.livingroomplus",
+    "note": "Hulu",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.hbo.hbonow",
+    "note": "the old HBO Max app; Max (com.wbd.stream) is a separate app",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.foxsports.android",
+    "note": "Fox Sports",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.ncaa.mmlive.app",
+    "note": "NCAA March Madness Live",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tubitv",
+    "note": "Tubi",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tvapp.frndlytv",
+    "note": "Frndly TV (its own TV input; see the header)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.beachbody.bod",
+    "note": "Beachbody On Demand",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.hisense.tv.dlna",
+    "note": "DLNA renderer, off on this set (header); ports close at the next reboot",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

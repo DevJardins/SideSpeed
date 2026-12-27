@@ -299,5 +299,40 @@
     "home": false,
     "setup": false,
     "optional": true
+  },
+  {
+    "package": "com.tcl.useragreement",
+    "note": "TCL end-user agreement screens, only needed during setup",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tcl.ui_mediaCenter",
+    "note": "USB media player",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.marvin.talkback",
+    "note": "re-enable if you need the screen reader",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.apps.tv.dreamx",
+    "note": "stock Ambient Mode screensaver; switch screensaver_components",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "tv.wuaki.apptv",
+    "note": "Rakuten TV",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

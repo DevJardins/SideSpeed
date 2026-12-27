@@ -103,5 +103,40 @@
     "home": false,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "com.google.android.syncadapters.calendar",
+    "note": "calendar sync",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.youtube.tvmusic",
+    "note": "YouTube Music",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.apps.tv.dreamx",
+    "note": "Ambient screensaver; pick another screensaver first",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.tungsten.setupwraith",
+    "note": "only for launcher/ as Home; can own the saved Wi-Fi, and casting can stop without it",
+    "home": false,
+    "setup": true,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.apps.tv.launcherx",
+    "note": "stock Home: launcher/build-and-install.sh disables it, after launcher/ is Home",
+    "home": true,
+    "setup": false,
+    "optional": true
   }
 ]

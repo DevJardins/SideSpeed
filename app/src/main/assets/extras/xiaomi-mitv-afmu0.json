@@ -224,6 +224,13 @@
     "optional": true
   },
   {
+    "package": "com.wbd.stream",
+    "note": "HBO Max on the fourth unit (com.wbd.hbomax is not installed there)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.google.android.apps.tv.dreamx",
     "note": "Google ambient screensaver (switch to the Clock dream first)",
     "home": false,

@@ -229,5 +229,47 @@
     "home": false,
     "setup": false,
     "optional": true
+  },
+  {
+    "package": "com.google.android.katniss",
+    "note": "Google Assistant / voice search",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.speech.pumpkin",
+    "note": "offline voice-command parser for the Assistant",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.dialservice",
+    "note": "DIAL: phone apps \"cast\" YouTube/Netflix to the TV",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.smarthomesettings",
+    "note": "\"Works with Alexa\" setup (see the note above)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.amazon.amazonvideo.livingroom",
+    "note": "Prime Video",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.partnersetup",
+    "note": "Google partner setup/attribution",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

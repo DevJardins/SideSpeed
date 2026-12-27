@@ -1,0 +1,93 @@
+[
+  {
+    "package": "com.funshion.publicity",
+    "note": "\u6b22\u89c6 promotional content",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "tv.fun.master",
+    "note": "BestV master service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "tv.fun.ottsecurity",
+    "note": "BestV security module; SYSTEM_ALERT_WINDOW + BOOT_COMPLETED",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tpv.collectmac",
+    "note": "TPV MAC/report service; BootCompleteReceiver + ReportDataService,",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "tv.fun.tvupgrade",
+    "note": "BestV upgrader; can re-install com.bestv.ott",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tpv.xmic.ota",
+    "note": "TPV board OTA; INSTALL_PACKAGES + WRITE_SECURE_SETTINGS",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "tv.fun.appstore",
+    "note": "\u7535\u89c6\u5e94\u7528\u5546\u5e97 / app store; INSTALL_PACKAGES + DELETE_PACKAGES",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "tv.fun.children",
+    "note": "\u513f\u7ae5\u4e50\u56ed / children's zone",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.shafa.market",
+    "note": "\u6c99\u53d1\u7ba1\u5bb6, a third-party TV app store",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.bestv.ott",
+    "note": "\u767e\u89c6\u901a / BestV home",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tpv.asc.videocall.cn",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "tv.fun.sdkmanager",
+    "note": "the SDK manager that installed the preloaded content apps",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.dfm",
+    "note": "/system/app/DFM, v2.04: claims HOME and asks ACCESS_SUPERUSER,",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]

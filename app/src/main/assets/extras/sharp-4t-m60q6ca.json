@@ -1,0 +1,226 @@
+[
+  {
+    "package": "com.iflytek.xiri",
+    "note": "voice front end",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.iflytek.xiri2.system",
+    "note": "voice engine",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.iflytek.xiri2.hal",
+    "note": "mic hardware layer",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.iflytek.xiri2.fxc.sharp.iqy.search",
+    "note": "voice search",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sharp.fxc.voicecontrol.system.fxcxirivoice",
+    "note": "vendor voice service",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sharp.fxc.voicecontrol.action.voiceaction",
+    "note": "voice key action",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sharp.fxc.ai.voice",
+    "note": "vendor voice feature",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sharp.fxc.assistant",
+    "note": "voice assistant",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sharp.fxc.account",
+    "note": "SHARP sign-in used by that row",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sharp.home.resource",
+    "note": "the content the stock launcher displays",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.foxconn.fxcsprcservice",
+    "note": "platform service behind them",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sharp.fxc.newsetupwiz",
+    "note": "vendor first-run wizard: its steps, remote",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mstar.android.setupwizard",
+    "note": "platform-side wizard; the component that",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mstar.android.pppoe",
+    "note": "PPPoE dial-up; a boot receiver and a",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mstar.bluetooth3dservice",
+    "note": "Bluetooth service behind 3D mode",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.android.captiveportallogin",
+    "note": "the page shown for a Wi-Fi that asks for",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sharp.fxc.adservice",
+    "note": "ad delivery",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.sharp.fxc.recordcollect",
+    "note": "usage reporting",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.sharp.fxc.fxctopactivity",
+    "note": "top-of-screen popup push",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.sharp.fxc.upgrade",
+    "note": "firmware updater: off on this set by the",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sharp.app.userguide",
+    "note": "on-screen user guide",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.sharp.fxc.fxcscreensaver",
+    "note": "vendor screensaver",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.dreams.basic",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.noisefield",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.phasebeam",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.wallpaper.holospiral",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.wallpaper",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.printspooler",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.bluetoothmidiservice",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.exchange",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.onetimeinitializer",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.htmlviewer",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  }
+]
