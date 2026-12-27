@@ -105,6 +105,13 @@
     "optional": false
   },
   {
+    "package": "com.android.providers.calendar",
+    "note": "calendar storage; also off on the Coocaa unit (header)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.google.android.onetimeinitializer",
     "note": "first-setup initializer",
     "home": false,

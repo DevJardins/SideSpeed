@@ -105,6 +105,20 @@
     "optional": false
   },
   {
+    "package": "com.netflix.ninja",
+    "note": "Netflix (Tesla unit); keep com.mediatek.partner.netflix, its input",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.ug.eon.android.tv",
+    "note": "EON, United Group's TV app (Tesla unit only)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.amazon.amazonvideo.livingroom",
     "note": "Prime Video",
     "home": false,

@@ -1,0 +1,184 @@
+[
+  {
+    "package": "com.smartdevice.recordactivation",
+    "note": "records first activation",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.smartdevice.aftersale",
+    "note": "\"after-sale\" service: boot + network receivers, can install APKs",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.feedback",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.tv.feedbackconsent",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.adservices.api",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.ondevicepersonalization.services",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.federatedcompute.services",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.smartdevice.recommendation",
+    "note": "Coocaa recommendation rows",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.smartdevice.leanbacklauncher.customizer",
+    "note": "partner config that injects rows into the home screen",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "tv.mopa.ginga",
+    "note": "Brazilian Ginga interactive TV, unused with US ATSC",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "org.obs.mhegservice",
+    "note": "UK MHEG interactive TV, unused with US ATSC",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.healthconnect.controller",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.health.connect.backuprestore",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.Smartdevice.emanual",
+    "note": "on-screen manual",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "azan.android.av.sharp.co.jp",
+    "note": "Sharp \"Azan\" prayer-time player (/product/app/SERD_Azan_player)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "jp.co.sharp.av.android.asia.epoplauncher",
+    "note": "Sharp retail e-POP store-display launcher (/system_ext/app/SERD_EpopLauncher)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.katniss",
+    "note": "Assistant / Gemini",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mediatek.tv.systemupdater",
+    "note": "firmware updates - no security patches while off",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mediatek.dialservice",
+    "note": "DIAL (phone apps discovering the TV)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.audiocn.karaoke.global.micmanager",
+    "note": "karaoke mic",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.loostone.tuning",
+    "note": "karaoke mic tuning",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tianci.localmedia",
+    "note": "USB media player",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.haystack.android",
+    "note": "Haystack News (preinstalled, archived)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.instagram.airwave",
+    "note": "Instagram (preinstalled, archived)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.tungsten.setupwraith",
+    "note": "",
+    "home": false,
+    "setup": true,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.apps.tv.launcherx",
+    "note": "",
+    "home": true,
+    "setup": false,
+    "optional": false
+  }
+]

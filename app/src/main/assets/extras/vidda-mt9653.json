@@ -113,10 +113,10 @@
   },
   {
     "package": "com.hisense.usbupgrade",
-    "note": "",
+    "note": "USB firmware upgrade, kept: hisense-e5q-pro (same build) leaves it on with the OTA",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   },
   {
     "package": "com.hisense.tv.videoconference",

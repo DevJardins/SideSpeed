@@ -1,0 +1,23 @@
+[
+  {
+    "package": "com.tcl.logkit",
+    "note": "diagnostic log capture/upload",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tcl.exhibit",
+    "note": "store exhibit/demo mode",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.tcl.esticker",
+    "note": "retail e-sticker",
+    "home": false,
+    "setup": false,
+    "optional": false
+  }
+]

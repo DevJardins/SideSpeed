@@ -68,5 +68,26 @@
     "home": false,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "uz.yangi.smart",
+    "note": "Yangi Smart",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.creative.fastscreen.tv",
+    "note": "Fast Screen",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.apps.timeclock",
+    "note": "Clock app",
+    "home": false,
+    "setup": false,
+    "optional": false
   }
 ]

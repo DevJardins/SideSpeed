@@ -243,5 +243,180 @@
     "home": false,
     "setup": false,
     "optional": true
+  },
+  {
+    "package": "com.sony.dtv.b2b.prosettings",
+    "note": "professional mode settings",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.b2b.importexport",
+    "note": "professional mode import/export",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.b2b.noderuntime.normal",
+    "note": "hotel-mode Node.js runtime",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.b2b.noderuntime.privilege",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.b2b.noderuntimeextension.node_20_11_1",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.sonyloglevelsettingsys",
+    "note": "system log level tool",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.smartmediaapp",
+    "note": "Sony media promo app",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.frame",
+    "note": "photo frame",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.helpguidecontents",
+    "note": "on-screen help guide",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.osat.music",
+    "note": "Sony music player (plays music from USB)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.actvilaplayer",
+    "note": "acTVila player (Japanese video service, closed)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "jp.sony.regbravia",
+    "note": "Japanese product registration",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.huey.dlna.renderersettings",
+    "note": "DLNA renderer settings (the drive is still found without it)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sonyericsson.dlna",
+    "note": "DLNA media sharing (the drive is still found without it)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mediatek.wfd",
+    "note": "Miracast; also KD-55A87 (EU)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.networkapp.wifidirect",
+    "note": "Wi-Fi Direct; also KD-55A87 (EU)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.interactivetvutil.output",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.notificationcenter",
+    "note": "Sony's Notifications screen",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.interactivetvutil",
+    "note": "action and log collectors; persistent",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.systemupdate",
+    "note": "firmware update checks; better left on (the set stays on its S63 build",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.oadservice",
+    "note": "with these off). com.sony.dtv.update was kept",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.smarthelp",
+    "note": "on-screen Help",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.sony.dtv.recapp",
+    "note": "recorded-title list: REC LIST then has no app to open and the TV app",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.vewd.core.integration.dia",
+    "note": "\"Internet Browser\" tile; com.vewd.core.service stays on",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.youview.poa",
+    "note": "Freeview Play; also takes the remote's Guide and TV keys (README.md).",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]

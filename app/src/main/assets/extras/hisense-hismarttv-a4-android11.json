@@ -1,5 +1,19 @@
 [
   {
+    "package": "com.google.android.katniss",
+    "note": "Google Assistant and voice search",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.hisense.tv.protector",
+    "note": "Device Assistant cleaner",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
     "package": "com.hisense.evservice",
     "note": "codePath /system/app/acr: automatic content recognition",
     "home": false,

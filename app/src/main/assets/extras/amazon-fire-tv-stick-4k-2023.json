@@ -225,10 +225,10 @@
   },
   {
     "package": "com.amazon.ftvspatial",
-    "note": "presence and indoor-location sensing (SensorDataReceiver, IlsProximityReceiver)",
+    "note": "presence and indoor-location sensing; left enabled after the 8.1.8.6",
     "home": false,
     "setup": false,
-    "optional": false
+    "optional": true
   },
   {
     "package": "com.amazon.ftvads.deeplinking",

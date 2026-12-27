@@ -309,7 +309,7 @@
   },
   {
     "package": "com.amazon.ftv.screensaver",
-    "note": "Amazon Photos screensaver",
+    "note": "Amazon Photos screensaver (screensaver check above first)",
     "home": false,
     "setup": false,
     "optional": false

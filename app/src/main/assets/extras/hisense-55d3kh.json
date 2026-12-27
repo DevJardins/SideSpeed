@@ -1,0 +1,268 @@
+[
+  {
+    "package": "com.hisense.hitv.das",
+    "note": "DasApp: DataReportReceiver only",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.platformreport",
+    "note": "usage/telemetry reporting",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.service.hproxy",
+    "note": "LoopingService + network-change receiver, polls forever",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.service.message",
+    "note": "HiMsgService, the vendor push channel",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.business.ad",
+    "note": "ad SDK",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.service.ad",
+    "note": "ad service; registers a WatchingAccessibilityService",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.tv.weather",
+    "note": "weather card, another content feed",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.jamdeo.screensaver",
+    "note": "vendor ad screensaver",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.demonstrate",
+    "note": "DbxDemo / multi-channel sound demo reels",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.hotelmenu",
+    "note": "hotel mode menu",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.jamdeo.tv.fte",
+    "note": "first-run wizard, already completed",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.electronictutorial",
+    "note": "e-manual",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "fusion.android.tv.demo",
+    "note": "retail demo shell: no launchable activity",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.jamdeo.calendar",
+    "note": "vendor calendar, not the AOSP one",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.dreams.basic",
+    "note": "AOSP screensaver it falls back to",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.printspooler",
+    "note": "printing",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.wallpaperbackup",
+    "note": "wallpaper backup agent",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.ju.miguvideoTV.cmcc",
+    "note": "Migu Video (\u54aa\u5495\u89c6\u9891) preload",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.tv.videochat",
+    "note": "preloaded video chat",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.tv.familyalbum",
+    "note": "family album",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.tv.familycloud",
+    "note": "family cloud",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.familymessage",
+    "note": "family message board",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.nasservice",
+    "note": "vendor NAS background service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.nas.pt",
+    "note": "vendor NAS client",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.pcm.share",
+    "note": "PC screen share",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.multiscreen.screenhelper",
+    "note": "multi-screen helper",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.ms.weshare",
+    "note": "weshare casting",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.ms.ucast.ucastapp",
+    "note": "ucast casting",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.childlock",
+    "note": "parental lock",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.keylab.speech.view.vidaa",
+    "note": "voice UI shell + secondscreen Home",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.keylab.speech.core.vidaa",
+    "note": "speech core",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.tv.aivirtualassistant",
+    "note": "AI virtual assistant character",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hisense.msvoicetome",
+    "note": "voice service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.hispeech.ai.area",
+    "note": "HiSpeech AI service",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.intelligent.speech",
+    "note": "intelligent speech engine",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.speech.enchatroom",
+    "note": "voice chat room",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.aispeech.dui.dds.tvassistant",
+    "note": "TV assistant voice stub",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.jamdeo.updateservice",
+    "note": "OTA updater: kept on in this shared list; this set has it off by the owner's choice",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]

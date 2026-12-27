@@ -21,6 +21,27 @@
     "optional": false
   },
   {
+    "package": "com.xgimi.burnin",
+    "note": "burn-in test; has a BOOT_COMPLETED receiver, so it ran at every boot",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.minitvfactory",
+    "note": "XGIMI factory menu and autotest services",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.xgimi.atvwifiverify",
+    "note": "factory Wi-Fi verification screen",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
     "package": "com.ted.android.tv",
     "note": "TED",
     "home": false,
@@ -30,6 +51,48 @@
   {
     "package": "com.xgimi.doubanfm",
     "note": "XGIMI music app, speaker-mode screen",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.play.games",
+    "note": "Play Games (second unit)",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.partnersetup",
+    "note": "partner customisation, only used at first setup",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.onetimeinitializer",
+    "note": "one-time first-boot initialiser",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.android.printspooler",
+    "note": "print spooler; nothing prints from a projector",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.syncadapters.calendar",
+    "note": "Google Calendar sync; no calendar app on the set",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.marvin.talkback",
+    "note": "TalkBack screen reader; comment out if you use it",
     "home": false,
     "setup": false,
     "optional": false
@@ -54,5 +117,33 @@
     "home": false,
     "setup": false,
     "optional": false
+  },
+  {
+    "package": "com.amazon.amazonvideo.livingroom",
+    "note": "Prime Video",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.youtube.tvmusic",
+    "note": "YouTube Music",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.videos",
+    "note": "Google Play Movies & TV",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.katniss",
+    "note": "Google Assistant voice; the remote's mic button then does nothing",
+    "home": false,
+    "setup": false,
+    "optional": true
   }
 ]
