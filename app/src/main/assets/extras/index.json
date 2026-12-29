@@ -1315,6 +1315,15 @@
       "variant": "default"
     },
     {
+      "brand": "IMC",
+      "file": "imc660-projector.json",
+      "id": "imc660-projector",
+      "match": null,
+      "os": "Android 14",
+      "tv": "IMC660 white-label projector (no-name Ozon listing; firmware reports Askey ADT-3, Allwinner H723 EVB, 1 GB, 1080p)",
+      "variant": "default"
+    },
+    {
       "brand": "Impex",
       "file": "impex-evoq-4k.json",
       "id": "impex-evoq-4k",
@@ -1490,7 +1499,7 @@
       "file": "karbonn-swtv-20ae.json",
       "id": "karbonn-swtv-20ae",
       "match": null,
-      "os": "Android TV 10",
+      "os": "Android TV 10 and 11",
       "tv": "Karbonn / Motorola / Thomson SWTV-20AE and Hyundai TV (Skyworth OEM, SW4H, MediaTek), India and Latin America",
       "variant": "default"
     },
@@ -1499,9 +1508,18 @@
       "file": "karbonn-swtv-20ae--hyundai-sw4h.json",
       "id": "karbonn-swtv-20ae",
       "match": null,
-      "os": "Android TV 10",
+      "os": "Android TV 10 and 11",
       "tv": "Karbonn / Motorola / Thomson SWTV-20AE and Hyundai TV (Skyworth OEM, SW4H, MediaTek), India and Latin America",
       "variant": "hyundai-sw4h"
+    },
+    {
+      "brand": "Karbonn",
+      "file": "karbonn-swtv-20ae--motorola-swtv-20ae-android11.json",
+      "id": "karbonn-swtv-20ae",
+      "match": null,
+      "os": "Android TV 10 and 11",
+      "tv": "Karbonn / Motorola / Thomson SWTV-20AE and Hyundai TV (Skyworth OEM, SW4H, MediaTek), India and Latin America",
+      "variant": "motorola-swtv-20ae-android11"
     },
     {
       "brand": "KIVI",
@@ -1762,6 +1780,15 @@
       "match": null,
       "os": "Google TV 14",
       "tv": "Next Start Pro 4K TV Box (SDT HPR314-Next, Realtek RTD1325), Turkey, streaming box",
+      "variant": "default"
+    },
+    {
+      "brand": "NOBEL+",
+      "file": "nobel-plus-cvte-m7332.json",
+      "id": "nobel-plus-cvte-m7332",
+      "match": null,
+      "os": "Android 9",
+      "tv": "NOBEL+ (CVTE board, MediaTek m7332, m7332_eu)",
       "variant": "default"
     },
     {
@@ -2359,7 +2386,7 @@
       "id": "philips-tpm191e",
       "match": null,
       "os": "Android TV 12",
-      "tv": "Philips TPM191E / 50PUS8505 / 55OLED854 / 65OLED804 / 50PUS7354 / 43PUS7304 / 50PUS7304/12 / 65PUS8204 / 65PUS7354 / 70PUS8545 / 58PUS8505 / 65OLED894 / 65OLED855 (TP Vision, PH9M_EA_5599, MediaTek MT5887), Europe",
+      "tv": "Philips TPM191E / 50PUS8505 / 55OLED854 / 65OLED804 / 50PUS7354 / 43PUS7304 / 50PUS7304/12 / 65PUS8204 / 65PUS7354 / 70PUS8545 / 58PUS8505 / 65OLED894 / 65OLED855 / 50PUS8804/12 (TP Vision, PH9M_EA_5599, MediaTek MT5887), Europe",
       "variant": "default"
     },
     {
@@ -2414,6 +2441,15 @@
       "match": null,
       "os": "Android TV 14",
       "tv": "Prosonic Android TV (Vestel-built, BODRUM, finch, MediaTek m7332), Denmark",
+      "variant": "default"
+    },
+    {
+      "brand": "Qilive",
+      "file": "qilive-fhd-android-tv-11.json",
+      "id": "qilive-fhd-android-tv-11",
+      "match": null,
+      "os": "Android TV 11",
+      "tv": "Qilive FHD Android TV",
       "variant": "default"
     },
     {
@@ -5356,7 +5392,7 @@
       "id": "xiaomi-tv-a-pro-2026",
       "match": null,
       "os": "Google TV 14",
-      "tv": "Xiaomi TV A Pro 55\"/75\" 2026 (MiTV-MZTU0, river, MediaTek)",
+      "tv": "Xiaomi TV A Pro 43\"/55\"/75\" 2026 (MiTV-MZTU0, river, MediaTek)",
       "variant": "default"
     },
     {
@@ -5378,5 +5414,5 @@
       "variant": "default"
     }
   ],
-  "upstream_commit": "eb7624ec0eaea2a2d255b114655594d25deb7d63"
+  "upstream_commit": "bd19f087e7cad689bceea9c2f1d95c7c92c11d82"
 }

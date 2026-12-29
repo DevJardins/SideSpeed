@@ -1,0 +1,9 @@
+[
+  {
+    "package": "tv.anoki.acr.controller",
+    "note": "Anoki ACR: viewing-content recognition",
+    "home": false,
+    "setup": false,
+    "optional": false
+  }
+]

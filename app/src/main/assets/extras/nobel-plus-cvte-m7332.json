@@ -1,0 +1,128 @@
+[
+  {
+    "package": "com.cvte.tv.pictorial",
+    "note": "screensaver that plays ads",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.cvte.tv.steward",
+    "note": "\"TV Assistant\" cleaner/optimiser",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "fusion.android.tv.demo",
+    "note": "retail store demo loop",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.google.android.feedback",
+    "note": "feedback/telemetry",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.mediatek.TimeMeasurementAgent",
+    "note": "timing/telemetry agent",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.cvte.tv.remotedebug",
+    "note": "background customer-service tool with a screen recorder",
+    "home": false,
+    "setup": false,
+    "optional": false
+  },
+  {
+    "package": "com.cvte.dssshare.dlna",
+    "note": "DLNA share",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.mediatek.androidbox",
+    "note": "Miracast receiver (WFDSinkTest)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.maxhub.screenshare.server.tv",
+    "note": "Maxhub wireless screen share",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.screenshare.platform",
+    "note": "screen-share platform service",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.netflix.mediaclient",
+    "note": "",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.tencent.qqlivei18n",
+    "note": "WeTV / Tencent Video",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.seraphic.openinet.cvte",
+    "note": "preloaded web browser",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.stark.store",
+    "note": "CVTE app store (hosts the stock Apps grid)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.esaba.downloader",
+    "note": "Downloader sideload helper",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.gannicus.android.filemanager",
+    "note": "third-party file manager",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.google.android.googlequicksearchbox",
+    "note": "Google / voice search",
+    "home": false,
+    "setup": false,
+    "optional": true
+  },
+  {
+    "package": "com.cvte.tv.systemupgrade",
+    "note": "firmware updater (keeping it enabled is preferred)",
+    "home": false,
+    "setup": false,
+    "optional": true
+  }
+]
